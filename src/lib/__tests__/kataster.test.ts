@@ -52,3 +52,21 @@ describe('ÖREB Thurgau: Marke und Deckung', () => {
     expect(url).toContain('zoom=8');
   });
 });
+
+// 1. Dezember, Julian zu einem Lead aus Sempach: «es kommt einfach Zürich
+// GIS, was komplett falsch ist, der falsche Kataster».
+describe('Kataster ausserhalb von Zürich und Thurgau', () => {
+  const SEMPACH = { lat: 47.135, lon: 8.19 };
+  it.each(['LU', 'ZG', 'AG', 'lu'])('%s führt auf den Bund, nie nach Zürich', k => {
+    const url = katasterUrl(k, SEMPACH.lat, SEMPACH.lon, '123', '1102');
+    expect(url).toMatch(/^https:\/\/map\.geo\.admin\.ch\//);
+    expect(url).not.toContain('zh.ch');
+    const { e, n } = wgs84NachLv95(SEMPACH.lat, SEMPACH.lon);
+    expect(url).toContain(`E=${e.toFixed(2)}`);
+    expect(url).toContain(`N=${n.toFixed(2)}`);
+    expect(url).toContain('ch.kantone.cadastralwebmap-farbe');
+  });
+  it('Zürich bleibt beim Zürcher Kataster', () => {
+    expect(katasterUrl('ZH', 47.37, 8.54, 'VE4739', '230')).toContain('maps.zh.ch');
+  });
+});

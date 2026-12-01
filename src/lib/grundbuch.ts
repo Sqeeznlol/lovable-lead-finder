@@ -32,6 +32,11 @@ export function grundbuchUrl(
       `&swisssearch=${encodeURIComponent(e)}`
     );
   }
+  // Das Portal Objektwesen gehört dem Kanton Zürich. Für Luzern, Zug und
+  // jeden anderen Kanton zeigte es ein fremdes oder kein Grundstück
+  // (1. Dezember, Lead aus Sempach): dort lieber kein Link als ein falscher.
+  const k = String(kanton ?? '').trim().toUpperCase();
+  if (k && k !== 'ZH') return null;
   if (!e || !b) return null;
   return `${PORTAL}?egrid=${encodeURIComponent(e)}&bfsNr=${encodeURIComponent(b)}`;
 }

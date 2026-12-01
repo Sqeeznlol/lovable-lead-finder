@@ -19,6 +19,12 @@ describe('grundbuchUrl', () => {
     expect(url).not.toContain('objektwesen.zh.ch');
   });
 
+  it('Luzern, Zug und andere Kantone: kein Link ins Zürcher Portal (Lead aus Sempach, 1. Dezember)', () => {
+    expect(grundbuchUrl('CH000000000000', 1102, 'LU')).toBeNull();
+    expect(grundbuchUrl('CH000000000000', 1711, 'ZG')).toBeNull();
+    expect(grundbuchUrl('CH592077140849', 230, 'ZH')).toContain('objektwesen.zh.ch');
+  });
+
   it('braucht im Thurgau keine Gemeindenummer, aber den EGRID', () => {
     expect(grundbuchUrl('CH770977292983', null, 'TG')).toContain('map.geo.tg.ch');
     expect(grundbuchUrl(null, 4545, 'tg')).toBeNull();

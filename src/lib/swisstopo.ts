@@ -180,10 +180,28 @@ export function grundbuchThurgauUrl(lat: number, lon: number): string {
 }
 
 /**
+ * Amtliche Vermessung und Bauzonen beim Bund (map.geo.admin.ch), gültig in
+ * jedem Kanton: die Parzellen aller Kantone (ch.kantone.cadastralwebmap-farbe)
+ * und die Bauzonen Schweiz, mit Marke auf dem Grundstück.
+ */
+export function katasterBundUrl(lat: number, lon: number): string {
+  const { e, n } = wgs84NachLv95(lat, lon);
+  return (
+    'https://map.geo.admin.ch/?lang=de&topic=ech&bgLayer=ch.swisstopo.pixelkarte-grau' +
+    `&E=${e.toFixed(2)}&N=${n.toFixed(2)}&zoom=12` +
+    '&layers=ch.kantone.cadastralwebmap-farbe,ch.are.bauzonen&crosshair=marker'
+  );
+}
+
+/**
  * Der Kataster des richtigen Kantons.
  *
- * Bis heute führte jeder Link auf Zürich -- auch für die 137'214
- * Thurgauer Objekte, die seit heute in der Liste stehen.
+ * Bis zum 16. November führte jeder Link auf Zürich, dann auch auf den
+ * Thurgau; Luzern und Zug landeten weiter im Zürcher GIS (1. Dezember,
+ * Julian zu einem Lead aus Sempach: «es kommt einfach Zürich GIS, was
+ * komplett falsch ist, der falsche Kataster»). Zürich und Thurgau öffnen
+ * ihren eigenen Kataster, jeder andere Kanton den des Bundes; nur ohne
+ * Kanton bleibt es beim Zürcher Weg, wie die alten Zürcher Objekte ihn kennen.
  */
 export function katasterUrl(
   kanton: string | null | undefined,
@@ -192,9 +210,9 @@ export function katasterUrl(
   parzelle?: string | null,
   bfsNr?: string | number | null,
 ): string {
-  if (String(kanton ?? '').trim().toUpperCase() === 'TG') {
-    return oerebThurgauUrl(lat, lon);
-  }
+  const k = String(kanton ?? '').trim().toUpperCase();
+  if (k === 'TG') return oerebThurgauUrl(lat, lon);
+  if (k && k !== 'ZH') return katasterBundUrl(lat, lon);
   return oerebParzelleUrl(parzelle, bfsNr) ?? oerebUrl(lat, lon);
 }
 

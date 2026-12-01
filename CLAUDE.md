@@ -74,6 +74,11 @@ Gespräch, darunter alle Angaben (`src/lib/lead-vorbereitung.ts`). Den
 Kanton schreibt jede Seite beim Namen aus der Parzelle, nie fest «Zürich»
 (`lead-vorbereitung.test.ts`; auf den Check-Seiten «Zonenplan des Kantons»).
 Den Grundbuchauszug gibt es nur beim Grundbuchamt; das PDF sagt das.
+Kataster und Grundbuch je Kanton (1. Dezember, Julian: «es kommt einfach
+Zürich GIS, was komplett falsch ist, der falsche Kataster»): Zürich und
+Thurgau öffnen ihren eigenen Kataster, jeder andere Kanton den des Bundes
+(`katasterUrl`); den Grundbuch-Link ins Zürcher Portal gibt es nur in
+Zürich und im Thurgau (`grundbuchUrl`), sonst keinen (`kataster.test.ts`).
 
 ## Was live ist
 

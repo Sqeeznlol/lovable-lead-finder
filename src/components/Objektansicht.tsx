@@ -116,9 +116,10 @@ export function Objektansicht({ address, plzOrt, parzelle, bfsNr, gemeinde, kant
 
   const { lat, lon } = coords;
   const bfs = bfsNr != null && String(bfsNr).trim() !== '' ? bfsNr : bfsGeholt;
-  const parzellenLink = oerebParzelleUrl(parzelle, bfs);
+  const k = String(kanton ?? '').trim().toUpperCase();
+  // Der Zürcher Parzellenlink gilt nur in Zürich (oder bei Objekten ohne Kanton).
+  const parzellenLink = !k || k === 'ZH' ? oerebParzelleUrl(parzelle, bfs) : null;
   const kataster = katasterUrl(kanton, lat, lon, parzelle, bfs);
-  const eigenerKanton = String(kanton ?? '').trim().toUpperCase() === 'TG';
   const einbettung = modus === 'strasse' ? streetViewEmbedUrl(lat, lon) : null;
 
   // Bisher zeigte die Kachel nur den Link zum gerade gewaehlten Reiter --
@@ -128,7 +129,7 @@ export function Objektansicht({ address, plzOrt, parzelle, bfsNr, gemeinde, kant
   const links = [
     { label: 'swisstopo', href: swisstopoMapUrl(lat, lon) },
     {
-      label: eigenerKanton ? 'Kataster TG'
+      label: k === 'TG' ? 'Kataster TG' : k && k !== 'ZH' ? `Kataster ${k}`
         : parzellenLink ? 'Parzelle im Kataster' : 'ÖREB-Kataster',
       href: kataster,
     },
