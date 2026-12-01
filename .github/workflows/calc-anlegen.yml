@@ -47,10 +47,12 @@ jobs:
           set -euo pipefail
           adresse="${EINGABE:-$(head -1 .github/ausloesen/calc-anlegen)}"
           if [ "${LEAD:-}" = "neuester" ] || [ "$adresse" = "lead:neuester" ]; then
-            # Nur die Kennung des Leads, nie Name oder Adresse ins Protokoll.
+            # Nur die Kennung des Leads, nie Name oder Adresse ins Protokoll
+            # (1. Dezember: eine Zeile mit «Zürich» zitierte Name und Ort; seither
+            # gibt das Werkzeug keinen Text der Seite mehr aus).
             sudo apt-get install -y -qq postgresql-client > /dev/null
             id=$(psql "$DB" -XAtq -c "set statement_timeout='20s'; select id from anfrage where name !~* 'test' order by erstellt_am desc limit 1")
-            CALC_ANFRAGE="$id" ZUERICH_ZEILEN=1 node tools/calc-anlegen.cjs | tee -a "$GITHUB_STEP_SUMMARY"
+            CALC_ANFRAGE="$id" node tools/calc-anlegen.cjs | tee -a "$GITHUB_STEP_SUMMARY"
           else
             CALC_ADRESSE="$adresse" node tools/calc-anlegen.cjs | tee -a "$GITHUB_STEP_SUMMARY"
           fi

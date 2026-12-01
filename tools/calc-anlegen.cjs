@@ -38,10 +38,6 @@ const ANFRAGE = (process.env.CALC_ANFRAGE || '').trim();
   const gerechnet = await seite.waitForFunction(() => /Kaufpreisempfehlung CHF|Noch keine Empfehlung/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true).catch(() => false);
   if (!gerechnet) { console.log(`«${ZIEL}»: CALC hat nicht gerechnet (Adresse nicht gefunden oder Dienst träge).`); process.exit(1); }
   const text = await seite.locator('main').innerText();
-  // 1. Dezember, Lead aus Sempach: «Zürich ist falsch». Ausserhalb von
-  // Zürich nennt das Protokoll jede Zeile mit «Zürich» (Methodentext, keine
-  // Personen: Zeilen mit einer Zahl der Rechnung werden gekürzt).
-  if (process.env.ZUERICH_ZEILEN === '1') for (const z of text.split('\n').filter(x => /Zürich/.test(x))) console.log('Zürich in:', z.replace(/CHF\s*[\d'’.,]+(\s*Mio\.)?/g, 'CHF …').slice(0, 220));
   const empfehlung = /Kaufpreisempfehlung CHF/.test(text);
   await seite.getByRole('button', { name: 'Als Entwurf speichern' }).click();
   const gespeichert = await seite.getByRole('button', { name: 'Entwurf löschen' }).waitFor({ state: 'visible', timeout: 20000 }).then(() => true).catch(() => false);
