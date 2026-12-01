@@ -12,8 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       adresse:
-        description: 'Strasse Nr., PLZ Ort'
-        required: true
+        description: 'Strasse Nr., PLZ Ort (oder leer und «lead» setzen)'
+        required: false
+      lead:
+        description: '«neuester» für den jüngsten Lead'
+        required: false
 
 permissions:
   contents: read
@@ -36,9 +39,18 @@ jobs:
       - name: Entwurf anlegen
         env:
           KONTO_AUI: ${{ secrets.KONTO_AUI }}
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          LEAD: ${{ inputs.lead }}
           NODE_PATH: /tmp/pruefung/node_modules
           EINGABE: ${{ inputs.adresse }}
         run: |
           set -euo pipefail
           adresse="${EINGABE:-$(head -1 .github/ausloesen/calc-anlegen)}"
-          CALC_ADRESSE="$adresse" node tools/calc-anlegen.cjs | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "${LEAD:-}" = "neuester" ] || [ "$adresse" = "lead:neuester" ]; then
+            # Nur die Kennung des Leads, nie Name oder Adresse ins Protokoll.
+            sudo apt-get install -y -qq postgresql-client > /dev/null
+            id=$(psql "$DB" -XAtq -c "set statement_timeout='20s'; select id from anfrage where name !~* 'test' order by erstellt_am desc limit 1")
+            CALC_ANFRAGE="$id" ZUERICH_ZEILEN=1 node tools/calc-anlegen.cjs | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            CALC_ADRESSE="$adresse" node tools/calc-anlegen.cjs | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
