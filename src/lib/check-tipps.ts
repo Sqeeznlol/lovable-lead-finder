@@ -54,10 +54,9 @@ export const TIPPS: Tipp[] = [
   {
     thema: 'heizung',
     titel: 'Fördergeld immer vor Baubeginn beantragen',
-    text: 'Das Gesuch um Förderbeiträge muss eingereicht sein, bevor die Arbeiten beginnen. Nachträglich eingereichte Gesuche berücksichtigt das Gebäudeprogramm nicht, und auch das Förderprogramm des Kantons Zürich fördert nach Baubeginn nichts mehr.',
+    text: 'Das Gesuch um Förderbeiträge muss eingereicht sein, bevor die Arbeiten beginnen. Nachträglich eingereichte Gesuche berücksichtigt das Gebäudeprogramm nicht. Was Ihr Kanton zusätzlich fördert, steht in seinem Förderprogramm.',
     quellen: [
       { name: 'Das Gebäudeprogramm', url: 'https://www.dasgebaeudeprogramm.ch/de/vorgehen/gebaudehulle/haufige-fragen-zur-gesuchsstellung/' },
-      { name: 'Förderprogramm Kanton Zürich 2026', url: 'https://www.zh.ch/content/dam/zhweb/bilder-dokumente/themen/umwelt-tiere/energie/energieberatung-und-energiefoerderung/ktzh_foerderprogramm_2026.pdf' },
     ],
   },
   {

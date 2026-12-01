@@ -410,7 +410,7 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
   // Tipps eines Kantons erst, wenn die Parzelle gefunden ist.
   const tipps = tippsFuer(marke.schwerpunkt, modus === 'heizung', befund?.kanton);
   const ratgeberPfad = (slug: string) => (markeFuerHost(window.location.hostname) ? `/ratgeber/${slug}` : `/check/${marke.id}/ratgeber/${slug}`);
-  const quellenText = `Amtliche Vermessung, Bauzonen Schweiz (ARE), Gebäude- und Wohnungsregister (BFS), ÖREB-Kataster des Kantons, Kulturgüterinventar, Solarkataster und Wärmenetze (BFE), ÖV-Güteklassen (ARE), Radonkarte (BAG)${nachbarSatz ? ', Baugesuche aus den Amtsblättern und vom Kanton Zürich' : ''}${gemeindePreise ? `, Immobilienpreise: ${preise?.quellen[gemeindePreise.k] ?? ''}` : ''}`;
+  const quellenText = `Amtliche Vermessung, Bauzonen Schweiz (ARE), Gebäude- und Wohnungsregister (BFS), ÖREB-Kataster des Kantons, Kulturgüterinventar, Solarkataster und Wärmenetze (BFE), ÖV-Güteklassen (ARE), Radonkarte (BAG)${nachbarSatz ? ', Baugesuche aus den Amtsblättern und von den Kantonen' : ''}${gemeindePreise ? `, Immobilienpreise: ${preise?.quellen[gemeindePreise.k] ?? ''}` : ''}`;
 
   // Der Wegweiser: jeder Tipp führt weiter, und die Seite rollt selbst zum
   // nächsten Schritt, sobald er nicht mehr oben im Bild steht (Julian,
@@ -768,7 +768,7 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
                             </>
                           )}
                           <div className="fein">{volumenMoeglich != null
-                            ? `Volumen: Baumassenziffer mal Grundstücksfläche (Zonenplan Kanton Zürich).${volumenHeute != null ? ' Heute: Gebäudevolumen laut Register.' : ' Das heutige Volumen führt das Register für dieses Gebäude nicht; wir messen es in der Analyse.'} Richtwert, keine Bewilligungszusage.`
+                            ? `Volumen: Baumassenziffer mal Grundstücksfläche (Zonenplan des Kantons${befund?.kanton ? ` ${befund.kanton}` : ''}).${volumenHeute != null ? ' Heute: Gebäudevolumen laut Register.' : ' Das heutige Volumen führt das Register für dieses Gebäude nicht; wir messen es in der Analyse.'} Richtwert, keine Bewilligungszusage.`
                             : 'Geschossfläche, vereinfacht: Ausnützung mal Grundstücksfläche; heute Grundfläche mal Geschosse laut Register. Richtwert, keine Bewilligungszusage.'}</div>
                           {rechnungMitFundstelle && <FundstelleTafel f={rechnungMitFundstelle} />}
                           {schnitt && <Schnitt d={schnitt} titel="Ihre Parzelle im Schnitt" />}
