@@ -64,6 +64,7 @@ on:
           - umrisse      # Wie viele Parzellen je Kanton einen Umriss und einen Punkt haben (nur Zählungen)
           - machbarkeit  # Ob machbarkeit_grundlage für echte Parzellen plausible Flächen liefert (nur Zahlen)
           - geschaeft    # Vom Besucher zum Kaufangebot: Leads, Anrufe, Kalkulationen, Urteile, Angebote (nur Zählungen)
+          - leads-neu    # Die letzten Leads ohne Namen, Nummern und Adressen: Webseite, Gemeinde, Kanton, welche Angaben fehlen
           - besucher     # Ob die Zahlen unter «Leads» stimmen: Besucher je Domain und Tag, Leads gegen Anfragen, Bots (nur Zählungen)
           - suche-probe  # Die Suche an echten Daten: Zonenkürzel je Gemeinde, Treffer und Tempo (nur Zählungen, keine Adressen)
           - suche-daten  # Für die Suche: wie Zonen in vier Gemeinden heissen und welche Angaben je Parzelle gefüllt sind (nur Zählungen und Zonennamen)
@@ -1097,6 +1098,19 @@ jobs:
               select count(*) as mit_preis, round(avg(preis_chf / empfehlung_chf * 100 - 100)) as mittel_prozent,
                      round(min(preis_chf / empfehlung_chf * 100 - 100)) as tiefste, round(max(preis_chf / empfehlung_chf * 100 - 100)) as hoechste
               from kalkulation_bemerkung where not test and preis_chf is not null and empfehlung_chf > 0;"
+          elif [ "$FRAGE" = "leads-neu" ]; then
+            # 1. Dezember, Julian zu einem Lead aus Sempach: «Zürich ist falsch,
+            # bitte kontrollieren». Das Protokoll ist öffentlich: keine Namen,
+            # Nummern, E-Mails oder Adressen, nur was die Seite dazu ableitete.
+            frage "Die letzten 10 Leads (ohne Personenangaben)" "
+              select erstellt_am::timestamp(0) as eingang, art, angaben->>'domain' as webseite,
+                     angaben->>'gemeinde' as gemeinde, angaben->>'kanton' as kanton, angaben->>'bfs' as bfs,
+                     angaben->>'zone' as zone, angaben->>'landpreis_m2' as landpreis_m2, angaben->>'boden_chf' as boden,
+                     angaben->>'flaeche' as flaeche, angaben->>'gebaeude' as gebaeude, angaben->>'wohnungen' as wohnungen,
+                     (angaben ? 'wohnung') as wohnung_gewaehlt, angaben->>'absicht' as absicht, angaben->>'kaufangebot' as kaufangebot,
+                     coalesce(angaben->>'utm_source', '') as quelle, coalesce(angaben->>'utm_campaign', '') as kampagne,
+                     (name ~* 'test') as test, egrid is not null as mit_egrid
+              from anfrage order by erstellt_am desc limit 10;"
           elif [ "$FRAGE" = "besucher" ]; then
             # Julian, 15. November: "stimmen die analytics?" Der Reiter Leads
             # zählt Sitzungen aus check_ereignis (check_trichter) und Zeilen
