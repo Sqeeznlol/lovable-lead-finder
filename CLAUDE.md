@@ -66,6 +66,15 @@ Die Anzeigen werben ohne Telefonnummer (25. November, Julian: «korrekt ohne
 Nummer»): Leads kommen nur über das Formular; Bauraum hat keine eigene
 Nummer, die von Studer gehört nicht in diese Anzeigen.
 
+Vor dem Anruf eines Leads (1. Dezember, Julian zum Lead aus Sempach:
+«Vorbereitung PDF für David ... ist es ein Haus, Wohnung etc.»): in der
+Lead-Ansicht «Vorbereitung für den Anruf (PDF)». Oben Kurzfassung (wer,
+welches Objekt laut Gebäuderegister, was er will) und die Fragen fürs
+Gespräch, darunter alle Angaben (`src/lib/lead-vorbereitung.ts`). Den
+Kanton schreibt jede Seite beim Namen aus der Parzelle, nie fest «Zürich»
+(`lead-vorbereitung.test.ts`; auf den Check-Seiten «Zonenplan des Kantons»).
+Den Grundbuchauszug gibt es nur beim Grundbuchamt; das PDF sagt das.
+
 ## Was live ist
 
 Jeder Bau schreibt seinen Commit ins Bündel (`__FASSUNG__` in

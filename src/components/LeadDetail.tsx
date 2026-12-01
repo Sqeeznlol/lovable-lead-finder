@@ -12,6 +12,7 @@ import { mailLink, naechsterSchritt, STUFEN } from '@/lib/nachfass';
 import { useParzelleZuEgrid } from '@/lib/egrid';
 import { useUrlSetzen } from '@/hooks/use-url-wert';
 import { BaugesucheParzelle } from '@/components/BaugesucheParzelle';
+import { kantonName } from '@/lib/lead-vorbereitung';
 
 /**
  * Ein Lead ganz: wer, welche Liegenschaft, was er will, woher er kam
@@ -88,7 +89,8 @@ function ObjektImBestand({ egrid }: { egrid: string | null }) {
   const { data: id, isLoading } = useParzelleZuEgrid(egrid);
   const setzen = useUrlSetzen();
   if (!egrid || isLoading) return null;
-  if (!id) return <p className="py-2 text-sm text-muted-foreground">Nicht im Bestand von Aurora (Zürich und Thurgau).</p>;
+  // Im Bestand sind die Parzellen von ZH, TG, LU und ZG (CLAUDE.md, «Parzellen ZH, TG, LU und ZG»).
+  if (!id) return <p className="py-2 text-sm text-muted-foreground">Nicht im Bestand von Aurora (Zürich, Thurgau, Luzern und Zug).</p>;
   return (
     // Ein Schritt statt zwei: zwei Adressänderungen im selben Moment
     // überschreiben sich, dann bliebe der Lead offen.
@@ -205,6 +207,8 @@ export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onG
               {lead.email && <a className={KNOPF} href={`mailto:${lead.email}`}>E-Mail</a>}
               {/* CALC YOU LATER rechnet zur Adresse des Leads den Kaufpreis. */}
               {lead.adresse && <button type="button" className={`${KNOPF} col-span-2`} onClick={() => navigate(`/calc?anfrage=${lead.id}`)}>Kaufpreis kalkulieren</button>}
+              {/* Für den Anruf (1. Dezember, Julian: «Vorbereitung PDF für David»): Kurzfassung, Fragen, alle Angaben. */}
+              <VorbereitungKnopf lead={lead} />
             </div>
 
             {lv95 && (
@@ -240,7 +244,7 @@ export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onG
             <section>
               <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Liegenschaft</h3>
               {zeile('Adresse', lead.adresse)}
-              {zeile('Gemeinde', a.gemeinde && a.kanton ? `${a.gemeinde} (${a.kanton})` : a.gemeinde)}
+              {zeile('Gemeinde', a.gemeinde && a.kanton ? `${a.gemeinde} (${kantonName(a.kanton)})` : a.gemeinde)}
               {zeile('Parzelle', a.parzelle)}
               {zeile('EGRID', lead.egrid)}
               <ObjektImBestand egrid={lead.egrid} />
@@ -400,5 +404,25 @@ function AlsInvestor({ lead, onFertig }: { lead: Lead; onFertig: () => void }) {
       <button type="button" className={KNOPF_HAUPT} disabled={laeuft} onClick={() => void uebernehmen()}>Als Investor übernehmen</button>
       {fehler && <p className="text-sm text-destructive">{fehler}</p>}
     </div>
+  );
+}
+
+function VorbereitungKnopf({ lead }: { lead: Lead }) {
+  const [laeuft, setLaeuft] = useState(false);
+  const [fehler, setFehler] = useState(false);
+  const erstellen = async () => {
+    setLaeuft(true); setFehler(false);
+    try {
+      // jsPDF erst beim Tippen laden, nicht mit der Liste der Leads.
+      const { vorbereitungHerunterladen } = await import('@/lib/lead-vorbereitung-pdf');
+      await vorbereitungHerunterladen(lead);
+    } catch { setFehler(true); }
+    setLaeuft(false);
+  };
+  return (
+    <>
+      <button type="button" className={`${KNOPF} col-span-2`} disabled={laeuft} onClick={() => void erstellen()}>{laeuft ? 'Erstellt …' : 'Vorbereitung für den Anruf (PDF)'}</button>
+      {fehler && <p className="col-span-2 text-sm text-destructive">Das PDF liess sich nicht erstellen.</p>}
+    </>
   );
 }
