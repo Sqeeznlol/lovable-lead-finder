@@ -104,6 +104,14 @@ Push die Migration einspielen und «Reiter prüfen» neu starten. Er spielt
 seither auch einen echten Durchgang: Adresse rechnen, Entwurf anlegen,
 Entwurf löschen.
 
+Nach jedem Push das Ergebnis von «Reiter prüfen» lesen, nicht nur «Was
+ist live»: am 2. Dezember war er einen halben Tag rot (im Reiter «Leads»
+auf dem iPhone waren Name und E-Mail der Lead-Zeile unter 44 px hoch,
+sichtbar erst, seit echte Leads in der Liste stehen), und fünf Pushes
+gingen darüber hinweg. Und solange er läuft, keinen anderen Lauf an die
+Datenbank schicken: «Kalkulationen neu rechnen» scheiterte daneben an der
+Anmeldung («auth_query secret check timed out»).
+
 Ohne Migration «Reiter prüfen» nicht von Hand starten: er läuft nach
 «Was ist live» von selbst, und ein zweiter Start bricht den laufenden ab
 (Gruppe `reiter`, 22. November: so standen beide Läufe abgebrochen da).
@@ -229,16 +237,25 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     Kloten die BZO vom 15. Juni 2013, Stand 2. Februar 2019 (Dokument
     5484); auf kloten.ch liegt der Text der Teilrevision 2022, der noch
     nicht gilt (so stand er hier zuerst als Quelle). Kloten: Art. 19
-    Grundmasse, Art. 23 Familienbonus +10 % (Knopf «Familienbonus»,
-    Wohnungen zu 95 m²; ein Mensch setzt ihn), Art. 39 bis 41
-    Arealüberbauung ab 3'000 m², Art. 22 Gewerbebonus. Die Tafel
+    Grundmasse, Art. 23 Familienbonus +10 %, Art. 39 bis 41
+    Arealüberbauung ab 3'000 m², Art. 22 Gewerbebonus.
+    Die Boni rechnen in der Formel mit (Julian: «unsere Formel dann auch
+    anpassen mit den anderen, da muss auch das rein»): wo die Bauordnung
+    gelesen ist und die Zone ihn kennt, zählt der Familienbonus von selbst
+    (der Knopf «Familienbonus» schaltet ihn ab), die Arealüberbauung ab
+    ihrer Arealfläche auch für eine einzelne Parzelle. Von zwei Boni
+    rechnet einer, der grössere: ob beide zusammen gelten, sagt Kloten
+    nicht; der andere steht als Chance mit Zahl da. Wo nichts gelesen ist,
+    rechnet kein Bonus von selbst. Der Gewerbebonus steht nur da (CALC
+    rechnet Wohnungen). Die Tafel
     «Bauordnung» zeigt die Nutzfläche Stufe um Stufe: die Formel zählt
     über den Vollgeschossen 0.66 Geschoss, die Bauordnung lässt ein ganzes
     Attika und ein Untergeschoss zu, die nicht zur Ausnützung zählen
     (§ 255 Abs. 2 PBG). Darum Tims 2'100 m² gegen 1'695 m² der Formel an
     der Neubrunnenstrasse 15, und 1'895 bis 2'058 m² in den vier
     Studienaufträgen «HALO» für die Dietlikerstrasse 50 und 52 zusammen
-    (107 bis 110 % Ausnützung). Julians Formel bleibt die Rechnung.
+    (107 bis 110 % Ausnützung). Das Geschoss über den Vollgeschossen
+    bleibt bei Julians 0.66, bis er oder Tim etwas anderes sagt.
     `bzo.test.ts` hält die Bauordnung gegen den Zonenplan des Kantons.
   * ÖREB direkt (2. Dezember, Julian: «ÖREB kannst du direkt laden»): CALC
     holt den Auszug beim Kanton selbst (`oereb-dienst.ts`; wo der Dienst

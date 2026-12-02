@@ -17,14 +17,14 @@ import { adresseWaehlen, suchtext } from '@/lib/adresswahl';
 import type { Projekt } from '@/lib/bauprojekt';
 import { ProjektHinweis } from '@/components/ProjektHinweis';
 import { aufParzelle, useGesucheParzelle } from '@/components/BaugesucheParzelle';
-import { bewerten, CALC_ANNAHMEN, FAMILIEN_BONUS, FAMILIEN_WOHNUNG_M2, TOPLAGE, flaechenAnteil, ERLOES_ANNAHME, median, nachbarArt, type CalcAnnahmen, type CalcEingabe, type ErloesQuelle, type Kauf, type NachbarTeil, type Umfeld, type Vergleich, type VonHand } from '@/lib/calc';
+import { bewerten, CALC_ANNAHMEN, FAMILIEN_BONUS, FAMILIEN_WOHNUNG_M2, TOPLAGE, flaechenAnteil, ERLOES_ANNAHME, median, nachbarArt, zoneMitHand, type CalcAnnahmen, type CalcEingabe, type ErloesQuelle, type Kauf, type NachbarTeil, type Umfeld, type Vergleich, type VonHand } from '@/lib/calc';
 import { ERLOES_AMTLICH } from '@/lib/erloes-daten';
 import { ERLOES_ANGABEN } from '@/lib/erloes-angaben';
 import { angabePruefen, erloesHerleiten, quartierLaden, reihenLaden } from '@/lib/preis-herleitung';
 import { entwurfLoeschen, entwurfSpeichern, schritt, type Kalkulation } from '@/lib/calc-ablauf';
 import { adressen, gebaeudeFrisch, leadLaden, nachbarnLaden, objektLaden, portalLinks, umfeldLaden, type Adresse } from '@/lib/calc-daten';
 import { chf } from '@/lib/machbarkeit';
-import { bzoFuer } from '@/lib/bzo';
+import { bzoFuer, bzoZone } from '@/lib/bzo';
 import { grundlageLaden } from '@/lib/machbarkeit-daten';
 import { wohnungText, type Wert } from '@/lib/preise';
 
@@ -307,6 +307,9 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   const zonenplanAus = !alt && !!objekt.data?.zonenplanAus;
   const zone = basis?.grundlage.zone;
   const bauordnung = basis ? bzoFuer(basis.kanton, basis.umfeld.gemeinde) : null;
+  // Der Familienbonus der Zone laut Bauordnung (0: keiner oder nicht eingelesen), und ob er gerade mitrechnet.
+  const familieZone = bzoZone(bauordnung, zoneMitHand(zone ?? null, hand)?.abkuerzung)?.familie ?? 0;
+  const familieAn = (annahmen.familienBonus ?? 0) > 0 || (!annahmen.familieAus && familieZone > 0);
   const zoneText = zone ? [zone.bezeichnung, zone.abkuerzung && `(${zone.abkuerzung})`, zone.quelle === 'kanton' ? '· Zonenplan des Kantons' : '· eigene Liste'].filter(Boolean).join(' ') : null;
 
   // ---- noch keine Adresse gewählt
@@ -472,14 +475,19 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
             <Zahl titel="Abbruch je m² Bestand" wert={annahmen.abbruch} einheit="CHF" min={0} max={2000} schritt={10} setWert={n => setze({ abbruch: n })} />
             <Zahl titel="Zuschlag kleines Projekt" wert={Math.round((annahmen.klein ?? CALC_ANNAHMEN.klein) * 1000) / 10} einheit="%" min={0} max={60} schritt={5} setWert={n => setze({ klein: n / 100 })} />
           </div>
-          {/* Familienwohnungsbonus (2. Dezember, Julian: «schlau zum Holen»): +10 % Ausnützung, Wohnungen zu 95 m². Ein Mensch setzt ihn, wo die Bauordnung ihn kennt. */}
+          {/* Familienwohnungsbonus (2. Dezember, Julian: «schlau zum Holen», «unsere Formel auch anpassen ... da muss auch das rein»):
+              wo die Bauordnung gelesen ist und die Zone ihn kennt, rechnet er von selbst mit; der Knopf schaltet ihn ab.
+              Wo nichts gelesen ist, setzt ihn ein Mensch. */}
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" aria-pressed={(annahmen.familienBonus ?? 0) > 0}
-                    onClick={() => setze((annahmen.familienBonus ?? 0) > 0 ? { familienBonus: 0, wohnungM2: CALC_ANNAHMEN.wohnungM2 } : { familienBonus: FAMILIEN_BONUS, wohnungM2: FAMILIEN_WOHNUNG_M2 })}
-                    className={`min-h-11 rounded-[3px] border px-4 text-sm ${(annahmen.familienBonus ?? 0) > 0 ? 'border-foreground bg-foreground text-background' : 'bg-card hover:bg-secondary'}`}>
-              Familienbonus{(annahmen.familienBonus ?? 0) > 0 ? ` · +${Math.round((annahmen.familienBonus ?? 0) * 100)} %` : ` (+${Math.round(FAMILIEN_BONUS * 100)} %)`}
+            <button type="button" aria-pressed={familieAn}
+                    onClick={() => setze(familieAn ? { familienBonus: 0, familieAus: true, wohnungM2: CALC_ANNAHMEN.wohnungM2 } : { familienBonus: familieZone || FAMILIEN_BONUS, familieAus: false, wohnungM2: FAMILIEN_WOHNUNG_M2 })}
+                    className={`min-h-11 rounded-[3px] border px-4 text-sm ${familieAn ? 'border-foreground bg-foreground text-background' : 'bg-card hover:bg-secondary'}`}>
+              Familienbonus{familieAn ? ` · +${Math.round(((annahmen.familienBonus ?? 0) || familieZone || FAMILIEN_BONUS) * 100)} %` : ` (+${Math.round((familieZone || FAMILIEN_BONUS) * 100)} %)`}
             </button>
-            <span className="text-sm text-muted-foreground">Mehr Ausnützung für Familienwohnungen (4.5 Zimmer zu {FAMILIEN_WOHNUNG_M2} m²). Ob die Gemeinde ihn kennt und unter welchen Bedingungen, steht oben unter «Bauordnung».</span>
+            <span className="text-sm text-muted-foreground">
+              {familieZone ? `${bauordnung!.gemeinde} kennt ihn in dieser Zone (${bauordnung!.artikel.familie}): er rechnet mit, bis du ihn abschaltest.` : 'Mehr Ausnützung für Familienwohnungen, wo die Bauordnung es erlaubt: hier ist sie nicht eingelesen, also nachsehen.'}
+              {' '}Familienwohnungen: 4.5 Zimmer zu {FAMILIEN_WOHNUNG_M2} m².
+            </span>
           </div>
         </div>
         <div className="space-y-2">

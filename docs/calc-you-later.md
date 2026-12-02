@@ -198,6 +198,24 @@ Bauordnung nicht eingelesen ist, und zeigt keinen Bonus.
     (Art. 39 bis 41), Gewerbebonus 20 oder 10 % in den WG-Zonen (Art. 22).
     Abgeglichen mit allen 239 Zonenflächen, die der Zonenplan des Kantons
     für Kloten führt (`bzo.test.ts`).
+  * **Die Boni rechnen in der Formel mit** (Julian, 2. Dezember: «unsere
+    Formel dann auch anpassen mit den anderen, da muss auch das rein»):
+
+        Grundstück × Ausnützung × (1 + Bonus) ÷ VG × (VG + 0.66) × 0.77
+
+    Wo die Bauordnung gelesen ist und die Zone ihn kennt, zählt der
+    Familienbonus von selbst; der Knopf «Familienbonus» schaltet ihn ab
+    (`familieAus`). Die Arealüberbauung zählt ab ihrer Arealfläche auch
+    für eine einzelne Parzelle, nicht nur für mehrere zusammen. Von zwei
+    Boni rechnet einer, der grössere: ob Familien- und Arealbonus zusammen
+    gelten, sagt die Bauordnung von Kloten nicht; was der zweite brächte,
+    steht als Chance mit Zahl da. Zahlen eines Projekts bekommen keinen
+    Bonus. Wo keine Bauordnung gelesen ist, rechnet kein Bonus von selbst;
+    setzt ihn jemand, steht er als Risiko da («nicht geprüft»). Der
+    Gewerbebonus steht nur da: CALC rechnet Wohnungen.
+    Neubrunnenstrasse 15 damit: 1'864 statt 1'695 m², Verkaufen CHF 4.47
+    statt 4.03 Mio., Vermieten CHF 9.93 statt 8.99 Mio., Empfehlung
+    CHF 8.93 statt 8.09 Mio.
   * **Die Tafel «Bauordnung»** zeigt Erlass und Stand mit dem Knopf zum
     Dokument, die Masse der Zone, je Bonus Artikel, Bedingung und ob er
     gerechnet ist, und die Nutzfläche Stufe um Stufe: Praxisformel, mit
@@ -212,8 +230,9 @@ Bauordnung nicht eingelesen ist, und zeigt keinen Bonus.
     ganzem Attika 2'000, Obergrenze 2'400; Tim rechnete 2'100. Die vier
     Studienaufträge zur Dietlikerstrasse 50 und 52 (1'572 m², mit
     Familienbonus) kamen auf 1'895 bis 2'058 m², die Obergrenze liegt dort
-    bei 1'997 m². Julians Formel bleibt die Rechnung; wer ein Projekt
-    kennt, trägt dessen Nutzfläche ein.
+    bei 1'997 m². Das Geschoss über den Vollgeschossen bleibt in der
+    Formel bei 0.66 und das Untergeschoss zählt nicht, bis Julian oder Tim
+    es anders sagen; wer ein Projekt kennt, trägt dessen Nutzfläche ein.
   * **Eine Gemeinde einlesen**: im ÖREB-Auszug eines Grundstücks der
     Gemeinde das Dokument der Bauordnung öffnen (Rechtsvorschriften zur
     Grundnutzung), die Tabelle der Grundmasse und die Artikel der Boni

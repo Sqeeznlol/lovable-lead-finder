@@ -792,18 +792,44 @@ describe('CALC YOU LATER: Anlegerrechnung Kloten und Familienbonus', () => {
     expect(m.gewinnJeM2).toBeNull();
   });
 
-  it('der Familienbonus hebt die Nutzfläche um 10 %, und die Bauordnung nennt den Artikel', () => {
-    const ohne = bewerten(kloten);
-    const mit = bewerten({ ...kloten, annahmen: { ...kloten.annahmen, familienBonus: 0.1 } });
-    expect(mit.neubau!.hnf).toBeCloseTo(ohne.neubau!.hnf * 1.1, 6);
-    // 1 000 × 1.0 ÷ 4 × 4.66 × 0.77 = 897.05 m²; 10 % davon sind 90 m².
-    expect(ohne.chancen).toContain('Familienbonus nicht gerechnet: 10 % mehr Ausnützung wären 90 m² mehr Nutzfläche (Art. 23).');
+  it('wo die Bauordnung ihn kennt, rechnet der Familienbonus von selbst mit: 10 % mehr Nutzfläche', () => {
+    // Julian, 2. Dezember: «unsere Formel dann auch anpassen mit den anderen, da muss auch das rein».
+    const mit = bewerten(kloten);
+    const ohne = bewerten({ ...kloten, annahmen: { ...kloten.annahmen, familieAus: true } });
+    // 1 000 × 1.0 ÷ 4 × 4.66 × 0.77 = 897.05 m²; mit Bonus 986.76 m².
+    expect(ohne.neubau!.hnf).toBeCloseTo(897.05, 6);
+    expect(mit.neubau!.hnf).toBeCloseTo(897.05 * 1.1, 6);
     expect(mit.chancen).toContain('Familienbonus gerechnet: 10 % mehr Nutzfläche (Art. 23); die Bedingungen stehen unter «Bauordnung».');
-    expect(ohne.bauordnung!.boni.find(x => x.titel === 'Familienwohnungen')!.stand).toBe('moeglich');
+    expect(ohne.chancen).toContain('Familienbonus nicht gerechnet: 10 % mehr Ausnützung wären 90 m² mehr Nutzfläche (Art. 23).');
     expect(mit.bauordnung!.boni.find(x => x.titel === 'Familienwohnungen')!.stand).toBe('gerechnet');
-    // Projektzahlen kennen ihren eigenen Bonus: dort zählt er nicht doppelt.
-    const projekt = bewerten({ ...kloten, annahmen: { ...kloten.annahmen, familienBonus: 0.1 }, hand: { projektHnf: 2000 } });
+    expect(ohne.bauordnung!.boni.find(x => x.titel === 'Familienwohnungen')!.stand).toBe('moeglich');
+    // Von Hand gesetzt gilt dasselbe; Projektzahlen kennen ihren eigenen Bonus, dort zählt er nicht dazu.
+    expect(bewerten({ ...kloten, annahmen: { ...kloten.annahmen, familienBonus: 0.1 } }).neubau!.hnf).toBeCloseTo(mit.neubau!.hnf, 6);
+    const projekt = bewerten({ ...kloten, hand: { projektHnf: 2000 } });
     expect(projekt.neubau!.hnf).toBe(2000);
+    expect(projekt.bauordnung!.boni.find(x => x.titel === 'Familienwohnungen')!.text).toBe('offen: Nutzfläche laut Projekt');
+    // Ausserhalb einer eingelesenen Bauordnung rechnet kein Bonus von selbst.
+    expect(bewerten({ ...kloten, umfeld: { gemeinde: 'Opfikon' } }).neubau!.hnf).toBeCloseTo(897.05, 6);
+  });
+
+  it('ab 3 000 m² zählt die Arealüberbauung auch für eine Parzelle; von zwei Boni rechnet einer', () => {
+    const gross: CalcEingabe = { ...kloten, grundlage: { ...kloten.grundlage, flaeche: 3804 } };
+    const basis = 3804 / 4 * 4.66 * 0.77;
+    // Familien- und Arealbonus je 10 %: gerechnet sind 10 %, nicht 21 %. Ob beide gelten, sagt die Bauordnung nicht.
+    const o = bewerten(gross);
+    expect(o.neubau!.hnf).toBeCloseTo(basis * 1.1, 6);
+    expect(o.bauordnung!.boni.map(x => `${x.titel}: ${x.text}`)).toEqual(['Familienwohnungen: gerechnet', 'Arealüberbauung: nicht zusätzlich gerechnet']);
+    expect(o.chancen).toContain('Familien- und Arealbonus zusammen wären 341 m² mehr Nutzfläche: gerechnet ist einer, ob beide zusammen gelten, sagt die Bauordnung nicht.');
+    // Ohne Familienbonus zählt der Arealbonus, mit Artikel.
+    const areal = bewerten({ ...gross, annahmen: { ...gross.annahmen, familieAus: true } });
+    expect(areal.neubau!.hnf).toBeCloseTo(basis * 1.1, 6);
+    expect(areal.chancen).toContain("Arealüberbauung gerechnet: 10 % mehr Nutzfläche (Art. 39 bis 41), das Grundstück misst 3'804 m².");
+    expect(areal.bauordnung!.stufen[1]).toMatchObject({ titel: 'mit Arealbonus (+10 %)', gerechnet: true });
+    // Zwei Parzellen zusammen über 3 000 m²: derselbe Massstab wie bei einer.
+    const z = bewerten({ ...kloten, grundlage: { ...kloten.grundlage, flaeche: 1889 }, nachbarn: [{ egrid: 'CH000000000077', nummer: '77', flaeche: 1500, zone: w4, gebaeude: [] }] }).zusammen!;
+    expect(z.bonus).toBe(0);
+    expect(z.hnf).toBeCloseTo(3389 / 4 * 4.66 * 0.77 * 1.1, 6);
+    expect(z.chancen![0]).toBe("Mit Parzelle 77 sind es 3'389 m²: eine Arealüberbauung wäre möglich. Gerechnet ist der Familienbonus; ob beide Boni zusammen gelten, sagt die Bauordnung nicht.");
   });
 
   it('wo die Bauordnung nicht gelesen ist, steht der Familienbonus als Risiko da', () => {
@@ -832,6 +858,8 @@ describe('CALC YOU LATER: was die Bauordnung zulässt (Neubrunnenstrasse 15, Klo
     umfeld: { gemeinde: 'Kloten', land: { m: 2171, q25: 2027, q75: 2460 }, zuerichKm: 8 },
   };
   const o = bewerten(e);
+  // Was Julian am 2. Dezember auf der Seite sah, bevor der Familienbonus von selbst mitrechnete.
+  const ohne = bewerten({ ...e, annahmen: { ...e.annahmen, familieAus: true } });
 
   it('nennt den Erlass, die Masse der Zone und die Boni mit Artikel', () => {
     const b = o.bauordnung!;
@@ -839,13 +867,13 @@ describe('CALC YOU LATER: was die Bauordnung zulässt (Neubrunnenstrasse 15, Klo
     expect(b.titel).toBe('Bau- und Zonenordnung der Stadt Kloten vom 15. Juni 2013');
     expect(b.url).toBe('https://oerebdocs.zh.ch/getDoc?docid=5484');
     expect(b.masse.map(x => `${x.titel} ${x.wert}`)).toEqual(['Ausnützung 100 %', 'Vollgeschosse 4', 'Dachgeschosse, anrechenbar 1', 'Attikageschoss 1', 'Untergeschosse, anrechenbar 1', 'Gebäudehöhe 14.7 m']);
-    expect(b.boni.map(x => `${x.titel} ${x.artikel} ${x.stand}`)).toEqual(['Familienwohnungen Art. 23 moeglich', 'Arealüberbauung Art. 39 bis 41 nicht']);
+    expect(b.boni.map(x => `${x.titel} ${x.artikel} ${x.stand}`)).toEqual(['Familienwohnungen Art. 23 gerechnet', 'Arealüberbauung Art. 39 bis 41 nicht']);
     // Der Zonenplan des Kantons sagt dasselbe wie die Bauordnung.
     expect(b.abweichungen).toEqual([]);
   });
 
   it('zeigt Stufe um Stufe, warum Tim auf 2 100 m² kommt und die Formel auf 1 695', () => {
-    const s = o.bauordnung!.stufen;
+    const s = ohne.bauordnung!.stufen;
     // 1 889 × 1.0 ÷ 4 = 472.25 m² je Vollgeschoss. Formel: × 4.66 × 0.77 = 1 694.5.
     expect(s[0]).toMatchObject({ titel: 'Praxisformel', gerechnet: true });
     expect(s[0].hnf).toBeCloseTo(1694.527, 2);
@@ -853,24 +881,30 @@ describe('CALC YOU LATER: was die Bauordnung zulässt (Neubrunnenstrasse 15, Klo
     expect(s.slice(1, 4).map(x => Math.round(x.hnf))).toEqual([1864, 2000, 2400]);
     // Die Studien an der Dietlikerstrasse: 1.21 bis 1.31 m² je m² Land.
     expect([Math.round(s[4].hnf), Math.round(s[4].bis!)]).toEqual([2286, 2475]);
-    expect(o.chancen).toContain('Die Bauordnung lässt mehr zu, als gerechnet ist: bis 2’400 m² Nutzfläche statt 1’695 m²; Stufe um Stufe unter «Bauordnung».'.replace(/’/g, "'"));
-    // Mit Familienbonus gerechnet, wandert die Marke auf die zweite Stufe.
-    const mit = bewerten({ ...e, annahmen: { ...e.annahmen, familienBonus: 0.1 } }).bauordnung!.stufen;
-    expect(mit.map(x => !!x.gerechnet)).toEqual([false, true, false, false, false]);
+    expect(ohne.chancen).toContain("Die Bauordnung lässt mehr zu, als gerechnet ist: bis 2'400 m² Nutzfläche statt 1'695 m²; Stufe um Stufe unter «Bauordnung».");
+    // Seit der Familienbonus von selbst mitrechnet, steht die Marke auf der zweiten Stufe: 1 864 m².
+    expect(o.bauordnung!.stufen.map(x => !!x.gerechnet)).toEqual([false, true, false, false, false]);
+    expect(o.neubau!.hnf).toBeCloseTo(1694.527 * 1.1, 2);
+    expect(o.chancen).toContain("Die Bauordnung lässt mehr zu, als gerechnet ist: bis 2'400 m² Nutzfläche statt 1'864 m²; Stufe um Stufe unter «Bauordnung».");
   });
 
   it('misst den Landwert am Markt, der den Preis bestimmt: beim Vermieten dessen Landwert', () => {
-    expect(o.massgebend).toBe('miete');
+    expect(ohne.massgebend).toBe('miete');
     // Dieselben Zahlen wie auf der Seite: Verkaufen CHF 4.03 Mio. (2 130 je m², im Rahmen des Bezahlten),
     // Vermieten CHF 8.99 Mio. (4 760 je m², mehr als das Doppelte), Bestand CHF 6.95 Mio.; Empfehlung 8.09 Mio.
-    expect(Math.round(o.neubau!.landwert)).toBe(4_032_576);
-    expect(Math.round(o.neubau!.jeM2 / 10) * 10).toBe(2130);
-    expect(Math.round(o.neubauMiete!.landwert)).toBe(8_990_982);
-    expect(o.empfehlung).toBe(8_090_000);
-    expect(o.risiken.some(r => /^Der Landwert von CHF 4.760 je m² aus dem Neubau zum Vermieten liegt deutlich über dem, was in Kloten für Bauland bezahlt wird \(Median CHF 2.171\): Miete, Rendite und Baukosten prüfen\.$/.test(r))).toBe(true);
-    expect(o.chancen.some(c => c.startsWith('Der Landwert'))).toBe(false);
+    expect(Math.round(ohne.neubau!.landwert)).toBe(4_032_576);
+    expect(Math.round(ohne.neubau!.jeM2 / 10) * 10).toBe(2130);
+    expect(Math.round(ohne.neubauMiete!.landwert)).toBe(8_990_982);
+    expect(ohne.empfehlung).toBe(8_090_000);
+    // Mit dem Familienbonus in der Formel: 1 864 m², Verkaufen 4.47 Mio., Vermieten 9.93 Mio., Empfehlung 8.93 Mio.
+    expect(Math.round(o.neubau!.landwert)).toBe(4_471_459);
+    expect(Math.round(o.neubauMiete!.landwert)).toBe(9_925_705);
+    expect(o.empfehlung).toBe(8_930_000);
+    expect(o.risiken).toContain("Der Landwert von CHF 5'250 je m² aus dem Neubau zum Vermieten liegt deutlich über dem, was in Kloten für Bauland bezahlt wird (Median CHF 2'171): Miete, Rendite und Baukosten prüfen.");
+    expect(ohne.risiken.some(r => /^Der Landwert von CHF 4.760 je m² aus dem Neubau zum Vermieten liegt deutlich über dem, was in Kloten für Bauland bezahlt wird \(Median CHF 2.171\): Miete, Rendite und Baukosten prüfen\.$/.test(r))).toBe(true);
+    expect(ohne.chancen.some(c => c.startsWith('Der Landwert'))).toBe(false);
     // Drei Zehntel mehr Rendite: 762 537 ÷ 0.031 − 762 537 ÷ 0.034 = 2.17 Mio. weniger.
-    expect(o.risiken).toContain('Der Preis hängt an der Rendite des Anlegers: bei 3.4 statt 3.1 % bleiben CHF 2.17 Mio. weniger für das Land.');
+    expect(ohne.risiken).toContain('Der Preis hängt an der Rendite des Anlegers: bei 3.4 statt 3.1 % bleiben CHF 2.17 Mio. weniger für das Land.');
   });
 });
 
@@ -912,8 +946,8 @@ describe('CALC YOU LATER: Nachbarn mit der Anlegerrechnung', () => {
     const z = o.zusammen!;
     expect(z.projektHand).toBe(true);
     expect(z.hnf).toBe(2000);
-    // Allein rechnet diese Parzelle weiter mit ihrer Formel.
-    expect(o.neubau!.hnf).toBeCloseTo(739 / 4 * 4.66 * 0.77, 6);
+    // Allein rechnet diese Parzelle weiter mit ihrer Formel (mit dem Familienbonus der Bauordnung).
+    expect(o.neubau!.hnf).toBeCloseTo(739 / 4 * 4.66 * 0.77 * 1.1, 6);
     expect(z.lohnt).toBe(true);
     const [p52, p50] = z.parzellen!;
     // Gleiche Zone: der Preis je m² Land ist für beide derselbe.

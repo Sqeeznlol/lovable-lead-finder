@@ -83,6 +83,8 @@ export interface CalcAnnahmen extends Annahmen {
    * in ihrer Bauordnung (bzo.ts; Kloten: Art. 23); ein Mensch setzt ihn.
    */
   familienBonus?: number;
+  /** Der Familienbonus ist abgeschaltet, auch wo die Bauordnung ihn kennt (sonst rechnet er dort von selbst mit). */
+  familieAus?: boolean;
 }
 
 /** Julian, 2. Dezember: so viel Fläche je Familienwohnung (4.5 Zimmer), optimiert gebaut. */
@@ -718,7 +720,7 @@ function bauordnungLesen(o: {
   if (z.areal > 0) boni.push({
     titel: 'Arealüberbauung', prozent: z.areal, artikel: b.artikel.areal ?? '', bedingung: `ab ${m2(b.arealMin ?? 0)} Arealfläche`,
     stand: o.areal > 0 ? 'gerechnet' : arealOk ? 'moeglich' : 'nicht',
-    text: o.areal > 0 ? 'gerechnet' : arealOk ? 'möglich, nicht gerechnet' : `nicht erfüllt: ${m2(o.flaeche)}`,
+    text: o.areal > 0 ? 'gerechnet' : arealOk ? (o.familie > 0 ? 'nicht zusätzlich gerechnet' : 'möglich, nicht gerechnet') : `nicht erfüllt: ${m2(o.flaeche)}`,
   });
   if (z.gewerbe > 0) boni.push({
     titel: 'Gewerbe', prozent: z.gewerbe, artikel: b.artikel.gewerbe ?? '', bedingung: b.gewerbeBedingung ?? '', stand: 'moeglich', text: 'nicht gerechnet: CALC rechnet Wohnungen',
@@ -770,16 +772,25 @@ export function bewerten(e: CalcEingabe): Bewertung {
   const projekt = projektZaehlt(e.projekt) ? e.projekt : null;
   // Zahlen eines Projekts von Hand gehen allem vor: sie stammen aus den Plänen.
   const handHnf = pos(e.hand.projektHnf), handKosten = pos(e.hand.projektBaukosten);
-  // Der Familienbonus hebt die Ausnützung, also die Nutzfläche der Formel; Projektzahlen kennen ihren eigenen Wert.
-  const familie = pos(a.familienBonus) ? Math.min(0.5, a.familienBonus!) : 0;
   // Das gemeinsame Projekt mehrerer Parzellen rechnet ohne Nachbarn und mit deren Summe als Nutzfläche (arealGerechnet gesetzt).
   const imProjekt = e.arealGerechnet !== undefined;
   // Stammt die Nutzfläche aus einem Projekt statt aus der Formel, ist kein Bonus der Bauordnung «gerechnet».
   const fest = imProjekt ? !!pos(e.hand.projektHnfZusammen) : !!handHnf || !!projekt;
-  const formelHnf = (praxis?.hnf ?? (studie.rechenbar ? studie.hnfNeu : geliehen ?? 0)) * (1 + familie);
+  // Die Boni der Bauordnung gehören in die Formel (2. Dezember, Julian: «unsere Formel dann auch anpassen mit den
+  // anderen, da muss auch das rein»). Wo die Bauordnung gelesen ist und die Zone ihn kennt, rechnet der Familienbonus
+  // von selbst mit; «familieAus» schaltet ihn ab. Wo nichts gelesen ist, gilt er nur, wenn ihn jemand setzt.
+  // Die Arealüberbauung zählt ab der Arealfläche der Bauordnung auch für eine einzelne Parzelle.
+  // Projektzahlen kennen ihren eigenen Wert: auf sie kommt kein Bonus.
+  const bzo = bzoFuer(e.kanton, u.gemeinde), bzoZ = bzoZone(bzo, zone?.abkuerzung);
+  const familie = pos(a.familienBonus) ? Math.min(0.5, a.familienBonus!) : !a.familieAus && bzoZ && bzoZ.familie > 0 ? bzoZ.familie : 0;
+  const arealSelbst = !imProjekt && bzoZ && bzoZ.areal > 0 && bzo!.arealMin && bauzone >= bzo!.arealMin ? bzoZ.areal : 0;
+  // Ob zwei Boni zusammen gelten, sagt eine Bauordnung selten (Kloten sagt es nicht): gerechnet wird der grössere,
+  // der andere steht als Chance da.
+  const bonusFormel = Math.max(familie, arealSelbst);
+  const formelHnf = (praxis?.hnf ?? (studie.rechenbar ? studie.hnfNeu : geliehen ?? 0)) * (1 + bonusFormel);
   const rechenbar = !!handHnf || !!projekt || !!praxis || studie.rechenbar || geliehen != null;
   const hnf = handHnf ?? (projekt ? projekt.wohnflaeche : formelHnf);
-  const gf = handHnf || projekt ? hnf / a.hnfFaktor : (praxis ? praxis.hnf / a.hnfFaktor : studie.rechenbar ? studie.gfNeu : (geliehen ?? 0) / a.hnfFaktor) * (1 + familie);
+  const gf = handHnf || projekt ? hnf / a.hnfFaktor : (praxis ? praxis.hnf / a.hnfFaktor : studie.rechenbar ? studie.gfNeu : (geliehen ?? 0) / a.hnfFaktor) * (1 + bonusFormel);
   const wohnungenNeu = !handHnf && projekt && projekt.wohnungen ? projekt.wohnungen : Math.floor(hnf / a.wohnungM2);
 
   // ---- Neubau: was für das Land bleibt
@@ -928,8 +939,15 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const hnfOhneBonus = hnf + teile.reduce((s, t) => s + t.hnf, 0);
     // Zahlen eines gemeinsamen Projekts gehen vor; sie kennen ihren eigenen Bonus.
     const handZ = pos(e.hand.projektHnfZusammen);
-    const bonus = !handZ && flaecheZ >= a.arealMin ? a.arealBonus : 0;
-    const hnfZ = handZ ?? hnfOhneBonus * (1 + bonus);
+    const areal = !handZ && flaecheZ >= a.arealMin ? a.arealBonus : 0;
+    // Wie bei einer Parzelle zählt ein Bonus, der grössere. Jeder Teil trägt schon seinen eigenen: der wird
+    // herausgerechnet, dann gilt für alle die Stufe des Projekts.
+    const stufe = Math.max(familie, areal);
+    const ohne = (x: number, drin: number) => x / (1 + drin);
+    const hnfZ = handZ ?? (fest ? hnf * (1 + areal) : ohne(hnf, bonusFormel) * (1 + Math.max(stufe, bonusFormel)))
+      + teile.reduce((s, t) => s + ohne(t.hnf, t.geliehen ? (fest ? 0 : bonusFormel) : familie) * (1 + stufe), 0);
+    // Der Arealbonus, soweit er über den Familienbonus hinaus zählt.
+    const bonus = areal > familie ? areal : 0;
     const abbruchZ = abbruch + teile.reduce((s, t) => s + t.gfBestand * a.abbruch, 0);
     // Die ganze Kalkulation als ein Projekt (2. Dezember, Julian: «wenn ich das anwähle,
     // muss die gesamte CALC dann wieder stimmen»): alle Grundstücke, alle Häuser, die
@@ -989,13 +1007,20 @@ export function bewerten(e: CalcEingabe): Bewertung {
   // ---- Chancen und Risiken: jeder Satz mit seiner Zahl
   const chancen: string[] = [], risiken: string[] = [];
   // Was die Bauordnung sagt, steht in ihrer eigenen Tafel (bauordnung); hier nur, was es in Zahlen heisst.
-  const bauordnung = bauordnungLesen({ kanton: e.kanton, gemeinde: u.gemeinde, zone, flaeche: bauzone, praxis, a, familie: fest ? 0 : familie, areal: e.arealGerechnet ?? 0, hnf, fest, recht: e.recht ?? null });
+  const familieZaehlt = !fest && familie > 0 && familie >= arealSelbst, arealZaehlt = !fest && arealSelbst > familie;
+  const bauordnung = bauordnungLesen({
+    kanton: e.kanton, gemeinde: u.gemeinde, zone, flaeche: bauzone, praxis, a, hnf, fest, recht: e.recht ?? null,
+    familie: familieZaehlt ? familie : 0, areal: imProjekt ? e.arealGerechnet ?? 0 : arealZaehlt ? arealSelbst : 0,
+  });
   const bonusFamilie = bauordnung?.boni.find(x => x.titel === 'Familienwohnungen');
-  if (fest) { /* Projektzahlen kennen ihren eigenen Bonus: dazu sagt die Formel nichts. */ }
-  else if (familie && bonusFamilie) chancen.push(`Familienbonus gerechnet: ${prozent(familie)} % mehr Nutzfläche (${bonusFamilie.artikel}); die Bedingungen stehen unter «Bauordnung».`);
-  else if (familie && bauordnung?.eingelesen) risiken.push(`Familienbonus gerechnet (${prozent(familie)} % mehr Nutzfläche): die Zone ${bauordnung.kuerzel ?? ''} kennt ihn laut Bauordnung nicht.`);
-  else if (familie) risiken.push(`Familienbonus gerechnet (${prozent(familie)} % mehr Nutzfläche): ob die Bauordnung von ${ort} ihn kennt, ist nicht geprüft.`);
-  else if (bonusFamilie && praxis) chancen.push(`Familienbonus nicht gerechnet: ${prozent(bonusFamilie.prozent)} % mehr Ausnützung wären ${m2(praxis.hnf * bonusFamilie.prozent)} mehr Nutzfläche (${bonusFamilie.artikel}).`);
+  if (arealZaehlt) chancen.push(`Arealüberbauung gerechnet: ${prozent(arealSelbst)} % mehr Nutzfläche (${bzo!.artikel.areal}), das Grundstück misst ${m2(bauzone)}.`);
+  if (!fest && familie > 0 && arealSelbst > 0 && praxis) {
+    chancen.push(`Familien- und Arealbonus zusammen wären ${m2(praxis.hnf * Math.min(familie, arealSelbst))} mehr Nutzfläche: gerechnet ist einer, ob beide zusammen gelten, sagt die Bauordnung nicht.`);
+  }
+  if (familieZaehlt && bonusFamilie) chancen.push(`Familienbonus gerechnet: ${prozent(familie)} % mehr Nutzfläche (${bonusFamilie.artikel}); die Bedingungen stehen unter «Bauordnung».`);
+  else if (familieZaehlt && bauordnung?.eingelesen) risiken.push(`Familienbonus gerechnet (${prozent(familie)} % mehr Nutzfläche): die Zone ${bauordnung.kuerzel ?? ''} kennt ihn laut Bauordnung nicht.`);
+  else if (familieZaehlt) risiken.push(`Familienbonus gerechnet (${prozent(familie)} % mehr Nutzfläche): ob die Bauordnung von ${ort} ihn kennt, ist nicht geprüft.`);
+  else if (!fest && !familie && bonusFamilie && praxis) chancen.push(`Familienbonus nicht gerechnet: ${prozent(bonusFamilie.prozent)} % mehr Ausnützung wären ${m2(praxis.hnf * bonusFamilie.prozent)} mehr Nutzfläche (${bonusFamilie.artikel}).`);
   if (bauordnung?.fassung === 'anders') {
     risiken.push(`Laut ÖREB-Kataster gilt für dieses Grundstück «${bauordnung.rechtskraft!.map(v => v.titel).join('», «')}»; eingelesen ist die Fassung vom ${bauordnung.stand}: die Bauordnung neu einlesen.`);
   }
@@ -1108,6 +1133,9 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const wer = parzellenText(zusammen.teile);
     const areal = zusammen.bonus > 0 ? `, mit Arealüberbauung (+${prozent(zusammen.bonus)} % ab ${m2(a.arealMin)})` : '';
     const vorC = chancen.length, vorR = risiken.length;
+    if (!zusammen.projektHand && familie > 0 && zusammen.flaeche >= a.arealMin && a.arealBonus > 0 && zusammen.bonus === 0) {
+      chancen.push(`Mit ${wer} sind es ${m2(zusammen.flaeche)}: eine Arealüberbauung wäre möglich. Gerechnet ist der Familienbonus; ob beide Boni zusammen gelten, sagt die Bauordnung nicht.`);
+    }
     if (zusammen.projektHand) chancen.push(`Mit ${wer} als ein Projekt, gerechnet mit dessen Nutzfläche von Hand: ${m2(zusammen.hnf)}; die Formel ergäbe ${m2(zusammen.hnfOhneBonus)}.`);
     if (zusammen.lohnt) {
       chancen.push(`Mit ${wer} als ein Projekt${areal}: ${chf(zusammen.mehr)} mehr als alle Parzellen einzeln, geteilt nach Nutzfläche; für diese Parzelle ${chf(zusammen.fuerUns - (wert ?? 0))} mehr.`);

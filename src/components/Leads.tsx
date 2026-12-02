@@ -165,7 +165,8 @@ export function Leads() {
                       onClick={e => { if (!(e.target as HTMLElement).closest('a, button')) setOffenId(l.id); }}>
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={() => setOffenId(l.id)}>{l.name}</button>
+                        {/* 44 px hoch: seit echte Leads in der Liste stehen, mass «Reiter prüfen» hier auf dem iPhone zu kleine Tippflächen (2. Dezember). */}
+                        <button type="button" className="inline-flex min-h-11 items-center text-left font-medium underline-offset-4 hover:underline" onClick={() => setOffenId(l.id)}>{l.name}</button>
                         {a.prioritaet === 'heiss' && <Marke art="heiss">heiss</Marke>}
                         {a.kaufangebot === true && <Marke art="violett">Kaufangebot</Marke>}
                         {a.prioritaet === 'warm' && <Marke art="violett">warm</Marke>}
@@ -176,10 +177,10 @@ export function Leads() {
                       <div className="text-sm">{l.adresse ?? '–'}{a.flaeche ? ` · ${a.flaeche} m²` : ''}{a.zone ? ` · ${a.zone}` : ''}{wohnungText(a.wohnung) ? ` · Wohnung ${wohnungText(a.wohnung)}` : ''}{bodenText(a) ? <span className="font-medium"> · {bodenText(a)}</span> : null}</div>
                       {(() => { const s = naechsterSchritt(l); return s ? <div className={`text-sm ${s.jetzt ? 'font-medium' : 'text-muted-foreground'}`}>{s.kurz}: {s.titel}{s.jetzt ? ' – fällig' : ` ab ${s.faellig.toLocaleDateString('de-CH')}`}</div> : null; })()}
                       {antwort && <div className="text-sm text-muted-foreground">{antwort}</div>}
-                      <div className="flex flex-wrap gap-x-4 text-sm">
+                      <div className="flex flex-wrap items-center gap-x-4 text-sm">
                         {/* Angerufen wird mit dem Knopf «Anrufen»; die Nummer steht nur zum Lesen da, nicht als zweiter Weg zum selben. */}
                         {l.telefon && <span className="tabular-nums">{l.telefon}</span>}
-                        {l.email && <a className="underline underline-offset-2" href={`mailto:${l.email}`}>{l.email}</a>}
+                        {l.email && <a className="inline-flex min-h-11 items-center break-all underline underline-offset-2" href={`mailto:${l.email}`}>{l.email}</a>}
                         <span className="text-muted-foreground">{new Date(l.erstellt_am).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}</span>
                       </div>
                     </div>

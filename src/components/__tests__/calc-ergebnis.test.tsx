@@ -34,14 +34,14 @@ describe('CALC: das Ergebnis', () => {
     const sichtbar = document.body.cloneNode(true) as HTMLElement;
     sichtbar.querySelectorAll('details').forEach(d => d.remove());
     const wie_oft = (text: string) => sichtbar.textContent!.split(text).length - 1;
-    for (const zahl of ['CHF 4.03 Mio.', 'CHF 6.95 Mio.', 'CHF 19.06 Mio.', 'CHF 24.6 Mio.']) expect(wie_oft(zahl), zahl).toBe(1);
+    for (const zahl of ['CHF 4.47 Mio.', 'CHF 6.95 Mio.', 'CHF 20.97 Mio.', 'CHF 27.06 Mio.']) expect(wie_oft(zahl), zahl).toBe(1);
     // Der Wert, der den Preis bestimmt, steht im Satz oben und bei seinem Weg.
-    expect(wie_oft('CHF 8.99 Mio.')).toBe(2);
+    expect(wie_oft('CHF 9.93 Mio.')).toBe(2);
     // Die Kacheln zeigen nur, was für jeden Weg gilt: keine Kachel «Landwert» oder «Gewinn» mehr.
     expect(screen.queryByText('Landwert')).toBeNull();
     expect(screen.getAllByRole('term').slice(0, 4).map(x => x.textContent)).toEqual(['Grundstück', 'Mögliche Hauptnutzfläche', 'Kubatur', 'Wohnungen']);
     // Neben jedem Landwert steht, was er je m² Grundstück heisst, und was in der Gemeinde bezahlt wird.
-    expect(document.body.textContent).toContain("CHF 4'760 je m² Grundstück");
+    expect(document.body.textContent).toContain("CHF 5'250 je m² Grundstück");
     expect(document.body.textContent).toContain("Bezahlt wird für Bauland in der Gemeinde CHF 2'171 je m²");
   });
 
@@ -53,7 +53,9 @@ describe('CALC: das Ergebnis', () => {
     expect(document.body.textContent).toContain('Art. 23: mehr als die Hälfte der Wohnungen hat mindestens 4 Zimmer');
     expect(document.body.textContent).toContain("nicht erfüllt: 1'889 m²");
     const stufen = within(screen.getByText('Nutzfläche, Stufe um Stufe').parentElement!).getAllByRole('listitem').map(x => x.textContent!);
-    expect(stufen[0]).toMatch(/^Praxisformel · gerechnet1'695 m²/);
+    expect(stufen[0]).toMatch(/^Praxisformel1'695 m²/);
+    // Der Familienbonus rechnet in Kloten von selbst mit: die zweite Stufe ist die gerechnete.
+    expect(stufen[1]).toMatch(/^mit Familienbonus \(\+10 %\) · gerechnet1'864 m²/);
     expect(stufen[3]).toMatch(/Obergrenze2'400 m²/);
     expect(stufen[4]).toMatch(/^in Projekten erreicht2'286 bis 2'475 m²/);
   });
