@@ -33,6 +33,11 @@ describe('Die Ausschreibung zum Projekt', () => {
     // Die Nummern einer zweiten Strasse gehören nicht zur ersten.
     expect(strasseUndNummern('Zürichstrasse 63/65 und Betpurstrasse 2/4')).toEqual({ strasse: 'zürichstrasse', nummern: ['63', '65'] });
     expect(strasseUndNummern('Felsenburgstrasse 7, 9, 11 und Seestrasse 13')!.nummern).toEqual(['7', '9', '11']);
+    // Wiederholt das Gesuch die eigene Strasse, ist sie keine fremde (Kilchberg, BP-ZH01-0000055886).
+    expect(strasseUndNummern('Musterweg 9 und Musterweg 11 (Inventarobjekt-Nr. 1)')).toEqual({ strasse: 'musterweg', nummern: ['9', '11'] });
+    expect(strasseUndNummern('Musterstr. 9 / Musterstrasse 11a')!.nummern).toEqual(['9', '11a']);
+    expect(strasseUndNummern('See 3 und Seeb 5')!.nummern).toEqual(['3']);
+    expect(nenntAdresse(gesuch({ adresse: 'Musterweg 9 und Musterweg 11 (Inventarobjekt-Nr. 1)' }), ['Musterweg 11'])).toBe(true);
     expect(strasseUndNummern('Dorfstr. 7')).toEqual({ strasse: 'dorfstrasse', nummern: ['7'] });
     // Ohne Hausnummer gibt es nichts zu vergleichen.
     expect(strasseUndNummern('Hagenholzstrasse')).toBeNull();

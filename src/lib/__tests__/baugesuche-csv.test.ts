@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { csvLesen, egridAusRegister, registerSchluessel } from '../../../tools/baugesuche_laden';
 
@@ -42,5 +45,26 @@ describe('Baugesuche: ältere Gesuche ohne den Dienst des Bundes', () => {
     const lader = readFileSync('tools/baugesuche_laden.ts', 'utf8');
     expect(lader).toMatch(/strasse && !ohneBund \? await verorten\(adresse\)/);
     expect(lader).toMatch(/writeFileSync\(`\$\{aus\}\.absage`/);
+  });
+
+  // Unter «set -e» brach schon die Zuweisung ab, wenn psql scheiterte: der Lauf wurde rot, ohne Grund im Protokoll.
+  it('lässt sich das älteste Gesuch nicht nachsehen, nennt der Schritt den Grund', () => {
+    const ablauf = readFileSync('.github/workflows/baugesuche.yml', 'utf8');
+    const zeilen = ablauf.match(/^ +BIS="\$\(psql [^\n]*\n +case "\$BIS" in [^\n]*$/m);
+    expect(zeilen).not.toBeNull();
+    const ordner = mkdtempSync(join(tmpdir(), 'bis-'));
+    try {
+      // psql wie bei einer Datenbank, die nicht antwortet: Meldung nach stderr, Status 2.
+      writeFileSync(join(ordner, 'psql'), '#!/bin/bash\necho "keine Verbindung" >&2\nexit 2\n', { mode: 0o755 });
+      const lauf = spawnSync('bash', ['-c', `set -euo pipefail\n${zeilen![0]}\necho weiter`], {
+        env: { ...process.env, PATH: `${ordner}:${process.env.PATH}`, DB: 'postgresql://niemand@127.0.0.1:1/x' },
+        encoding: 'utf8',
+      });
+      expect(lauf.stdout).toBe('Das älteste geladene Gesuch liess sich nicht nachsehen.\n');
+      expect(lauf.stderr).toBe('');
+      expect(lauf.status).toBe(1);
+    } finally {
+      rmSync(ordner, { recursive: true });
+    }
   });
 });

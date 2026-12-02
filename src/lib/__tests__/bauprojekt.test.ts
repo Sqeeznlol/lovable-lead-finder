@@ -237,6 +237,28 @@ describe('Parzelle 6425 in Kloten: bewilligtes Projekt, Vermieten bestimmt den P
     const gemischt = bewerten({ ...p6425, projekt: null, hand: { projektHnf: 1500 }, nachbarn: [{ ...nachbar, projekt: null }] }).zusammen!;
     expect(gemischt.hnf).toBeCloseTo(1500 + 1900 / 4 * 4.66 * 0.77 * 1.1, 6);
   });
+
+  it('gemischt ab 3 000 m²: beim Arealbonus steht, dass er nicht auf dem Projekt liegt', () => {
+    const nachbar = { egrid: 'CH000000006424', nummer: '6424', flaeche: 1900, zone: w4, gebaeude: [] };
+    const ohneFamilie = { ...p6425, annahmen: { ...p6425.annahmen, familieAus: true } };
+    const zeile = (x: ReturnType<typeof bewerten>) => x.herkunft.flatMap(h => h.zeilen).find(r => r.titel === 'Nutzfläche zusammen')!.quelle;
+    const formel = 1900 / 4 * 4.66 * 0.77;
+    const b = bewerten({ ...ohneFamilie, nachbarn: [nachbar] }), z = b.zusammen!;
+    expect(z.bonus).toBe(0.1);
+    expect(z.hnfOhneBonus).toBeCloseTo(1451 + formel, 6);
+    expect(z.hnf).toBeCloseTo(1451 + formel * 1.1, 6);
+    expect(zeile(b)).toMatch(/^Summe je Parzelle, \+10 % Arealüberbauung ab 3.000 m², nicht auf Parzellen mit eigenem Projekt$/);
+    expect(z.chancen!.join('\n')).toMatch(/als ein Projekt, mit Arealüberbauung \(\+10 % ab 3.000 m², nicht auf Parzellen mit eigenem Projekt\): CHF/);
+    // Ebenso, wenn der Nachbar sein Projekt hat und diese Parzelle nach Formel rechnet.
+    const anders = bewerten({ ...ohneFamilie, projekt: null, nachbarn: [{ ...nachbar, projekt: projektAus([d49, garage]) }] });
+    expect(anders.zusammen!.hnf).toBeCloseTo(anders.neubau!.hnf * 1.1 + 1580, 6);
+    expect(zeile(anders)).toMatch(/nicht auf Parzellen mit eigenem Projekt$/);
+    // Rechnen alle nach Formel, liegt der Bonus auf der ganzen Summe: kein Zusatz.
+    const alle = bewerten({ ...ohneFamilie, projekt: null, nachbarn: [nachbar] });
+    expect(alle.zusammen!.hnf).toBeCloseTo(alle.zusammen!.hnfOhneBonus * 1.1, 6);
+    expect(zeile(alle)).toMatch(/^Summe je Parzelle, \+10 % Arealüberbauung ab 3.000 m²$/);
+    expect(alle.zusammen!.chancen!.join('\n')).toMatch(/mit Arealüberbauung \(\+10 % ab 3.000 m²\): CHF/);
+  });
 });
 
 describe('Publikation im Amtsblatt nur bis zum Ablauf', () => {

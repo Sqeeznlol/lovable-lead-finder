@@ -97,4 +97,18 @@ describe('CALC: das Ergebnis', () => {
     expect(document.body.textContent).toContain('Kaufpreisempfehlung CHF');
     expect(document.body.textContent).not.toContain('NaN');
   });
+
+  it('gemischtes Projekt ab der Arealfläche: bei der Summe steht, worauf der Arealbonus nicht liegt', () => {
+    const nachbar = { egrid: 'CH357008770511', nummer: '2055', flaeche: 1500, zone: w4, gebaeude: [] };
+    const ohneFamilie = { ...neubrunnen, annahmen: { ...neubrunnen.annahmen, familieAus: true }, nachbarn: [nachbar] };
+    const hand = bewerten({ ...ohneFamilie, hand: { projektHnf: 2100 } });
+    // 2 100 m² von Hand bleiben, der Nachbar nach Formel bekommt den Bonus: nicht 10 % auf die Summe.
+    expect(hand.zusammen!.hnf).toBeCloseTo(2100 + 1500 / 4 * 4.66 * 0.77 * 1.1, 6);
+    const erste = render(<Ergebnis b={hand} annahmen={ohneFamilie.annahmen} />);
+    expect(erste.container.textContent).toContain('Summe der Parzellen, +10 % Arealüberbauung, nicht auf Parzellen mit eigenem ProjektKubatur');
+    erste.unmount();
+    // Beide nach Formel: der Bonus liegt auf der ganzen Summe, kein Zusatz.
+    const zweite = zeigen(ohneFamilie);
+    expect(zweite.container.textContent).toContain('Summe der Parzellen, +10 % ArealüberbauungKubatur');
+  });
 });

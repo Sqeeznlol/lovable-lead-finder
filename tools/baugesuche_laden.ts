@@ -14,6 +14,7 @@
 // Der Bund nennt für seine Dienste 40 Abfragen je Minute und verlangt für Mengen den Download (Allgemeine
 // Nutzungsbedingungen der BGDI, Ziffer 2.3, gelesen am 2. Dezember). Vier Jahre Gesuche wären rund 80'000 Abfragen.
 import { parallel } from '../src/lib/parallel';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { adresseWaehlen } from '../src/lib/adresswahl';
 import { adressSuche } from '../src/lib/adresssuche';
@@ -47,8 +48,14 @@ export function csvLesen(text: string, trenn = ','): string[][] {
 
 const csvFeld = (v: string | null) => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`);
 
-/** Wie oft der Bund gefragt wurde und wie oft er abgelehnt oder nicht geantwortet hat. */
-export const bund = { gefragt: 0, abgelehnt: 0 };
+/**
+ * Wie oft der Bund gefragt wurde und wie oft er abgelehnt oder nicht geantwortet hat; dazu, wie viele Adressen
+ * verortet wurden und bei wie vielen nach einer Absage EGRID oder Nachbarn fehlen. Abfragen allein sagen das nicht:
+ * die Adresssuche fragt zwei Quellen, und lehnt eine ab, während die andere trifft, fehlt nichts.
+ */
+export const bund = { gefragt: 0, abgelehnt: 0, adressen: 0, betroffen: 0 };
+/** Die Adresse, für die gerade gefragt wird (sechs laufen zugleich): ob bei ihr eine Absage vorkam. */
+const beiAdresse = new AsyncLocalStorage<{ absage: boolean }>();
 const absage = (r: Response | null) => !r || r.status === 403 || r.status === 429 || r.status >= 500;
 async function json(url: string) {
   bund.gefragt++;
@@ -56,7 +63,7 @@ async function json(url: string) {
   // Eine Absage sieht sonst aus wie «keine Parzelle gefunden», und das Gesuch stünde still ohne EGRID da:
   // einmal nach kurzer Pause wiederholen, dann zählen. Am Schluss entscheidet die Zahl.
   if (absage(r)) { await new Promise(f => setTimeout(f, 2000)); r = await fetch(url, { headers: KENNUNG }).catch(() => null); }
-  if (absage(r)) bund.abgelehnt++;
+  if (absage(r)) { bund.abgelehnt++; const a = beiAdresse.getStore(); if (a) a.absage = true; }
   return r?.ok ? r.json() : null;
 }
 
@@ -101,6 +108,26 @@ async function egridZurAdresse(adresse: string): Promise<string | null> {
   return p ? egridAmPunkt(p.e, p.n) : null;
 }
 
+/** EGRID und Nachbarn einer Adresse. Betroffen ist sie, wenn der Bund abgelehnt hat und danach etwas fehlt. */
+export function verorteAdresse(adresse: string): Promise<{ egrid: string | null; nb: string[] }> {
+  return beiAdresse.run({ absage: false }, async () => {
+    let r = { egrid: null as string | null, nb: [] as string[] };
+    try {
+      const egrid = await egridZurAdresse(adresse);
+      r = { egrid, nb: egrid ? await nachbarn(egrid) : [] };
+    } catch { /* ohne EGRID bleibt die Parzellennummer */ }
+    bund.adressen++;
+    if (beiAdresse.getStore()!.absage && (!r.egrid || !r.nb.length)) bund.betroffen++;
+    return r;
+  });
+}
+
+/**
+ * Rot wird der Lauf, wenn der Bund oft abgelehnt hat und deshalb bei mindestens einer Adresse etwas fehlt, oder wenn
+ * es bei jeder Adresse fehlt (ein völliger Ausfall an einem Tag mit zwei Adressen sind nur vier Abfragen).
+ */
+export const zuVieleAbsagen = (b = bund) => b.betroffen > 0 && (b.abgelehnt > Math.max(5, b.gefragt * 0.02) || b.betroffen === b.adressen);
+
 export async function nachbarn(egrid: string): Promise<string[]> {
   const f = new URLSearchParams({ layer: 'ch.kantone.cadastralwebmap-farbe', searchField: 'egris_egrid', searchText: egrid,
     contains: 'false', returnGeometry: 'true', geometryFormat: 'geojson', sr: '2056' });
@@ -136,12 +163,7 @@ if (istHaupt) {
   // nacheinander über eine Stunde.
   const merk = new Map<string, Promise<{ egrid: string | null; nb: string[] }>>();
   const verorten = (adresse: string) => {
-    if (!merk.has(adresse)) merk.set(adresse, (async () => {
-      try {
-        const egrid = await egridZurAdresse(adresse);
-        return { egrid, nb: egrid ? await nachbarn(egrid) : [] };
-      } catch { return { egrid: null, nb: [] }; }  // ohne EGRID bleibt die Parzellennummer
-    })());
+    if (!merk.has(adresse)) merk.set(adresse, verorteAdresse(adresse));
     return merk.get(adresse)!;
   };
   await parallel(neu, 6, async z => {
@@ -169,8 +191,9 @@ if (istHaupt) {
   console.log(`Abfragen an den Bund: ${bund.gefragt}, davon abgelehnt oder ohne Antwort: ${bund.abgelehnt}`);
   // Mit Absagen fehlen EGRID, ohne dass ein Fehler käme. Geladen wird trotzdem (der nächste Lauf fragt für dieselben
   // Tage noch einmal); der Ablauf wird am Schluss rot, damit es jemand sieht.
-  if (bund.abgelehnt > Math.max(5, bund.gefragt * 0.02)) {
-    const satz = `Der Bund hat ${bund.abgelehnt} von ${bund.gefragt} Abfragen abgelehnt oder nicht beantwortet: diesen Gesuchen fehlt die EGRID.`;
+  console.log(`Adressen verortet: ${bund.adressen}, davon nach einer Absage ohne EGRID oder ohne Nachbarn: ${bund.betroffen}`);
+  if (zuVieleAbsagen()) {
+    const satz = `Der Bund hat ${bund.abgelehnt} von ${bund.gefragt} Abfragen abgelehnt oder nicht beantwortet: bei ${bund.betroffen} von ${bund.adressen} Adressen fehlen danach EGRID oder Nachbarn.`;
     console.log(satz);
     writeFileSync(`${aus}.absage`, satz + '\n');
   }

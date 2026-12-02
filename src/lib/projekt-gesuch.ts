@@ -31,8 +31,10 @@ export function strasseUndNummern(adresse: string | null | undefined): { strasse
   // Bemerkung; was danach steht, sind nicht mehr Nummern dieser Strasse. Zwischen den Nummern einer Strasse
   // stehen in den Zürcher Ausschreibungen nur «und», «bis», «sowie» und «Nr.». Ohne Rückwärtsblick, damit auch
   // ein älteres Safari den Ausdruck liest.
-  const fremd = /[^a-zà-ÿ\d](?!(?:und|bis|sowie|nr)(?![a-zà-ÿ]))[a-zà-ÿ]{2,}/i.exec(m[2]);
-  const eigene = fremd ? m[2].slice(0, fremd.index) : m[2];
+  // «Im Wiesental 9 und Im Wiesental 11»: die wiederholte eigene Strasse ist keine fremde (nur als ganzes Wort).
+  const zahlen = ` ${norm(m[2])} `.split(` ${norm(m[1])} `).join(' ');
+  const fremd = /[^a-zà-ÿ\d](?!(?:und|bis|sowie|nr)(?![a-zà-ÿ]))[a-zà-ÿ]{2,}/i.exec(zahlen);
+  const eigene = fremd ? zahlen.slice(0, fremd.index) : zahlen;
   // «57 - 73» und «57–73» sind ein Bereich. Gerade und ungerade Nummern liegen sich gegenüber: sind beide Enden
   // gerade oder beide ungerade, zählt nur diese Strassenseite (Hausen am Albis, «Jakob-Zürrer-Strasse 1-29
   // (ungerade Nummern)»: gegenüber stehen andere Projekte im Register). Sonst jede Nummer.

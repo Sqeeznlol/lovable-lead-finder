@@ -1188,9 +1188,12 @@ export function bewerten(e: CalcEingabe): Bewertung {
   if (!projekt && praxis && studie.rechenbar && studie.begrenzt === 'huelle' && studie.hnfNeu < praxis.hnf * 0.9) {
     risiken.push(`Mit ${de(a.grenzabstand, 1)} m Grenzabstand rundum haben nur ${m2(studie.hnfNeu)} Nutzfläche Platz; gerechnet ist nach der Praxisformel mit ${m2(praxis.hnf)}.`);
   }
+  // Zahlen eines Projekts tragen keinen Arealbonus: rechnet eine Parzelle mit ihrem Projekt, steht beim Bonus, worauf
+  // er nicht liegt (2. Dezember: «Summe je Parzelle, +10 %» stand bei 3'326 m², die Summe mal 1.10 wären 3'471 m²).
+  const arealNicht = zusammen && (fest || zusammen.teile.some(t => t.fest)) ? ', nicht auf Parzellen mit eigenem Projekt' : '';
   if (zusammen) {
     const wer = parzellenText(zusammen.teile);
-    const areal = zusammen.bonus > 0 ? `, mit Arealüberbauung (+${prozent(zusammen.bonus)} % ab ${m2(a.arealMin)})` : '';
+    const areal = zusammen.bonus > 0 ? `, mit Arealüberbauung (+${prozent(zusammen.bonus)} % ab ${m2(a.arealMin)}${arealNicht})` : '';
     const vorC = chancen.length, vorR = risiken.length;
     // Rechnen alle Parzellen mit ihrem Projekt, ist kein Bonus gerechnet: der Satz zum Familienbonus gilt dann nicht.
     const alleProjekt = !zusammen.projektHand && fest && zusammen.teile.every(t => t.fest);
@@ -1302,7 +1305,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
     ...(zusammen?.parzellen ? [{ titel: 'Parzellen im Projekt', zeilen: [
       { titel: 'Land zusammen', wert: m2(zusammen.flaeche), art: 'amtlich' as const, quelle: 'Amtliche Vermessung, alle Parzellen' },
       { titel: 'Nutzfläche zusammen', wert: m2(zusammen.hnf), art: (zusammen.projektHand ? 'annahme' : 'berechnet') as Posten['art'],
-        quelle: zusammen.projektHand ? 'laut Projekt, von Hand' : `Summe je Parzelle${zusammen.bonus > 0 ? `, +${prozent(zusammen.bonus)} % Arealüberbauung ab ${m2(a.arealMin)}` : ''}` },
+        quelle: zusammen.projektHand ? 'laut Projekt, von Hand' : `Summe je Parzelle${zusammen.bonus > 0 ? `, +${prozent(zusammen.bonus)} % Arealüberbauung ab ${m2(a.arealMin)}${arealNicht}` : ''}` },
       { titel: 'Wert des Landes als ein Projekt', wert: chf(zusammen.landwert), art: 'berechnet' as const, quelle: 'dieselbe Rechnung für alle Parzellen zusammen, die höchste Bewertung zählt' },
       ...zusammen.parzellen.map(x => ({
         titel: x.nummer ? `Parzelle ${x.nummer}` : x.diese ? 'Diese Parzelle' : 'Nachbarparzelle', wert: chf(x.wertProjekt), art: 'berechnet' as const,

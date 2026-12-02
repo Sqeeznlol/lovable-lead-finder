@@ -212,7 +212,7 @@ jobs:
             unzip -o -q /tmp/zh.zip gebaeude_batiment_edificio.csv eingang_entree_entrata.csv -d /tmp/gwr
             python3 -I tools/baugesuche_register.py /tmp/gwr /tmp/register.tsv | tee -a "$GITHUB_STEP_SUMMARY"
             # Nur, was vor dem ältesten geladenen Gesuch liegt: ein zweiter Lauf lädt nichts mehr.
-            BIS="$(psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "set statement_timeout = '30s'" -c "select coalesce(min(publiziert_am), current_date) from public.baugesuch where quelle = 'zh-statistik'" 2>/dev/null)"
+            BIS="$(psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "set statement_timeout = '30s'" -c "select coalesce(min(publiziert_am), current_date) from public.baugesuch where quelle = 'zh-statistik'" 2>/dev/null)" || true
             case "$BIS" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "Das älteste geladene Gesuch liess sich nicht nachsehen."; exit 1;; esac
             echo "Geladen wird, was vor dem $BIS publiziert ist." | tee -a "$GITHUB_STEP_SUMMARY"
             export REGISTER=/tmp/register.tsv OHNE_BUND=ja BIS
@@ -337,7 +337,7 @@ jobs:
       - name: Der Bund hat Abfragen abgelehnt
         if: steps.laden.outputs.absage == 'ja'
         run: |
-          echo "Der Bund hat beim Verorten zu viele Abfragen abgelehnt oder nicht beantwortet (Zahlen im Schritt «Laden, ergänzen, abgleichen»): einem Teil der Gesuche fehlt die EGRID. Der nächste Lauf fragt für dieselben Tage noch einmal." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Der Bund hat beim Verorten zu viele Abfragen abgelehnt oder nicht beantwortet (Zahlen im Schritt «Laden, ergänzen, abgleichen»): einem Teil der Gesuche fehlen EGRID oder Nachbarn. Der nächste Lauf fragt für dieselben Tage noch einmal." | tee -a "$GITHUB_STEP_SUMMARY"
           exit 1
 
       - name: Amtsblattportal fehlgeschlagen
