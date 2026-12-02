@@ -258,6 +258,8 @@ export interface Zusammen {
   /** Nutzfläche je m² Land der Hauptparzelle -- gesetzt, wenn ein Nachbar damit gerechnet ist. */
   dichte?: number | null;
   flaeche: number; hnfOhneBonus: number; bonus: number; hnf: number; abbruch: number;
+  /** Worauf der gerechnete Arealbonus nicht liegt, als Zusatz zum Bonus; null, wenn er auf der ganzen Summe liegt. Ältere Entwürfe kennen das nicht. */
+  bonusNicht?: string | null;
   /** Was das Land aller Parzellen als ein Projekt wert ist. */
   landwert: number;
   /** Was die Nachbarn zusammen allein wert sind. */
@@ -824,10 +826,13 @@ export function bewerten(e: CalcEingabe): Bewertung {
   // Ob zwei Boni zusammen gelten, sagt eine Bauordnung selten (Kloten sagt es nicht): gerechnet wird der grössere,
   // der andere steht als Chance da.
   const bonusFormel = Math.max(familie, arealSelbst);
-  const formelHnf = (praxis?.hnf ?? (studie.rechenbar ? studie.hnfNeu : geliehen ?? 0)) * (1 + bonusFormel);
+  // Die geliehene Dichte trägt den Bonus der Hauptparzelle schon (Projekt oder Formel): auf sie kommt keiner obendrauf,
+  // auch nicht im Wert des Nachbarn allein (sonst stand er mit dem Bonus über den Knopf zweimal da, und das gemeinsame
+  // Projekt war «weniger wert als die Parzellen einzeln»).
+  const formelHnf = geliehen ?? (praxis?.hnf ?? (studie.rechenbar ? studie.hnfNeu : 0)) * (1 + bonusFormel);
   const rechenbar = !!handHnf || !!projekt || !!praxis || studie.rechenbar || geliehen != null;
   const hnf = handHnf ?? (projekt ? projekt.wohnflaeche : formelHnf);
-  const gf = handHnf || projekt ? hnf / a.hnfFaktor : (praxis ? praxis.hnf / a.hnfFaktor : studie.rechenbar ? studie.gfNeu : (geliehen ?? 0) / a.hnfFaktor) * (1 + bonusFormel);
+  const gf = handHnf || projekt || geliehen != null ? hnf / a.hnfFaktor : (praxis ? praxis.hnf / a.hnfFaktor : studie.rechenbar ? studie.gfNeu : 0) * (1 + bonusFormel);
   const wohnungenNeu = !handHnf && projekt && projekt.wohnungen ? projekt.wohnungen : Math.floor(hnf / a.wohnungM2);
 
   // ---- Neubau: was für das Land bleibt
@@ -1002,8 +1007,18 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const alleFest = !handZ && fest && teile.every(t => t.fest);
     // Rechnet keine Parzelle nach Formel (Projekte und Nachbarn mit der Dichte eines Projekts), zählt kein Bonus.
     const ohneFormel = !handZ && fest && teile.every(starr);
+    // Ein Nachbar mit eigenem Projekt zählt mit dessen Wohnfläche, nicht mit der geliehenen Dichte: der Titel der
+    // Nutzfläche nennt dann beides («Nachbarn mit dessen Dichte» stand über 4'234 m², in denen 1'580 m² aus dem
+    // Register stecken; mit der Dichte wären es 2'286 m²).
+    const auchFest = teile.some(t => t.fest);
     // Der Arealbonus, soweit er über den Familienbonus hinaus zählt.
     const bonus = areal > familie && !ohneFormel ? areal : 0;
+    // Worauf der Bonus nicht liegt, steht bei ihm, aus denselben Teilen, die «starr» nennt: Parzellen mit eigenem
+    // Projekt und, neben einem Projekt, Nachbarn mit dessen Dichte (2. Dezember: «+10 %, nicht auf Parzellen mit
+    // eigenem Projekt» stand bei 3'921 m²; Parzelle 7 ohne Projekt trug auch keinen, nach dem Satz wären es 4'041 m²).
+    const mitDichte = teile.filter(t => !t.fest && starr(t));
+    const bonusNicht = bonus > 0 && (fest || teile.some(t => t.fest))
+      ? `nicht auf Parzellen mit eigenem Projekt${mitDichte.length ? ` und nicht auf ${parzellenText(mitDichte)} mit der Dichte des Projekts` : ''}` : null;
     const abbruchZ = abbruch + teile.reduce((s, t) => s + t.gfBestand * a.abbruch, 0);
     // Die ganze Kalkulation als ein Projekt (2. Dezember, Julian: «wenn ich das anwähle,
     // muss die gesamte CALC dann wieder stimmen»): alle Grundstücke, alle Häuser, die
@@ -1014,9 +1029,9 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const gesamt = bewerten({
       ...e, nachbarn: [], projekt: null, projektNachbarn: undefined, dichte: undefined, arealGerechnet: bonus, bestandFest: haeuser.length ? bestandSumme(haeuser) : null,
       festTitel: alleFest ? (handHnf ? 'Projekte aller Parzellen' : 'Bewilligte Projekte aller Parzellen')
-        : ohneFormel ? 'Projekt dieser Parzelle, Nachbarn mit dessen Dichte' : null,
+        : ohneFormel ? (auchFest ? 'Projekte der Parzellen, Nachbarn ohne Ziffer mit der Dichte dieser Parzelle' : 'Projekt dieser Parzelle, Nachbarn mit dessen Dichte') : null,
       festText: alleFest ? (handHnf ? 'diese Parzelle von Hand, die übrigen laut Gebäuderegister' : null)
-        : ohneFormel ? 'Nachbarn ohne eigene Ziffer rechnen mit der Dichte des Projekts, eine Annahme' : null,
+        : ohneFormel ? `${auchFest ? 'Projekte der Nachbarn laut Gebäuderegister; ' : ''}Nachbarn ohne eigene Ziffer rechnen mit der Dichte des Projekts${auchFest ? ' dieser Parzelle' : ''}, eine Annahme` : null,
       grundlage: { ...g, flaeche: flaecheZ, bebaubarM2: null, bauzoneM2: null, gebaeude: [...g.gebaeude, ...nachbarn.flatMap(n => n.gebaeude)] },
       hand: { az: e.hand.az, vollgeschosse: e.hand.vollgeschosse, vergleiche: e.hand.vergleiche, kaeufe: e.hand.kaeufe, projektHnf: hnfZ, projektHnfZusammen: handZ, projektBaukosten: e.hand.projektBaukostenZusammen ?? null },
     });
@@ -1038,7 +1053,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
     zusammen = {
       teile: teile.map(t => ({ egrid: t.egrid, nummer: t.nummer, flaeche: t.flaeche, hnf: t.hnf, geliehen: t.geliehen, wertAllein: t.wertAllein, ...(t.fest ? { fest: true } : {}) })),
       parzellen, dichte: teile.some(t => t.geliehen) ? dichte : null,
-      flaeche: flaecheZ, hnfOhneBonus, bonus, hnf: hnfZ, abbruch: abbruchZ,
+      flaeche: flaecheZ, hnfOhneBonus, bonus, bonusNicht, hnf: hnfZ, abbruch: abbruchZ,
       landwert, nachbarWert, fuerUns: parzellen[0].wertProjekt, mehr, lohnt, spielraum: landwert - nachbarWert,
       projektHand: !!handZ, angebotWert, empfehlung: runden(angebotWert), gesamt,
     };
@@ -1198,7 +1213,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
   }
   // Zahlen eines Projekts tragen keinen Arealbonus: rechnet eine Parzelle mit ihrem Projekt, steht beim Bonus, worauf
   // er nicht liegt (2. Dezember: «Summe je Parzelle, +10 %» stand bei 3'326 m², die Summe mal 1.10 wären 3'471 m²).
-  const arealNicht = zusammen && (fest || zusammen.teile.some(t => t.fest)) ? ', nicht auf Parzellen mit eigenem Projekt' : '';
+  const arealNicht = zusammen?.bonusNicht ? `, ${zusammen.bonusNicht}` : '';
   if (zusammen) {
     const wer = parzellenText(zusammen.teile);
     const areal = zusammen.bonus > 0 ? `, mit Arealüberbauung (+${prozent(zusammen.bonus)} % ab ${m2(a.arealMin)}${arealNicht})` : '';
@@ -1222,10 +1237,10 @@ export function bewerten(e: CalcEingabe): Bewertung {
       risiken.push(`Mit ${wer} als ein Projekt ist das Land ${chf(-zusammen.mehr)} weniger wert als die Parzellen einzeln: jede zählt mit ihrem eigenen Wert.`);
     }
     // Baukosten von Hand gehören zum Projekt dieser Parzelle. Das gemeinsame Projekt kennt nur seine eigenen
-    // («Baukosten des gemeinsamen Projekts»); ohne sie rechnet es alle Parzellen nach Formel, und der Vergleich
-    // mit den Parzellen einzeln hinkt (2. Dezember: so standen CHF 2.25 Mio. «mehr» da).
+    // («Baukosten des gemeinsamen Projekts»); ohne sie rechnet es alle Parzellen mit den Baukosten je m² der
+    // Annahmen, und der Vergleich mit den Parzellen einzeln hinkt (2. Dezember: so standen CHF 2.25 Mio. «mehr» da).
     if (handKosten && !pos(e.hand.projektBaukostenZusammen)) {
-      risiken.push(`Die Baukosten von Hand (${chf(handKosten)}) gelten für diese Parzelle allein. Das gemeinsame Projekt rechnet alle Parzellen mit den Baukosten der Formel: für den Vergleich die «Baukosten des gemeinsamen Projekts» eintragen.`);
+      risiken.push(`Die Baukosten von Hand (${chf(handKosten)}) gelten für diese Parzelle allein. Das gemeinsame Projekt rechnet ohne sie, mit den Baukosten je m² aus den Annahmen: für den Vergleich die «Baukosten des gemeinsamen Projekts» eintragen.`);
     }
     const ohne = zusammen.teile.filter(t => t.geliehen);
     if (ohne.length && zusammen.dichte) {

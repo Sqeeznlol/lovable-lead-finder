@@ -201,12 +201,16 @@ Gegenprüfung der Kalkulation fand, was seither gilt:
     gemeinsamen Projekts gilt für die Parzellen, die nach Formel rechnen.
     Rechnet jede Parzelle mit einem Projekt, heisst die Nutzfläche
     «Projekte aller Parzellen», und kein Bonus steht als gerechnet da.
-    Liegt der Arealbonus nur auf einem Teil, steht bei ihm «nicht auf
-    Parzellen mit eigenem Projekt». Ein Nachbar ohne eigene Ziffer neben
-    einem Projekt rechnet mit dessen Dichte, wie sie ist: sie trägt den
-    Bonus des Projekts schon. Baukosten von Hand gehören zum Projekt der
-    einen Parzelle; mit Nachbarn rechnet das gemeinsame Projekt nach
-    Formel, bis jemand die «Baukosten des gemeinsamen Projekts» einträgt,
+    Liegt der Arealbonus nur auf einem Teil, steht bei ihm, worauf er
+    nicht liegt («nicht auf Parzellen mit eigenem Projekt und nicht auf
+    Parzelle 7 mit der Dichte des Projekts»); die Rechnung legt den Satz
+    zur Zahl (`zusammen.bonusNicht`), die Ansicht baut ihn nicht nach. Ein
+    Nachbar ohne eigene Ziffer rechnet mit der Dichte der Hauptparzelle,
+    wie sie ist, zusammen und allein: sie trägt deren Bonus schon (sonst
+    war das gemeinsame Projekt «weniger wert als die Parzellen einzeln»,
+    sobald der Familienbonus über den Knopf gesetzt war). Baukosten von Hand gehören zum Projekt der
+    einen Parzelle; mit Nachbarn rechnet das gemeinsame Projekt mit den
+    Baukosten je m² der Annahmen, bis jemand die «Baukosten des gemeinsamen Projekts» einträgt,
     und das steht als Risiko da.
   * **Familienbonus am Projekt gemessen.** Das Register nennt jede Wohnung
     mit Zimmern und Fläche. Art. 23 verlangt mehr als die Hälfte der

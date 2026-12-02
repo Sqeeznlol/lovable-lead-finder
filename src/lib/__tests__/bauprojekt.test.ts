@@ -256,14 +256,74 @@ describe('Parzelle 6425 in Kloten: bewilligtes Projekt, Vermieten bestimmt den P
     expect(f.hnf).toBeCloseTo(formel.neubau!.hnf * (1 + 1000 / 1206), 6);
   });
 
+  // Der Bonus über den Knopf («Familienbonus» aus und wieder an) gilt in jeder Zone, auch in der des Nachbarn. Die
+  // geliehene Dichte trägt ihn schon: auch allein rechnet der Nachbar ohne ihn obendrauf, sonst ist das gemeinsame
+  // Projekt «weniger wert als die Parzellen einzeln» (CHF 664'000, die es nicht gibt).
+  it('Familienbonus über den Knopf: der Nachbar ohne Ziffer zählt auch allein mit der Dichte, wie sie ist', () => {
+    const kern = { egrid: 'CH000000000007', nummer: '7', flaeche: 1000, zone: { ...w4, bezeichnung: 'Kernzone', abkuerzung: 'K', az: null }, gebaeude: [] };
+    const knopf = { ...p6425, annahmen: { ...p6425.annahmen, familienBonus: 0.1 } };
+    const ohne = bewerten({ ...p6425, nachbarn: [kern] }).zusammen!;
+    const z = bewerten({ ...knopf, nachbarn: [kern] }).zusammen!;
+    expect(z.teile[0].hnf).toBeCloseTo(1000 * 1451 / 1206, 6);
+    expect(z.teile[0].wertAllein).toBeCloseTo(ohne.teile[0].wertAllein, 3);
+    expect(z.mehr).toBeCloseTo(0, 3);
+    expect(z.parzellen!.reduce((s, p) => s + p.wertProjekt, 0)).toBeCloseTo(z.landwert, 3);
+    expect(z.risiken!.join('\n')).not.toMatch(/weniger wert/);
+    expect(bewerten({ ...knopf, nachbarn: [{ ...kern, angebot: true }] }).empfehlung).toBe(13_170_000);
+    // Rechnet die Hauptparzelle nach Formel, trägt ihre Dichte den Bonus der Formel: auch dann nicht zweimal.
+    expect(bewerten({ ...knopf, projekt: null, nachbarn: [kern] }).zusammen!.mehr).toBeCloseTo(0, 3);
+  });
+
+  // Steht neben dem Nachbarn ohne Ziffer einer mit eigenem Projekt, zählt der mit seiner Wohnfläche aus dem Register,
+  // nicht mit der geliehenen Dichte: «Nachbarn mit dessen Dichte» stand über 4'234 m², in denen Parzelle 6424 mit
+  // 1'580 m² steckt (mit der Dichte des Projekts wären es 2'286 m²).
+  it('Nachbar ohne Ziffer und Nachbar mit eigenem Projekt: Titel und Text nennen beides', () => {
+    const kern = { egrid: 'CH000000000007', nummer: '7', flaeche: 1000, zone: { ...w4, bezeichnung: 'Kernzone', abkuerzung: 'K', az: null }, gebaeude: [] };
+    const nachbar = { egrid: 'CH000000006424', nummer: '6424', flaeche: 1900, zone: w4, gebaeude: [], projekt: projektAus([d49, garage]) };
+    const z = bewerten({ ...p6425, nachbarn: [kern, nachbar] }).zusammen!;
+    expect(z.teile.map(t => [t.geliehen, !!t.fest])).toEqual([[true, false], [false, true]]);
+    expect(z.hnf).toBeCloseTo(1451 + 1000 * 1451 / 1206 + 1580, 6);
+    expect(z.bonus).toBe(0);
+    const stufe = z.gesamt!.bauordnung!.stufen.find(x => x.gerechnet)!;
+    expect(stufe.titel).toBe('Projekte der Parzellen, Nachbarn ohne Ziffer mit der Dichte dieser Parzelle');
+    expect(stufe.text).toBe('Projekte der Nachbarn laut Gebäuderegister; Nachbarn ohne eigene Ziffer rechnen mit der Dichte des Projekts dieser Parzelle, eine Annahme');
+    // Ohne Nachbarn mit eigenem Projekt bleibt der Titel, wie er war.
+    expect(bewerten({ ...p6425, nachbarn: [kern] }).zusammen!.gesamt!.bauordnung!.stufen.find(x => x.gerechnet)!.titel).toBe('Projekt dieser Parzelle, Nachbarn mit dessen Dichte');
+  });
+
   it('Baukosten von Hand gelten für diese Parzelle allein: mit Nachbarn steht das als Risiko da', () => {
     const nachbar = { egrid: 'CH000000006424', nummer: '6424', flaeche: 1284, zone: w4, gebaeude: [], projekt: projektAus([d49, garage]) };
     const hand = { ...p6425, projekt: null, hand: { projektHnf: 1500, projektBaukosten: 12_000_000 } };
-    const satz = /Die Baukosten von Hand \(CHF 12 Mio\.\) gelten für diese Parzelle allein\. Das gemeinsame Projekt rechnet alle Parzellen mit den Baukosten der Formel: für den Vergleich die «Baukosten des gemeinsamen Projekts» eintragen\./;
+    const satz = /Die Baukosten von Hand \(CHF 12 Mio\.\) gelten für diese Parzelle allein\. Das gemeinsame Projekt rechnet ohne sie, mit den Baukosten je m² aus den Annahmen: für den Vergleich die «Baukosten des gemeinsamen Projekts» eintragen\./;
     expect(bewerten({ ...hand, nachbarn: [nachbar] }).zusammen!.risiken!.join('\n')).toMatch(satz);
     // Mit den Baukosten des gemeinsamen Projekts ist der Vergleich sauber, ohne Nachbarn gibt es nichts zu vergleichen.
     expect(bewerten({ ...hand, hand: { ...hand.hand, projektBaukostenZusammen: 25_000_000 }, nachbarn: [nachbar] }).zusammen!.risiken!.join('\n')).not.toMatch(satz);
     expect(bewerten(hand).risiken.join('\n')).not.toMatch(satz);
+  });
+
+  // Neben einem Projekt trägt auch der Nachbar ohne Ziffer keinen Arealbonus (er rechnet mit der Dichte des Projekts).
+  // Der Satz nannte nur die «Parzellen mit eigenem Projekt»: 3 921 m² standen da, nach dem Satz wären es 4 041 m².
+  it('Projekt, Nachbar ohne Ziffer und Nachbar nach Formel ab 3 000 m²: beim Arealbonus steht, auf welchen Parzellen er nicht liegt', () => {
+    const kern = { egrid: 'CH000000000007', nummer: '7', flaeche: 1000, zone: { ...w4, bezeichnung: 'Kernzone', abkuerzung: 'K', az: null }, gebaeude: [] };
+    const formelNachbar = { egrid: 'CH000000006424', nummer: '6424', flaeche: 1284, zone: w4, gebaeude: [] };
+    const ohneFamilie = { ...p6425, annahmen: { ...p6425.annahmen, familieAus: true } };
+    const zeile = (x: ReturnType<typeof bewerten>) => x.herkunft.flatMap(h => h.zeilen).find(r => r.titel === 'Nutzfläche zusammen')!.quelle;
+    const b = bewerten({ ...ohneFamilie, nachbarn: [kern, formelNachbar] }), z = b.zusammen!;
+    expect(z.flaeche).toBe(3490);
+    expect(z.bonus).toBe(0.1);
+    expect(z.hnf).toBeCloseTo(1451 + 1000 * 1451 / 1206 + 1284 / 4 * 4.66 * 0.77 * 1.1, 6);
+    const nicht = 'nicht auf Parzellen mit eigenem Projekt und nicht auf Parzelle 7 mit der Dichte des Projekts';
+    expect(z.bonusNicht).toBe(nicht);
+    expect(zeile(b)).toMatch(new RegExp(`^Summe je Parzelle, \\+10 % Arealüberbauung ab 3.000 m², ${nicht}$`));
+    expect(z.chancen!.join('\n')).toMatch(new RegExp(`Mit Parzellen 7 und 6424 als ein Projekt, mit Arealüberbauung \\(\\+10 % ab 3.000 m², ${nicht}\\): CHF`));
+    // Rechnet diese Parzelle nach Formel, trägt ihre Dichte den Bonus weiter: der Nachbar ohne Ziffer ist nicht ausgenommen.
+    const anders = bewerten({ ...ohneFamilie, projekt: null, nachbarn: [kern, { ...formelNachbar, flaeche: 1900, projekt: projektAus([d49, garage]) }] });
+    expect(anders.zusammen!.hnf).toBeCloseTo(anders.neubau!.hnf * (1 + 1000 / 1206) * 1.1 + 1580, 6);
+    expect(anders.zusammen!.bonusNicht).toBe('nicht auf Parzellen mit eigenem Projekt');
+    // Liegt der Bonus auf der ganzen Summe oder ist keiner gerechnet, steht kein Zusatz da.
+    expect(bewerten({ ...ohneFamilie, projekt: null, nachbarn: [formelNachbar, kern] }).zusammen!.bonusNicht).toBeNull();
+    const nurKern = bewerten({ ...ohneFamilie, nachbarn: [{ ...kern, flaeche: 2000 }] }).zusammen!;
+    expect([nurKern.flaeche, nurKern.bonus, nurKern.bonusNicht]).toEqual([3206, 0, null]);
   });
 
   it('gemischt ab 3 000 m²: beim Arealbonus steht, dass er nicht auf dem Projekt liegt', () => {

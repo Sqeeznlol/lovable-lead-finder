@@ -107,6 +107,19 @@ describe('CALC: das Ergebnis', () => {
     const erste = render(<Ergebnis b={hand} annahmen={ohneFamilie.annahmen} />);
     expect(erste.container.textContent).toContain('Summe der Parzellen, +10 % Arealüberbauung, nicht auf Parzellen mit eigenem ProjektKubatur');
     erste.unmount();
+    // Mit einem Nachbarn ohne Ziffer daneben: er rechnet mit der Dichte des Projekts und trägt den Bonus auch nicht.
+    const kern = { egrid: 'CH000000000007', nummer: '7', flaeche: 1000, zone: { ...w4, bezeichnung: 'Kernzone', abkuerzung: 'K', az: null }, gebaeude: [] };
+    const mitKern = bewerten({ ...ohneFamilie, hand: { projektHnf: 2100 }, nachbarn: [nachbar, kern] });
+    expect(mitKern.zusammen!.hnf).toBeCloseTo(2100 + 1500 / 4 * 4.66 * 0.77 * 1.1 + 1000 * 2100 / 1889, 6);
+    const dritte = render(<Ergebnis b={mitKern} annahmen={ohneFamilie.annahmen} />);
+    expect(dritte.container.textContent).toContain('Summe der Parzellen, +10 % Arealüberbauung, nicht auf Parzellen mit eigenem Projekt und nicht auf Parzelle 7 mit der Dichte des ProjektsKubatur');
+    dritte.unmount();
+    // Ein Entwurf von vor dem 2. Dezember kennt das Feld nicht: dort lag der Bonus auf der ganzen Summe, kein Zusatz.
+    const alt = JSON.parse(JSON.stringify(hand)) as typeof hand;
+    delete alt.zusammen!.bonusNicht;
+    const vierte = render(<Ergebnis b={alt} annahmen={ohneFamilie.annahmen} />);
+    expect(vierte.container.textContent).toContain('Summe der Parzellen, +10 % ArealüberbauungKubatur');
+    vierte.unmount();
     // Beide nach Formel: der Bonus liegt auf der ganzen Summe, kein Zusatz.
     const zweite = zeigen(ohneFamilie);
     expect(zweite.container.textContent).toContain('Summe der Parzellen, +10 % ArealüberbauungKubatur');
