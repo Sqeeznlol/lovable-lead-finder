@@ -715,3 +715,38 @@ describe('CALC YOU LATER: Toplage', () => {
     expect(CALC_ANNAHMEN.lage).toBeUndefined();
   });
 });
+
+// Julian, 2. Dezember, Dietlikerstrasse 52 in Kloten: «450 pro m² vermieten»,
+// «Investoren kaufen das zu 3.1 % Bruttorendite», «6500 Baukosten», «Gewinn 2500»,
+// dazu der Familienwohnungsbonus der BZO Kloten (Art. 23, +10 %).
+describe('CALC YOU LATER: Anlegerrechnung Kloten und Familienbonus', () => {
+  const kloten: CalcEingabe = { ...leer, umfeld: { gemeinde: 'Kloten' } };
+
+  it('rechnet je m² Nutzfläche 450 ÷ 3.1 % minus 6 500 Bau und 2 500 Gewinn', () => {
+    const m = bewerten(kloten).neubauMiete!;
+    expect(m.miete).toBeCloseTo(37.5, 6);
+    expect(m.rendite).toBe(0.031);
+    expect(m.baukostenJeM2).toBe(6500);
+    expect(m.gewinnJeM2).toBe(2500);
+    // 450 ÷ 0.031 = 14 516.13; minus 6 500 und 2 500 = 5 516.13 je m² Nutzfläche.
+    expect(m.landwert / m.hnf).toBeCloseTo(450 / 0.031 - 6500 - 2500, 6);
+    expect(m.mieteQuelle).toMatch(/Julian, 2\. Dezember/);
+  });
+
+  it('ausserhalb von Kloten bleibt die bisherige Rechnung', () => {
+    const m = bewerten(leer).neubauMiete!;
+    expect(m.rendite).toBe(0.04);
+    expect(m.gewinnJeM2).toBeNull();
+  });
+
+  it('der Familienbonus hebt die Nutzfläche um 10 %, und die BZO steht unter den Chancen', () => {
+    const ohne = bewerten(kloten);
+    const mit = bewerten({ ...kloten, annahmen: { ...kloten.annahmen, familienBonus: 0.1 } });
+    expect(mit.neubau!.hnf).toBeCloseTo(ohne.neubau!.hnf * 1.1, 6);
+    expect(ohne.chancen.join(' ')).toMatch(/BZO Kloten.*Art\. 23/);
+    expect(mit.chancen.join(' ')).toMatch(/Familienwohnungsbonus: 10 % mehr Nutzfläche/);
+    // Projektzahlen kennen ihren eigenen Bonus: dort zählt er nicht doppelt.
+    const projekt = bewerten({ ...kloten, annahmen: { ...kloten.annahmen, familienBonus: 0.1 }, hand: { projektHnf: 2000 } });
+    expect(projekt.neubau!.hnf).toBe(2000);
+  });
+});

@@ -63,7 +63,45 @@ export interface CalcAnnahmen extends Annahmen {
    * keine Toplage. Ein Mensch setzt ihn, Aurora rät nicht.
    */
   lage?: number;
+  /**
+   * Die Anlegerrechnung für Neubau zum Vermieten (Julian, 2. Dezember, am
+   * Beispiel Kloten): Mietwohnungen mit gutem Mix vermieten sich zu CHF 450
+   * je m² und Jahr, Anleger kaufen solche Neubauten zu 3.1 % Bruttorendite,
+   * dann Baukosten 6'500 und Gewinn 2'500 je m² Nutzfläche ab. Was bleibt,
+   * kann man dem Eigentümer für das Land bieten.
+   */
+  renditeNeubau?: number;
+  /** Miete im Neubau, CHF je m² und Jahr, wenn keine Inserate eingetragen sind; leer: Ort oder Statistik. */
+  mieteNeubauJahr?: number;
+  /** Gewinn je m² Nutzfläche beim Neubau zum Vermieten, fest statt in Prozent. */
+  gewinnMieteM2?: number;
+  /**
+   * Ausnützungsbonus für Familienwohnungen (0 bis 1), auf die Nutzfläche der
+   * Formel. Kloten, BZO Art. 23: +10 % der Grundziffer, wenn mehr als die
+   * Hälfte der Wohnungen mindestens 4 Zimmer hat und diese über 40 % der
+   * Nutzfläche ausmachen; nicht zusammen mit dem Gewerbebonus. Ob eine
+   * Gemeinde ihn kennt, steht in ihrer Bauordnung; ein Mensch setzt ihn.
+   */
+  familienBonus?: number;
 }
+
+/** Julian, 2. Dezember: so viel Fläche je Familienwohnung (4.5 Zimmer), optimiert gebaut. */
+export const FAMILIEN_WOHNUNG_M2 = 95;
+export const FAMILIEN_BONUS = 0.1;
+
+/**
+ * Was die Bauordnung einer Gemeinde an Boni auf die Ausnützung kennt,
+ * nachgelesen, nicht geraten. Kloten: BZO, Teilrevision 2022, Stand
+ * 9. Januar 2024 (kloten.ch, Dokument 7.1-1), Art. 22, 23 und 40.
+ */
+export const BZO_BONI: Record<string, { quelle: string; familie?: string; areal?: string; gewerbe?: string }> = {
+  kloten: {
+    quelle: 'BZO Kloten, Teilrevision 2022, Stand 9. Januar 2024',
+    familie: 'Art. 23: +10 % der Grundziffer (W2b bis W5, WG), wenn mehr als die Hälfte der Wohnungen mind. 4 Zimmer hat und diese über 40 % der Nutzfläche ausmachen; nicht zusammen mit dem Gewerbebonus',
+    areal: 'Art. 40: +10 % für eine Arealüberbauung',
+    gewerbe: 'Art. 22: in WG2 und WG3 +20 %, in WG4 und WG5 +10 %, wenn ein bis zwei Drittel der Fläche Gewerbe sind',
+  },
+};
 
 /**
  * Der Zuschlag, den der Knopf «Toplage» setzt (Julian, 22. November: «mach
@@ -100,6 +138,18 @@ export const CALC_ANNAHMEN: CalcAnnahmen = {
   // über Rendite oder über m² HNF ... 12000/m²». 12'000 von 16'700 Erlös
   // sind 71.9 %.
   bestandAnteilJung: 0.719,
+  familienBonus: 0,
+};
+
+/**
+ * Julians Anlegerrechnung je Ort (2. Dezember, Kloten, Projekt «WP90»):
+ * «Investoren kaufen das zu 3.1 % Bruttorendite», «450 pro m² vermieten»,
+ * «6500 Baukosten», «Gewinn 2500». Gilt nur, wo er sie genannt hat; sonst
+ * bleibt die Rechnung mit der Statistik, 6'500 mit Zuschlägen und 20 %
+ * Gewinn, ausser jemand setzt die Werte unter «Annahmen».
+ */
+export const ANLEGER_ORTE: Record<string, { mieteJahr: number; rendite: number; gewinnM2: number }> = {
+  kloten: { mieteJahr: 450, rendite: 0.031, gewinnM2: 2500 },
 };
 
 /** Ab diesem Baujahr hat ein Haus noch eine lange Lebensdauer (Tim, 20. November). */
@@ -380,6 +430,8 @@ export interface NeubauMiete {
   ertrag: number; wert: number;
   baukosten: number; baukostenJeM2: number; abbruch: number; gewinn: number;
   landwert: number; jeM2: number;
+  /** Rendite des Anlegers und fester Gewinn je m², wie gerechnet. */
+  rendite: number; gewinnJeM2: number | null;
 }
 
 export interface Bestand {
@@ -528,10 +580,12 @@ export function bewerten(e: CalcEingabe): Bewertung {
   const projekt = projektZaehlt(e.projekt) ? e.projekt : null;
   // Zahlen eines Projekts von Hand gehen allem vor: sie stammen aus den Plänen.
   const handHnf = pos(e.hand.projektHnf), handKosten = pos(e.hand.projektBaukosten);
-  const formelHnf = praxis?.hnf ?? (studie.rechenbar ? studie.hnfNeu : geliehen ?? 0);
+  // Der Familienbonus hebt die Ausnützung, also die Nutzfläche der Formel; Projektzahlen kennen ihren eigenen Wert.
+  const familie = pos(a.familienBonus) ? Math.min(0.5, a.familienBonus!) : 0;
+  const formelHnf = (praxis?.hnf ?? (studie.rechenbar ? studie.hnfNeu : geliehen ?? 0)) * (1 + familie);
   const rechenbar = !!handHnf || !!projekt || !!praxis || studie.rechenbar || geliehen != null;
   const hnf = handHnf ?? (projekt ? projekt.wohnflaeche : formelHnf);
-  const gf = handHnf || projekt ? hnf / a.hnfFaktor : praxis ? praxis.hnf / a.hnfFaktor : studie.rechenbar ? studie.gfNeu : (geliehen ?? 0) / a.hnfFaktor;
+  const gf = handHnf || projekt ? hnf / a.hnfFaktor : (praxis ? praxis.hnf / a.hnfFaktor : studie.rechenbar ? studie.gfNeu : (geliehen ?? 0) / a.hnfFaktor) * (1 + familie);
   const wohnungenNeu = !handHnf && projekt && projekt.wohnungen ? projekt.wohnungen : Math.floor(hnf / a.wohnungM2);
 
   // ---- Neubau: was für das Land bleibt
@@ -568,16 +622,27 @@ export function bewerten(e: CalcEingabe): Bewertung {
   let neubauMiete: NeubauMiete | null = null;
   const neuMiete = median((e.hand.vergleiche ?? []).filter(v => pos(v.flaeche) && pos(v.miete)).map(v => v.miete / v.flaeche));
   const neuStatistik = mieteStatistik(e.kanton, 9999);
-  if (rechenbar && pos(a.rendite) && (neuMiete || neuStatistik)) {
-    const miete = neuMiete ?? neuStatistik!.wert;
-    const ertrag = hnf * miete * 12, wert = ertrag / a.rendite;
+  // Im Kanton Zürich die Neubaumiete aus Julians Praxis; die Statistik kennt nur Durchschnitte aller neuen Wohnungen.
+  const anleger = ANLEGER_ORTE[(u.gemeinde ?? '').trim().toLowerCase()] ?? null;
+  const mieteJahr = pos(a.mieteNeubauJahr) ? a.mieteNeubauJahr! : anleger?.mieteJahr ?? null;
+  const gewinnM2 = pos(a.gewinnMieteM2) ? a.gewinnMieteM2! : anleger?.gewinnM2 ?? null;
+  const neuPraxis = mieteJahr ? mieteJahr / 12 : null;
+  const renditeNeu = pos(a.renditeNeubau) ? a.renditeNeubau! : anleger?.rendite ?? a.rendite;
+  // Julians Kette rechnet 6'500 ohne Zuschläge; ohne sie gelten Zuschläge und 20 % Gewinn wie bisher.
+  const kette = !!(anleger || gewinnM2);
+  if (rechenbar && pos(renditeNeu) && (neuMiete || neuPraxis || neuStatistik)) {
+    const miete = neuMiete ?? neuPraxis ?? neuStatistik!.wert;
+    const ertrag = hnf * miete * 12, wert = ertrag / renditeNeu;
     const vor = a.baukostenMiete * zuschlag;
-    const baukostenJeM2 = handKosten ? Math.round(handKosten / hnf) : Math.round(vor * (1 + kleinZuschlag(hnf * vor, a)) / 10) * 10;
-    const baukosten = handKosten ?? hnf * baukostenJeM2, gewinn = wert * a.marge;
+    const baukostenJeM2 = handKosten ? Math.round(handKosten / hnf)
+      : kette ? a.baukostenMiete : Math.round(vor * (1 + kleinZuschlag(hnf * vor, a)) / 10) * 10;
+    const baukosten = handKosten ?? hnf * baukostenJeM2;
+    const gewinn = gewinnM2 ? hnf * gewinnM2 : wert * a.marge;
     const landwert = wert - baukosten - abbruch - gewinn;
     neubauMiete = {
-      hnf, miete, mieteQuelle: neuMiete ? 'Median der eingetragenen Inserate' : neuStatistik!.text,
-      ertrag, wert, baukosten, baukostenJeM2, abbruch, gewinn, landwert, jeM2: flaeche ? landwert / flaeche : 0,
+      hnf, miete, mieteQuelle: neuMiete ? 'Median der eingetragenen Inserate'
+        : neuPraxis ? `Annahme: CHF ${de(mieteJahr!)} je m² und Jahr im Neubau mit gutem Wohnungsmix (${pos(a.mieteNeubauJahr) ? 'von Hand' : 'Julian, 2. Dezember'})` : neuStatistik!.text,
+      ertrag, wert, baukosten, baukostenJeM2, abbruch, gewinn, landwert, jeM2: flaeche ? landwert / flaeche : 0, rendite: renditeNeu, gewinnJeM2: gewinnM2,
     };
   }
 
@@ -702,6 +767,11 @@ export function bewerten(e: CalcEingabe): Bewertung {
 
   // ---- Chancen und Risiken: jeder Satz mit seiner Zahl
   const chancen: string[] = [], risiken: string[] = [];
+  // Was die Bauordnung der Gemeinde an Boni kennt (nachgelesen, BZO_BONI); gesetzt wird der Familienbonus von Hand.
+  const boni = BZO_BONI[(u.gemeinde ?? '').trim().toLowerCase()];
+  if (familie) chancen.push(`Familienwohnungsbonus: ${Math.round(familie * 100)} % mehr Nutzfläche gerechnet (Annahme)${boni?.familie ? `; ${boni.quelle}, ${boni.familie}` : ''}.`);
+  else if (boni?.familie) chancen.push(`${boni.quelle}, ${boni.familie}. Unter «Annahmen» mit «Familienbonus» rechnen.`);
+  if (boni?.gewerbe && !familie) chancen.push(`${boni.quelle}, ${boni.gewerbe}.`);
   if (lage) chancen.push(`Toplage: Verkaufspreis ${Math.round(lage * 100)} % über dem des Orts, CHF ${de(a.erloes)} statt ${de(e.annahmen.erloes)} je m² (Annahme).`);
   const jahr = e.jahr ?? new Date().getFullYear();
   const registerStand = e.projekt?.stand ? `, Stand ${e.projekt.stand}` : '';

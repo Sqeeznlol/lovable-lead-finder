@@ -186,11 +186,12 @@ export function Ergebnis({ b, annahmen, onErloes }: { b: Bewertung; annahmen: Ca
               <dl className="mt-3 space-y-1.5 text-sm">
                 <Zeile titel="Miete je m² und Monat" wert={`CHF ${de(m.miete, 2)}`} />
                 <Zeile titel="Mietertrag im Jahr" wert={chf(m.ertrag)} />
-                <Zeile titel={`Wert bei ${de(annahmen.rendite * 100, 1)} % Rendite`} wert={chf(m.wert)} />
+                <Zeile titel={`Wert bei ${de(m.rendite * 100, 1)} % Rendite`} wert={chf(m.wert)} />
                 <Zeile titel={`Baukosten, CHF ${de(m.baukostenJeM2)} je m²`} wert={chf(m.baukosten)} minus />
                 {m.abbruch > 0 && <Zeile titel="Abbruch" wert={chf(m.abbruch)} minus />}
-                <Zeile titel="Gewinn" wert={chf(m.gewinn)} minus />
+                <Zeile titel={m.gewinnJeM2 ? `Gewinn, CHF ${de(m.gewinnJeM2)} je m²` : 'Gewinn'} wert={chf(m.gewinn)} minus />
                 <Zeile titel="Bleibt für das Land" wert={mitZeichen(m.landwert)} fett />
+                {m.hnf > 0 && <Zeile titel="je m² Nutzfläche" wert={`CHF ${de(Math.round(m.landwert / m.hnf))}`} />}
               </dl>
               <p className="mt-2 text-xs text-muted-foreground">Miete: {m.mieteQuelle}.</p>
             </>

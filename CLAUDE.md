@@ -212,6 +212,16 @@ selber machen?»): Adresse in `.github/ausloesen/calc-anlegen` schreiben und
 pushen; der Ablauf «CALC anlegen» meldet sich mit dem Arbeitskonto an,
 rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
 
+  * Anlegerrechnung und Boni der Bauordnung (2. Dezember, Julian zur
+    Dietlikerstrasse 52 in Kloten): Neubau zum Vermieten = Miete ÷
+    Bruttorendite − Baukosten − Gewinn je m² Nutzfläche (Kloten: 450 je m²
+    und Jahr, 3.1 %, 6'500, 2'500; `ANLEGER_ORTE`). Der Familienwohnungsbonus
+    (+10 %, Knopf «Familienbonus», Wohnungen zu 95 m²) setzt ein Mensch.
+    Jede Gemeinde hat eine andere Bauordnung (Julian: «achte, dass überall
+    andere BZO ist»): Boni stehen nur in `BZO_BONI`, wenn ihre Bauordnung
+    gelesen ist, mit Artikel und Stand; Kloten: BZO Teilrevision 2022,
+    Art. 22, 23, 40. Die Studienaufträge zur Dietlikerstrasse 50-52 («HALO»)
+    kamen auf 107 bis 110 % Ausnützung (W4 100 % plus Familienbonus).
   * Comparis und Homegate werden nicht automatisch ausgelesen: beide
     verbieten es und sperren Programme aus (Wortlaut und Sperren am
     17. November nachgesehen, siehe Dokument). Die Seite öffnet die

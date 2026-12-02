@@ -16,7 +16,7 @@ import { adresseWaehlen, suchtext } from '@/lib/adresswahl';
 import type { Projekt } from '@/lib/bauprojekt';
 import { ProjektHinweis } from '@/components/ProjektHinweis';
 import { aufParzelle, useGesucheParzelle } from '@/components/BaugesucheParzelle';
-import { bewerten, CALC_ANNAHMEN, TOPLAGE, flaechenAnteil, ERLOES_ANNAHME, median, nachbarArt, type CalcAnnahmen, type CalcEingabe, type ErloesQuelle, type Kauf, type NachbarTeil, type Umfeld, type Vergleich, type VonHand } from '@/lib/calc';
+import { bewerten, CALC_ANNAHMEN, FAMILIEN_BONUS, FAMILIEN_WOHNUNG_M2, TOPLAGE, flaechenAnteil, ERLOES_ANNAHME, median, nachbarArt, type CalcAnnahmen, type CalcEingabe, type ErloesQuelle, type Kauf, type NachbarTeil, type Umfeld, type Vergleich, type VonHand } from '@/lib/calc';
 import { ERLOES_AMTLICH } from '@/lib/erloes-daten';
 import { ERLOES_ANGABEN } from '@/lib/erloes-angaben';
 import { angabePruefen, erloesHerleiten, quartierLaden, reihenLaden } from '@/lib/preis-herleitung';
@@ -463,6 +463,10 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
           <Zahl titel="Wohnungsgrösse" wert={annahmen.wohnungM2} einheit="m²" min={30} max={250} schritt={5} setWert={n => setze({ wohnungM2: n })} />
           <Zahl titel="Abbruch je m² Bestand" wert={annahmen.abbruch} einheit="CHF" min={0} max={2000} schritt={10} setWert={n => setze({ abbruch: n })} />
           <Zahl titel="Rendite des Käufers" wert={Math.round(annahmen.rendite * 1000) / 10} einheit="%" min={1} max={12} schritt={0.1} setWert={n => setze({ rendite: n / 100 })} />
+          {/* Julians Anlegerrechnung für Neubau zum Vermieten (2. Dezember, Kloten). */}
+          <Offen titel="Rendite Anleger Neubau (%)" wert={annahmen.renditeNeubau != null ? Math.round(annahmen.renditeNeubau * 1000) / 10 : null} einheit="%" platz={b.neubauMiete ? de(b.neubauMiete.rendite * 100, 1) : undefined} setWert={n => setze({ renditeNeubau: n != null ? n / 100 : undefined })} />
+          <Offen titel="Miete Neubau je m² und Jahr" wert={annahmen.mieteNeubauJahr ?? null} einheit="CHF" platz={b.neubauMiete ? de(Math.round(b.neubauMiete.miete * 12)) : undefined} setWert={n => setze({ mieteNeubauJahr: n ?? undefined })} />
+          <Offen titel="Gewinn Neubau Miete je m²" wert={annahmen.gewinnMieteM2 ?? null} einheit="CHF" platz={b.neubauMiete?.gewinnJeM2 ? de(b.neubauMiete.gewinnJeM2) : undefined} setWert={n => setze({ gewinnMieteM2: n ?? undefined })} />
           {flaechenWert && <Zahl titel={flaechenWert.feld === 'bestandAnteilJung' ? 'Bestand je m² (ab 1970), Anteil am Erlös' : 'Bestand je m², Anteil am Erlös'} wert={Math.round(flaechenWert.anteil * 1000) / 10} einheit="%" min={0} max={100} schritt={0.1} setWert={n => setze({ [flaechenWert.feld]: n / 100 })} />}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -471,6 +475,15 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
             Toplage{(annahmen.lage ?? 0) > 0 ? ` · +${Math.round((annahmen.lage ?? 0) * 100)} %` : ` (+${Math.round(TOPLAGE * 100)} %)`}
           </button>
           <span className="text-sm text-muted-foreground">Seesicht, Hanglage, gesuchte Strasse: der Verkaufspreis des Orts reicht hier nicht.</span>
+        </div>
+        {/* Familienwohnungsbonus (2. Dezember, Julian: «schlau zum Holen»): +10 % Ausnützung, Wohnungen zu 95 m². Ein Mensch setzt ihn, wo die BZO ihn kennt. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" aria-pressed={(annahmen.familienBonus ?? 0) > 0}
+                  onClick={() => setze((annahmen.familienBonus ?? 0) > 0 ? { familienBonus: 0, wohnungM2: CALC_ANNAHMEN.wohnungM2 } : { familienBonus: FAMILIEN_BONUS, wohnungM2: FAMILIEN_WOHNUNG_M2 })}
+                  className={`min-h-11 rounded-[3px] border px-4 text-sm ${(annahmen.familienBonus ?? 0) > 0 ? 'border-foreground bg-foreground text-background' : 'bg-card hover:bg-secondary'}`}>
+            Familienbonus{(annahmen.familienBonus ?? 0) > 0 ? ` · +${Math.round((annahmen.familienBonus ?? 0) * 100)} %` : ` (+${Math.round(FAMILIEN_BONUS * 100)} %)`}
+          </button>
+          <span className="text-sm text-muted-foreground">Mehr Ausnützung für Familienwohnungen (4.5 Zimmer zu {FAMILIEN_WOHNUNG_M2} m²), wo die Bauordnung es erlaubt. Die Bedingungen stehen unter «Chancen».</span>
         </div>
         {/* Woraus die Baukosten bestehen: die Stufe nach Verkaufspreis und die Zuschläge. */}
         {b.neubau && (
