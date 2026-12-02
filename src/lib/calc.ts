@@ -622,7 +622,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
   let neubauMiete: NeubauMiete | null = null;
   const neuMiete = median((e.hand.vergleiche ?? []).filter(v => pos(v.flaeche) && pos(v.miete)).map(v => v.miete / v.flaeche));
   const neuStatistik = mieteStatistik(e.kanton, 9999);
-  // Im Kanton Zürich die Neubaumiete aus Julians Praxis; die Statistik kennt nur Durchschnitte aller neuen Wohnungen.
+  // Wo Julian die Neubaumiete genannt hat, gilt sie; die Statistik kennt nur Durchschnitte aller neuen Wohnungen.
   const anleger = ANLEGER_ORTE[(u.gemeinde ?? '').trim().toLowerCase()] ?? null;
   const mieteJahr = pos(a.mieteNeubauJahr) ? a.mieteNeubauJahr! : anleger?.mieteJahr ?? null;
   const gewinnM2 = pos(a.gewinnMieteM2) ? a.gewinnMieteM2! : anleger?.gewinnM2 ?? null;
@@ -735,7 +735,19 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const abbruchZ = abbruch + teile.reduce((s, t) => s + t.gfBestand * a.abbruch, 0);
     // Zusammen ist das Projekt grösser: ob es noch klein ist, entscheidet seine eigene Grösse.
     const jeM2Z = neubau.kosten.vonHand ? neubau.baukostenJeM2 : kostenBei(a.erloes, hnfZ).jeM2;
-    const landwert = hnfZ * (a.erloes * (1 - a.marge) - jeM2Z) - abbruchZ;
+    const landVerkauf = hnfZ * (a.erloes * (1 - a.marge) - jeM2Z) - abbruchZ;
+    // Zusammen gilt dieselbe Wahl wie allein: Verkaufen oder Vermieten, was mehr bringt.
+    // Bis zum 2. Dezember rechnete «zusammen» nur das Verkaufen; seit der Anlegerrechnung
+    // in Kloten war allein das Vermieten höher, und kein Nachbar lohnte sich mehr
+    // (Julian: «Nachbar 2055 dazunehmen ... er nimmt ihn nicht an»).
+    let landMiete = -Infinity;
+    if (neubauMiete) {
+      const m = neubauMiete, wertZ = hnfZ * m.miete * 12 / m.rendite;
+      const vorZ = a.baukostenMiete * zuschlag;
+      const bauJeM2Z = handKosten ? m.baukostenJeM2 : kette ? a.baukostenMiete : Math.round(vorZ * (1 + kleinZuschlag(hnfZ * vorZ, a)) / 10) * 10;
+      landMiete = wertZ - hnfZ * bauJeM2Z - abbruchZ - (m.gewinnJeM2 ? hnfZ * m.gewinnJeM2 : wertZ * a.marge);
+    }
+    const landwert = Math.max(landVerkauf, landMiete);
     const nachbarWert = teile.reduce((s, t) => s + t.wertAllein, 0);
     const fuerUns = landwert - nachbarWert;
     const mehr = fuerUns - (wert ?? 0);

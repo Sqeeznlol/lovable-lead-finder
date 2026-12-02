@@ -750,3 +750,18 @@ describe('CALC YOU LATER: Anlegerrechnung Kloten und Familienbonus', () => {
     expect(projekt.neubau!.hnf).toBe(2000);
   });
 });
+
+describe('CALC YOU LATER: Nachbarn mit der Anlegerrechnung', () => {
+  // Julian, 2. Dezember: «Nachbar 2055 dazunehmen ... er nimmt ihn nicht an». Zusammen
+  // rechnete nur das Verkaufen; allein war das Vermieten höher, also lohnte kein Nachbar.
+  it('zusammen gilt Verkaufen oder Vermieten, was mehr bringt, und der Nachbar lohnt sich', () => {
+    const kloten: CalcEingabe = { ...leer, umfeld: { gemeinde: 'Kloten' } };
+    const allein = bewerten(kloten);
+    expect(allein.massgebend).toBe('miete');
+    const o = bewerten({ ...kloten, nachbarn: [{ egrid: 'CH000000002055', nummer: '2055', flaeche: 833, zone, gebaeude: [] }] });
+    expect(o.zusammen).not.toBeNull();
+    // Gleiche Zone, gleiche Dichte: zusammen bringt mindestens, was beide allein bringen.
+    expect(o.zusammen!.landwert).toBeGreaterThanOrEqual(allein.neubauMiete!.landwert + o.zusammen!.nachbarWert - 1);
+    expect(o.zusammen!.fuerUns).toBeGreaterThanOrEqual((allein.wert ?? 0) - 1);
+  });
+});
