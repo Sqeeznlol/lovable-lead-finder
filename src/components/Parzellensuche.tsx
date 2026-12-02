@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Search, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
+import { useNavigate } from 'react-router-dom';
 import { useUrlWert } from '@/hooks/use-url-wert';
+import { adressSuche, mitHausnummer } from '@/lib/adresssuche';
 
 interface Treffer {
   id: string;
@@ -34,12 +36,16 @@ export function Parzellensuche({ kanton }: { kanton?: string | null }) {
   const [wort, setWort] = useState('');
   const [treffer, setTreffer] = useState<Treffer[]>([]);
   const [sucht, setSucht] = useState(false);
+  // Steht die Adresse nicht im Bestand, kennt sie oft der Bund (2. Dezember,
+  // Julian: «Dietlikerstrasse 52» in Kloten, «Nichts gefunden im Kanton ZH»).
+  const [bund, setBund] = useState<string[]>([]);
+  const navigate = useNavigate();
   // Die Objektansicht zeigt Index für alle Bereiche (?parzelle=...).
   const [, setOffen] = useUrlWert('parzelle');
 
   useEffect(() => {
     const s = wort.trim();
-    if (s.length < 2) { setTreffer([]); return; }
+    if (s.length < 2) { setTreffer([]); setBund([]); return; }
 
     // Erst tippen lassen, dann fragen -- sonst eine Abfrage je Zeichen.
     const zeit = setTimeout(async () => {
@@ -58,6 +64,11 @@ export function Parzellensuche({ kanton }: { kanton?: string | null }) {
       if (kanton) q = q.eq('kanton', kanton);
       const { data } = await q;
       setTreffer((data || []) as Treffer[]);
+      setBund([]);
+      if (!data?.length && mitHausnummer(s)) {
+        const t = await adressSuche(s, { limit: 5 }).catch(() => []);
+        setBund(t.map(a => String(a.label ?? '').replace(/<[^>]+>/g, '').trim()).filter(Boolean));
+      }
       setSucht(false);
     }, 300);
     return () => clearTimeout(zeit);
@@ -103,7 +114,22 @@ export function Parzellensuche({ kanton }: { kanton?: string | null }) {
         </ul>
       )}
 
-      {wort.trim().length >= 2 && !sucht && treffer.length === 0 && (
+      {wort.trim().length >= 2 && !sucht && treffer.length === 0 && bund.length > 0 && (
+        <ul className="divide-y border-t">
+          <li className="px-4 py-2 text-xs text-muted-foreground">Nicht im Bestand von Aurora, aber beim Bund:</li>
+          {bund.map(a => (
+            <li key={a}>
+              <button type="button" onClick={() => navigate(`/calc?neu=${encodeURIComponent(a)}`)}
+                      className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50">
+                <span className="min-w-0 truncate font-medium">{a}</span>
+                <span className="shrink-0 text-sm text-muted-foreground">In CALC rechnen</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {wort.trim().length >= 2 && !sucht && treffer.length === 0 && bund.length === 0 && (
         <p className="border-t px-4 py-3 text-sm text-muted-foreground">
           Nichts gefunden{kanton ? ` im Kanton ${kanton}` : ''}.
         </p>
