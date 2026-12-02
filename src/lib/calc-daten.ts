@@ -429,7 +429,7 @@ async function nachbarLaden(egrid: string): Promise<NachbarDaten | null> {
     registerBund(egrid).catch(() => null),
     kanton === 'ZH' ? zoneZh(e, n, undefined, 12000).catch(() => null) : zoneAusListe(egrid).catch(() => null),
   ]);
-  return { egrid, nummer: a.number ? String(a.number) : null, flaeche, zone, gebaeude: register?.gebaeude ?? [], kanton };
+  return { egrid, nummer: a.number ? String(a.number) : null, flaeche, zone, gebaeude: register?.gebaeude ?? [], projekt: register?.projekt ?? null, kanton };
 }
 
 /**

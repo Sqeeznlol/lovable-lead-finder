@@ -237,7 +237,7 @@ export function Ablauf({ k, onGeaendert }: { k: Kalkulation; onGeaendert: (k: Ka
   return (
     <div className="space-y-6">
       <section className="bericht-druck space-y-6">
-        <Objektkopf adresse={k.eingaben.adresse} parzelleNr={k.eingaben.parzelleNr} flaeche={k.eingaben.eingabe.grundlage.flaeche} eigentuemer={k.eingaben.eigentuemer} gebaeude={k.eingaben.eingabe.grundlage.gebaeude}
+        <Objektkopf adresse={k.eingaben.adresse} parzelleNr={k.eingaben.parzelleNr} flaeche={k.eingaben.eingabe.grundlage.flaeche} eigentuemer={k.eingaben.eigentuemer} gebaeude={k.eingaben.eingabe.grundlage.gebaeude} projekt={k.eingaben.eingabe.projekt ?? null}
           zone={zoneText(k)}
           rechts={<span className="flex flex-wrap items-center gap-2 print:hidden">
             {k.test && <Marke>Test</Marke>}

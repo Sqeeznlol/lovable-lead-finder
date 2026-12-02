@@ -318,6 +318,24 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     und «im Bau» mit dieser Wohnfläche. Das Amtsblatt zeigt eine
     Publikation nur bis zu ihrem Ablauf (ein Jahr); danach führt der
     Knopf ins Register. `bauprojekt.test.ts` wacht darüber.
+    Beim Projekt steht die Ausschreibung des Baugesuchs und der Weg zum
+    Bauamt (2. Dezember, Julian zur Parzelle 6425 in Kloten: «ist Bau
+    bewilligt, steht da; da muss auch der Link sein direkt in das Bauamt
+    mit der Ausschreibung»): Datum, Nummer und Wortlaut aus den geladenen
+    Baugesuchen, gesucht über Parzelle oder Strasse und Hausnummer
+    (`projekt-gesuch.ts`); zeigt das Amtsblatt sie nicht mehr, die Knöpfe
+    «Bauamt» und «Baupublikationen» der Gemeinde (`bauamt.ts`: nur
+    nachgesehene Adressen, nie geraten). Ältere Zürcher Gesuche lädt
+    «Baugesuche» mit «aeltere».
+    Was die Gegenprüfung an der 6425 fand, gilt als Regel: ein Projekt auf
+    der Nachbarparzelle steht als Risiko da (ein Gesuch, eine Tiefgarage)
+    und rechnet angekreuzt mit seiner eigenen Wohnfläche; der
+    Familienbonus wird am Projekt gemessen (Zimmer und Flächen aus dem
+    Register) statt «offen»; Sätze zu Zuschlägen und Wohnungspreis kommen
+    aus dem Weg, der den Preis bestimmt; die Anlegerrechnung nennt, was
+    die Zuschläge kosten würden, rechnet sie aber nicht (Julians Vorgabe);
+    gespeichert wird erst, wenn Lage und Gelände geladen sind. Zahlen und
+    Wortlaut in `docs/calc-you-later.md`.
 
   * Tim entscheidet (22. November, Julian: «es muss ein ganz simpler
     Workflow sein, Tim entscheidet immer schlussendlich»): einreichen,

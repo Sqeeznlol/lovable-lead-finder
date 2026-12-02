@@ -56,7 +56,7 @@ describe('CALC: das Ergebnis', () => {
     expect(stufen[0]).toMatch(/^Praxisformel1'695 m²/);
     // Der Familienbonus rechnet in Kloten von selbst mit: die zweite Stufe ist die gerechnete.
     expect(stufen[1]).toMatch(/^mit Familienbonus \(\+10 %\) · gerechnet1'864 m²/);
-    expect(stufen[3]).toMatch(/Obergrenze2'400 m²/);
+    expect(stufen[3]).toMatch(/dazu ein anrechenbares Untergeschoss2'400 m²/);
     expect(stufen[4]).toMatch(/^in Projekten erreicht2'286 bis 2'475 m²/);
   });
 

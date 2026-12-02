@@ -26,6 +26,8 @@ export interface ProjektBau {
   wohnungen: number | null;
   /** Summe der Wohnungsflächen, m². */
   wohnflaeche: number | null;
+  /** Jede Wohnung mit Zimmern und Fläche, wie das Register sie führt. */
+  whg?: { zimmer: number | null; flaeche: number | null }[];
 }
 
 export interface Projekt {
@@ -40,6 +42,12 @@ export interface Projekt {
   geschosse: number | null;
   /** Stand des Registers, wie es ihn schreibt (TT.MM.JJJJ). */
   stand: string | null;
+  /**
+   * Alle Wohnungen des Projekts mit Zimmern und Fläche; null, sobald eine
+   * fehlt oder das Register eine ohne Zimmer oder Fläche führt. Daran lässt
+   * sich messen, ob das Projekt einen Bonus für Familienwohnungen erfüllt.
+   */
+  whg?: { zimmer: number; flaeche: number }[] | null;
 }
 
 const zahl = (v: unknown): number | null => { const x = Number(v); return v != null && v !== '' && Number.isFinite(x) && x > 0 ? x : null; };
@@ -54,6 +62,7 @@ export function projektBau(a: Record<string, unknown>, id?: string | null): Proj
     adresse: typeof a.strname_deinr === 'string' ? a.strname_deinr : typeof a.label === 'string' ? a.label : null,
     status, geschosse: zahl(a.gastw), wohnungen: zahl(a.ganzwhg),
     wohnflaeche: flaechen.length ? flaechen.reduce((s, x) => s + x, 0) : null,
+    whg: (Array.isArray(a.warea) ? a.warea : []).map((f, i) => ({ zimmer: zahl(Array.isArray(a.wazim) ? a.wazim[i] : null), flaeche: zahl(f) })),
   };
 }
 
@@ -84,7 +93,32 @@ export function projektAus(eintraege: { attributes?: Record<string, unknown>; fe
     wohnflaeche: flaechen.length && flaechen.length === mitWohnungen.length ? flaechen.reduce((s, x) => s + x, 0) : null,
     geschosse: geschosse.length ? Math.max(...geschosse) : null,
     stand,
+    whg: wohnungsliste(mitWohnungen),
   };
+}
+
+/** Die Wohnungen aller Bauten; null, wenn nicht jede mit Zimmern und Fläche dasteht. */
+function wohnungsliste(bauten: ProjektBau[]): { zimmer: number; flaeche: number }[] | null {
+  const alle: { zimmer: number; flaeche: number }[] = [];
+  for (const b of bauten) {
+    if (!b.whg || b.whg.length !== b.wohnungen) return null;
+    for (const w of b.whg) { if (w.zimmer == null || w.flaeche == null) return null; alle.push({ zimmer: w.zimmer, flaeche: w.flaeche }); }
+  }
+  return alle.length ? alle : null;
+}
+
+/**
+ * Wie viele Wohnungen eines Projekts gross sind und welchen Teil der
+ * Wohnfläche sie ausmachen (2. Dezember, Parzelle 6425 in Kloten: 9 von 16
+ * Wohnungen ab 4 Zimmern, 931 von 1'451 m²). Das Register führt die Zimmer
+ * als ganze Zahl: 4.5 Zimmer stehen als 4. Null, wo es nicht jede Wohnung
+ * nennt, und bei Entwürfen, die das Projekt ohne Wohnungen gespeichert haben.
+ */
+export function projektMix(p: Projekt | null | undefined, zimmerAb: number): { wohnungen: number; gross: number; flaeche: number; flaecheGross: number } | null {
+  if (!p?.whg?.length) return null;
+  const gross = p.whg.filter(w => w.zimmer >= zimmerAb);
+  const summe = (l: { flaeche: number }[]) => l.reduce((s, w) => s + w.flaeche, 0);
+  return { wohnungen: p.whg.length, gross: gross.length, flaeche: summe(p.whg), flaecheGross: summe(gross) };
 }
 
 /**

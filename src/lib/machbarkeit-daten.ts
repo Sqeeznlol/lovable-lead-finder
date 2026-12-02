@@ -50,10 +50,16 @@ const zahl = (v: unknown): number | null => {
 const prozent = (v: unknown): number | null => { const n = zahl(v); return n == null ? null : n > 5 ? n / 100 : n; };
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-/** Die Höhenangaben der Zone: die niedrigste zählt, mit ihrem Namen. */
+/**
+ * Die Höhenangaben der Zone: die niedrigste zählt, mit ihrem Namen. Die
+ * Firsthöhe gehört nicht dazu: sie misst das Dach über der Gebäudehöhe
+ * (Kloten W4, Art. 19: Gebäudehöhe 14.7 m, Firsthöhe 5 m; bis zum
+ * 2. Dezember stand dort «Firsthöhe 5 m» als Höhe des Hauses). Sie zählt
+ * nur, wo die Zone sonst keine Höhe nennt.
+ */
 const HOEHEN: [string, string][] = [
   ['gebaeudehoehe_max', 'Gebäudehöhe'], ['fassadenhoehe', 'Fassadenhöhe'], ['fassadenhoehe_traufseitig', 'Fassadenhöhe traufseitig'],
-  ['gesamthoehe', 'Gesamthöhe'], ['firsthoehe_max', 'Firsthöhe'],
+  ['gesamthoehe', 'Gesamthöhe'],
 ];
 
 /**
@@ -71,7 +77,8 @@ export const istBauzoneZh = (code: string | null): boolean | null => (code ? /^C
 /** Eine Zonenfläche des Zürcher Dienstes in die Regeln der Studie übersetzen. */
 export function regelnAusZh(p: Record<string, unknown>): ZonenRegeln {
   const hoehen = HOEHEN.map(([feld, titel]) => ({ wert: zahl(p[feld]), titel })).filter(h => h.wert != null && h.wert > 0);
-  const hoehe = hoehen.sort((a, b) => a.wert! - b.wert!)[0];
+  const first = zahl(p.firsthoehe_max);
+  const hoehe = hoehen.sort((a, b) => a.wert! - b.wert!)[0] ?? (first != null && first > 0 ? { wert: first, titel: 'Firsthöhe' } : undefined);
   return {
     bauzone: istBauzoneZh(text(p.typ_zh_code)),
     bezeichnung: text(p.typ_gde_bezeichnung) ?? text(p.typ_zh_bezeichnung),
@@ -89,6 +96,7 @@ export function regelnAusZh(p: Record<string, unknown>): ZonenRegeln {
     untergeschosse: zahl(p.untergeschosse_max),
     hoehe: hoehe?.wert ?? null,
     hoeheArt: hoehe?.titel ?? null,
+    firsthoehe: hoehe?.titel !== 'Firsthöhe' && first != null && first > 0 ? first : null,
     wohnanteilMin: zahl(p.wohnanteil_min),
     rechtsstatus: text(p.rechtsstatus),
     dokument: text(p.dokument),

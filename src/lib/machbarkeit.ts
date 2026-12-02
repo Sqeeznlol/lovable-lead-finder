@@ -43,6 +43,8 @@ export interface ZonenRegeln {
   /** Die strengste der Höhenangaben der Zone, in Metern, mit ihrem Namen. */
   hoehe: number | null;
   hoeheArt: string | null;
+  /** Wie hoch das Dach über der Gebäudehöhe sein darf, m; nur, wo die Zone daneben eine Höhe des Hauses nennt. */
+  firsthoehe?: number | null;
   wohnanteilMin: number | null;
   rechtsstatus: string | null;
   dokument: string | null;
@@ -277,6 +279,7 @@ export function studieRechnen(e: Eingabe): Studie {
       vg && { titel: 'Vollgeschosse', wert: `höchstens ${de(vg)}`, art: amtlich, quelle: zonenQuelle },
       z.dachgeschosse != null && { titel: 'Dachgeschosse', wert: `höchstens ${de(z.dachgeschosse)}`, art: amtlich, quelle: zonenQuelle },
       pos(z.hoehe) && { titel: z.hoeheArt ?? 'Höhe', wert: `höchstens ${de(z.hoehe!, 1)} m`, art: amtlich, quelle: zonenQuelle },
+      pos(z.firsthoehe) && { titel: 'Firsthöhe (Dach über der Gebäudehöhe)', wert: `höchstens ${de(z.firsthoehe!, 1)} m`, art: amtlich, quelle: zonenQuelle },
       pos(z.wohnanteilMin) && { titel: 'Wohnanteil', wert: `mindestens ${de(z.wohnanteilMin!)} %`, art: amtlich, quelle: zonenQuelle },
     ) },
     { titel: 'Was Platz hat', zeilen: zeilen(
@@ -298,7 +301,7 @@ export function studieRechnen(e: Eingabe): Studie {
       { titel: 'Reserve', wert: m2(reserve!), art: 'berechnet', quelle: 'mögliche Geschossfläche minus Bestand' },
     ) : zeilen(e.gebaeude.length ? { titel: 'Bestand', wert: 'Flächen fehlen im Register', art: 'amtlich', quelle: 'Gebäuderegister' }
       : e.registerVollstaendig === false ? { titel: 'Bestand', wert: 'nicht bekannt', art: 'annahme', quelle: 'Das Gebäuderegister ist für diesen Kanton nicht geladen' }
-      : { titel: 'Bestand', wert: 'kein Gebäude im Register', art: 'amtlich', quelle: 'Gebäuderegister' }) },
+      : { titel: 'Bestand', wert: 'kein bestehendes Gebäude im Register', art: 'amtlich', quelle: 'Gebäuderegister' }) },
   ];
 
   // ---- was offen bleibt

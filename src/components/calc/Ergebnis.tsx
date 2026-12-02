@@ -5,6 +5,7 @@ import { chf, m2, type Art, type Gebaeude } from '@/lib/machbarkeit';
 import { parzellenText, type Bewertung, type CalcAnnahmen, type ErloesQuelle } from '@/lib/calc';
 import { betrag } from '@/lib/calc-ablauf';
 import type { Adresse } from '@/lib/calc-daten';
+import { projektSatz, type Projekt } from '@/lib/bauprojekt';
 import { luftbildLv95 } from '@/lib/luftbild';
 import { KNOPF, LISTE } from '@/components/rahmen';
 import { FENSTER } from '@/lib/fenster';
@@ -26,9 +27,11 @@ const QUELLE: Record<ErloesQuelle['art'], string> = { annahme: 'Annahme', amtlic
 const mitZeichen = (x: number) => (x < 0 ? `− ${chf(-x)}` : chf(x));
 
 /** Der Ort, um den es geht: Luftbild, Adresse und was die Register dazu sagen. */
-export function Objektkopf({ adresse, parzelleNr, flaeche, zone, eigentuemer, gebaeude, rechts }: {
+export function Objektkopf({ adresse, parzelleNr, flaeche, zone, eigentuemer, gebaeude, projekt, rechts }: {
   adresse: Adresse; parzelleNr: string | null; flaeche: number | null; zone: string | null; eigentuemer: string | null;
-  gebaeude: Gebaeude[]; rechts?: ReactNode;
+  gebaeude: Gebaeude[];
+  /** Was das Register als Projekt führt: «kein Gebäude» wäre daneben falsch (2. Dezember, Parzelle 6425 in Kloten). */
+  projekt?: Projekt | null; rechts?: ReactNode;
 }) {
   const haupt = [...gebaeude].sort((a, b) => (b.grundflaeche ?? 0) - (a.grundflaeche ?? 0))[0];
   const wohnungen = gebaeude.reduce((s, g) => s + (g.wohnungen ?? 0), 0);
@@ -54,7 +57,7 @@ export function Objektkopf({ adresse, parzelleNr, flaeche, zone, eigentuemer, ge
           {[[adresse.plz, adresse.ort].filter(Boolean).join(' '), parzelleNr ? `Parzelle ${parzelleNr}` : null, flaeche ? m2(flaeche) : null].filter(Boolean).join(' · ')}
         </p>
         <p className="text-sm">{zone ?? 'Zone nicht bekannt'}</p>
-        <p className="text-sm text-muted-foreground">{bestand ?? 'Kein Gebäude im Register'}</p>
+        <p className="text-sm text-muted-foreground">{bestand ?? (projekt ? `Kein bestehendes Gebäude. ${projektSatz(projekt)} (Gebäuderegister)` : 'Kein bestehendes Gebäude im Register')}</p>
         {eigentuemer && <p className="text-sm text-muted-foreground">Eigentümer im Bestand: {eigentuemer}</p>}
       </div>
     </div>
@@ -218,7 +221,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
             <p className="mt-2 text-xs text-muted-foreground">Miete: {h.mieteQuelle}.</p>
           </>
         ) : (
-          <p className="mt-3 text-sm text-muted-foreground">Kein Mehrfamilienhaus im Register. Wer unten Mieten oder die vermietbare Fläche einträgt, bekommt diese Bewertung.</p>
+          <p className="mt-3 text-sm text-muted-foreground">Kein bestehendes Mehrfamilienhaus im Register. Wer unten Mieten oder die vermietbare Fläche einträgt, bekommt diese Bewertung.</p>
         )}
       </div>
     ),
@@ -403,6 +406,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
                   <span className="min-w-0">
                     <span className="block text-[15px] font-medium">Bonus {x.titel}: +{Math.round(x.prozent * 100)} % Ausnützung</span>
                     <span className="block text-muted-foreground">{x.artikel}: {x.bedingung}.</span>
+                    {x.detail && <span className="block">{x.detail}.</span>}
                   </span>
                   <span><Marke art={x.stand === 'gerechnet' ? 'minze' : x.stand === 'moeglich' ? 'lila' : 'grau'}>{x.text}</Marke></span>
                 </li>

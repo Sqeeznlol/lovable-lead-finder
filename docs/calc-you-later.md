@@ -155,6 +155,68 @@ erreicht die Rechnung erst mit einem Erlös von CHF 13'735 je m² (bei
 20 % Gewinn): mit welchem Verkaufspreis YOMORI rechnet, ist die offene
 Zahl. `calc.test.ts` hält die Zeilen fest.
 
+### Ein bewilligtes Projekt auf der Parzelle (2. Dezember, Parzelle 6425 in Kloten)
+
+Julian: «6425 Parzelle will ich rechnen in Kloten», dann: «ist Bau
+bewilligt, steht da; da muss auch der Link sein direkt in das Bauamt mit
+der Ausschreibung». Die Parzelle (Dietlikerstrasse 51, 1'206 m², W4) trägt
+im Gebäuderegister ein bewilligtes Haus mit 16 Wohnungen und 1'451 m²
+Wohnfläche; ein bestehendes Gebäude führt das Register dort nicht. Eine
+Gegenprüfung der Kalkulation fand, was seither gilt:
+
+  * **Ausschreibung und Bauamt.** Über der Rechnung steht beim Projekt die
+    Ausschreibung des Baugesuchs (Datum, Nummer im Amtsblatt, Wortlaut),
+    gesucht über die Parzelle und, wo sie neu vermessen ist, über Strasse
+    und Hausnummer (`src/lib/projekt-gesuch.ts`). Das Amtsblatt zeigt eine
+    Publikation ein Jahr lang; danach führen die Knöpfe zum Bauamt der
+    Gemeinde und zu dessen Baupublikationen (`src/lib/bauamt.ts`: nur
+    Gemeinden, deren Adressen nachgesehen sind; Kloten am 2. Dezember).
+    Ältere Zürcher Ausschreibungen lädt «Baugesuche» mit «aeltere» nach
+    (die offene Datei reicht bis Juni 2022 zurück).
+  * **Zwei Projekte Seite an Seite.** Führt das Register auch auf einer
+    Nachbarparzelle ein Projekt, steht es als Risiko da: hier Parzelle 6424
+    (Dietlikerstrasse 49, 20 Wohnungen, 1'580 m²), ausgeschrieben in einem
+    Gesuch mit gemeinsamer Tiefgarage. Das Gesuch nennt die alten
+    Parzellen; dass es 6424 und 6425 sind, ist aus Adressen und Grenze
+    erschlossen. Die Nachbarn lädt CALC dafür von selbst, sobald die
+    Parzelle ein Projekt trägt.
+  * **Der Nachbar rechnet mit seinem Projekt.** Angekreuzt zählt auch beim
+    Nachbarn das bewilligte Projekt statt der Formel (1'580 statt
+    1'269 m²); zusammen 3'031 m² auf 2'490 m² Land.
+  * **Familienbonus am Projekt gemessen.** Das Register nennt jede Wohnung
+    mit Zimmern und Fläche. Art. 23 verlangt mehr als die Hälfte der
+    Wohnungen mit mindestens 4 Zimmern und über 40 % der Fläche: hier 9 von
+    16 und 64 %. Die Tafel «Bauordnung» sagt «im Projekt erfüllt» mit
+    diesen Zahlen statt «offen». Ob der Bonus bewilligt ist, zeigt das
+    Register nicht; gerechnet wird er auf einem Projekt nie.
+  * **Sätze aus dem Weg, der den Preis bestimmt.** Bestimmt das Vermieten
+    den Preis, stehen «Kleines Projekt», «Hanglage» und der Preis einer
+    Wohnung nicht mehr bei den Risiken: sie stammen aus dem Verkaufen. Die
+    Anlegerrechnung rechnet CHF 6'500 Baukosten ohne Zuschläge (Julians
+    Vorgabe); was Hang und Nähe zu Zürich kosten würden, steht als Zahl da
+    (hier CHF 7'630 statt 6'500 je m², CHF 1.64 Mio. weniger für das Land).
+    Ob sie gelten sollen, entscheidet Julian.
+  * **Gespeichert wird erst mit Lage und Gelände.** «CALC anlegen»
+    speicherte, sobald der Preis dastand, also möglicherweise ohne Neigung
+    und Nähe zu Zürich; ein Entwurf lud sie nie nach. Die Knöpfe sind
+    seither gesperrt, bis das Umfeld geladen ist, und ein Entwurf ohne
+    Umfeld holt es beim Öffnen nach.
+  * **Wortlaut.** «Kein bestehendes Gebäude» statt «Kein Gebäude im
+    Register», wo das Register ein bewilligtes führt; die Stufe mit
+    Untergeschoss heisst nicht mehr «Obergrenze» (Projekte kamen darüber);
+    das Projekt, mit dem gerechnet ist, steht als eigene Stufe da. Die
+    Firsthöhe (Kloten W4: 5 m) misst das Dach über der Gebäudehöhe
+    (14.7 m) und steht nicht mehr als Höhe des Hauses.
+
+Die Zahlen der Seite, mit Hang (Neigung 14.8 %) und 8.3 km bis Zürich:
+Verkaufen 6'000 × 1.10 × 1.067 = CHF 7'040 je m², Baukosten 10.22 Mio.
+(über der Grenze von 10 Mio., also ohne die 30 % für kleine Projekte),
+Landwert CHF 2.84 Mio.; Vermieten CHF 8.0 Mio., Empfehlung CHF 7.2 Mio.
+Ohne Hang lägen die Baukosten vor Zuschlag unter 10 Mio., und der Bau
+wäre mit 30 % Zuschlag CHF 1.86 Mio. teurer als mit Hang: der Sprung an
+der Grenze ist Julians Vorgabe und bleibt, bis er etwas anderes sagt.
+`bauprojekt.test.ts` rechnet den Fall nach.
+
 ### Anlegerrechnung für Neubau zum Vermieten (2. Dezember)
 
 Julian, am Beispiel Kloten: Mietwohnungen mit gutem Mix vermieten sich zu

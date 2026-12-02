@@ -42,6 +42,12 @@ export interface Bzo {
   gelesen: string;
   artikel: { grundmasse: string; familie?: string; areal?: string; gewerbe?: string };
   familieBedingung?: string;
+  /**
+   * Die Bedingung in Zahlen, soweit sie sich an einem Projekt messen lässt:
+   * mehr als dieser Anteil der Wohnungen hat mindestens so viele Zimmer, und
+   * diese machen mehr als diesen Anteil der Fläche aus.
+   */
+  familieRegel?: { zimmerAb: number; anteilWohnungen: number; anteilFlaeche: number };
   /** Ab dieser Arealfläche (m²) ist eine Arealüberbauung zulässig. */
   arealMin?: number;
   gewerbeBedingung?: string;
@@ -66,6 +72,7 @@ export const BZO: Record<string, Bzo> = {
     url: 'https://oerebdocs.zh.ch/getDoc?docid=5484', gelesen: '2026-12-02',
     artikel: { grundmasse: 'Art. 19', familie: 'Art. 23', areal: 'Art. 39 bis 41', gewerbe: 'Art. 22' },
     familieBedingung: 'mehr als die Hälfte der Wohnungen hat mindestens 4 Zimmer, und diese Wohnungen machen über 40 % der Nutzfläche aus; unter sichernden Nebenbestimmungen',
+    familieRegel: { zimmerAb: 4, anteilWohnungen: 0.5, anteilFlaeche: 0.4 },
     arealMin: 3000,
     gewerbeBedingung: 'ein bis zwei Drittel der Fläche für Wohnen und Arbeiten sind Gewerbe',
     hinweise: [

@@ -63,7 +63,8 @@ const SUCHT = (process.env.CALC_SUCHT || '').split('|').map(t => t.trim()).filte
   if (!gerechnet) { console.log(`«${ZIEL}»: CALC hat nicht gerechnet (Adresse nicht gefunden oder Dienst träge).`); process.exit(1); }
   const text = await seite.locator('main').innerText();
   const empfehlung = /Kaufpreisempfehlung CHF/.test(text);
-  await seite.getByRole('button', { name: 'Als Entwurf speichern' }).click();
+  // Der Knopf ist gesperrt, bis Lage und Gelände geladen sind: sonst stünde der Entwurf ohne Hang und Nähe zu Zürich da.
+  await seite.getByRole('button', { name: 'Als Entwurf speichern' }).click({ timeout: 90000 });
   const gespeichert = await seite.getByRole('button', { name: 'Entwurf löschen' }).waitFor({ state: 'visible', timeout: 20000 }).then(() => true).catch(() => false);
   if (!gespeichert) { console.log(`«${ZIEL}»: gerechnet, aber der Entwurf liess sich nicht speichern.`); process.exit(1); }
   await seite.waitForTimeout(1500);

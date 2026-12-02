@@ -92,7 +92,7 @@ describe('Machbarkeit', () => {
   // Gemessen am 15. November: die Gebäudetabelle führt nur Zürich.
   it('ohne geladenes Register heisst kein Gebäude nicht unbebaut', () => {
     const zh = studieRechnen(eingabe({ registerVollstaendig: true }));
-    expect(zh.abschnitte.at(-1)!.zeilen[0]).toMatchObject({ wert: 'kein Gebäude im Register', art: 'amtlich' });
+    expect(zh.abschnitte.at(-1)!.zeilen[0]).toMatchObject({ wert: 'kein bestehendes Gebäude im Register', art: 'amtlich' });
     expect(zh.varianten[0].text).toMatch(/unbebauten/);
     const tg = studieRechnen(eingabe({ registerVollstaendig: false }));
     expect(tg.abschnitte.at(-1)!.zeilen[0]).toMatchObject({ wert: 'nicht bekannt', art: 'annahme' });
@@ -129,6 +129,16 @@ describe('Machbarkeit', () => {
     expect(regelnAusZh({ baumassenziffer_max: 4 }).bmz).toBe(4);
     // Damit gerechnet: 0.7 × 1000 m² = 700 m², nicht 70'000.
     expect(studieRechnen(eingabe({ zone: r })).gfNachZiffer).toBeCloseTo(700, 5);
+  });
+
+  // Kloten W4, Art. 19 der Bauordnung: Gebäudehöhe 14.7 m, Firsthöhe 5 m. Bis zum 2. Dezember galt «die niedrigste»:
+  // so stand die Höhe des Dachs als Höhe des Hauses da.
+  it('die Firsthöhe misst das Dach: sie ersetzt die Gebäudehöhe nicht', () => {
+    const r = regelnAusZh({ gebaeudehoehe_max: 14.7, firsthoehe_max: 5 });
+    expect([r.hoehe, r.hoeheArt, r.firsthoehe]).toEqual([14.7, 'Gebäudehöhe', 5]);
+    // Nennt die Zone nur sie, steht sie da, mit ihrem Namen.
+    const nur = regelnAusZh({ firsthoehe_max: 7 });
+    expect([nur.hoehe, nur.hoeheArt, nur.firsthoehe]).toEqual([7, 'Firsthöhe', null]);
   });
 
   // Nachgesehen am 17. November an 3'300 Zonenflächen: die Codes und ihre Namen.

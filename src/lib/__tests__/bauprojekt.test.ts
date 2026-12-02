@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
-import { projektAus, projektSatz, projektZaehlt, registerLink } from '@/lib/bauprojekt';
+import { projektAus, projektMix, projektSatz, projektZaehlt, registerLink } from '@/lib/bauprojekt';
 import { bewerten, CALC_ANNAHMEN, type CalcEingabe } from '@/lib/calc';
 import { belege, nichtMehrOeffentlich } from '@/lib/baugesuch-belege';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
@@ -104,6 +104,106 @@ describe('Rechnung mit bewilligtem Projekt', () => {
   });
 });
 
+/**
+ * Parzelle 6425 in Kloten (2. Dezember, Julian: «6425 Parzelle will ich
+ * rechnen in Kloten»), aus der Antwort des Registers vom selben Tag:
+ * Dietlikerstrasse 51 bewilligt, 16 Wohnungen mit Zimmern und Flächen.
+ * Daneben Parzelle 6424 mit der Dietlikerstrasse 49 (oben). Eine
+ * Gegenprüfung fand an diesem Fall, was hier festgehalten ist.
+ */
+const d51 = { featureId: '192104377_0', attributes: { egid: '192104377', gstat: 1002, gastw: 5, ganzwhg: 16, strname_deinr: 'Dietlikerstrasse 51', gexpdat: '02.12.2026',
+  wazim: [3, 4, 2, 2, 3, 4, 4, 3, 4, 4, 3, 4, 4, 3, 4, 4], warea: [84, 103, 53, 47, 84, 103, 104, 84, 103, 104, 84, 103, 104, 84, 103, 104] } };
+const w4: ZonenRegeln = { ...zone, az: 1, untergeschosse: 1, hoehe: 14.7, hoeheArt: 'Gebäudehöhe' };
+const p6425: CalcEingabe = {
+  grundlage: { flaeche: 1206, bebaubarM2: null, zone: w4, gebaeude: [], registerVollstaendig: true },
+  annahmen: { ...CALC_ANNAHMEN, erloes: 11250 }, kanton: 'ZH', hand: {}, jahr: 2026, parzelleNr: '6425',
+  umfeld: { gemeinde: 'Kloten', neigung: 14.8, zuerichKm: 8.3 }, projekt: projektAus([d51]),
+};
+
+describe('Parzelle 6425 in Kloten: bewilligtes Projekt, Vermieten bestimmt den Preis', () => {
+  const b = bewerten(p6425);
+  const alle = [...b.chancen, ...b.risiken].join('\n');
+
+  it('das Register nennt jede Wohnung: 9 von 16 ab 4 Zimmern, 931 von 1 451 m²', () => {
+    expect(projektMix(p6425.projekt, 4)).toEqual({ wohnungen: 16, gross: 9, flaeche: 1451, flaecheGross: 931 });
+    // Fehlt eine Angabe oder eine Wohnung, wird nichts gemessen.
+    expect(projektMix(projektAus([d49]), 4)).toBeNull();
+    expect(projektMix(projektAus([{ ...d51, attributes: { ...d51.attributes, ganzwhg: 17 } }]), 4)).toBeNull();
+    expect(projektMix(null, 4)).toBeNull();
+  });
+
+  it('rechnet mit dem Projekt; mit dem Hang kostet der Bau 7 040 je m², ohne Zuschlag für kleine Projekte', () => {
+    expect(b.neubau!.hnf).toBe(1451);
+    // 6 000 × 1.10 Hang × 1.067 Nähe zu Zürich = 7 042, gerundet 7 040; 10.2 Mio. liegen über der Grenze von 10 Mio.
+    expect(b.neubau!.kosten).toMatchObject({ grund: 6000, hang: 0.1, klein: 0, jeM2: 7040 });
+    expect(b.neubau!.landwert).toBeCloseTo(1451 * (11250 * 0.8 - 7040), 3);
+    // Vermieten: 450 ÷ 3.1 % − 6 500 − 2 500 je m², ohne Zuschläge (Julians Kette).
+    expect(b.neubauMiete!.landwert).toBeCloseTo(1451 * (450 / 0.031 - 9000), 3);
+    expect(b.massgebend).toBe('miete');
+    expect(b.empfehlung).toBe(7_200_000);
+  });
+
+  it('Zuschläge und Wohnungspreis stehen nur da, wo sie im Preis stecken', () => {
+    // Bis zum 2. Dezember: «Kleines Projekt ... 30 % teurer gerechnet» unter einem Preis aus dem Vermieten.
+    expect(alle).not.toMatch(/Kleines Projekt|höher gerechnet|Vorsichtig gerechnet|Tief gerechnet|Die Rechnung verkauft/);
+    expect(b.neubauMiete!.zuschlaege).toMatchObject({ hang: 0.1, klein: 0, jeM2: 7630, gerechnet: false });
+    const satz = b.risiken.find(x => x.startsWith('Die Anlegerrechnung'))!;
+    expect(satz).toMatch(/^Die Anlegerrechnung rechnet CHF 6.500 Baukosten je m² ohne Zuschläge\. Mit den Zuschlägen, die sonst gelten \(\+10 % Hang, das Gelände steigt um 15 %; \+6[.,]7 % Nähe zu Zürich\), wären es CHF 7.630 je m²: CHF 1[.,]64 Mio\. weniger für das Land\.$/);
+    // Wo das Vermieten die Zuschläge selbst rechnet (ausserhalb der Kette), stehen sie wie bisher da.
+    const ohneKette = bewerten({ ...p6425, umfeld: { ...p6425.umfeld, gemeinde: 'Opfikon' }, annahmen: { ...p6425.annahmen, erloes: 6000, mieteNeubauJahr: 600, renditeNeubau: 0.031 } });
+    expect(ohneKette.massgebend).toBe('miete');
+    expect(ohneKette.neubauMiete!.zuschlaege).toMatchObject({ gerechnet: true, jeM2: 7630 });
+    expect(ohneKette.neubauMiete!.baukostenJeM2).toBe(7630);
+    expect(ohneKette.risiken.join('\n')).toMatch(/Hanglage: das Gelände steigt um 15 %, die Baukosten sind 10 % höher gerechnet/);
+    expect(ohneKette.risiken.join('\n')).not.toMatch(/Die Anlegerrechnung/);
+  });
+
+  it('der Familienbonus ist am Projekt gemessen statt «offen»', () => {
+    const f = b.bauordnung!.boni.find(x => x.titel === 'Familienwohnungen')!;
+    expect(f).toMatchObject({ stand: 'erfuellt', text: 'im Projekt erfüllt', detail: 'Bewilligtes Projekt: 9 von 16 Wohnungen ab 4 Zimmern, 64 % der Wohnfläche (Gebäuderegister)' });
+    // Genau die Hälfte genügt nicht: Art. 23 verlangt mehr als 50 %.
+    const halb = { ...d51, attributes: { ...d51.attributes, wazim: [4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3] } };
+    expect(bewerten({ ...p6425, projekt: projektAus([halb]) }).bauordnung!.boni[0]).toMatchObject({ stand: 'nicht', text: 'im Projekt nicht erfüllt' });
+    // Ein Entwurf von früher kennt die Wohnungen nicht: dort bleibt es offen.
+    const alt = { ...p6425.projekt!, whg: undefined };
+    expect(bewerten({ ...p6425, projekt: alt }).bauordnung!.boni[0]).toMatchObject({ stand: 'moeglich', text: 'offen: Nutzfläche laut Projekt' });
+  });
+
+  it('die Stufen nennen das Projekt, mit dem gerechnet ist, und keine «Obergrenze» unter dem Erreichten', () => {
+    const s = b.bauordnung!.stufen;
+    expect(s.map(x => x.titel)).toEqual(['Praxisformel', 'mit Familienbonus (+10 %)', 'mit ganzem Attika- oder Dachgeschoss', 'dazu ein anrechenbares Untergeschoss', 'in Projekten erreicht', 'Bewilligtes Projekt']);
+    expect(s.filter(x => x.gerechnet)).toEqual([{ titel: 'Bewilligtes Projekt', hnf: 1451, text: 'Wohnfläche laut Gebäuderegister', gerechnet: true, projekt: true }]);
+    expect(s[4].text).toMatch(/umgerechnet auf dieses Grundstück$/);
+    expect(s[3].text).toMatch(/^rechnerisch das Höchste bei 77 % Nutzfläche/);
+    expect(b.herkunft.map(x => x.titel)).toContain('Hauptnutzfläche nach Praxisformel (zum Vergleich: gerechnet ist das Projekt)');
+  });
+
+  it('ein Projekt auf der Nachbarparzelle steht als Risiko da: ein Gesuch, eine Tiefgarage', () => {
+    expect(alle).not.toMatch(/Auch auf Parzelle/);
+    const n = projektAus([d49, garage])!;
+    const mit = bewerten({ ...p6425, projektNachbarn: [{ nummer: '6424', status: n.status, wohnungen: n.wohnungen, wohnflaeche: n.wohnflaeche }] });
+    expect(mit.risiken.find(x => x.startsWith('Auch auf'))).toMatch(/^Auch auf Parzelle 6424 führt das Register ein Projekt \(bewilligt, 20 Wohnungen, 1.580 m² Wohnfläche\)\. Liegen beide in einem Gesuch, etwa mit gemeinsamer Tiefgarage, lässt sich diese Parzelle nicht ohne die andere bauen: Eigentümer und Dienstbarkeiten klären oder beide zusammen rechnen\.$/);
+  });
+
+  it('zusammen gerechnet zählt auch beim Nachbarn das bewilligte Projekt, nicht die Formel', () => {
+    const nachbar = { egrid: 'CH000000006424', nummer: '6424', flaeche: 1284, zone: w4, gebaeude: [], projekt: projektAus([d49, garage]) };
+    const z = bewerten({ ...p6425, nachbarn: [nachbar] }).zusammen!;
+    expect(z.parzellen!.map(p => p.hnf)).toEqual([1451, 1580]);
+    expect(z.hnf).toBe(3031);
+    expect(z.gesamt!.neubau!.hnf).toBe(3031);
+    expect(z.gesamt!.bauordnung!.stufen.find(x => x.gerechnet)).toMatchObject({ titel: 'Bewilligte Projekte aller Parzellen', hnf: 3031 });
+    expect(z.chancen![0]).toMatch(/^Mit Parzelle 6424 als ein Projekt: gerechnet ist mit den bewilligten Projekten aller Parzellen, zusammen 3.031 m² Wohnfläche \(Gebäuderegister\)\.$/);
+    // Bewilligte Projekte haben ihre Pläne: der Hinweis auf den fehlenden Umriss gehört nicht dazu.
+    expect(z.risiken!.join('\n')).not.toMatch(/Ohne Umriss gerechnet/);
+    // Hat nur der Nachbar ein Projekt, steht es bei ihm.
+    const nur = bewerten({ ...p6425, projekt: null, nachbarn: [nachbar] }).zusammen!;
+    expect(nur.chancen!.join('\n')).toMatch(/Parzelle 6424 rechnet mit ihrem bewilligten Projekt \(1.580 m² Wohnfläche, Gebäuderegister\), nicht mit der Formel\./);
+    // Ohne Projekt rechnet derselbe Nachbar nach der Formel: 1 284 × 1.0 ÷ 4 × 4.66 × 0.77, mit Familienbonus.
+    const ohne = bewerten({ ...p6425, nachbarn: [{ ...nachbar, projekt: null }] }).zusammen!;
+    expect(ohne.parzellen![1].hnf).toBeCloseTo(1284 / 4 * 4.66 * 0.77 * 1.1, 6);
+  });
+});
+
 describe('Publikation im Amtsblatt nur bis zum Ablauf', () => {
   const g = { publikation_id: '9af63c78-bb8d-462e-b636-6b73d4a436f9', publikation_nr: 'BP-ZH01-0000054709', quelle_url: 'https://daten.statistik.zh.ch/q.csv', publiziert_bis: '2026-07-25' };
   it('vor dem Ablauf: Publikation und PDF', () => {
@@ -126,12 +226,15 @@ describe('Der Hinweis aufs Projekt bleibt, wo gerechnet wird', () => {
     const { readFileSync } = await import('node:fs');
     const machbarkeit = readFileSync('src/components/Machbarkeit.tsx', 'utf8');
     const calc = readFileSync('src/components/calc/Rechnung.tsx', 'utf8');
-    expect(machbarkeit).toMatch(/<ProjektHinweis /);
+    // Seit dem 2. Dezember steht der Hinweis mit der Ausschreibung des Gesuchs da (ProjektAusschreibung).
+    expect(readFileSync('src/components/ProjektAusschreibung.tsx', 'utf8')).toMatch(/<ProjektHinweis /);
+    expect(machbarkeit).toMatch(/<ProjektAusschreibung /);
     expect(machbarkeit).toMatch(/projekt: projekt\.data/);
-    expect(calc).toMatch(/<ProjektHinweis /);
+    expect(calc).toMatch(/<ProjektAusschreibung /);
     expect(calc).toMatch(/projekt: basis\.projekt/);
-    // Auch die Nachbarn in CALC rechnen ohne das Projekt der Hauptparzelle.
-    expect(calc).toMatch(/nachbarn: \[\], dichte, projekt: null/);
+    // Die Nachbarn in CALC rechnen ohne das Projekt der Hauptparzelle, aber mit ihrem eigenen.
+    expect(calc).toMatch(/nachbarn: \[\], dichte, projekt: n\.projekt \?\? null/);
+    expect(readFileSync('src/lib/calc.ts', 'utf8')).toMatch(/nachbarn: \[\], dichte, projekt: n\.projekt \?\? null/);
   });
 
   it('nach dem Ablauf führt der Knopf auf die Parzelle mit dem Baustand im Register', async () => {

@@ -14,7 +14,7 @@ import { oerebLaden } from '@/lib/oereb-dienst';
 import { empfaenger, personenAusEigentuemer, type Parzelle, type Person } from '@/lib/angebot';
 import { FENSTER } from '@/lib/fenster';
 import { adresseWaehlen, suchtext } from '@/lib/adresswahl';
-import type { Projekt } from '@/lib/bauprojekt';
+import { projektSatz, type Projekt } from '@/lib/bauprojekt';
 import { ProjektAusschreibung } from '@/components/ProjektAusschreibung';
 import { bewerten, CALC_ANNAHMEN, FAMILIEN_BONUS, FAMILIEN_WOHNUNG_M2, TOPLAGE, flaechenAnteil, ERLOES_ANNAHME, median, nachbarArt, zoneMitHand, type CalcAnnahmen, type CalcEingabe, type ErloesQuelle, type Kauf, type NachbarTeil, type Umfeld, type Vergleich, type VonHand } from '@/lib/calc';
 import { ERLOES_AMTLICH } from '@/lib/erloes-daten';
@@ -181,9 +181,14 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
       setErloesQuelle({ art: 'angabe', text: `Angabe Julian vom ${angabe.am}: ${angabe.gemeinde} ${de(angabe.von)} bis ${de(angabe.bis)} je m², gerechnet mit der Mitte` });
     }
   }, [objekt.data, reihen.data, reihen.isLoading, quartier.data, quartier.isLoading, bfsObjekt]);
+  // Ein Entwurf, der gespeichert wurde, bevor Lage und Gelände geladen waren, holt sie beim Öffnen nach (bis zum
+  // 2. Dezember speicherte «CALC anlegen», sobald der Preis dastand: ohne Neigung und ohne Nähe zu Zürich).
+  const altOrt = alt && alt.eingabe.umfeld.zuerichKm === undefined && alt.adresse?.e && alt.adresse?.n
+    ? { egrid: entwurf?.egrid ?? null, punkt: [alt.adresse.e, alt.adresse.n] as [number, number], kanton: alt.eingabe.kanton } : null;
+  const ort = objekt.data ?? altOrt;
   const umfeld = useQuery({
-    queryKey: ['calc-umfeld', objekt.data?.egrid, objekt.data?.punkt[0], objekt.data?.punkt[1]],
-    queryFn: () => umfeldLaden(objekt.data!), enabled: !!objekt.data, staleTime: 10 * 60 * 1000, retry: 0,
+    queryKey: ['calc-umfeld', ort?.egrid, ort?.punkt[0], ort?.punkt[1]],
+    queryFn: () => umfeldLaden(ort!), enabled: !!ort, staleTime: 10 * 60 * 1000, retry: 0,
   });
 
   // Ein Entwurf von vor dem Mieterspiegel kennt die Wohnungen nicht: sie kommen beim Öffnen frisch aus dem Register.
@@ -198,7 +203,8 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
     if (alt) {
       const gebaeude = frisch.data?.length ? frisch.data : alt.eingabe.grundlage.gebaeude;
       return { adresse: alt.adresse, parzelleNr: alt.parzelleNr, eigentuemer: alt.eigentuemer, luecken: alt.luecken, egrid: entwurf!.egrid,
-        parzelleId: entwurf!.parzelle_id, gemeinde: entwurf!.gemeinde, kanton: alt.eingabe.kanton, grundlage: { ...alt.eingabe.grundlage, gebaeude }, umfeld: alt.eingabe.umfeld,
+        parzelleId: entwurf!.parzelle_id, gemeinde: entwurf!.gemeinde, kanton: alt.eingabe.kanton, grundlage: { ...alt.eingabe.grundlage, gebaeude },
+        umfeld: altOrt && umfeld.data ? { ...alt.eingabe.umfeld, ...umfeld.data } : alt.eingabe.umfeld,
         projekt: alt.eingabe.projekt ?? null };
     }
     const o = objekt.data;
@@ -212,6 +218,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         denkmal: o.denkmal, isos: o.isos, ...(umfeld.data ?? {}) },
       projekt: o.projekt,
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- altOrt hängt nur an alt und entwurf
   }, [alt, entwurf, objekt.data, umfeld.data, frisch.data]);
 
   // Ein anderer Grenzabstand: die bebaubare Fläche rechnet die Datenbank am Umriss neu.
@@ -231,15 +238,19 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   useEffect(() => { if (oerebDienst.data) setOereb(o => o ?? oerebDienst.data!); }, [oerebDienst.data]);
   const recht = useMemo(() => oerebRecht(oereb), [oereb]);
 
+  // Die Nachbarparzellen erst auf Wunsch: das sind bis zu zwölf Abfragen beim Bund. Von selbst nur, wo auf dieser
+  // Parzelle ein Projekt steht: zwei Projekte Seite an Seite sind oft ein Gesuch (2. Dezember, Parzelle 6425 in Kloten).
+  const nachbarListe = useQuery({
+    queryKey: ['calc-nachbarn', basis?.egrid], queryFn: () => nachbarnLaden(basis!.egrid!),
+    enabled: (nachbarnAuf || !!basis?.projekt) && !!basis?.egrid, staleTime: 30 * 60 * 1000, retry: 1,
+  });
+  const projektNachbarn = useMemo(() => (basis?.projekt ? (nachbarListe.data ?? []).filter(n => n.projekt)
+    .map(n => ({ nummer: n.nummer, status: n.projekt!.status, wohnungen: n.projekt!.wohnungen, wohnflaeche: n.projekt!.wohnflaeche })) : []), [basis?.projekt, nachbarListe.data]);
   const eingabe: CalcEingabe | null = useMemo(() => basis && {
     grundlage: { ...basis.grundlage, bebaubarM2: huelle.data?.umriss_da ? huelle.data.bebaubar_m2 : basis.grundlage.bebaubarM2 },
     annahmen, kanton: basis.kanton, hand, umfeld: basis.umfeld, erloesQuelle, nachbarn, projekt: basis.projekt, parzelleNr: basis.parzelleNr, recht,
-  }, [basis, huelle.data, annahmen, hand, erloesQuelle, nachbarn, recht]);
-  // Die Nachbarparzellen erst auf Wunsch: das sind bis zu zwölf Abfragen beim Bund.
-  const nachbarListe = useQuery({
-    queryKey: ['calc-nachbarn', basis?.egrid], queryFn: () => nachbarnLaden(basis!.egrid!),
-    enabled: nachbarnAuf && !!basis?.egrid, staleTime: 30 * 60 * 1000, retry: 1,
-  });
+    ...(projektNachbarn.length ? { projektNachbarn } : {}),
+  }, [basis, huelle.data, annahmen, hand, erloesQuelle, nachbarn, recht, projektNachbarn]);
   const b = useMemo(() => (eingabe ? bewerten(eingabe) : null), [eingabe]);
   // Das Feld für den Flächenwert steht nur, wo er gilt: Stadt Zürich, oder ein Haus ab 1970 (Tim).
   const hauptBaujahr = [...(eingabe?.grundlage.gebaeude ?? [])].sort((x, y) => (y.grundflaeche ?? 0) - (x.grundflaeche ?? 0))[0]?.baujahr;
@@ -374,7 +385,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
 
   return (
     <div className="space-y-6">
-      <Objektkopf adresse={basis.adresse} parzelleNr={basis.parzelleNr} flaeche={basis.grundlage.flaeche} zone={zoneText} eigentuemer={basis.eigentuemer} gebaeude={basis.grundlage.gebaeude}
+      <Objektkopf adresse={basis.adresse} parzelleNr={basis.parzelleNr} flaeche={basis.grundlage.flaeche} zone={zoneText} eigentuemer={basis.eigentuemer} gebaeude={basis.grundlage.gebaeude} projekt={basis.projekt}
         rechts={!entwurf && <button type="button" className={KNOPF} onClick={andere}><X className="h-4 w-4" /> Andere Adresse</button>} />
       {basis.luecken.length > 0 && <p className="text-sm text-destructive">{basis.luecken.join(' ')}</p>}
       <ProjektAusschreibung projekt={basis.projekt} parzelleId={basis.parzelleId} egrid={basis.egrid} kanton={basis.kanton} gemeinde={basis.gemeinde} wo="Die Kalkulation" />
@@ -407,7 +418,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
               const art = nachbarArt(n.flaeche, n.zone, annahmen);
               const dichte = b.neubau && b.studie.flaeche > 0 ? b.neubau.hnf / b.studie.flaeche : null;
               const waehlbar = art === 'ziffer' || (art === 'dichte' && dichte != null);
-              const allein = waehlbar ? bewerten({ ...eingabe, grundlage: { flaeche: n.flaeche, bebaubarM2: null, zone: n.zone, gebaeude: n.gebaeude, registerVollstaendig: true }, hand: {}, nachbarn: [], dichte, projekt: null }).wert : null;
+              const allein = waehlbar ? bewerten({ ...eingabe, grundlage: { flaeche: n.flaeche, bebaubarM2: null, zone: n.zone, gebaeude: n.gebaeude, registerVollstaendig: true }, hand: {}, nachbarn: [], dichte, projekt: n.projekt ?? null, projektNachbarn: undefined }).wert : null;
               const hinweis = art === 'ziffer' ? null
                 : art === 'keine' ? 'keine Wohn-, Misch- oder Arbeitszone'
                   : waehlbar ? 'ohne Ziffer, gerechnet wie diese Parzelle'
@@ -415,13 +426,15 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
               const haus = n.gebaeude[0];
               const zeile = [
                 `${de(n.flaeche)} m²`, n.zone ? n.zone.abkuerzung ?? n.zone.bezeichnung : null,
-                n.gebaeude.length ? `${n.gebaeude.length} ${n.gebaeude.length === 1 ? 'Gebäude' : 'Gebäude'}${haus?.baujahr ? `, Baujahr ${haus.baujahr}` : ''}` : 'unbebaut',
+                n.gebaeude.length ? `${n.gebaeude.length} ${n.gebaeude.length === 1 ? 'Gebäude' : 'Gebäude'}${haus?.baujahr ? `, Baujahr ${haus.baujahr}` : ''}` : n.projekt ? null : 'unbebaut',
+                // Ein bewilligtes Projekt rechnet auch beim Nachbarn statt der Formel.
+                n.projekt ? projektSatz(n.projekt) : null,
               ].filter(Boolean).join(' · ');
               return (
                 <li key={n.egrid}>
                   <label className={`flex min-h-12 items-center gap-3 px-4 py-2.5 ${waehlbar ? 'cursor-pointer hover:bg-secondary/60' : 'opacity-50'}`}>
                     <input type="checkbox" className="h-5 w-5 shrink-0 accent-foreground" checked={an && waehlbar} disabled={!waehlbar}
-                           onChange={x => setNachbarn(v => (x.target.checked ? [...v, { egrid: n.egrid, nummer: n.nummer, flaeche: n.flaeche, zone: n.zone, gebaeude: n.gebaeude }] : v.filter(y => y.egrid !== n.egrid)))} />
+                           onChange={x => setNachbarn(v => (x.target.checked ? [...v, { egrid: n.egrid, nummer: n.nummer, flaeche: n.flaeche, zone: n.zone, gebaeude: n.gebaeude, projekt: n.projekt ?? null }] : v.filter(y => y.egrid !== n.egrid)))} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[15px]">{n.nummer ? `Parzelle ${n.nummer}` : 'Parzelle'}</span>
                       <span className="block text-sm text-muted-foreground">{hinweis ? `${zeile} · ${hinweis}` : zeile}</span>
@@ -678,10 +691,12 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         </label>
         {fehler && <p className="text-sm text-destructive">{fehler}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={KNOPF_HAUPT} disabled={laeuft || b.empfehlung == null} onClick={() => void speichern(true)}>Zur Prüfung einreichen</button>
-          <button type="button" className={KNOPF} disabled={laeuft} onClick={() => void speichern(false)}>Als Entwurf speichern</button>
+          <button type="button" className={KNOPF_HAUPT} disabled={laeuft || umfeld.isLoading || b.empfehlung == null} onClick={() => void speichern(true)}>Zur Prüfung einreichen</button>
+          <button type="button" className={KNOPF} disabled={laeuft || umfeld.isLoading} onClick={() => void speichern(false)}>Als Entwurf speichern</button>
           {entwurf && <button type="button" className={KNOPF} disabled={laeuft} onClick={() => void verwerfen()}>Entwurf löschen</button>}
         </div>
+        {/* Ein Entwurf lädt Lage und Gelände nicht nach: gespeichert wird erst, wenn die Baukosten mit ihnen gerechnet sind. */}
+        {umfeld.isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Lage und Gelände werden noch geladen …</p>}
         <p className="text-sm text-muted-foreground">Mit dem Einreichen läuft die Uhr: Phase 2 Preis festlegen, Phase 3 verschicken, beides in 24 Stunden.</p>
       </section>
 
