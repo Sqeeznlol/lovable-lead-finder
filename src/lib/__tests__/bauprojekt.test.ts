@@ -238,6 +238,34 @@ describe('Parzelle 6425 in Kloten: bewilligtes Projekt, Vermieten bestimmt den P
     expect(gemischt.hnf).toBeCloseTo(1500 + 1900 / 4 * 4.66 * 0.77 * 1.1, 6);
   });
 
+  // Ein Nachbar ohne eigene Ziffer rechnet mit der Dichte der Hauptparzelle. Ist die ein Projekt, trägt die Dichte
+  // dessen Bonus schon: obendrauf kam trotzdem die Stufe, und es standen CHF 0.85 Mio. «mehr» da, die es nicht gibt.
+  it('ein Nachbar ohne Ziffer neben einem Projekt rechnet mit dessen Dichte, ohne Bonus obendrauf', () => {
+    const kern = { egrid: 'CH000000000007', nummer: '7', flaeche: 1000, zone: { ...w4, bezeichnung: 'Kernzone', abkuerzung: 'K', az: null }, gebaeude: [] };
+    const b = bewerten({ ...p6425, nachbarn: [kern] }), z = b.zusammen!;
+    expect(z.teile[0].geliehen).toBe(true);
+    expect(z.hnf).toBeCloseTo(1451 + 1000 * 1451 / 1206, 6);
+    expect(z.hnf).toBeCloseTo(z.hnfOhneBonus, 6);
+    expect(z.bonus).toBe(0);
+    expect(z.lohnt).toBe(false);
+    expect(z.chancen!.join('\n')).not.toMatch(/Familienbonus gerechnet|mehr als alle Parzellen einzeln/);
+    expect(z.gesamt!.bauordnung!.stufen.find(x => x.gerechnet)).toMatchObject({ titel: 'Projekt dieser Parzelle, Nachbarn mit dessen Dichte', text: 'Nachbarn ohne eigene Ziffer rechnen mit der Dichte des Projekts, eine Annahme' });
+    expect(z.risiken!.join('\n')).toMatch(/Für Parzelle 7 nennt die Zone keine Ziffer: gerechnet mit der Dichte dieser Parzelle \(1[.,]2 m² Nutzfläche je m² Land\), eine Annahme\./);
+    // Rechnet die Hauptparzelle nach Formel, trägt ihre Dichte den Bonus der Formel, und der gilt weiter für beide.
+    const formel = bewerten({ ...p6425, projekt: null, nachbarn: [kern] }), f = formel.zusammen!;
+    expect(f.hnf).toBeCloseTo(formel.neubau!.hnf * (1 + 1000 / 1206), 6);
+  });
+
+  it('Baukosten von Hand gelten für diese Parzelle allein: mit Nachbarn steht das als Risiko da', () => {
+    const nachbar = { egrid: 'CH000000006424', nummer: '6424', flaeche: 1284, zone: w4, gebaeude: [], projekt: projektAus([d49, garage]) };
+    const hand = { ...p6425, projekt: null, hand: { projektHnf: 1500, projektBaukosten: 12_000_000 } };
+    const satz = /Die Baukosten von Hand \(CHF 12 Mio\.\) gelten für diese Parzelle allein\. Das gemeinsame Projekt rechnet alle Parzellen mit den Baukosten der Formel: für den Vergleich die «Baukosten des gemeinsamen Projekts» eintragen\./;
+    expect(bewerten({ ...hand, nachbarn: [nachbar] }).zusammen!.risiken!.join('\n')).toMatch(satz);
+    // Mit den Baukosten des gemeinsamen Projekts ist der Vergleich sauber, ohne Nachbarn gibt es nichts zu vergleichen.
+    expect(bewerten({ ...hand, hand: { ...hand.hand, projektBaukostenZusammen: 25_000_000 }, nachbarn: [nachbar] }).zusammen!.risiken!.join('\n')).not.toMatch(satz);
+    expect(bewerten(hand).risiken.join('\n')).not.toMatch(satz);
+  });
+
   it('gemischt ab 3 000 m²: beim Arealbonus steht, dass er nicht auf dem Projekt liegt', () => {
     const nachbar = { egrid: 'CH000000006424', nummer: '6424', flaeche: 1900, zone: w4, gebaeude: [] };
     const ohneFamilie = { ...p6425, annahmen: { ...p6425.annahmen, familieAus: true } };

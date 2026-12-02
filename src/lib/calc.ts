@@ -991,13 +991,19 @@ export function bewerten(e: CalcEingabe): Bewertung {
     // Zahlen eines Projekts, aus dem Register oder von Hand, zählen, wie sie dastehen: auf sie kommt kein Bonus, auch
     // nicht ab der Arealfläche (2. Dezember: zwei bewilligte Projekte auf zusammen 3'106 m² standen mit 3'334 m² als
     // «Gebäuderegister» da, wo das Register 3'031 m² führt). Der Bonus des Projekts gilt für die Teile nach Formel.
+    // Dasselbe gilt für die geliehene Dichte eines Projekts: ein Nachbar ohne eigene Ziffer neben einem Projekt
+    // rechnet mit dessen Dichte, wie sie ist (vorher kam die Stufe obendrauf: neben einem bewilligten Projekt
+    // standen so CHF 0.85 Mio. «mehr als alle Parzellen einzeln» da, die es nicht gibt).
+    const starr = (t: { fest?: boolean; geliehen: boolean }) => !!t.fest || (t.geliehen && fest);
     const hnfZ = handZ ?? (fest ? hnf : ohne(hnf, bonusFormel) * (1 + Math.max(stufe, bonusFormel)))
-      + teile.reduce((s, t) => s + (t.fest ? t.hnf : ohne(t.hnf, t.geliehen ? (fest ? 0 : bonusFormel) : familie) * (1 + stufe)), 0);
+      + teile.reduce((s, t) => s + (starr(t) ? t.hnf : ohne(t.hnf, t.geliehen ? bonusFormel : familie) * (1 + stufe)), 0);
     // Besteht das Ganze aus Projekten (Register, diese Parzelle auch von Hand), rechnet keine Formel und kein Bonus:
     // die Nutzfläche heisst dann auch so.
     const alleFest = !handZ && fest && teile.every(t => t.fest);
-    // Der Arealbonus, soweit er über den Familienbonus hinaus zählt; rechnen alle Parzellen mit ihrem Projekt, zählt keiner.
-    const bonus = areal > familie && !alleFest ? areal : 0;
+    // Rechnet keine Parzelle nach Formel (Projekte und Nachbarn mit der Dichte eines Projekts), zählt kein Bonus.
+    const ohneFormel = !handZ && fest && teile.every(starr);
+    // Der Arealbonus, soweit er über den Familienbonus hinaus zählt.
+    const bonus = areal > familie && !ohneFormel ? areal : 0;
     const abbruchZ = abbruch + teile.reduce((s, t) => s + t.gfBestand * a.abbruch, 0);
     // Die ganze Kalkulation als ein Projekt (2. Dezember, Julian: «wenn ich das anwähle,
     // muss die gesamte CALC dann wieder stimmen»): alle Grundstücke, alle Häuser, die
@@ -1007,8 +1013,10 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const haeuser = [bestand, ...teile.map(t => t.bestand)].filter((x): x is Bestand => !!x);
     const gesamt = bewerten({
       ...e, nachbarn: [], projekt: null, projektNachbarn: undefined, dichte: undefined, arealGerechnet: bonus, bestandFest: haeuser.length ? bestandSumme(haeuser) : null,
-      festTitel: alleFest ? (handHnf ? 'Projekte aller Parzellen' : 'Bewilligte Projekte aller Parzellen') : null,
-      festText: alleFest && handHnf ? 'diese Parzelle von Hand, die übrigen laut Gebäuderegister' : null,
+      festTitel: alleFest ? (handHnf ? 'Projekte aller Parzellen' : 'Bewilligte Projekte aller Parzellen')
+        : ohneFormel ? 'Projekt dieser Parzelle, Nachbarn mit dessen Dichte' : null,
+      festText: alleFest ? (handHnf ? 'diese Parzelle von Hand, die übrigen laut Gebäuderegister' : null)
+        : ohneFormel ? 'Nachbarn ohne eigene Ziffer rechnen mit der Dichte des Projekts, eine Annahme' : null,
       grundlage: { ...g, flaeche: flaecheZ, bebaubarM2: null, bauzoneM2: null, gebaeude: [...g.gebaeude, ...nachbarn.flatMap(n => n.gebaeude)] },
       hand: { az: e.hand.az, vollgeschosse: e.hand.vollgeschosse, vergleiche: e.hand.vergleiche, kaeufe: e.hand.kaeufe, projektHnf: hnfZ, projektHnfZusammen: handZ, projektBaukosten: e.hand.projektBaukostenZusammen ?? null },
     });
@@ -1196,7 +1204,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const areal = zusammen.bonus > 0 ? `, mit Arealüberbauung (+${prozent(zusammen.bonus)} % ab ${m2(a.arealMin)}${arealNicht})` : '';
     const vorC = chancen.length, vorR = risiken.length;
     // Rechnen alle Parzellen mit ihrem Projekt, ist kein Bonus gerechnet: der Satz zum Familienbonus gilt dann nicht.
-    const alleProjekt = !zusammen.projektHand && fest && zusammen.teile.every(t => t.fest);
+    const alleProjekt = !zusammen.projektHand && fest && zusammen.teile.every(t => t.fest || t.geliehen);
     if (!zusammen.projektHand && !alleProjekt && familie > 0 && zusammen.flaeche >= a.arealMin && a.arealBonus > 0 && zusammen.bonus === 0) {
       chancen.push(`Mit ${wer} sind es ${m2(zusammen.flaeche)}: eine Arealüberbauung wäre möglich. Gerechnet ist der Familienbonus; ob beide Boni zusammen gelten, sagt die Bauordnung nicht.`);
     }
@@ -1212,6 +1220,12 @@ export function bewerten(e: CalcEingabe): Bewertung {
       chancen.push(`Mit ${wer} als ein Projekt${areal}: ${chf(zusammen.mehr)} mehr als alle Parzellen einzeln, geteilt nach Nutzfläche; für diese Parzelle ${chf(zusammen.fuerUns - (wert ?? 0))} mehr.`);
     } else if (zusammen.mehr <= -10000) {
       risiken.push(`Mit ${wer} als ein Projekt ist das Land ${chf(-zusammen.mehr)} weniger wert als die Parzellen einzeln: jede zählt mit ihrem eigenen Wert.`);
+    }
+    // Baukosten von Hand gehören zum Projekt dieser Parzelle. Das gemeinsame Projekt kennt nur seine eigenen
+    // («Baukosten des gemeinsamen Projekts»); ohne sie rechnet es alle Parzellen nach Formel, und der Vergleich
+    // mit den Parzellen einzeln hinkt (2. Dezember: so standen CHF 2.25 Mio. «mehr» da).
+    if (handKosten && !pos(e.hand.projektBaukostenZusammen)) {
+      risiken.push(`Die Baukosten von Hand (${chf(handKosten)}) gelten für diese Parzelle allein. Das gemeinsame Projekt rechnet alle Parzellen mit den Baukosten der Formel: für den Vergleich die «Baukosten des gemeinsamen Projekts» eintragen.`);
     }
     const ohne = zusammen.teile.filter(t => t.geliehen);
     if (ohne.length && zusammen.dichte) {
