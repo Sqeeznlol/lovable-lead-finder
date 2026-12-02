@@ -764,4 +764,16 @@ describe('CALC YOU LATER: Nachbarn mit der Anlegerrechnung', () => {
     expect(o.zusammen!.landwert).toBeGreaterThanOrEqual(allein.neubauMiete!.landwert + o.zusammen!.nachbarWert - 1);
     expect(o.zusammen!.fuerUns).toBeGreaterThanOrEqual((allein.wert ?? 0) - 1);
   });
+
+  it('angewählt zeigt die ganze Rechnung beide Parzellen als ein Projekt, und die Zahlen gehen auf', () => {
+    const kloten: CalcEingabe = { ...leer, umfeld: { gemeinde: 'Kloten' } };
+    const o = bewerten({ ...kloten, nachbarn: [{ egrid: 'CH000000002055', nummer: '2055', flaeche: 833, zone, gebaeude: [] }] });
+    const g = o.zusammen!.gesamt!;
+    expect(g.studie.flaeche).toBe(1833);
+    expect(g.neubau!.hnf).toBeCloseTo(o.zusammen!.hnf, 6);
+    expect(g.neubauMiete!.hnf).toBeCloseTo(o.zusammen!.hnf, 6);
+    // Der Landwert des Projekts ist der, aus dem der Preis für diese Parzelle folgt.
+    expect(o.zusammen!.landwert).toBe(g.wert);
+    expect(o.zusammen!.fuerUns).toBeCloseTo(g.wert! - o.zusammen!.nachbarWert, 6);
+  });
 });

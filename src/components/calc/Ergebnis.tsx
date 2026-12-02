@@ -75,7 +75,11 @@ function Zeile({ titel, wert, fett, minus }: { titel: string; wert: string; fett
  * Kalkulation steht der Abgleich nur da.
  */
 export function Ergebnis({ b, annahmen, onErloes }: { b: Bewertung; annahmen: CalcAnnahmen; onErloes?: (erloes: number, quelle: ErloesQuelle) => void }) {
-  const n = b.neubau, m = b.neubauMiete, h = b.bestand, s = b.studie;
+  // Gehört ein Nachbar dazu, zeigt die ganze Rechnung das gemeinsame Projekt (2. Dezember, Julian:
+  // «wenn ich das anwähle, muss die gesamte CALC dann wieder stimmen»); der Preis bleibt der für diese Parzelle.
+  const gesamt = b.zusammen?.lohnt && b.zusammen.gesamt ? b.zusammen.gesamt : null;
+  const g = gesamt ?? b;
+  const n = g.neubau, m = g.neubauMiete, h = g.bestand, s = g.studie;
   const eck: [string, string, string][] = n ? [
     ['Grundstück', m2(s.flaeche), 'laut Amtlicher Vermessung'],
     n.projektHand
@@ -151,6 +155,12 @@ export function Ergebnis({ b, annahmen, onErloes }: { b: Bewertung; annahmen: Ca
 
       {n && b.erloesQuelle.begruendung?.length ? <ErloesBegruendung q={b.erloesQuelle} erloes={annahmen.erloes} /> : null}
 
+      {gesamt && b.zusammen && (
+        <p className="text-sm text-muted-foreground">
+          Gerechnet als ein Projekt mit {parzellenText(b.zusammen.teile)}: {m2(b.zusammen.flaeche)} Land{b.zusammen.bonus > 0 ? `, ${Math.round(b.zusammen.bonus * 100)} % Arealbonus` : ''}. Alle Zahlen darunter gelten für beide zusammen.
+        </p>
+      )}
+
       {eck.length > 0 && (
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded border bg-border lg:grid-cols-4">
           {eck.map(([titel, wert, unter]) => (
@@ -166,7 +176,7 @@ export function Ergebnis({ b, annahmen, onErloes }: { b: Bewertung; annahmen: Ca
       {/* Drei Bewertungen: die höchste bestimmt den Preis. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <div className="rounded-[3px] border bg-card p-4">
-          <p className="flex items-center justify-between gap-2 font-medium">Neubau zum Verkaufen {b.massgebend === 'neubau' && <Marke art="lila">massgebend</Marke>}</p>
+          <p className="flex items-center justify-between gap-2 font-medium">Neubau zum Verkaufen {g.massgebend === 'neubau' && <Marke art="lila">massgebend</Marke>}</p>
           <p className="text-sm text-muted-foreground">Was für das Land bleibt, wenn man das Mögliche baut und als Eigentum verkauft.</p>
           {n ? (
             <dl className="mt-3 space-y-1.5 text-sm">
@@ -179,7 +189,7 @@ export function Ergebnis({ b, annahmen, onErloes }: { b: Bewertung; annahmen: Ca
           ) : <p className="mt-3 text-sm text-muted-foreground">Nicht rechenbar: {s.grund}</p>}
         </div>
         <div className="rounded-[3px] border bg-card p-4">
-          <p className="flex items-center justify-between gap-2 font-medium">Neubau zum Vermieten {b.massgebend === 'miete' && <Marke art="lila">massgebend</Marke>}</p>
+          <p className="flex items-center justify-between gap-2 font-medium">Neubau zum Vermieten {g.massgebend === 'miete' && <Marke art="lila">massgebend</Marke>}</p>
           <p className="text-sm text-muted-foreground">Was ein Anleger für die neuen Mietwohnungen zahlt, minus Bau und Gewinn.</p>
           {m ? (
             <>
@@ -198,7 +208,7 @@ export function Ergebnis({ b, annahmen, onErloes }: { b: Bewertung; annahmen: Ca
           ) : <p className="mt-3 text-sm text-muted-foreground">Nicht rechenbar: {s.grund ?? 'keine Miete bekannt.'}</p>}
         </div>
         <div className="rounded-[3px] border bg-card p-4">
-          <p className="flex items-center justify-between gap-2 font-medium">Bestand {b.massgebend === 'bestand' && <Marke art="lila">massgebend</Marke>}</p>
+          <p className="flex items-center justify-between gap-2 font-medium">Bestand {g.massgebend === 'bestand' && <Marke art="lila">massgebend</Marke>}</p>
           <p className="text-sm text-muted-foreground">Was das Haus mit seinen Mieten oder nach seiner Fläche wert ist; das Höhere zählt.</p>
           {h ? (
             <>

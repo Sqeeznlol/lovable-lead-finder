@@ -237,6 +237,8 @@ export interface Zusammen {
   dichte?: number | null;
   flaeche: number; hnfOhneBonus: number; bonus: number; hnf: number; abbruch: number;
   landwert: number; nachbarWert: number; fuerUns: number; mehr: number; lohnt: boolean; empfehlung: number | null;
+  /** Dieselbe Rechnung für beide zusammen als ein Projekt: was die Seite zeigt, wenn ein Nachbar dazugehört. */
+  gesamt?: Bewertung;
 }
 
 /**
@@ -725,7 +727,8 @@ export function bewerten(e: CalcEingabe): Bewertung {
       const eigen = hnfPraxis(n.flaeche, n.zone, a)?.hnf ?? null;
       // Das Projekt gehört zu dieser Parzelle, nicht zum Nachbarn.
       const allein = bewerten({ ...e, grundlage: { flaeche: n.flaeche, bebaubarM2: null, zone: n.zone, gebaeude: n.gebaeude, registerVollstaendig: true }, hand: {}, nachbarn: [], dichte, projekt: null });
-      return { egrid: n.egrid, nummer: n.nummer, flaeche: n.flaeche, hnf: eigen ?? n.flaeche * dichte, geliehen: eigen == null,
+      // Der Familienbonus gilt für das ganze Projekt, also auch für die Fläche des Nachbarn.
+      return { egrid: n.egrid, nummer: n.nummer, flaeche: n.flaeche, hnf: eigen != null ? eigen * (1 + familie) : n.flaeche * dichte, geliehen: eigen == null,
         wertAllein: allein.wert ?? 0, gfBestand: bestandGf(n.gebaeude) ?? 0 };
     });
     const flaecheZ = flaeche + teile.reduce((s, t) => s + t.flaeche, 0);
@@ -747,7 +750,15 @@ export function bewerten(e: CalcEingabe): Bewertung {
       const bauJeM2Z = handKosten ? m.baukostenJeM2 : kette ? a.baukostenMiete : Math.round(vorZ * (1 + kleinZuschlag(hnfZ * vorZ, a)) / 10) * 10;
       landMiete = wertZ - hnfZ * bauJeM2Z - abbruchZ - (m.gewinnJeM2 ? hnfZ * m.gewinnJeM2 : wertZ * a.marge);
     }
-    const landwert = Math.max(landVerkauf, landMiete);
+    // Die ganze Kalkulation als ein Projekt (2. Dezember, Julian: «wenn ich das anwähle,
+    // muss die gesamte CALC dann wieder stimmen»): beide Grundstücke, alle Häuser, die
+    // gemeinsame Nutzfläche; daraus Neubau, Vermieten und Bestand wie für eine Parzelle.
+    const gesamt = bewerten({
+      ...e, nachbarn: [], projekt: null, dichte: undefined,
+      grundlage: { ...g, flaeche: flaecheZ, bebaubarM2: null, bauzoneM2: null, gebaeude: [...g.gebaeude, ...nachbarn.flatMap(n => n.gebaeude)] },
+      hand: { ...e.hand, projektHnf: hnfZ },
+    });
+    const landwert = gesamt.wert ?? Math.max(landVerkauf, landMiete);
     const nachbarWert = teile.reduce((s, t) => s + t.wertAllein, 0);
     const fuerUns = landwert - nachbarWert;
     const mehr = fuerUns - (wert ?? 0);
@@ -755,7 +766,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
       teile: teile.map(({ gfBestand: _, ...t }) => t), dichte: teile.some(t => t.geliehen) ? dichte : null,
       flaeche: flaecheZ, hnfOhneBonus, bonus, hnf: hnfZ, abbruch: abbruchZ,
       // Erst ab CHF 10'000 mehr zählt es als besseres Angebot, nicht wegen Rundung.
-      landwert, nachbarWert, fuerUns, mehr, lohnt: mehr >= 10000, empfehlung: runden(fuerUns),
+      landwert, nachbarWert, fuerUns, mehr, lohnt: mehr >= 10000, empfehlung: runden(fuerUns), gesamt,
     };
   }
   // Dazukaufen zählt nur, wenn es dieser Parzelle mehr bringt als allein.
