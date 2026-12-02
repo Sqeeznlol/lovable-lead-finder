@@ -28,7 +28,6 @@ interface Zeile { id: string; egrid: string | null; adresse: string; gemeinde: s
 const [ein, aus] = process.argv.slice(2).filter(a => a !== '--');
 const zeilen: Zeile[] = JSON.parse(readFileSync(ein, 'utf8'));
 const neu: { id: string; eingaben: unknown; ergebnis: unknown; empfehlung_chf: number | null }[] = [];
-const fr = (n: number | null) => (n == null ? '–' : `CHF ${Math.round(n).toLocaleString('de-CH')}`);
 
 for (const z of zeilen) {
   const e = z.eingaben?.eingabe;
@@ -56,9 +55,13 @@ for (const z of zeilen) {
       erloesQuelle = { art: h.art, text: h.kurz, begruendung: h.saetze, verlauf: h.verlauf, spanne: h.spanne, spalten: h.spalten };
     }
   }
-  const eingabe: CalcEingabe = { ...e, annahmen, erloesQuelle, grundlage: { ...e.grundlage, gebaeude } };
+  // Die Nummer der Parzelle steht bei älteren Entwürfen neben der Eingabe: für die Tafel «Welche Parzelle zu welchem Preis».
+  const eingabe: CalcEingabe = { ...e, annahmen, erloesQuelle, grundlage: { ...e.grundlage, gebaeude }, parzelleNr: e.parzelleNr ?? z.eingaben.parzelleNr ?? null };
   const b = bewerten(eingabe);
   neu.push({ id: z.id, eingaben: { ...z.eingaben, eingabe }, ergebnis: b, empfehlung_chf: b.empfehlung });
-  console.log(`${z.adresse}: ${fr(z.empfehlung_chf)} -> ${fr(b.empfehlung)} (Erlös ${fr(e.annahmen.erloes)} -> ${fr(annahmen.erloes)}, ${erloesQuelle?.text ?? 'Annahme'}; massgebend ${b.massgebend ?? '–'}${b.bestand ? `, Bestand ${b.bestand.wertArt === 'flaeche' ? 'nach Fläche' : 'nach Miete'}` : ''})`);
+  // Das Protokoll ist öffentlich: weder Adresse noch Preis eines Grundstücks, nur ob und wie stark sich etwas ändert.
+  const alt = z.empfehlung_chf, jetzt = b.empfehlung;
+  const wechsel = alt && jetzt ? (alt === jetzt ? 'unverändert' : `${jetzt > alt ? '+' : ''}${Math.round((jetzt / alt - 1) * 100)} %`) : alt ? 'jetzt ohne Empfehlung' : jetzt ? 'neu mit Empfehlung' : 'weiter ohne Empfehlung';
+  console.log(`Entwurf ${z.id.slice(0, 8)}: ${wechsel} (massgebend ${b.massgebend ?? '–'}${b.bestand ? `, Bestand ${b.bestand.wertArt === 'flaeche' ? 'nach Fläche' : 'nach Miete'}` : ''}${b.zusammen ? `, ${b.zusammen.teile.length + 1} Parzellen` : ''}${b.bauordnung?.eingelesen ? ', Bauordnung eingelesen' : ''})`);
 }
 writeFileSync(aus, JSON.stringify(neu));

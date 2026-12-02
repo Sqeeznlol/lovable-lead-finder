@@ -212,16 +212,58 @@ selber machen?»): Adresse in `.github/ausloesen/calc-anlegen` schreiben und
 pushen; der Ablauf «CALC anlegen» meldet sich mit dem Arbeitskonto an,
 rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
 
-  * Anlegerrechnung und Boni der Bauordnung (2. Dezember, Julian zur
-    Dietlikerstrasse 52 in Kloten): Neubau zum Vermieten = Miete ÷
-    Bruttorendite − Baukosten − Gewinn je m² Nutzfläche (Kloten: 450 je m²
-    und Jahr, 3.1 %, 6'500, 2'500; `ANLEGER_ORTE`). Der Familienwohnungsbonus
-    (+10 %, Knopf «Familienbonus», Wohnungen zu 95 m²) setzt ein Mensch.
-    Jede Gemeinde hat eine andere Bauordnung (Julian: «achte, dass überall
-    andere BZO ist»): Boni stehen nur in `BZO_BONI`, wenn ihre Bauordnung
-    gelesen ist, mit Artikel und Stand; Kloten: BZO Teilrevision 2022,
-    Art. 22, 23, 40. Die Studienaufträge zur Dietlikerstrasse 50-52 («HALO»)
-    kamen auf 107 bis 110 % Ausnützung (W4 100 % plus Familienbonus).
+  * Anlegerrechnung (2. Dezember, Julian zur Dietlikerstrasse 52 in
+    Kloten): Neubau zum Vermieten = Miete ÷ Bruttorendite − Baukosten −
+    Gewinn je m² Nutzfläche (Kloten: 450 je m² und Jahr, 3.1 %, 6'500,
+    2'500; `ANLEGER_ORTE`). Bestimmt das Vermieten den Preis, wird dessen
+    Landwert am bezahlten Bauland gemessen, und CALC sagt, was drei Zehntel
+    mehr Rendite kosten (Neubrunnenstrasse 15: Verkaufen 4.03 Mio.,
+    Vermieten 8.99 Mio., 4'760 statt bezahlter 2'171 je m²).
+  * Bauordnung (2. Dezember, Julian: «auch die BZO lesen und dann
+    verstehen», «achte, dass überall andere BZO ist», «damit Tim auch
+    sieht, von wo was und BZO eingelesen ist»): jede Gemeinde hat ihre
+    eigene. `src/lib/bzo.ts` führt nur, was im rechtskräftigen Erlass
+    gelesen ist, mit Stand, Adresse und Artikel; für jede andere Gemeinde
+    sagt CALC «nicht eingelesen» und zeigt keinen Bonus. Welche Fassung
+    gilt, sagt der ÖREB-Kataster, nicht die Webseite der Gemeinde: für
+    Kloten die BZO vom 15. Juni 2013, Stand 2. Februar 2019 (Dokument
+    5484); auf kloten.ch liegt der Text der Teilrevision 2022, der noch
+    nicht gilt (so stand er hier zuerst als Quelle). Kloten: Art. 19
+    Grundmasse, Art. 23 Familienbonus +10 % (Knopf «Familienbonus»,
+    Wohnungen zu 95 m²; ein Mensch setzt ihn), Art. 39 bis 41
+    Arealüberbauung ab 3'000 m², Art. 22 Gewerbebonus. Die Tafel
+    «Bauordnung» zeigt die Nutzfläche Stufe um Stufe: die Formel zählt
+    über den Vollgeschossen 0.66 Geschoss, die Bauordnung lässt ein ganzes
+    Attika und ein Untergeschoss zu, die nicht zur Ausnützung zählen
+    (§ 255 Abs. 2 PBG). Darum Tims 2'100 m² gegen 1'695 m² der Formel an
+    der Neubrunnenstrasse 15, und 1'895 bis 2'058 m² in den vier
+    Studienaufträgen «HALO» für die Dietlikerstrasse 50 und 52 zusammen
+    (107 bis 110 % Ausnützung). Julians Formel bleibt die Rechnung.
+    `bzo.test.ts` hält die Bauordnung gegen den Zonenplan des Kantons.
+  * ÖREB direkt (2. Dezember, Julian: «ÖREB kannst du direkt laden»): CALC
+    holt den Auszug beim Kanton selbst (`oereb-dienst.ts`; wo der Dienst
+    liegt, sagt der Bund). Zürich, Luzern, Thurgau und Bern antworten, Zug
+    sperrt den Abruf; ein hochgeladenes PDF geht vor. Daraus: ob die
+    eingelesene Bauordnung die ist, die für das Grundstück gilt (sonst
+    rot: neu einlesen), die geltenden Vorschriften, wo nichts eingelesen
+    ist, und was sonst auf dem Grundstück liegt (Quartierplan, Baulinie).
+  * Mehrere Parzellen (2. Dezember, Julian: «wenn ich das anwähle, muss
+    die gesamte CALC wieder stimmen», «welche Parzelle du nimmst zu
+    welchem Preis»): mit angekreuztem Nachbarn zeigt die ganze Seite das
+    gemeinsame Projekt. Jede Parzelle hat ihren Preis: ihr Wert allein
+    plus ihr Anteil am Mehrwert, geteilt nach Nutzfläche; die Summe ist
+    der Wert des Projekts. (Vorher ging der ganze Mehrwert an die
+    Parzelle, von der aus gerechnet wurde: das steht noch da, als
+    Spielraum.) Zahlen eines Projekts über alle Parzellen gehören in
+    «Nutzfläche des gemeinsamen Projekts», nicht in das Feld der einen
+    Parzelle. «Derselbe Eigentümer» nimmt den Nachbarn ins selbe Angebot;
+    sonst gilt die Empfehlung für diese Parzelle allein.
+  * Wie das Ergebnis dasteht (2. Dezember, Julian: «studiere auch das
+    Design mit den Auflistungen, was macht Sinn und was nicht»): der Weg,
+    der den Preis bestimmt, steht zuerst; jede Zahl steht einmal, bei
+    ihrem Weg, nie als Kachel aus einem anderen Weg (so stand «Landwert
+    4.03 Mio.» über einer Empfehlung von 8.09 Mio.). Regeln in `DESIGN.md`
+    unter «Auflistungen», `calc-ergebnis.test.tsx` wacht darüber.
   * Comparis und Homegate werden nicht automatisch ausgelesen: beide
     verbieten es und sperren Programme aus (Wortlaut und Sperren am
     17. November nachgesehen, siehe Dokument). Die Seite öffnet die

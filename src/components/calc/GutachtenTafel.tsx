@@ -3,6 +3,7 @@ import { KNOPF, KNOPF_LEISE } from '@/components/rahmen';
 import { datumLang } from '@/lib/angebot';
 import type { Gutachten } from '@/lib/gutachten';
 import { eintragKurz, type Oereb } from '@/lib/oereb';
+import { FENSTER } from '@/lib/fenster';
 
 /**
  * Ein Gutachten in CALC (23. November, Julian: «Bitte in CALC einpflegen ...
@@ -46,10 +47,11 @@ export function GutachtenVergleich({ g, empfehlung }: { g: Gutachten; empfehlung
 
 /** Der ÖREB-Auszug: je betroffenes Thema, was mit welcher Fläche gilt; Änderungen mit Vorwirkung als solche. */
 export function OerebTeil({ o, flaecheCalc, entfernen }: { o: Oereb; flaecheCalc?: number | null; entfernen?: () => void }) {
+  const vorschriften = o.themen.flatMap(t => t.vorschriften ?? []).filter((v, i, alle) => v.url && alle.findIndex(x => x.url === v.url) === i);
   return (
     <div className="space-y-2">
       <div>
-        <p className="text-[15px] font-medium">ÖREB-Auszug{o.datum ? ` vom ${datumLang(o.datum)}` : ''}</p>
+        <p className="text-[15px] font-medium">ÖREB-Auszug{o.datum ? ` vom ${datumLang(o.datum)}` : ''}{o.quelle === 'dienst' ? ', direkt vom Kanton geladen' : ''}</p>
         <p className="text-sm text-muted-foreground">
           {[o.grundstueckNr && `Grundstück ${o.grundstueckNr}`, o.gemeinde, o.flaeche != null && `${de(o.flaeche)} m²`, o.egrid].filter(Boolean).join(' · ')}
           {flaecheCalc && o.flaeche && Math.abs(flaecheCalc - o.flaeche) > 1 ? ` (CALC rechnet mit ${de(Math.round(flaecheCalc))} m²)` : ''}
@@ -63,7 +65,20 @@ export function OerebTeil({ o, flaecheCalc, entfernen }: { o: Oereb; flaecheCalc
           </div>
         ))}
       </dl>
-      {entfernen && <button type="button" className={KNOPF_LEISE} onClick={entfernen}>ÖREB-Auszug entfernen</button>}
+      {/* Die Rechtsvorschriften, wie der Kanton sie nennt, jede einmal: unter den Themen stand die Bauordnung dreimal. */}
+      {vorschriften.length > 0 && (
+        <div className="text-sm">
+          <p className="text-muted-foreground">Rechtsvorschriften</p>
+          <p className="flex flex-wrap gap-x-5">
+            {vorschriften.map(v => <a key={v.url} href={v.url!} target={FENSTER.extern} className="inline-flex min-h-11 items-center underline underline-offset-2">{v.titel}</a>)}
+          </p>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {o.pdf && <a href={o.pdf} target={FENSTER.extern} className={KNOPF_LEISE}>Amtlicher Auszug (PDF)</a>}
+        {/* Ein Auszug vom Kanton käme gleich wieder: entfernen lässt sich nur ein hochgeladener. */}
+        {entfernen && o.quelle !== 'dienst' && <button type="button" className={KNOPF_LEISE} onClick={entfernen}>ÖREB-Auszug entfernen</button>}
+      </div>
     </div>
   );
 }
@@ -86,7 +101,7 @@ export function GutachtenTafel({ g, oereb, flaecheCalc, empfehlung, liest, fehle
         <>
           <div>
             <p className="text-[15px] font-medium">Gutachten und ÖREB-Auszug</p>
-            <p className="text-sm text-muted-foreground">Aus einem Gutachten liest Aurora Marktwert, Flächen, Mieten und Baujahr, aus einem ÖREB-Auszug Zonen, Gewässerraum, Wald und Baulinien. Die Datei bleibt auf diesem Gerät.</p>
+            <p className="text-sm text-muted-foreground">Aus einem Gutachten liest Aurora Marktwert, Flächen, Mieten und Baujahr, aus einem ÖREB-Auszug Zonen, Gewässerraum, Wald und Baulinien; den ÖREB-Auszug holt Aurora sonst selbst beim Kanton. Die Datei bleibt auf diesem Gerät.</p>
           </div>
           {knopf('Gutachten oder ÖREB-Auszug hochladen (PDF)')}
         </>

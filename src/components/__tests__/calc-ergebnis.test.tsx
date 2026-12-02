@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
+import { Ergebnis } from '@/components/calc/Ergebnis';
+import { bewerten, CALC_ANNAHMEN, type CalcEingabe } from '@/lib/calc';
+import type { ZonenRegeln } from '@/lib/machbarkeit';
+
+/**
+ * Wie CALC sein Ergebnis zeigt (2. Dezember, Julian: «studiere auch das
+ * Design mit den Auflistungen, was macht Sinn und was nicht», «welche
+ * Parzelle zu welchem Preis, damit Tim auch sieht, von wo was und BZO
+ * eingelesen ist»). Der Anlass: an der Neubrunnenstrasse 15 in Kloten stand
+ * in der Kachel «Landwert CHF 4.03 Mio.» aus dem Verkaufen, während die
+ * Empfehlung auf CHF 8.99 Mio. aus dem Vermieten ruhte.
+ */
+const w4: ZonenRegeln = {
+  bezeichnung: 'Wohnzone, 4-geschossig', abkuerzung: 'W4', gemeinde: 'Kloten', az: 1, bmz: null, uez: null, vollgeschosse: 4, dachgeschosse: 1, untergeschosse: 1,
+  hoehe: null, hoeheArt: null, wohnanteilMin: null, rechtsstatus: 'inKraft', dokument: 'https://oerebdocs.zh.ch/documents?docid=5484', quelle: 'kanton', bauzone: true,
+};
+const haus = { grundflaeche: 95, geschosse: 3, baujahr: 1952, wohnungen: 3 };
+const neubrunnen: CalcEingabe = {
+  grundlage: { flaeche: 1889, bebaubarM2: null, zone: w4, gebaeude: [haus, haus, haus, haus, haus], registerVollstaendig: true },
+  annahmen: { ...CALC_ANNAHMEN, erloes: 11250 }, kanton: 'ZH', hand: {}, jahr: 2026, parzelleNr: '1766',
+  umfeld: { gemeinde: 'Kloten', land: { m: 2171, q25: 2027, q75: 2460 }, zuerichKm: 8 },
+};
+const zeigen = (e: CalcEingabe) => render(<Ergebnis b={bewerten(e)} annahmen={e.annahmen} />);
+
+describe('CALC: das Ergebnis', () => {
+  it('der Weg, der den Preis bestimmt, steht zuerst; jede Zahl steht einmal, bei ihrem Weg', () => {
+    zeigen(neubrunnen);
+    const wege = within(screen.getByText('Drei Wege, der höchste zählt').closest('section')!).getAllByText(/^(Neubau zum Verkaufen|Neubau zum Vermieten|Bestand)/).map(x => x.textContent!.replace('massgebend', '').trim());
+    expect(wege).toEqual(['Neubau zum Vermieten', 'Bestand', 'Neubau zum Verkaufen']);
+    // Vorher zweimal: als Kachel und in der Tafel des Wegs. (Die aufklappbare Herkunft nennt jede Zahl noch einmal mit ihrer Quelle.)
+    const sichtbar = document.body.cloneNode(true) as HTMLElement;
+    sichtbar.querySelectorAll('details').forEach(d => d.remove());
+    const wie_oft = (text: string) => sichtbar.textContent!.split(text).length - 1;
+    for (const zahl of ['CHF 4.03 Mio.', 'CHF 6.95 Mio.', 'CHF 19.06 Mio.', 'CHF 24.6 Mio.']) expect(wie_oft(zahl), zahl).toBe(1);
+    // Der Wert, der den Preis bestimmt, steht im Satz oben und bei seinem Weg.
+    expect(wie_oft('CHF 8.99 Mio.')).toBe(2);
+    // Die Kacheln zeigen nur, was für jeden Weg gilt: keine Kachel «Landwert» oder «Gewinn» mehr.
+    expect(screen.queryByText('Landwert')).toBeNull();
+    expect(screen.getAllByRole('term').slice(0, 4).map(x => x.textContent)).toEqual(['Grundstück', 'Mögliche Hauptnutzfläche', 'Kubatur', 'Wohnungen']);
+    // Neben jedem Landwert steht, was er je m² Grundstück heisst, und was in der Gemeinde bezahlt wird.
+    expect(document.body.textContent).toContain("CHF 4'760 je m² Grundstück");
+    expect(document.body.textContent).toContain("Bezahlt wird für Bauland in der Gemeinde CHF 2'171 je m²");
+  });
+
+  it('die Bauordnung steht da: Erlass mit Stand und Adresse, Boni mit Artikel, die Nutzfläche Stufe um Stufe', () => {
+    zeigen(neubrunnen);
+    expect(document.body.textContent).toContain('Eingelesen: Bau- und Zonenordnung der Stadt Kloten vom 15. Juni 2013, Stand 2. Februar 2019.');
+    expect(screen.getByRole('link', { name: 'Erlass öffnen' })).toHaveAttribute('href', 'https://oerebdocs.zh.ch/getDoc?docid=5484');
+    expect(document.body.textContent).toContain('Bonus Familienwohnungen: +10 % Ausnützung');
+    expect(document.body.textContent).toContain('Art. 23: mehr als die Hälfte der Wohnungen hat mindestens 4 Zimmer');
+    expect(document.body.textContent).toContain("nicht erfüllt: 1'889 m²");
+    const stufen = within(screen.getByText('Nutzfläche, Stufe um Stufe').parentElement!).getAllByRole('listitem').map(x => x.textContent!);
+    expect(stufen[0]).toMatch(/^Praxisformel · gerechnet1'695 m²/);
+    expect(stufen[3]).toMatch(/Obergrenze2'400 m²/);
+    expect(stufen[4]).toMatch(/^in Projekten erreicht2'286 bis 2'475 m²/);
+  });
+
+  it('ohne eingelesene Bauordnung sagt die Seite das, statt einen Bonus zu zeigen', () => {
+    zeigen({ ...neubrunnen, umfeld: { gemeinde: 'Opfikon' }, grundlage: { ...neubrunnen.grundlage, zone: { ...w4, gemeinde: 'Opfikon' } } });
+    expect(document.body.textContent).toContain('Die Bauordnung von Opfikon ist nicht eingelesen');
+    expect(document.body.textContent).not.toContain('Bonus Familienwohnungen');
+    expect(screen.getByRole('link', { name: 'Rechtsvorschriften im ÖREB-Kataster' })).toHaveAttribute('href', 'https://oerebdocs.zh.ch/documents?docid=5484');
+  });
+
+  it('mit Nachbar: welche Parzelle zu welchem Preis, und alle Zahlen gelten für das gemeinsame Projekt', () => {
+    const e: CalcEingabe = { ...neubrunnen, parzelleNr: '2056', grundlage: { ...neubrunnen.grundlage, flaeche: 739, gebaeude: [{ ...haus, wohnungen: 6 }] },
+      nachbarn: [{ egrid: 'CH357008770511', nummer: '2055', flaeche: 833, zone: w4, gebaeude: [{ ...haus, wohnungen: 6 }] }] };
+    const b = bewerten(e);
+    render(<Ergebnis b={b} annahmen={e.annahmen} />);
+    const tafel = screen.getByText('Welche Parzelle zu welchem Preis').parentElement!;
+    const zeilen = within(tafel).getAllByRole('listitem').map(x => x.textContent!);
+    expect(zeilen.map(z => z.split(/\d/)[0].trim())).toEqual(['Parzelle', 'Parzelle', 'Zusammen']);
+    expect(zeilen[0]).toContain('Parzelle 2056 · diese');
+    expect(zeilen[1]).toContain('Parzelle 2055');
+    // Die Summe der Empfehlungen steht in der letzten Zeile.
+    const summe = b.zusammen!.parzellen!.reduce((s, p) => s + (p.empfehlung ?? 0), 0);
+    expect(zeilen[2]).toContain(`CHF ${summe.toLocaleString('de-CH')}`);
+    // Die Kacheln und die Bauordnung gelten für beide Parzellen: 1 572 m².
+    expect(document.body.textContent).toContain("1'572 m²2 Parzellen zusammen");
+    expect(document.body.textContent).toContain("nicht erfüllt: 1'572 m²");
+    // Ohne laufende Rechnung lässt sich nichts ankreuzen: Tim sieht, was eingereicht wurde.
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('ein Entwurf von vor dem 2. Dezember geht weiter auf: ohne Bauordnung und ohne Preis je Parzelle', () => {
+    const b = bewerten({ ...neubrunnen, nachbarn: [{ egrid: 'CH357008770511', nummer: '2055', flaeche: 833, zone: w4, gebaeude: [] }] });
+    const alt = JSON.parse(JSON.stringify(b));
+    delete alt.bauordnung; delete alt.zusammen.gesamt; delete alt.zusammen.parzellen; delete alt.zusammen.chancen; delete alt.zusammen.risiken; delete alt.neubauMiete.rendite;
+    render(<Ergebnis b={alt} annahmen={neubrunnen.annahmen} />);
+    expect(screen.queryByRole('heading', { name: 'Bauordnung' })).toBeNull();
+    expect(screen.queryByText('Welche Parzelle zu welchem Preis')).toBeNull();
+    expect(document.body.textContent).toContain('Kaufpreisempfehlung CHF');
+    expect(document.body.textContent).not.toContain('NaN');
+  });
+});

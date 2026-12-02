@@ -179,6 +179,30 @@ muss».
   «Reiter prüfen» misst beides auf jedem Reiter und wird rot, wenn etwas
   darunter liegt (Spalten «Tippfläche unter 44 px», «Schrift unter 16 px»).
 
+## Auflistungen (2. Dezember)
+
+Julian zu CALC: «studiere auch das Design mit den Auflistungen, was macht
+Sinn und was macht keinen Sinn, auch mit der Darstellung».
+
+- Eine Zahl steht einmal, dort, wo sie entsteht. Kacheln zeigen nur, was
+  für alles darunter gilt; was zu einem von mehreren Wegen gehört, steht
+  bei diesem Weg (in CALC standen Baukosten, Erlös, Gewinn und Landwert
+  als Kachel und noch einmal in der Tafel, und die Kachel zeigte den
+  falschen Weg).
+- Stehen mehrere Wege nebeneinander, steht der, der zählt, zuerst; jeder
+  beginnt mit seinem Ergebnis, dann der Weg dahin. Ein dünner Balken
+  unter der Zahl zeigt das Verhältnis, er ersetzt die Zahl nicht.
+- Eine Liste mit mehr als etwa sechs Feldern bekommt Gruppen mit einem
+  Namen, der sagt, wozu sie gehören (Annahmen: Bauen, Verkaufen,
+  Vermieten, Bestand und Angebot).
+- Dieselbe Sache steht in einer Liste einmal: Verweise, die sich je
+  Abschnitt wiederholen (Rechtsvorschriften im ÖREB-Auszug), stehen
+  gesammelt am Schluss.
+- Der Normalfall ist nicht rot. «Nicht eingelesen», «nicht gerechnet»
+  sind Auskünfte; rot ist, was jemand beheben muss.
+- Eine Marke neben einem langen Text nimmt ihm auf dem iPhone die Breite:
+  dort steht sie darunter.
+
 ## Karte auf dem Handy
 
 Die Karte ist der Inhalt; alles andere tritt zurück (Julian, iPhone,

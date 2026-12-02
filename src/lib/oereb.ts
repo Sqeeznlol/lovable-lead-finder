@@ -19,15 +19,26 @@ export interface OerebEintrag {
   anteil: number | null;
 }
 
+/** Eine Rechtsvorschrift zum Thema: Bauordnung, Sondernutzungsplan, Baulinienplan. */
+export interface OerebVorschrift { titel: string; url: string | null; nummer: string | null }
+
 export interface OerebThema {
   thema: string;
   /** Rechtskräftig, oder eine Änderung mit oder ohne Vorwirkung. */
   stand: string;
   eintraege: OerebEintrag[];
+  /** Nur aus dem Dienst des Kantons: das PDF liest Aurora dafür nicht. */
+  vorschriften?: OerebVorschrift[];
+  /** Der Kanton kennzeichnet das Thema als Grundnutzung (Zürich, Thurgau, Bern). */
+  grundnutzung?: boolean;
 }
 
 export interface Oereb {
   datei: string;
+  /** dienst: direkt beim Kanton geholt (oereb-dienst.ts); sonst aus einem hochgeladenen PDF gelesen. */
+  quelle?: 'dienst';
+  /** Der amtliche Auszug als PDF beim Kanton. */
+  pdf?: string | null;
   grundstueckNr: string | null;
   egrid: string | null;
   gemeinde: string | null;
@@ -94,4 +105,38 @@ export function eintragKurz(e: OerebEintrag): string {
   if (e.kuerzel) return e.kuerzel;
   const t = e.typ.replace(/\s*\([^()]*\)\s*$/, '');
   return t.length > 60 ? `${t.slice(0, 57)}…` : t;
+}
+
+/** Was CALC aus dem Auszug für die Bauordnung braucht: welche Vorschriften gelten und was sonst auf dem Grundstück liegt. */
+export interface OerebRecht {
+  /** Rechtskräftige Vorschriften der Nutzungsplanung: Bauordnung, Zonenplan, Sondernutzungspläne. */
+  vorschriften: OerebVorschrift[];
+  /** Was ausser der Grundnutzung gilt, rechtskräftig: «Quartierplan (100 %)», «Baulinie (20 m)». Ohne Lärmstufe. */
+  ausserdem: string[];
+  /** Änderungen mit oder ohne Vorwirkung: hier ist etwas im Gang. */
+  aenderungen: string[];
+}
+
+const NUTZUNGSPLAN = /Nutzungsplanung|Nutzungszone|Grundnutzung/i;
+
+export function oerebRecht(o: Oereb | null | undefined): OerebRecht | null {
+  if (!o || !o.themen.length) return null;
+  const gilt = o.themen.filter(t => t.stand === 'Rechtskräftig');
+  const vorschriften: OerebVorschrift[] = [];
+  for (const v of gilt.filter(t => NUTZUNGSPLAN.test(t.thema)).flatMap(t => t.vorschriften ?? [])) {
+    if (!vorschriften.some(x => x.titel === v.titel && x.url === v.url)) vorschriften.push(v);
+  }
+  // Die Grundnutzung ist die Zone selbst. Zürich, Thurgau und Bern kennzeichnen ihr Thema; sonst ist es der
+  // grösste Eintrag im ersten Thema der Nutzungsplanung.
+  const gekennzeichnet = gilt.some(t => t.grundnutzung);
+  const erstes = gilt.find(t => NUTZUNGSPLAN.test(t.thema));
+  const zone = !gekennzeichnet && erstes ? [...erstes.eintraege].sort((a, b) => (b.anteil ?? 0) - (a.anteil ?? 0))[0] : null;
+  const zeile = (e: OerebEintrag) => `${eintragKurz(e)} (${e.anteil != null ? `${Math.round(e.anteil)} %` : `${Math.round(e.wert)} ${e.einheit}`})`;
+  const ausserdem: string[] = [];
+  for (const t of gilt) {
+    if (t.grundnutzung || /Lärmempfindlichkeit/i.test(t.thema)) continue;
+    for (const e of t.eintraege) if (e !== zone && !ausserdem.includes(zeile(e))) ausserdem.push(zeile(e));
+  }
+  const aenderungen = o.themen.filter(t => t.stand !== 'Rechtskräftig').flatMap(t => t.eintraege.map(e => `${t.stand}: ${eintragKurz(e)}`));
+  return { vorschriften, ausserdem, aenderungen: [...new Set(aenderungen)] };
 }

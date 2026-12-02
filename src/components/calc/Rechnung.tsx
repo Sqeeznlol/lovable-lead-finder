@@ -9,7 +9,8 @@ import { useName } from '@/components/calc/name';
 import { Empfaenger } from '@/components/calc/Empfaenger';
 import { GutachtenTafel } from '@/components/calc/GutachtenTafel';
 import { gutachtenBrauchbar, gutachtenHand, gutachtenLesen, type Gutachten } from '@/lib/gutachten';
-import { istOereb, oerebLesen, type Oereb } from '@/lib/oereb';
+import { istOereb, oerebLesen, oerebRecht, type Oereb } from '@/lib/oereb';
+import { oerebLaden } from '@/lib/oereb-dienst';
 import { empfaenger, personenAusEigentuemer, type Parzelle, type Person } from '@/lib/angebot';
 import { FENSTER } from '@/lib/fenster';
 import { adresseWaehlen, suchtext } from '@/lib/adresswahl';
@@ -23,6 +24,7 @@ import { angabePruefen, erloesHerleiten, quartierLaden, reihenLaden } from '@/li
 import { entwurfLoeschen, entwurfSpeichern, schritt, type Kalkulation } from '@/lib/calc-ablauf';
 import { adressen, gebaeudeFrisch, leadLaden, nachbarnLaden, objektLaden, portalLinks, umfeldLaden, type Adresse } from '@/lib/calc-daten';
 import { chf } from '@/lib/machbarkeit';
+import { bzoFuer } from '@/lib/bzo';
 import { grundlageLaden } from '@/lib/machbarkeit-daten';
 import { wohnungText, type Wert } from '@/lib/preise';
 
@@ -45,6 +47,7 @@ interface Basis {
 
 const de = (n: number, stellen = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: stellen, minimumFractionDigits: stellen });
 const ETIKETT = 'text-[11px] uppercase tracking-wide text-muted-foreground';
+const RASTER = 'grid grid-cols-2 gap-3 lg:grid-cols-4';
 
 /** Ein Zahlenfeld, das leer sein darf: leer heisst «nicht bekannt». */
 function Offen({ titel, wert, einheit, setWert, platz }: { titel: string; wert: number | null | undefined; einheit: string; setWert: (n: number | null) => void; platz?: string }) {
@@ -220,10 +223,19 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
     staleTime: 5 * 60 * 1000, placeholderData: vorher => vorher,
   });
 
+  // Der ÖREB-Auszug direkt vom Kanton (2. Dezember, Julian: «ÖREB kannst du direkt laden»). Ein hochgeladener
+  // geht vor; antwortet der Kanton nicht, bleibt das Hochladen. Die Rechnung wartet nicht darauf.
+  const oerebDienst = useQuery({
+    queryKey: ['calc-oereb', basis?.egrid], queryFn: () => oerebLaden(basis!.egrid!, basis!.adresse.e, basis!.adresse.n),
+    enabled: !!basis?.egrid && !oereb, staleTime: 60 * 60 * 1000, retry: 0,
+  });
+  useEffect(() => { if (oerebDienst.data) setOereb(o => o ?? oerebDienst.data!); }, [oerebDienst.data]);
+  const recht = useMemo(() => oerebRecht(oereb), [oereb]);
+
   const eingabe: CalcEingabe | null = useMemo(() => basis && {
     grundlage: { ...basis.grundlage, bebaubarM2: huelle.data?.umriss_da ? huelle.data.bebaubar_m2 : basis.grundlage.bebaubarM2 },
-    annahmen, kanton: basis.kanton, hand, umfeld: basis.umfeld, erloesQuelle, nachbarn, projekt: basis.projekt,
-  }, [basis, huelle.data, annahmen, hand, erloesQuelle, nachbarn]);
+    annahmen, kanton: basis.kanton, hand, umfeld: basis.umfeld, erloesQuelle, nachbarn, projekt: basis.projekt, parzelleNr: basis.parzelleNr, recht,
+  }, [basis, huelle.data, annahmen, hand, erloesQuelle, nachbarn, recht]);
   // Die Nachbarparzellen erst auf Wunsch: das sind bis zu zwölf Abfragen beim Bund.
   const nachbarListe = useQuery({
     queryKey: ['calc-nachbarn', basis?.egrid], queryFn: () => nachbarnLaden(basis!.egrid!),
@@ -240,7 +252,8 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   // Die Hauptparzelle und die Nachbarn, mit denen die Empfehlung rechnet.
   const parzellen: Parzelle[] = parzellenHand ?? (basis ? [
     { nummer: basis.parzelleNr ?? '', flaeche: basis.grundlage.flaeche ? Math.round(basis.grundlage.flaeche) : null, egrid: basis.egrid, adresse: basis.adresse.strasse },
-    ...(b?.zusammen?.lohnt && b.empfehlung === b.zusammen.empfehlung ? b.zusammen.teile.map(t => ({ nummer: t.nummer ?? '', flaeche: Math.round(t.flaeche), egrid: t.egrid })) : []),
+    // Bis zum 2. Dezember standen hier alle angewählten Nachbarn, obwohl der Preis nur für diese Parzelle galt.
+    ...(b?.zusammen?.parzellen ?? []).filter(p => !p.diese && p.angebot).map(p => ({ nummer: p.nummer ?? '', flaeche: Math.round(p.flaeche), egrid: p.egrid })),
   ] : []);
   const personen: Person[] = personenHand ?? personenAusEigentuemer(basis?.eigentuemer);
   // Ist der Empfänger angekreuzt, verschwindet auch die Meldung unten beim Knopf.
@@ -293,6 +306,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   const kaufMedian = median(kaeufe.filter(k => k.flaeche > 0 && k.preis > 0).map(k => k.preis / k.flaeche));
   const zonenplanAus = !alt && !!objekt.data?.zonenplanAus;
   const zone = basis?.grundlage.zone;
+  const bauordnung = basis ? bzoFuer(basis.kanton, basis.umfeld.gemeinde) : null;
   const zoneText = zone ? [zone.bezeichnung, zone.abkuerzung && `(${zone.abkuerzung})`, zone.quelle === 'kanton' ? '· Zonenplan des Kantons' : '· eigene Liste'].filter(Boolean).join(' ') : null;
 
   // ---- noch keine Adresse gewählt
@@ -371,14 +385,13 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         </button>
       )}
 
-      <Ergebnis b={b} annahmen={annahmen} onErloes={erloesSetzen} />
+      <Ergebnis b={b} annahmen={annahmen} onErloes={erloesSetzen} onAngebot={(egrid, an) => setNachbarn(v => v.map(n => (n.egrid === egrid ? { ...n, angebot: an } : n)))} />
 
       <section className="space-y-3">
         <div>
-          <h3 className="text-lg">Nachbar dazukaufen</h3>
+          <h3 className="text-lg">Nachbarn dazunehmen</h3>
           <p className="text-sm text-muted-foreground">
-            Lässt sich eine Nachbarparzelle dazukaufen, rechnen beide zusammen. Der Nachbar bekommt, was seine Parzelle allein wert ist;
-            was die gemeinsame Rechnung mehr hergibt, geht in dieses Angebot.
+            Angekreuzte Nachbarn rechnen mit dieser Parzelle als ein Projekt. Oben steht dann, welche Parzelle zu welchem Preis.
           </p>
         </div>
         {!nachbarnAuf && (
@@ -423,67 +436,86 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         )}
         {nachbarnAuf && nachbarListe.data?.length === 0 && <p className="text-sm text-muted-foreground">Der Kataster nennt keine Nachbarparzellen.</p>}
         {nachbarnAuf && (
-          <div className="grid grid-cols-2 gap-3 sm:max-w-md">
-            <Zahl titel="Arealüberbauung ab" wert={annahmen.arealMin} einheit="m²" min={0} max={50000} schritt={500} setWert={n => setze({ arealMin: n })} />
-            <Zahl titel="Bonus Arealüberbauung" wert={Math.round(annahmen.arealBonus * 1000) / 10} einheit="%" min={0} max={50} schritt={1} setWert={n => setze({ arealBonus: n / 100 })} />
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Zahl titel="Arealüberbauung ab" wert={annahmen.arealMin} einheit="m²" min={0} max={50000} schritt={500} setWert={n => setze({ arealMin: n })} />
+              <Zahl titel="Bonus Arealüberbauung" wert={Math.round(annahmen.arealBonus * 1000) / 10} einheit="%" min={0} max={50} schritt={1} setWert={n => setze({ arealBonus: n / 100 })} />
+              {/* Zahlen eines Projekts über alle Parzellen (2. Dezember: die Studien zur Dietlikerstrasse 50 und 52 gelten für beide zusammen). */}
+              {nachbarn.length > 0 && <Offen titel="Nutzfläche des gemeinsamen Projekts" wert={hand.projektHnfZusammen} einheit="m²" platz={b.zusammen ? de(Math.round(b.zusammen.hnf)) : undefined} setWert={n => vonHand({ projektHnfZusammen: n })} />}
+              {nachbarn.length > 0 && <Offen titel="Baukosten des gemeinsamen Projekts" wert={hand.projektBaukostenZusammen} einheit="CHF" platz={b.zusammen?.gesamt?.neubau ? de(Math.round(b.zusammen.gesamt.neubau.baukosten / 10000) * 10000) : undefined} setWert={n => vonHand({ projektBaukostenZusammen: n })} />}
+            </div>
+            <p className="text-sm text-muted-foreground">
+              {bauordnung?.arealMin
+                ? `${bauordnung.gemeinde}: Arealüberbauung ab ${de(bauordnung.arealMin)} m² Arealfläche (${bauordnung.artikel.areal}).`
+                : 'Ab wann und mit welchem Bonus eine Arealüberbauung gilt, steht in der Bauordnung der Gemeinde: die beiden Werte sind eine Annahme.'}
+              {nachbarn.length > 0 ? ' Sind Pläne für alle Parzellen bekannt, gehen deren Nutzfläche und Baukosten der Formel vor.' : ''}
+            </p>
           </div>
-        )}
-        {b.zusammen && (
-          <dl className="space-y-1.5 rounded-[3px] border bg-card p-4 text-sm">
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Zusammen</dt><dd className="tabular-nums">{de(b.zusammen.flaeche)} m², {de(Math.round(b.zusammen.hnf))} m² Nutzfläche{b.zusammen.bonus > 0 ? ` (+${Math.round(b.zusammen.bonus * 100)} % Arealüberbauung)` : ''}</dd></div>
-            {b.zusammen.dichte ? (
-              <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Nachbarn ohne Ziffer</dt><dd className="tabular-nums">Annahme: {de(b.zusammen.dichte, 2)} m² Nutzfläche je m² Land, wie diese Parzelle</dd></div>
-            ) : null}
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Landwert zusammen</dt><dd className="whitespace-nowrap tabular-nums">{chf(b.zusammen.landwert)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{b.zusammen.teile.length === 1 ? 'Der Nachbar zu seinem eigenen Wert' : 'Die Nachbarn je zu ihrem eigenen Wert'}</dt><dd className="whitespace-nowrap tabular-nums">− {chf(b.zusammen.nachbarWert)}</dd></div>
-            <div className="flex justify-between gap-3 border-t pt-1.5 font-medium"><dt>Bleibt für diese Parzelle</dt><dd className="whitespace-nowrap tabular-nums">{chf(b.zusammen.fuerUns)}</dd></div>
-            <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Allein</dt><dd className="tabular-nums">{b.wert != null ? chf(b.wert) : '–'}</dd></div>
-          </dl>
         )}
       </section>
 
-      <section className="space-y-3">
+      {/* In Gruppen nach dem, wozu ein Wert gehört (2. Dezember, Julian: «was macht Sinn und was nicht»): vorher
+          standen siebzehn Felder in einem Raster, die Rendite des Anlegers neben dem Grenzabstand. */}
+      <section className="space-y-4">
         <div>
           <h3 className="text-lg">Annahmen</h3>
           <p className="text-sm text-muted-foreground">Erfahrungswerte, die du ändern kannst. Die Rechnung folgt sofort.</p>
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Zahl titel="Erlös je m² Nutzfläche" wert={annahmen.erloes} einheit="CHF" min={2000} max={60000} schritt={100} setWert={n => erloesSetzen(n, { art: 'hand', text: 'von Hand eingegeben' })} />
-          {/* Toplage im Ort (22. November): ein Mensch entscheidet, Aurora rät nicht. */}
-          <Zahl titel="Lagezuschlag Toplage" wert={Math.round((annahmen.lage ?? 0) * 1000) / 10} einheit="%" min={0} max={100} schritt={5} setWert={n => setze({ lage: n / 100 })} />
-          <Offen titel="Baukosten je m² Nutzfläche" wert={annahmen.baukostenHnf} einheit="CHF" platz={b.neubau ? de(b.neubau.baukostenJeM2) : undefined} setWert={n => setze({ baukostenHnf: n })} />
-          {/* Sind Pläne oder Zahlen des Bauherrn bekannt, gehen sie der Formel vor (YOMORI, 18. November). */}
-          <Offen titel="Nutzfläche laut Projekt" wert={hand.projektHnf} einheit="m²" platz={b.neubau && !b.neubau.projektHand ? de(Math.round(b.neubau.hnf)) : undefined} setWert={n => vonHand({ projektHnf: n })} />
-          <Offen titel="Baukosten laut Projekt" wert={hand.projektBaukosten} einheit="CHF" platz={b.neubau && !hand.projektBaukosten ? de(Math.round(b.neubau.baukosten / 10000) * 10000) : undefined} setWert={n => vonHand({ projektBaukosten: n })} />
-          <Zahl titel="Baukosten Mietwohnungen je m²" wert={annahmen.baukostenMiete} einheit="CHF" min={2000} max={15000} schritt={100} setWert={n => setze({ baukostenMiete: n })} />
-          <Zahl titel="Gewinn vom Erlös" wert={Math.round(annahmen.marge * 1000) / 10} einheit="%" min={0} max={50} schritt={1} setWert={n => setze({ marge: n / 100 })} />
-          <Zahl titel="Zuschlag kleines Projekt" wert={Math.round((annahmen.klein ?? CALC_ANNAHMEN.klein) * 1000) / 10} einheit="%" min={0} max={60} schritt={5} setWert={n => setze({ klein: n / 100 })} />
-          <Zahl titel="Abschlag auf den Wert" wert={Math.round(annahmen.abschlag * 1000) / 10} einheit="%" min={0} max={50} schritt={1} setWert={n => setze({ abschlag: n / 100 })} />
-          <Zahl titel="Grenzabstand" wert={annahmen.grenzabstand} einheit="m" min={0} max={30} schritt={0.5} setWert={n => setze({ grenzabstand: n })} />
-          <Zahl titel="Wohnungsgrösse" wert={annahmen.wohnungM2} einheit="m²" min={30} max={250} schritt={5} setWert={n => setze({ wohnungM2: n })} />
-          <Zahl titel="Abbruch je m² Bestand" wert={annahmen.abbruch} einheit="CHF" min={0} max={2000} schritt={10} setWert={n => setze({ abbruch: n })} />
-          <Zahl titel="Rendite des Käufers" wert={Math.round(annahmen.rendite * 1000) / 10} einheit="%" min={1} max={12} schritt={0.1} setWert={n => setze({ rendite: n / 100 })} />
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Bauen</p>
+          <div className={RASTER}>
+            {/* Sind Pläne oder Zahlen des Bauherrn bekannt, gehen sie der Formel vor (YOMORI, 18. November). */}
+            <Offen titel="Nutzfläche laut Projekt" wert={hand.projektHnf} einheit="m²" platz={b.neubau && !b.neubau.projektHand ? de(Math.round(b.neubau.hnf)) : undefined} setWert={n => vonHand({ projektHnf: n })} />
+            <Offen titel="Baukosten laut Projekt" wert={hand.projektBaukosten} einheit="CHF" platz={b.neubau && !hand.projektBaukosten ? de(Math.round(b.neubau.baukosten / 10000) * 10000) : undefined} setWert={n => vonHand({ projektBaukosten: n })} />
+            <Zahl titel="Wohnungsgrösse" wert={annahmen.wohnungM2} einheit="m²" min={30} max={250} schritt={5} setWert={n => setze({ wohnungM2: n })} />
+            <Zahl titel="Grenzabstand" wert={annahmen.grenzabstand} einheit="m" min={0} max={30} schritt={0.5} setWert={n => setze({ grenzabstand: n })} />
+            <Zahl titel="Abbruch je m² Bestand" wert={annahmen.abbruch} einheit="CHF" min={0} max={2000} schritt={10} setWert={n => setze({ abbruch: n })} />
+            <Zahl titel="Zuschlag kleines Projekt" wert={Math.round((annahmen.klein ?? CALC_ANNAHMEN.klein) * 1000) / 10} einheit="%" min={0} max={60} schritt={5} setWert={n => setze({ klein: n / 100 })} />
+          </div>
+          {/* Familienwohnungsbonus (2. Dezember, Julian: «schlau zum Holen»): +10 % Ausnützung, Wohnungen zu 95 m². Ein Mensch setzt ihn, wo die Bauordnung ihn kennt. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-pressed={(annahmen.familienBonus ?? 0) > 0}
+                    onClick={() => setze((annahmen.familienBonus ?? 0) > 0 ? { familienBonus: 0, wohnungM2: CALC_ANNAHMEN.wohnungM2 } : { familienBonus: FAMILIEN_BONUS, wohnungM2: FAMILIEN_WOHNUNG_M2 })}
+                    className={`min-h-11 rounded-[3px] border px-4 text-sm ${(annahmen.familienBonus ?? 0) > 0 ? 'border-foreground bg-foreground text-background' : 'bg-card hover:bg-secondary'}`}>
+              Familienbonus{(annahmen.familienBonus ?? 0) > 0 ? ` · +${Math.round((annahmen.familienBonus ?? 0) * 100)} %` : ` (+${Math.round(FAMILIEN_BONUS * 100)} %)`}
+            </button>
+            <span className="text-sm text-muted-foreground">Mehr Ausnützung für Familienwohnungen (4.5 Zimmer zu {FAMILIEN_WOHNUNG_M2} m²). Ob die Gemeinde ihn kennt und unter welchen Bedingungen, steht oben unter «Bauordnung».</span>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Verkaufen</p>
+          <div className={RASTER}>
+            <Zahl titel="Erlös je m² Nutzfläche" wert={annahmen.erloes} einheit="CHF" min={2000} max={60000} schritt={100} setWert={n => erloesSetzen(n, { art: 'hand', text: 'von Hand eingegeben' })} />
+            {/* Toplage im Ort (22. November): ein Mensch entscheidet, Aurora rät nicht. */}
+            <Zahl titel="Lagezuschlag Toplage" wert={Math.round((annahmen.lage ?? 0) * 1000) / 10} einheit="%" min={0} max={100} schritt={5} setWert={n => setze({ lage: n / 100 })} />
+            <Offen titel="Baukosten je m² Nutzfläche" wert={annahmen.baukostenHnf} einheit="CHF" platz={b.neubau ? de(b.neubau.baukostenJeM2) : undefined} setWert={n => setze({ baukostenHnf: n })} />
+            <Zahl titel="Gewinn vom Erlös" wert={Math.round(annahmen.marge * 1000) / 10} einheit="%" min={0} max={50} schritt={1} setWert={n => setze({ marge: n / 100 })} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-pressed={(annahmen.lage ?? 0) > 0} onClick={() => setze({ lage: (annahmen.lage ?? 0) > 0 ? 0 : TOPLAGE })}
+                    className={`min-h-11 rounded-[3px] border px-4 text-sm ${(annahmen.lage ?? 0) > 0 ? 'border-foreground bg-foreground text-background' : 'bg-card hover:bg-secondary'}`}>
+              Toplage{(annahmen.lage ?? 0) > 0 ? ` · +${Math.round((annahmen.lage ?? 0) * 100)} %` : ` (+${Math.round(TOPLAGE * 100)} %)`}
+            </button>
+            <span className="text-sm text-muted-foreground">Seesicht, Hanglage, gesuchte Strasse: der Verkaufspreis des Orts reicht hier nicht.</span>
+          </div>
+        </div>
+        <div className="space-y-2">
           {/* Julians Anlegerrechnung für Neubau zum Vermieten (2. Dezember, Kloten). */}
-          <Offen titel="Rendite Anleger Neubau (%)" wert={annahmen.renditeNeubau != null ? Math.round(annahmen.renditeNeubau * 1000) / 10 : null} einheit="%" platz={b.neubauMiete ? de(b.neubauMiete.rendite * 100, 1) : undefined} setWert={n => setze({ renditeNeubau: n != null ? n / 100 : undefined })} />
-          <Offen titel="Miete Neubau je m² und Jahr" wert={annahmen.mieteNeubauJahr ?? null} einheit="CHF" platz={b.neubauMiete ? de(Math.round(b.neubauMiete.miete * 12)) : undefined} setWert={n => setze({ mieteNeubauJahr: n ?? undefined })} />
-          <Offen titel="Gewinn Neubau Miete je m²" wert={annahmen.gewinnMieteM2 ?? null} einheit="CHF" platz={b.neubauMiete?.gewinnJeM2 ? de(b.neubauMiete.gewinnJeM2) : undefined} setWert={n => setze({ gewinnMieteM2: n ?? undefined })} />
-          {flaechenWert && <Zahl titel={flaechenWert.feld === 'bestandAnteilJung' ? 'Bestand je m² (ab 1970), Anteil am Erlös' : 'Bestand je m², Anteil am Erlös'} wert={Math.round(flaechenWert.anteil * 1000) / 10} einheit="%" min={0} max={100} schritt={0.1} setWert={n => setze({ [flaechenWert.feld]: n / 100 })} />}
+          <p className="text-sm font-medium">Vermieten</p>
+          <div className={RASTER}>
+            <Offen titel="Miete Neubau je m² und Jahr" wert={annahmen.mieteNeubauJahr ?? null} einheit="CHF" platz={b.neubauMiete ? de(Math.round(b.neubauMiete.miete * 12)) : undefined} setWert={n => setze({ mieteNeubauJahr: n ?? undefined })} />
+            <Offen titel="Rendite des Anlegers" wert={annahmen.renditeNeubau != null ? Math.round(annahmen.renditeNeubau * 1000) / 10 : null} einheit="%" platz={b.neubauMiete ? de(b.neubauMiete.rendite * 100, 1) : undefined} setWert={n => setze({ renditeNeubau: n != null ? n / 100 : undefined })} />
+            <Zahl titel="Baukosten Mietwohnungen je m²" wert={annahmen.baukostenMiete} einheit="CHF" min={2000} max={15000} schritt={100} setWert={n => setze({ baukostenMiete: n })} />
+            <Offen titel="Gewinn je m² Nutzfläche" wert={annahmen.gewinnMieteM2 ?? null} einheit="CHF" platz={b.neubauMiete?.gewinnJeM2 ? de(b.neubauMiete.gewinnJeM2) : undefined} setWert={n => setze({ gewinnMieteM2: n ?? undefined })} />
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" aria-pressed={(annahmen.lage ?? 0) > 0} onClick={() => setze({ lage: (annahmen.lage ?? 0) > 0 ? 0 : TOPLAGE })}
-                  className={`min-h-11 rounded-[3px] border px-4 text-sm ${(annahmen.lage ?? 0) > 0 ? 'border-foreground bg-foreground text-background' : 'bg-card hover:bg-secondary'}`}>
-            Toplage{(annahmen.lage ?? 0) > 0 ? ` · +${Math.round((annahmen.lage ?? 0) * 100)} %` : ` (+${Math.round(TOPLAGE * 100)} %)`}
-          </button>
-          <span className="text-sm text-muted-foreground">Seesicht, Hanglage, gesuchte Strasse: der Verkaufspreis des Orts reicht hier nicht.</span>
-        </div>
-        {/* Familienwohnungsbonus (2. Dezember, Julian: «schlau zum Holen»): +10 % Ausnützung, Wohnungen zu 95 m². Ein Mensch setzt ihn, wo die BZO ihn kennt. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" aria-pressed={(annahmen.familienBonus ?? 0) > 0}
-                  onClick={() => setze((annahmen.familienBonus ?? 0) > 0 ? { familienBonus: 0, wohnungM2: CALC_ANNAHMEN.wohnungM2 } : { familienBonus: FAMILIEN_BONUS, wohnungM2: FAMILIEN_WOHNUNG_M2 })}
-                  className={`min-h-11 rounded-[3px] border px-4 text-sm ${(annahmen.familienBonus ?? 0) > 0 ? 'border-foreground bg-foreground text-background' : 'bg-card hover:bg-secondary'}`}>
-            Familienbonus{(annahmen.familienBonus ?? 0) > 0 ? ` · +${Math.round((annahmen.familienBonus ?? 0) * 100)} %` : ` (+${Math.round(FAMILIEN_BONUS * 100)} %)`}
-          </button>
-          <span className="text-sm text-muted-foreground">Mehr Ausnützung für Familienwohnungen (4.5 Zimmer zu {FAMILIEN_WOHNUNG_M2} m²), wo die Bauordnung es erlaubt. Die Bedingungen stehen unter «Chancen».</span>
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Bestand und Angebot</p>
+          <div className={RASTER}>
+            <Zahl titel="Rendite des Käufers" wert={Math.round(annahmen.rendite * 1000) / 10} einheit="%" min={1} max={12} schritt={0.1} setWert={n => setze({ rendite: n / 100 })} />
+            {flaechenWert && <Zahl titel={flaechenWert.feld === 'bestandAnteilJung' ? 'Bestand je m² (ab 1970), Anteil am Erlös' : 'Bestand je m², Anteil am Erlös'} wert={Math.round(flaechenWert.anteil * 1000) / 10} einheit="%" min={0} max={100} schritt={0.1} setWert={n => setze({ [flaechenWert.feld]: n / 100 })} />}
+            <Zahl titel="Abschlag auf den Wert" wert={Math.round(annahmen.abschlag * 1000) / 10} einheit="%" min={0} max={50} schritt={1} setWert={n => setze({ abschlag: n / 100 })} />
+          </div>
         </div>
         {/* Woraus die Baukosten bestehen: die Stufe nach Verkaufspreis und die Zuschläge. */}
         {b.neubau && (

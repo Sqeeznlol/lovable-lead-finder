@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { vi } from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
-import { baukostenNachErloes, bewerten, CALC_ANNAHMEN, TOPLAGE, flaechenAnteil, hangZuschlag, kleinZuschlag, hnfPraxis, median, mieteStatistik, nachbarArt, zoneMitHand, zuerichKm, zuerichZuschlag, type CalcEingabe } from '@/lib/calc';
+import { baukostenNachErloes, bestandSumme, bewerten, CALC_ANNAHMEN, TOPLAGE, flaechenAnteil, hangZuschlag, kleinZuschlag, hnfPraxis, median, mieteStatistik, nachbarArt, zoneMitHand, zuerichKm, zuerichZuschlag, type CalcEingabe } from '@/lib/calc';
 import { angebotEntwurf, betrag, uhr } from '@/lib/calc-ablauf';
 import { gebaeudeAusRegister } from '@/lib/calc-daten';
 import { REGISTER_MFH_2019 } from './register-beispiel';
@@ -391,7 +391,7 @@ describe('CALC YOU LATER: Julians Praxisformel', () => {
 describe('CALC YOU LATER: Nachbarparzelle dazukaufen', () => {
   const nachbar = (flaeche: number) => ({ egrid: 'CH000000000001', nummer: '99', flaeche, zone, gebaeude: [] });
 
-  it('der Nachbar bekommt seinen eigenen Wert; ohne Arealbonus bleibt nicht mehr', () => {
+  it('ohne Arealbonus ist jede Parzelle im Projekt wert, was sie allein wert ist', () => {
     const o = bewerten({ ...leer, nachbarn: [nachbar(1000)] });
     const z = o.zusammen!;
     expect(z.flaeche).toBe(2000);
@@ -400,10 +400,13 @@ describe('CALC YOU LATER: Nachbarparzelle dazukaufen', () => {
     expect(z.mehr).toBeCloseTo(0, 3);
     expect(z.lohnt).toBe(false);
     expect(o.empfehlung).toBe(880_000);
-    expect(o.risiken.some(r => r.startsWith('Mit Parzelle 99 dazugekauft bleibt für diese Parzelle nicht mehr als allein'))).toBe(true);
+    // Kein Mehrwert, also weder Chance noch Risiko: die Tafel der Parzellen sagt es.
+    expect([...o.chancen, ...o.risiken].some(r => r.startsWith('Mit Parzelle 99'))).toBe(false);
+    expect(z.parzellen!.map(p => Math.round(p.wertProjekt))).toEqual([983_136, 983_136]);
+    expect(z.parzellen!.map(p => p.empfehlung)).toEqual([880_000, 880_000]);
   });
 
-  it('ab 3 000 m² zusammen: Arealüberbauung +10 %, besseres Angebot', () => {
+  it('ab 3 000 m² zusammen: Arealüberbauung +10 %, der Mehrwert teilt sich nach Nutzfläche', () => {
     const o = bewerten({ ...leer, nachbarn: [nachbar(2500)] });
     const z = o.zusammen!;
     expect(z.flaeche).toBe(3500);
@@ -412,23 +415,67 @@ describe('CALC YOU LATER: Nachbarparzelle dazukaufen', () => {
     expect(z.hnf).toBeCloseTo(2365.671, 3);
     expect(z.landwert).toBeCloseTo(3_785_073.6, 1);
     expect(z.nachbarWert).toBeCloseTo(2_457_840, 1);
-    expect(z.fuerUns).toBeCloseTo(1_327_233.6, 1);
     expect(z.mehr).toBeCloseTo(344_097.6, 1);
     expect(z.lohnt).toBe(true);
+    // Diese Parzelle trägt 614.46 von 2 150.61 m² bei, also 28.57 %: 983 136 + 98 313.6.
+    expect(z.parzellen![0].anteil).toBeCloseTo(614.46 / 2150.61, 9);
+    expect(z.fuerUns).toBeCloseTo(1_081_449.6, 1);
+    expect(z.parzellen![1].wertProjekt).toBeCloseTo(2_703_624, 1);
+    // Die Preise gehen auf: zusammen der Wert des Landes als ein Projekt.
+    expect(z.parzellen!.reduce((s, p) => s + p.wertProjekt, 0)).toBeCloseTo(z.landwert, 3);
+    // Bis zum 2. Dezember ging der ganze Mehrwert an diese Parzelle: das bleibt als Spielraum sichtbar.
+    expect(z.spielraum).toBeCloseTo(1_327_233.6, 1);
     expect(o.empfehlungAllein).toBe(880_000);
-    expect(o.empfehlung).toBe(1_190_000);
-    expect(o.chancen.some(c => /^Mit Parzelle 99 dazugekauft: CHF 344.000 mehr für diese Parzelle, mit Arealüberbauung \(\+10 % ab 3.000 m²\), wenn der Nachbar zu seinem eigenen Wert verkauft\.$/.test(c))).toBe(true);
+    expect(o.empfehlung).toBe(970_000);
+    expect(z.parzellen!.map(p => p.empfehlung)).toEqual([970_000, 2_430_000]);
+    expect(o.chancen.some(c => /^Mit Parzelle 99 als ein Projekt, mit Arealüberbauung \(\+10 % ab 3.000 m²\): CHF 344.000 mehr als alle Parzellen einzeln, geteilt nach Nutzfläche; für diese Parzelle CHF 98.000 mehr\.$/.test(c))).toBe(true);
+  });
+
+  it('gehört der Nachbar demselben Eigentümer, gilt der Preis für beide Parzellen', () => {
+    const o = bewerten({ ...leer, nachbarn: [{ ...nachbar(2500), angebot: true }] });
+    // Beide im selben Angebot: der ganze Wert des Projekts, minus Abschlag, auf 10 000 abgerundet.
+    expect(o.zusammen!.angebotWert).toBeCloseTo(3_785_073.6, 1);
+    expect(o.empfehlung).toBe(3_400_000);
+    // Auch ohne Mehrwert: zwei Parzellen kosten, was beide allein kosten.
+    const ohne = bewerten({ ...leer, nachbarn: [{ ...nachbar(1000), angebot: true }] });
+    expect(ohne.zusammen!.lohnt).toBe(false);
+    expect(ohne.empfehlung).toBe(1_760_000);
   });
 
   it('mehrere Nachbarn im Satz', () => {
     const o = bewerten({ ...leer, nachbarn: [{ ...nachbar(1500), nummer: '3947' }, { ...nachbar(600), egrid: 'CH000000000002', nummer: '4903' }, { ...nachbar(600), egrid: 'CH000000000003', nummer: '4902' }] });
-    expect(o.chancen.some(c => c.startsWith('Mit Parzellen 3947, 4903 und 4902 dazugekauft:') && c.endsWith('wenn die Nachbarn je zu ihrem eigenen Wert verkaufen.'))).toBe(true);
+    expect(o.chancen.some(c => c.startsWith('Mit Parzellen 3947, 4903 und 4902 als ein Projekt, mit Arealüberbauung'))).toBe(true);
+    expect(o.zusammen!.parzellen!.map(p => p.nummer)).toEqual([null, '3947', '4903', '4902']);
   });
 
   it('ein bebauter Nachbar mit Mieten kostet mehr, als er bringt', () => {
     const o = bewerten({ ...leer, nachbarn: [{ ...nachbar(2500), gebaeude: [{ grundflaeche: 400, geschosse: 4, baujahr: 2015, wohnungen: 16 }] }] });
     expect(o.zusammen!.lohnt).toBe(false);
     expect(o.empfehlung).toBe(o.empfehlungAllein);
+    // Sein Haus bleibt wert, was es allein wert ist: der Bestand des Projekts ist die Summe der Häuser.
+    const allein = bewerten({ ...leer, grundlage: { flaeche: 2500, bebaubarM2: null, zone, gebaeude: [{ grundflaeche: 400, geschosse: 4, baujahr: 2015, wohnungen: 16 }], registerVollstaendig: true } });
+    expect(o.zusammen!.gesamt!.bestand!.wert).toBeCloseTo(allein.bestand!.wert, 3);
+    expect(o.zusammen!.parzellen![1].wertAllein).toBeCloseTo(allein.wert!, 3);
+  });
+
+  it('die Häuser mehrerer Parzellen zählen zusammen, jedes mit seinem Wert', () => {
+    const a = bewerten({ ...leer, grundlage: { ...leer.grundlage, gebaeude: [mfh] } }).bestand!;
+    const b = bewerten({ ...leer, grundlage: { ...leer.grundlage, gebaeude: [{ ...mfh, grundflaeche: 300, wohnungen: 9 }] } }).bestand!;
+    const s = bestandSumme([a, b]);
+    expect(s.haeuser).toBe(2);
+    expect(s.wohnungen).toBe(15);
+    expect(s.wert).toBeCloseTo(a.wert + b.wert, 3);
+    expect(s.ertragHeute).toBeCloseTo(a.ertragHeute + b.ertragHeute, 3);
+    expect(bestandSumme([a])).toBe(a);
+  });
+
+  it('eine Miete von Hand gehört zum eigenen Haus, nicht zum ganzen Projekt', () => {
+    // Bis zum 2. Dezember rechnete das gemeinsame Projekt beide Häuser mit dem Mietertrag dieser Parzelle.
+    const haus = { ...leer.grundlage, gebaeude: [mfh] };
+    const o = bewerten({ ...leer, grundlage: haus, hand: { mietertragJahr: 120_000 }, nachbarn: [{ ...nachbar(1000), gebaeude: [{ ...mfh, wohnungen: 8 }] }] });
+    expect(o.bestand!.ertragHeute).toBe(120_000);
+    expect(o.zusammen!.gesamt!.bestand!.ertragHeute).toBeGreaterThan(120_000);
+    expect(o.zusammen!.gesamt!.bestand!.wohnungen).toBe(14);
   });
 });
 
@@ -472,14 +519,14 @@ describe('CALC YOU LATER: Nachbar in einer Bauzone ohne Ziffer', () => {
     expect(o.risiken).toContain('Für Parzelle AU1344 nennt die Zone keine Ziffer: gerechnet mit der Dichte dieser Parzelle (0.61 m² Nutzfläche je m² Land), eine Annahme.');
   });
 
-  it('mit Arealbonus wird das Angebot besser, der Nachbar bekommt seinen Wert', () => {
+  it('mit Arealbonus wird das Angebot besser, der Mehrwert teilt sich nach Nutzfläche', () => {
     const o = bewerten({ ...leer, nachbarn: [nachbar(2500, quartier)] });
     const z = o.zusammen!;
     // Wie mit eigener Ziffer bei gleicher Dichte: (614.46 + 1 536.15) × 1.1 × 1 600 = 3 785 073.6.
     expect(z.bonus).toBe(0.1);
     expect(z.landwert).toBeCloseTo(3_785_073.6, 1);
     expect(z.nachbarWert).toBeCloseTo(2_457_840, 1);
-    expect(o.empfehlung).toBe(1_190_000);
+    expect(o.empfehlung).toBe(970_000);
   });
 
   it('mehrere Nachbarn ohne Ziffer in einem Satz; wer eine eigene Ziffer hat, rechnet damit', () => {
@@ -719,8 +766,14 @@ describe('CALC YOU LATER: Toplage', () => {
 // Julian, 2. Dezember, Dietlikerstrasse 52 in Kloten: «450 pro m² vermieten»,
 // «Investoren kaufen das zu 3.1 % Bruttorendite», «6500 Baukosten», «Gewinn 2500»,
 // dazu der Familienwohnungsbonus der BZO Kloten (Art. 23, +10 %).
+// Die Wohnzone W4 in Kloten, wie der Zonenplan des Kantons sie nennt (abgerufen am 2. Dezember).
+const w4: ZonenRegeln = {
+  ...zone, bezeichnung: 'Wohnzone, 4-geschossig', abkuerzung: 'W4', gemeinde: 'Kloten', az: 1, vollgeschosse: 4, dachgeschosse: 1, untergeschosse: 1,
+  dokument: 'https://oerebdocs.zh.ch/documents?docid=2664,2283,2284,2285,2286,2287,2288,2293,5484', bauzone: true,
+};
+
 describe('CALC YOU LATER: Anlegerrechnung Kloten und Familienbonus', () => {
-  const kloten: CalcEingabe = { ...leer, umfeld: { gemeinde: 'Kloten' } };
+  const kloten: CalcEingabe = { ...leer, grundlage: { ...leer.grundlage, zone: w4 }, umfeld: { gemeinde: 'Kloten' } };
 
   it('rechnet je m² Nutzfläche 450 ÷ 3.1 % minus 6 500 Bau und 2 500 Gewinn', () => {
     const m = bewerten(kloten).neubauMiete!;
@@ -739,41 +792,134 @@ describe('CALC YOU LATER: Anlegerrechnung Kloten und Familienbonus', () => {
     expect(m.gewinnJeM2).toBeNull();
   });
 
-  it('der Familienbonus hebt die Nutzfläche um 10 %, und die BZO steht unter den Chancen', () => {
+  it('der Familienbonus hebt die Nutzfläche um 10 %, und die Bauordnung nennt den Artikel', () => {
     const ohne = bewerten(kloten);
     const mit = bewerten({ ...kloten, annahmen: { ...kloten.annahmen, familienBonus: 0.1 } });
     expect(mit.neubau!.hnf).toBeCloseTo(ohne.neubau!.hnf * 1.1, 6);
-    expect(ohne.chancen.join(' ')).toMatch(/BZO Kloten.*Art\. 23/);
-    expect(mit.chancen.join(' ')).toMatch(/Familienwohnungsbonus: 10 % mehr Nutzfläche/);
+    // 1 000 × 1.0 ÷ 4 × 4.66 × 0.77 = 897.05 m²; 10 % davon sind 90 m².
+    expect(ohne.chancen).toContain('Familienbonus nicht gerechnet: 10 % mehr Ausnützung wären 90 m² mehr Nutzfläche (Art. 23).');
+    expect(mit.chancen).toContain('Familienbonus gerechnet: 10 % mehr Nutzfläche (Art. 23); die Bedingungen stehen unter «Bauordnung».');
+    expect(ohne.bauordnung!.boni.find(x => x.titel === 'Familienwohnungen')!.stand).toBe('moeglich');
+    expect(mit.bauordnung!.boni.find(x => x.titel === 'Familienwohnungen')!.stand).toBe('gerechnet');
     // Projektzahlen kennen ihren eigenen Bonus: dort zählt er nicht doppelt.
     const projekt = bewerten({ ...kloten, annahmen: { ...kloten.annahmen, familienBonus: 0.1 }, hand: { projektHnf: 2000 } });
     expect(projekt.neubau!.hnf).toBe(2000);
   });
+
+  it('wo die Bauordnung nicht gelesen ist, steht der Familienbonus als Risiko da', () => {
+    const o = bewerten({ ...leer, umfeld: { gemeinde: 'Muster' }, annahmen: { ...leer.annahmen, familienBonus: 0.1 } });
+    expect(o.bauordnung!.eingelesen).toBe(false);
+    expect(o.bauordnung!.boni).toEqual([]);
+    expect(o.bauordnung!.hinweise[0]).toMatch(/^Die Bauordnung von Muster ist nicht eingelesen/);
+    expect(o.risiken).toContain('Familienbonus gerechnet (10 % mehr Nutzfläche): ob die Bauordnung von Muster ihn kennt, ist nicht geprüft.');
+    // Kloten kennt ihn in der Zone L2 nicht (Art. 19).
+    const l2 = bewerten({ ...kloten, grundlage: { ...kloten.grundlage, zone: { ...w4, abkuerzung: 'L2', az: 0.33, vollgeschosse: 2 } }, annahmen: { ...kloten.annahmen, familienBonus: 0.1 } });
+    expect(l2.risiken).toContain('Familienbonus gerechnet (10 % mehr Nutzfläche): die Zone L2 kennt ihn laut Bauordnung nicht.');
+  });
+});
+
+/**
+ * Julian, 2. Dezember, zur Neubrunnenstrasse 15 in Kloten (Parzelle 1766,
+ * 1'889 m², W4): «CHF 4.03 Mio., CHF 2'130 je m² Grundstück: stimmt der
+ * Landwert?» und «Tim kommt auf 2'100 HNF, du auf 1'694 m² Praxisformel:
+ * erkläre das».
+ */
+describe('CALC YOU LATER: was die Bauordnung zulässt (Neubrunnenstrasse 15, Kloten)', () => {
+  const haus = { grundflaeche: 95, geschosse: 3, baujahr: 1952, wohnungen: 3 };
+  const e: CalcEingabe = {
+    grundlage: { flaeche: 1889, bebaubarM2: null, zone: w4, gebaeude: [haus, haus, haus, haus, haus], registerVollstaendig: true },
+    annahmen: { ...CALC_ANNAHMEN, erloes: 11250 }, kanton: 'ZH', hand: {}, jahr: 2026,
+    umfeld: { gemeinde: 'Kloten', land: { m: 2171, q25: 2027, q75: 2460 }, zuerichKm: 8 },
+  };
+  const o = bewerten(e);
+
+  it('nennt den Erlass, die Masse der Zone und die Boni mit Artikel', () => {
+    const b = o.bauordnung!;
+    expect(b.eingelesen).toBe(true);
+    expect(b.titel).toBe('Bau- und Zonenordnung der Stadt Kloten vom 15. Juni 2013');
+    expect(b.url).toBe('https://oerebdocs.zh.ch/getDoc?docid=5484');
+    expect(b.masse.map(x => `${x.titel} ${x.wert}`)).toEqual(['Ausnützung 100 %', 'Vollgeschosse 4', 'Dachgeschosse, anrechenbar 1', 'Attikageschoss 1', 'Untergeschosse, anrechenbar 1', 'Gebäudehöhe 14.7 m']);
+    expect(b.boni.map(x => `${x.titel} ${x.artikel} ${x.stand}`)).toEqual(['Familienwohnungen Art. 23 moeglich', 'Arealüberbauung Art. 39 bis 41 nicht']);
+    // Der Zonenplan des Kantons sagt dasselbe wie die Bauordnung.
+    expect(b.abweichungen).toEqual([]);
+  });
+
+  it('zeigt Stufe um Stufe, warum Tim auf 2 100 m² kommt und die Formel auf 1 695', () => {
+    const s = o.bauordnung!.stufen;
+    // 1 889 × 1.0 ÷ 4 = 472.25 m² je Vollgeschoss. Formel: × 4.66 × 0.77 = 1 694.5.
+    expect(s[0]).toMatchObject({ titel: 'Praxisformel', gerechnet: true });
+    expect(s[0].hnf).toBeCloseTo(1694.527, 2);
+    // Mit Familienbonus 10 % mehr; mit ganzem Attika 472.25 × 1.1 × 5 × 0.77; mit Untergeschoss × 6.
+    expect(s.slice(1, 4).map(x => Math.round(x.hnf))).toEqual([1864, 2000, 2400]);
+    // Die Studien an der Dietlikerstrasse: 1.21 bis 1.31 m² je m² Land.
+    expect([Math.round(s[4].hnf), Math.round(s[4].bis!)]).toEqual([2286, 2475]);
+    expect(o.chancen).toContain('Die Bauordnung lässt mehr zu, als gerechnet ist: bis 2’400 m² Nutzfläche statt 1’695 m²; Stufe um Stufe unter «Bauordnung».'.replace(/’/g, "'"));
+    // Mit Familienbonus gerechnet, wandert die Marke auf die zweite Stufe.
+    const mit = bewerten({ ...e, annahmen: { ...e.annahmen, familienBonus: 0.1 } }).bauordnung!.stufen;
+    expect(mit.map(x => !!x.gerechnet)).toEqual([false, true, false, false, false]);
+  });
+
+  it('misst den Landwert am Markt, der den Preis bestimmt: beim Vermieten dessen Landwert', () => {
+    expect(o.massgebend).toBe('miete');
+    // Dieselben Zahlen wie auf der Seite: Verkaufen CHF 4.03 Mio. (2 130 je m², im Rahmen des Bezahlten),
+    // Vermieten CHF 8.99 Mio. (4 760 je m², mehr als das Doppelte), Bestand CHF 6.95 Mio.; Empfehlung 8.09 Mio.
+    expect(Math.round(o.neubau!.landwert)).toBe(4_032_576);
+    expect(Math.round(o.neubau!.jeM2 / 10) * 10).toBe(2130);
+    expect(Math.round(o.neubauMiete!.landwert)).toBe(8_990_982);
+    expect(o.empfehlung).toBe(8_090_000);
+    expect(o.risiken.some(r => /^Der Landwert von CHF 4.760 je m² aus dem Neubau zum Vermieten liegt deutlich über dem, was in Kloten für Bauland bezahlt wird \(Median CHF 2.171\): Miete, Rendite und Baukosten prüfen\.$/.test(r))).toBe(true);
+    expect(o.chancen.some(c => c.startsWith('Der Landwert'))).toBe(false);
+    // Drei Zehntel mehr Rendite: 762 537 ÷ 0.031 − 762 537 ÷ 0.034 = 2.17 Mio. weniger.
+    expect(o.risiken).toContain('Der Preis hängt an der Rendite des Anlegers: bei 3.4 statt 3.1 % bleiben CHF 2.17 Mio. weniger für das Land.');
+  });
 });
 
 describe('CALC YOU LATER: Nachbarn mit der Anlegerrechnung', () => {
+  const kloten: CalcEingabe = { ...leer, grundlage: { ...leer.grundlage, flaeche: 739, zone: w4 }, umfeld: { gemeinde: 'Kloten' }, parzelleNr: '2056' };
+  const n2055 = { egrid: 'CH000000002055', nummer: '2055', flaeche: 833, zone: w4, gebaeude: [] };
+
   // Julian, 2. Dezember: «Nachbar 2055 dazunehmen ... er nimmt ihn nicht an». Zusammen
   // rechnete nur das Verkaufen; allein war das Vermieten höher, also lohnte kein Nachbar.
-  it('zusammen gilt Verkaufen oder Vermieten, was mehr bringt, und der Nachbar lohnt sich', () => {
-    const kloten: CalcEingabe = { ...leer, umfeld: { gemeinde: 'Kloten' } };
+  it('zusammen gilt Verkaufen oder Vermieten, was mehr bringt', () => {
     const allein = bewerten(kloten);
     expect(allein.massgebend).toBe('miete');
-    const o = bewerten({ ...kloten, nachbarn: [{ egrid: 'CH000000002055', nummer: '2055', flaeche: 833, zone, gebaeude: [] }] });
-    expect(o.zusammen).not.toBeNull();
-    // Gleiche Zone, gleiche Dichte: zusammen bringt mindestens, was beide allein bringen.
-    expect(o.zusammen!.landwert).toBeGreaterThanOrEqual(allein.neubauMiete!.landwert + o.zusammen!.nachbarWert - 1);
-    expect(o.zusammen!.fuerUns).toBeGreaterThanOrEqual((allein.wert ?? 0) - 1);
+    const o = bewerten({ ...kloten, nachbarn: [n2055] });
+    expect(o.zusammen!.gesamt!.massgebend).toBe('miete');
+    // Gleiche Zone, gleiche Dichte, kein Bonus: zusammen, was beide allein bringen.
+    expect(o.zusammen!.landwert).toBeCloseTo(allein.wert! + o.zusammen!.nachbarWert, 3);
   });
 
   it('angewählt zeigt die ganze Rechnung beide Parzellen als ein Projekt, und die Zahlen gehen auf', () => {
-    const kloten: CalcEingabe = { ...leer, umfeld: { gemeinde: 'Kloten' } };
-    const o = bewerten({ ...kloten, nachbarn: [{ egrid: 'CH000000002055', nummer: '2055', flaeche: 833, zone, gebaeude: [] }] });
+    const o = bewerten({ ...kloten, nachbarn: [n2055] });
     const g = o.zusammen!.gesamt!;
-    expect(g.studie.flaeche).toBe(1833);
+    expect(g.studie.flaeche).toBe(1572);
     expect(g.neubau!.hnf).toBeCloseTo(o.zusammen!.hnf, 6);
     expect(g.neubauMiete!.hnf).toBeCloseTo(o.zusammen!.hnf, 6);
-    // Der Landwert des Projekts ist der, aus dem der Preis für diese Parzelle folgt.
     expect(o.zusammen!.landwert).toBe(g.wert);
-    expect(o.zusammen!.fuerUns).toBeCloseTo(g.wert! - o.zusammen!.nachbarWert, 6);
+    // Welche Parzelle zu welchem Preis: die grössere kostet mehr, zusammen der Wert des Projekts.
+    const [p52, p50] = o.zusammen!.parzellen!;
+    expect([p52.nummer, p50.nummer]).toEqual(['2056', '2055']);
+    expect(p50.wertProjekt).toBeGreaterThan(p52.wertProjekt);
+    expect(p52.wertProjekt + p50.wertProjekt).toBeCloseTo(g.wert!, 3);
+    // Die Bauordnung des Projekts gilt für beide Parzellen: 1 572 m², noch keine Arealüberbauung.
+    expect(g.bauordnung!.boni.find(x => x.titel === 'Arealüberbauung')!.text).toBe("nicht erfüllt: 1'572 m²");
+    expect(o.herkunft.map(h => h.titel)).toContain('Parzellen im Projekt');
+  });
+
+  it('die Nutzfläche eines gemeinsamen Projekts gilt für beide Parzellen, nicht für eine', () => {
+    // Die Studienaufträge zur Dietlikerstrasse 50 und 52 kamen auf rund 2 000 m² für beide Parzellen.
+    const o = bewerten({ ...kloten, hand: { projektHnfZusammen: 2000 }, nachbarn: [n2055] });
+    const z = o.zusammen!;
+    expect(z.projektHand).toBe(true);
+    expect(z.hnf).toBe(2000);
+    // Allein rechnet diese Parzelle weiter mit ihrer Formel.
+    expect(o.neubau!.hnf).toBeCloseTo(739 / 4 * 4.66 * 0.77, 6);
+    expect(z.lohnt).toBe(true);
+    const [p52, p50] = z.parzellen!;
+    // Gleiche Zone: der Preis je m² Land ist für beide derselbe.
+    expect(p52.wertProjekt / 739).toBeCloseTo(p50.wertProjekt / 833, 3);
+    expect(p52.wertProjekt + p50.wertProjekt).toBeCloseTo(2000 * (450 / 0.031 - 6500 - 2500), 3);
+    expect(o.empfehlung).toBe(p52.empfehlung);
+    expect(o.chancen.some(c => c.startsWith("Mit Parzelle 2055 als ein Projekt, gerechnet mit dessen Nutzfläche von Hand: 2'000 m²"))).toBe(true);
   });
 });

@@ -18,7 +18,7 @@ Drei Bewertungen, die höchste bestimmt den Preis (`src/lib/calc.ts`):
 | | Rechnung | Woher |
 |---|---|---|
 | **Neubau zum Verkaufen** | Erlös − Baukosten − Abbruch − Gewinn = Landwert | Flächen aus der Machbarkeit (`machbarkeit.ts`): Ziffer und Hülle, die engere gilt |
-| **Neubau zum Vermieten** | Nutzfläche × Miete × 12 ÷ Rendite − Baukosten − Abbruch − Gewinn = Landwert | Miete aus Inseraten, sonst BFS für Baujahre ab 2021 |
+| **Neubau zum Vermieten** | Nutzfläche × Miete × 12 ÷ Rendite − Baukosten − Abbruch − Gewinn = Landwert | Miete aus Inseraten, sonst BFS für Baujahre ab 2021; in Kloten Julians Anlegerrechnung (siehe unten) |
 | **Bestand** | das Höhere aus Ertragswert (vermietbare Fläche × Miete × 12 ÷ Rendite) und Flächenwert (vermietbare Fläche × 57.8 % des Verkaufspreises je m²; Tim, 20. November; ältere Häuser nur in der Stadt Zürich; Häuser ab Baujahr 1970 überall mit 71.9 %, aus Tims Prüfung vom 20. November) | Wohnungen laut Register, bei Gewerbe im Haus (Kategorie 1040) Fussabdruck × Geschosse × 77 %; Miete laut Eingabe, sonst BFS nach Baujahr |
 
 Die Empfehlung ist dieser Wert minus Abschlag (Vorgabe 10 %), auf
@@ -38,25 +38,56 @@ das unter den Risiken. Nur wo die Zone keine Ziffer nennt, rechnet die
 Machbarkeit (Hülle). Hochweidstrasse 9: 1'411 m² × (1.8 ÷ 3.2) ÷ 2 ×
 2.66 × 0.77 = 813 m² (vorher 611 m² mit Hülle und ohne Attika).
 
-### Nachbar dazukaufen
+### Mehrere Parzellen als ein Projekt
 
 Julian, 16. November: «Parzelle nebenan, wenn man kaufen kann:
-dazukaufen, besseres Angebot.» Die Seite holt die Nachbarparzellen beim
-Bund (Kataster, Gebäuderegister, Zonenplan), jede mit ihrem Wert allein.
-Angekreuzt wird, was sich dazukaufen lässt. Die Regel:
+dazukaufen, besseres Angebot.» Und am 2. Dezember zur Dietlikerstrasse 50
+und 52 in Kloten: «wenn ich das anwähle, muss die gesamte CALC dann wieder
+stimmen» und «welche Parzelle du nimmst zu welchem Preis, damit Tim auch
+sieht, von wo was». Die Seite holt die Nachbarparzellen beim Bund
+(Kataster, Gebäuderegister, Zonenplan). Was angekreuzt ist, rechnet mit
+dieser Parzelle als ein Projekt:
 
-  * Gemeinsam gerechnet: Nutzfläche nach Praxisformel je Parzelle,
-    zusammengezählt; ab 3'000 m² gemeinsamer Fläche +10 % für eine
-    Arealüberbauung (Annahme, in der Bauordnung der Gemeinde nachsehen;
-    beide Werte lassen sich ändern).
-  * Jeder Nachbar bekommt, was seine Parzelle allein wert ist (die
-    höchste seiner drei Bewertungen).
-  * Was die gemeinsame Rechnung darüber hinaus hergibt, geht in das
-    Angebot für diese Parzelle -- aber nur, wenn es mindestens
-    CHF 10'000 mehr ist als allein.
+  * **Die ganze Rechnung gilt für alle Parzellen zusammen**: Land,
+    Nutzfläche, Kubatur, die drei Wege, Bauordnung, Chancen und Risiken
+    (`zusammen.gesamt`). Nutzfläche je Parzelle nach Praxisformel,
+    zusammengezählt; ab der Arealfläche der Bauordnung (Kloten: 3'000 m²,
+    sonst eine Annahme, änderbar) +10 % Arealüberbauung.
+  * **Sind Zahlen eines Projekts über alle Parzellen bekannt** (Studien,
+    Pläne), gehören sie in «Nutzfläche des gemeinsamen Projekts» und
+    «Baukosten des gemeinsamen Projekts». «Nutzfläche laut Projekt» gilt
+    weiter nur für diese eine Parzelle.
+  * **Der Bestand des Projekts ist die Summe der Häuser**, jedes mit seinem
+    eigenen Wert (`bestandSumme`). Mieten und Flächen von Hand gehören zum
+    Haus dieser Parzelle. Bis zum 2. Dezember rechnete das gemeinsame
+    Projekt alle Häuser mit dem Mietertrag der einen Parzelle.
+  * **Jede Parzelle hat ihren Preis** (Tafel «Welche Parzelle zu welchem
+    Preis»): was sie allein wert ist (die höchste ihrer drei Bewertungen),
+    plus ihr Anteil an dem, was das gemeinsame Projekt mehr hergibt als
+    alle einzeln. Geteilt wird der Mehrwert nach Nutzfläche. So gehen die
+    Preise auf, von welcher Parzelle aus man auch rechnet; ihre Summe ist
+    der Wert des Landes als ein Projekt. Ein Mehrwert zählt erst ab
+    CHF 10'000; ist das Projekt weniger wert als die Parzellen einzeln,
+    steht jede mit ihrem eigenen Wert da.
+  * **Bis zum 2. Dezember** ging der ganze Mehrwert an die Parzelle, von
+    der aus gerechnet wurde (der Nachbar bekam nur seinen Wert allein).
+    Rechnete man vom Nachbarn aus, war derselbe Mehrwert ein zweites Mal
+    versprochen, und bei einem bekannten gemeinsamen Projekt kostete die
+    kleinere Parzelle mehr als die grössere. Die alte Zahl steht weiter
+    da, als Spielraum beim Verhandeln («verkauft der Nachbar zu seinem
+    Wert allein, liegen für diese Parzelle bis ... drin»).
+  * **Derselbe Eigentümer**: das Kästchen «ins selbe Angebot nehmen» beim
+    Nachbarn. Dann gilt die Empfehlung für diese Parzellen zusammen, und
+    sie stehen unter «Für das Angebot». Ohne Kästchen gilt die Empfehlung
+    für diese Parzelle allein, und nur sie steht im Angebot. (Vorher
+    standen alle angewählten Nachbarn im Angebot, der Preis galt aber nur
+    für eine Parzelle.)
 
-Hochweidstrasse 9 mit den Parzellen 3947, 4903 und 4902 (zusammen
-3'434 m²): Empfehlung CHF 9.72 Mio. statt 7.78 Mio. allein.
+Im Test: 1'000 m² mit einem Nachbarn von 2'500 m² (zusammen 3'500 m², also
+Arealbonus): Mehrwert CHF 344'098; diese Parzelle trägt 28.57 % der
+Nutzfläche bei und bekommt CHF 98'314 davon, Empfehlung CHF 970'000 statt
+880'000 allein; Spielraum bis CHF 1.33 Mio. (das war vorher die
+Empfehlung, CHF 1.19 Mio. nach Abschlag).
 
 **Nachbarn in einer Bauzone ohne Ziffer.** Am 17. November waren in
 Zürich Aussersihl alle Nachbarn gesperrt («keine Bauzone mit Ziffer»).
@@ -124,6 +155,97 @@ erreicht die Rechnung erst mit einem Erlös von CHF 13'735 je m² (bei
 20 % Gewinn): mit welchem Verkaufspreis YOMORI rechnet, ist die offene
 Zahl. `calc.test.ts` hält die Zeilen fest.
 
+### Anlegerrechnung für Neubau zum Vermieten (2. Dezember)
+
+Julian, am Beispiel Kloten: Mietwohnungen mit gutem Mix vermieten sich zu
+CHF 450 je m² und Jahr; Anleger kaufen solche Neubauten zu 3.1 %
+Bruttorendite; davon gehen CHF 6'500 Baukosten und CHF 2'500 Gewinn je m²
+Nutzfläche ab. 450 ÷ 3.1 % = 14'516, minus 6'500 und 2'500 bleiben
+CHF 5'516 je m² Nutzfläche für das Land (Julian nannte gerundet 13'000 und
+4'500). Gilt nur, wo er es gesagt hat (`ANLEGER_ORTE`: Kloten); überall
+sonst rechnet das Vermieten wie bisher, ausser jemand setzt Miete, Rendite
+des Anlegers und Gewinn je m² unter «Annahmen, Vermieten».
+
+Bestimmt das Vermieten den Preis, misst CALC dessen Landwert an dem, was in
+der Gemeinde für Bauland bezahlt wird, und sagt, was drei Zehntel mehr
+Rendite kosten. Neubrunnenstrasse 15 in Kloten (1'889 m², W4): Verkaufen
+CHF 4.03 Mio. (2'130 je m², im Rahmen des Medians von 2'171), Vermieten
+CHF 8.99 Mio. (4'760 je m², mehr als das Doppelte), Bestand CHF 6.95 Mio.;
+Empfehlung CHF 8.09 Mio.; bei 3.4 statt 3.1 % Rendite CHF 2.17 Mio.
+weniger.
+
+### Bauordnung
+
+Jede Gemeinde hat ihre eigene Bauordnung (Julian, 2. Dezember: «auch die
+BZO lesen und dann verstehen», «achte, dass überall andere BZO ist»,
+«damit Tim auch sieht, von wo was und BZO eingelesen ist»).
+`src/lib/bzo.ts` führt, was gelesen ist: Erlass, Stand, Adresse des
+Dokuments, Datum des Lesens, je Zone die Grundmasse und die Boni mit
+Artikel und Bedingung. Für jede andere Gemeinde sagt die Seite, dass ihre
+Bauordnung nicht eingelesen ist, und zeigt keinen Bonus.
+
+  * **Welche Fassung gilt, sagt der ÖREB-Kataster**, nicht die Webseite der
+    Gemeinde. Für Kloten: Bau- und Zonenordnung vom 15. Juni 2013, Stand
+    2. Februar 2019 (oerebdocs.zh.ch, Dokument 5484). Auf kloten.ch liegt
+    daneben der Text der Teilrevision 2022 mit umbenannten Zonen: er gilt
+    noch nicht. (Am 2. Dezember stand hier zuerst diese Fassung als Quelle;
+    die Artikel 22, 23 und 39 bis 41 lauten in beiden gleich.)
+  * **Kloten, Art. 19**: zwölf Wohnzonen (L2, W2a bis W5, WG2a bis WG5)
+    mit Ausnützung, Voll-, Dach-, Attika- und Untergeschossen, Gebäudehöhe.
+    Familienbonus +10 % (Art. 23; nicht in L2; mehr als die Hälfte der
+    Wohnungen mit mindestens 4 Zimmern und über 40 % der Nutzfläche; nicht
+    zusammen mit dem Gewerbebonus), Arealüberbauung +10 % ab 3'000 m²
+    (Art. 39 bis 41), Gewerbebonus 20 oder 10 % in den WG-Zonen (Art. 22).
+    Abgeglichen mit allen 239 Zonenflächen, die der Zonenplan des Kantons
+    für Kloten führt (`bzo.test.ts`).
+  * **Die Tafel «Bauordnung»** zeigt Erlass und Stand mit dem Knopf zum
+    Dokument, die Masse der Zone, je Bonus Artikel, Bedingung und ob er
+    gerechnet ist, und die Nutzfläche Stufe um Stufe: Praxisformel, mit
+    Bonus, mit ganzem Attika- oder Dachgeschoss, dazu ein anrechenbares
+    Untergeschoss (Obergrenze), und was Projekte erreicht haben.
+  * **Warum die Bauordnung mehr zulässt als die Formel**: Flächen in Dach-
+    und Untergeschossen zählen nur zur Ausnützung, soweit sie je Geschoss
+    die Fläche eines durchschnittlichen Vollgeschosses überschreiten
+    (§ 255 Abs. 2 PBG). In der W4 kommen zu vier Vollgeschossen also bis zu
+    zwei Geschosse, die keine Ausnützung brauchen; die Formel zählt 0.66.
+    Neubrunnenstrasse 15: Formel 1'695 m², mit Familienbonus 1'864, mit
+    ganzem Attika 2'000, Obergrenze 2'400; Tim rechnete 2'100. Die vier
+    Studienaufträge zur Dietlikerstrasse 50 und 52 (1'572 m², mit
+    Familienbonus) kamen auf 1'895 bis 2'058 m², die Obergrenze liegt dort
+    bei 1'997 m². Julians Formel bleibt die Rechnung; wer ein Projekt
+    kennt, trägt dessen Nutzfläche ein.
+  * **Eine Gemeinde einlesen**: im ÖREB-Auszug eines Grundstücks der
+    Gemeinde das Dokument der Bauordnung öffnen (Rechtsvorschriften zur
+    Grundnutzung), die Tabelle der Grundmasse und die Artikel der Boni
+    lesen, in `BZO` eintragen, mit dem Zonenplan des Kantons abgleichen
+    (`bzoAbgleich`, als Test). Nichts eintragen, was nicht gelesen ist.
+
+### ÖREB-Auszug direkt vom Kanton
+
+Julian, 2. Dezember: «ÖREB kannst du direkt laden». CALC holt den Auszug
+zur Parzelle selbst (`src/lib/oereb-dienst.ts`), ohne dass jemand ein PDF
+hochlädt; ein hochgeladener Auszug geht vor. Wo der Dienst des Kantons
+liegt, sagt der Bund je Gemeinde (Ebene «Stand ÖREB-Kataster»). Nachgesehen
+am 2. Dezember mit je einem Grundstück: Zürich, Luzern, Thurgau und Bern
+antworten und erlauben den Abruf aus dem Browser; die Antworten sind
+unterschiedlich verpackt (der Leser nimmt alle vier); Zug sperrt den Abruf
+(dort bleibt das Hochladen). Luzern brauchte 6.5 Sekunden: die Rechnung
+wartet nicht darauf.
+
+Der Auszug nennt zu jeder Beschränkung die Rechtsvorschriften. Daraus:
+
+  * **Ob die eingelesene Bauordnung die geltende ist**: nennt der Kataster
+    für dieses Grundstück genau das eingelesene Dokument, steht «Laut
+    ÖREB-Kataster ist das die Fassung, die für dieses Grundstück gilt».
+    Nennt er ein anderes (die Gemeinde hat revidiert), steht es rot bei der
+    Bauordnung und als Risiko: neu einlesen.
+  * **Wo nichts eingelesen ist**, stehen die geltenden Vorschriften mit
+    ihren Adressen da (Bau- und Zonenreglement, Sondernutzungspläne).
+  * **Was sonst auf dem Grundstück liegt**: «Ausserdem laut ÖREB-Kataster:
+    Quartierplan (100 %), Baulinie (20 m) ...», ohne die Zone selbst und
+    ohne die Lärmstufe. Eine Änderung mit Vorwirkung steht als Risiko da.
+  * Die Rechnung ändert der Auszug nicht. Eigentümer nennt er nicht.
+
 ### Der Verkaufspreis je m²
 
 Er ist der grösste Hebel. Am 16. November rechnete die Hochweidstrasse 9
@@ -143,6 +265,33 @@ verlangen, je mit einem Knopf zum Übernehmen.
 
 Jede Annahme lässt sich ändern, und unter «Herkunft jeder Zahl» steht,
 was amtlich, was berechnet und was Annahme ist.
+
+## Wie das Ergebnis dasteht
+
+Julian, 2. Dezember: «studiere auch das Design mit den Auflistungen, was
+macht Sinn und was nicht». Der Anlass: an der Neubrunnenstrasse 15 stand
+in den Kacheln «Landwert CHF 4.03 Mio.» aus dem Verkaufen, während die
+Empfehlung auf CHF 8.99 Mio. aus dem Vermieten ruhte. Seither
+(`src/components/calc/Ergebnis.tsx`, `calc-ergebnis.test.tsx`):
+
+  1. Der Satz mit dem Preis.
+  2. Vier Kacheln, die für jeden Weg gelten: Grundstück, mögliche
+     Nutzfläche, Kubatur, Wohnungen.
+  3. «Drei Wege, der höchste zählt»: der Weg, der den Preis bestimmt, steht
+     zuerst. Jede Tafel nennt oben ihr Ergebnis mit einem Balken, darunter
+     je m² Grundstück und je m² Nutzfläche, dann den Weg dahin. Baukosten,
+     Erlös, Gewinn und Landwert stehen einmal, bei ihrem Weg; daneben, was
+     in der Gemeinde für Bauland bezahlt wird.
+  4. Mit Nachbarn: «Welche Parzelle zu welchem Preis».
+  5. «Bauordnung»: Erlass, Masse, Boni, Nutzfläche Stufe um Stufe.
+  6. Chancen und Risiken; aufklappbar «Warum CHF ... je m² Verkaufspreis»
+     und «Herkunft jeder Zahl» (neu mit Bauordnung, Verkaufen, Vermieten
+     und den Parzellen des Projekts).
+
+Die Annahmen stehen in Gruppen (Bauen, Verkaufen, Vermieten, Bestand und
+Angebot) statt als ein Raster aus siebzehn Feldern. Der Hinweis zum Erlös
+(«zum Bauland passt CHF ...») steht nur oben, wenn das Verkaufen den Preis
+bestimmt.
 
 ## Woher die Zahlen kommen
 
@@ -382,6 +531,9 @@ der Name der Firma als Schrift.
 ## Prüfen
 
     npx vitest run src/lib/__tests__/calc.test.ts          # die Rechnung, von Hand nachgerechnet
+    npx vitest run src/lib/__tests__/bzo.test.ts           # Bauordnungen gegen den Zonenplan des Kantons
+    npx vitest run src/lib/__tests__/oereb-dienst.test.ts  # ÖREB-Auszug vom Kanton, vier Kantone
+    npx vitest run src/components/__tests__/calc-ergebnis.test.tsx   # wie das Ergebnis dasteht
     npx vitest run src/lib/__tests__/calc-daten.test.ts    # Antworten des Bundes, Portal-Links
     npx vitest run src/lib/__tests__/angebot.test.ts       # Anrede, Vorlagen, Lernen, das PDF mit pdftotext
     tools/kalkulation-probe.sh                             # beide Migrationen in einer Wegwerf-Datenbank:

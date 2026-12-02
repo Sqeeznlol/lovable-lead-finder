@@ -8,8 +8,9 @@
 # (tools/kalkulation_neu.ts). Eingereichte Kalkulationen bleiben, wie sie
 # geprüft werden: geschrieben wird nur, wo zustand = 'entwurf'.
 #
-# «zeigen» rechnet und listet alt und neu, ohne zu schreiben.
-# Ausgegeben werden Adresse und Zahlen, nie Eigentümer oder Personen.
+# «zeigen» rechnet und listet je Entwurf, um wie viel sich die Empfehlung
+# ändert, ohne zu schreiben. Das Protokoll ist öffentlich: ausgegeben
+# werden weder Adressen noch Preise, nie Eigentümer oder Personen.
 # =====================================================================
 name: Kalkulationen neu rechnen
 
