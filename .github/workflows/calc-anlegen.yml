@@ -3,7 +3,9 @@ name: CALC anlegen
 # Legt in CALC YOU LATER einen Entwurf zu einer Adresse an (25. November,
 # Julian: «kannst du das nicht selber machen?»). Die Adresse steht in
 # .github/ausloesen/calc-anlegen; ein Push dieser Datei startet den Lauf,
-# von Hand geht es mit der Eingabe «adresse».
+# von Hand geht es mit der Eingabe «adresse». Mit «sehen» und «sucht» wird
+# statt dessen ein Entwurf angemeldet geöffnet und gemeldet, ob bestimmte
+# Texte dastehen (2. Dezember: so lässt sich hinter der Anmeldung nachsehen).
 
 on:
   push:
@@ -16,6 +18,12 @@ on:
         required: false
       lead:
         description: '«neuester» für den jüngsten Lead'
+        required: false
+      sehen:
+        description: 'Statt anlegen: die Nummer eines Entwurfs, der angemeldet geöffnet wird'
+        required: false
+      sucht:
+        description: 'Nur mit «sehen»: Texte, getrennt mit |, von denen gemeldet wird, ob sie dastehen'
         required: false
 
 permissions:
@@ -43,8 +51,15 @@ jobs:
           LEAD: ${{ inputs.lead }}
           NODE_PATH: /tmp/pruefung/node_modules
           EINGABE: ${{ inputs.adresse }}
+          SEHEN: ${{ inputs.sehen }}
+          SUCHT: ${{ inputs.sucht }}
         run: |
           set -euo pipefail
+          # Ansehen: nur melden, ob die genannten Texte dastehen, nie den Inhalt der Seite.
+          if [ -n "${SEHEN:-}" ]; then
+            CALC_SEHEN="$SEHEN" CALC_SUCHT="${SUCHT:-}" node tools/calc-anlegen.cjs | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           adresse="${EINGABE:-$(head -1 .github/ausloesen/calc-anlegen)}"
           if [ "${LEAD:-}" = "neuester" ] || [ "$adresse" = "lead:neuester" ]; then
             # Nur die Kennung des Leads, nie Name oder Adresse ins Protokoll

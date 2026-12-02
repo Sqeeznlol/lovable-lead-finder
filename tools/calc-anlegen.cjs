@@ -8,6 +8,11 @@
  * wurde, und die Nummer des Entwurfs; keine Preise, keine Eigentümer.
  *
  * Aufruf: KONTO_AUI=... CALC_ADRESSE="Strasse 1, 8000 Ort" node tools/calc-anlegen.cjs
+ *
+ * Ansehen statt anlegen (2. Dezember): CALC_SEHEN=<Nummer des Entwurfs> und
+ * CALC_SUCHT="Text eins|Text zwei" öffnet den Entwurf angemeldet und meldet
+ * je Text nur «steht da» oder «fehlt». So lässt sich nachsehen, was die
+ * Seite hinter der Anmeldung zeigt, ohne dass ihr Inhalt ins Protokoll kommt.
  */
 let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); }
 const { chromium } = pw;
@@ -16,9 +21,12 @@ const ADRESSE = (process.env.ADRESSE || 'https://www.wohntraums.life').replace(/
 const ZIEL = (process.env.CALC_ADRESSE || '').trim();
 // Ein Lead statt einer Adresse: CALC holt Adresse und Parzelle selbst (?anfrage=).
 const ANFRAGE = (process.env.CALC_ANFRAGE || '').trim();
+const SEHEN = (process.env.CALC_SEHEN || '').trim();
+const SUCHT = (process.env.CALC_SUCHT || '').split('|').map(t => t.trim()).filter(Boolean);
 
 (async () => {
-  if (!ZIEL && !/^[0-9a-f-]{36}$/.test(ANFRAGE)) { console.error('Keine Adresse und kein Lead angegeben.'); process.exit(1); }
+  if (SEHEN && !/^[0-9a-f-]{36}$/.test(SEHEN)) { console.error('CALC_SEHEN ist keine Nummer eines Entwurfs.'); process.exit(1); }
+  if (!SEHEN && !ZIEL && !/^[0-9a-f-]{36}$/.test(ANFRAGE)) { console.error('Keine Adresse und kein Lead angegeben.'); process.exit(1); }
   if (!process.env.KONTO_AUI) { console.error('Secret KONTO_AUI fehlt.'); process.exit(1); }
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
   const seite = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
@@ -33,6 +41,22 @@ const ANFRAGE = (process.env.CALC_ANFRAGE || '').trim();
     await seite.waitForSelector('#passwort', { state: 'detached', timeout: 20000 }).catch(() => {});
   }
   if (await seite.locator('#passwort').count()) { console.log('Anmeldung fehlgeschlagen.'); process.exit(1); }
+
+  if (SEHEN) {
+    await seite.goto(`${ADRESSE}/calc?calc=${SEHEN}`, { waitUntil: 'domcontentloaded' });
+    const da = await seite.waitForFunction(() => /Kaufpreisempfehlung CHF|Noch keine Empfehlung/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true).catch(() => false);
+    if (!da) { console.log('Der Entwurf ging nicht auf.'); process.exit(1); }
+    // Was nachlädt (Baugesuche, ÖREB-Auszug vom Kanton), braucht einen Moment: bis zu 40 Sekunden je Text.
+    let fehlt = 0;
+    for (const t of SUCHT) {
+      const steht = await seite.waitForFunction(x => document.body.innerText.includes(x), t, { timeout: 40000 }).then(() => true).catch(() => false);
+      console.log(`«${t}»: ${steht ? 'steht da' : 'fehlt'}`);
+      if (!steht) fehlt++;
+    }
+    console.log(`Entwurf geöffnet, ${SUCHT.length - fehlt} von ${SUCHT.length} Texten gefunden.`);
+    await browser.close();
+    process.exit(fehlt ? 1 : 0);
+  }
 
   await seite.goto(ANFRAGE ? `${ADRESSE}/calc?anfrage=${ANFRAGE}` : `${ADRESSE}/calc?neu=${encodeURIComponent(ZIEL)}`, { waitUntil: 'domcontentloaded' });
   const gerechnet = await seite.waitForFunction(() => /Kaufpreisempfehlung CHF|Noch keine Empfehlung/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true).catch(() => false);

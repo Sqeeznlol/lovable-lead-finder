@@ -48,6 +48,17 @@ on:
         default: 'nein'
         type: choice
         options: ['nein', 'ja']
+      # 2. Dezember: in der Datenbank standen Gesuche erst ab dem 5. Januar 2026, die Quelle
+      # reicht bis Juni 2022. Ein Projekt, das heute bewilligt ist, wurde meist früher
+      # ausgeschrieben (Dietlikerstrasse 51 in Kloten: 25. Juli 2025), und seine Ausschreibung
+      # fehlte. Mit «ja» und «tage» (z.B. 1650) werden die Zürcher Gesuche so weit zurück
+      # geladen und ihrer Parzelle zugeordnet; Gelegenheiten entstehen daraus keine.
+      aeltere:
+        description: 'Ältere Zürcher Gesuche nachladen (mit «tage»), nur laden und zuordnen, keine Gelegenheiten'
+        required: false
+        default: 'nein'
+        type: choice
+        options: ['nein', 'ja']
 
 jobs:
   laden:
@@ -75,7 +86,7 @@ jobs:
       # Schritt macht den Lauf dann rot.
       - name: Übrige Kantone (Amtsblattportal)
         id: amtsblatt
-        if: ${{ steps.zeit.outputs.weiter != 'nein' && inputs.nur_abgleich != 'ja' }}
+        if: ${{ steps.zeit.outputs.weiter != 'nein' && inputs.nur_abgleich != 'ja' && inputs.aeltere != 'ja' }}
         continue-on-error: true
         env:
           DB: ${{ secrets.SUPABASE_DB_URL }}
@@ -121,6 +132,7 @@ jobs:
           DB: ${{ secrets.SUPABASE_DB_URL }}
           TAGE: ${{ inputs.tage || '3' }}
           NUR_ABGLEICH: ${{ inputs.nur_abgleich || 'nein' }}
+          AELTERE: ${{ inputs.aeltere || 'nein' }}
         run: |
           set -euo pipefail
           [ -n "${DB:-}" ] || { echo "Kein Datenbankzugang."; exit 1; }
@@ -182,7 +194,9 @@ jobs:
 
           npx -y tsx@4.19.2 tools/baugesuche_laden.ts "$TAGE" /tmp/baugesuche.csv | tee -a "$GITHUB_STEP_SUMMARY"
 
-          psql "$DB" -v ON_ERROR_STOP=1 -v TAGE="$TAGE" -X -q <<'SQL' | tee -a "$GITHUB_STEP_SUMMARY"
+          # psql versteht «true» und «false» in \if: so entscheidet eine Eingabe, was nach dem Laden läuft.
+          [ "$AELTERE" = ja ] && ALT=true || ALT=false
+          psql "$DB" -v ON_ERROR_STOP=1 -v TAGE="$TAGE" -v ALT="$ALT" -X -q <<'SQL' | tee -a "$GITHUB_STEP_SUMMARY"
           set statement_timeout = '10min';
           create temp table neu (
             fremd_id text, nummer text, publiziert_am date, bfs_nr text, gemeinde text,
@@ -210,6 +224,16 @@ jobs:
                 publikation_nr = excluded.publikation_nr, publikation_id = excluded.publikation_id,
                 einsprache_bis = excluded.einsprache_bis, publiziert_bis = excluded.publiziert_bis,
                 quelle_url = excluded.quelle_url;
+          \if :ALT
+          -- Ältere Gesuche: nur der Parzelle zuordnen (über die EGRID, ohne Frist). Mit einem Tag
+          -- entstehen keine Gelegenheiten aus Ausschreibungen, die Jahre zurückliegen.
+          \echo '### Ältere Gesuche zugeordnet'
+          select per_egrid, per_nummer from public.baugesuche_abgleichen(1);
+          select count(*) as gesuche, count(egrid) as mit_egrid, count(parzelle_id) as im_bestand,
+                 min(publiziert_am) as aeltestes, max(publiziert_am) as neuestes
+          from public.baugesuch where quelle = 'zh-statistik';
+          \q
+          \endif
           \echo '### Abgleich'
           select * from public.baugesuche_abgleichen(greatest(:'TAGE'::int, 30));
           \echo '### Nachbar baut (Gelegenheiten ohne Kunde)'

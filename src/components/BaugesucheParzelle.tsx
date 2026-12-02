@@ -9,6 +9,7 @@ import { parzelleLink } from '@/lib/bauprojekt';
 // Die erzeugten Typen kennen die Plattform-Tabellen noch nicht.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = () => supabase as any;
+const SPALTEN = 'id, publiziert_am, gemeinde, adresse, parzelle_nr, egrid, beschreibung, bauherrschaft, parzelle_id, nachbar_egrids, erfasst_am, quelle, publikation_nr, publikation_id, einsprache_bis, publiziert_bis, quelle_url';
 const datum = (s: string) => new Date(s + 'T00:00:00').toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /**
@@ -33,7 +34,7 @@ export function useGesucheParzelle(parzelleId: string | null, egrid: string | nu
       if (egrid && /^[A-Z0-9]+$/.test(egrid)) bedingung.push(`egrid.eq.${egrid}`, `nachbar_egrids.cs.{${egrid}}`);
       if (!bedingung.length) return [] as Gesuch[];
       const r = await db().from('baugesuch')
-        .select('id, publiziert_am, gemeinde, adresse, parzelle_nr, egrid, beschreibung, bauherrschaft, parzelle_id, nachbar_egrids, erfasst_am, quelle, publikation_nr, publikation_id, einsprache_bis, publiziert_bis, quelle_url')
+        .select(SPALTEN)
         .or(bedingung.join(','))
         .order('publiziert_am', { ascending: false })
         .limit(50);
@@ -41,6 +42,29 @@ export function useGesucheParzelle(parzelleId: string | null, egrid: string | nu
       return (r.data ?? []) as Gesuch[];
     },
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+/**
+ * Die Ausschreibungen in den Strassen eines Projekts (2. Dezember, Parzelle
+ * 6425 in Kloten: die Ausschreibung zur Dietlikerstrasse 51 hing an Parzellen,
+ * die es nicht mehr gibt). Eine eigene Abfrage: schlägt sie fehl, bleibt die
+ * Liste «hier und nebenan» unberührt.
+ */
+export function useGesucheStrasse(gemeinde: string | null | undefined, strassen: string[]) {
+  return useQuery({
+    queryKey: ['baugesuche', 'strasse', gemeinde ?? null, ...strassen],
+    queryFn: async () => {
+      const alle: Gesuch[] = [];
+      for (const strasse of strassen) {
+        const r = await db().from('baugesuch').select(SPALTEN).eq('gemeinde', gemeinde).ilike('adresse', `${strasse} %`)
+          .order('publiziert_am', { ascending: false }).limit(40);
+        if (r.error) throw r.error;
+        alle.push(...((r.data ?? []) as Gesuch[]));
+      }
+      return alle;
+    },
+    enabled: !!gemeinde && strassen.length > 0, staleTime: 5 * 60 * 1000, retry: 0,
   });
 }
 

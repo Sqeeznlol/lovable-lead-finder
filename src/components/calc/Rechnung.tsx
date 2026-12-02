@@ -15,8 +15,7 @@ import { empfaenger, personenAusEigentuemer, type Parzelle, type Person } from '
 import { FENSTER } from '@/lib/fenster';
 import { adresseWaehlen, suchtext } from '@/lib/adresswahl';
 import type { Projekt } from '@/lib/bauprojekt';
-import { ProjektHinweis } from '@/components/ProjektHinweis';
-import { aufParzelle, useGesucheParzelle } from '@/components/BaugesucheParzelle';
+import { ProjektAusschreibung } from '@/components/ProjektAusschreibung';
 import { bewerten, CALC_ANNAHMEN, FAMILIEN_BONUS, FAMILIEN_WOHNUNG_M2, TOPLAGE, flaechenAnteil, ERLOES_ANNAHME, median, nachbarArt, zoneMitHand, type CalcAnnahmen, type CalcEingabe, type ErloesQuelle, type Kauf, type NachbarTeil, type Umfeld, type Vergleich, type VonHand } from '@/lib/calc';
 import { ERLOES_AMTLICH } from '@/lib/erloes-daten';
 import { ERLOES_ANGABEN } from '@/lib/erloes-angaben';
@@ -245,9 +244,6 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   // Das Feld für den Flächenwert steht nur, wo er gilt: Stadt Zürich, oder ein Haus ab 1970 (Tim).
   const hauptBaujahr = [...(eingabe?.grundlage.gebaeude ?? [])].sort((x, y) => (y.grundflaeche ?? 0) - (x.grundflaeche ?? 0))[0]?.baujahr;
   const flaechenWert = eingabe ? flaechenAnteil(eingabe, hauptBaujahr) : null;
-  // Das letzte Baugesuch auf der Parzelle, für den Knopf aufs Projekt.
-  const gesuche = useGesucheParzelle(basis?.parzelleId ?? null, basis?.egrid ?? null);
-  const gesuch = basis ? (gesuche.data ?? []).find(g => aufParzelle(g, basis.parzelleId, basis.egrid)) ?? null : null;
 
   // Die Hauptparzelle und die Nachbarn, mit denen die Empfehlung rechnet.
   const parzellen: Parzelle[] = parzellenHand ?? (basis ? [
@@ -381,7 +377,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
       <Objektkopf adresse={basis.adresse} parzelleNr={basis.parzelleNr} flaeche={basis.grundlage.flaeche} zone={zoneText} eigentuemer={basis.eigentuemer} gebaeude={basis.grundlage.gebaeude}
         rechts={!entwurf && <button type="button" className={KNOPF} onClick={andere}><X className="h-4 w-4" /> Andere Adresse</button>} />
       {basis.luecken.length > 0 && <p className="text-sm text-destructive">{basis.luecken.join(' ')}</p>}
-      <ProjektHinweis projekt={basis.projekt} gesuch={gesuch} wo="Die Kalkulation" />
+      <ProjektAusschreibung projekt={basis.projekt} parzelleId={basis.parzelleId} egrid={basis.egrid} kanton={basis.kanton} gemeinde={basis.gemeinde} wo="Die Kalkulation" />
       {zonenplanAus && (
         <button type="button" className={KNOPF} disabled={objekt.isFetching} onClick={() => void objekt.refetch()}>
           {objekt.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Zonenplan noch einmal fragen

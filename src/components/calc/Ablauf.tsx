@@ -5,6 +5,7 @@ import { FELD, KNOPF, KNOPF_HAUPT, Marke, Strichbalken } from '@/components/rahm
 import { Bemerkungen } from '@/components/calc/Bemerkungen';
 import { GutachtenVergleich } from '@/components/calc/GutachtenTafel';
 import { Ergebnis, Objektkopf } from '@/components/calc/Ergebnis';
+import { ProjektAusschreibung } from '@/components/ProjektAusschreibung';
 import { useJetzt, useName } from '@/components/calc/name';
 import {
   adressbloecke, AM_ZUG, anrede, brief, datumLang, deckblattBreite, empfaenger, felderVorgabe, FIRMEN, FIRMEN_WAHL, katNummern, lernen, LERNEN_AB, luecken, monatJahr, nachricht, punkteAlsText,
@@ -442,7 +443,9 @@ export function Ablauf({ k, onGeaendert }: { k: Kalkulation; onGeaendert: (k: Ka
           <button type="button" className={KNOPF} onClick={() => drucken(`Kalkulation ${k.adresse}`)}><Printer className="h-4 w-4" /> Als PDF</button>
         </div>
         {/* Zugeklappt bleibt die Rechnung im Druck: das PDF ist vollständig. */}
-        <div className={rechnungAuf ? '' : 'hidden print:block'}>
+        <div className={`space-y-5 ${rechnungAuf ? '' : 'hidden print:block'}`}>
+          {/* Ein bewilligtes Projekt und seine Ausschreibung gehören vor die Rechnung, auch für den, der den Preis festlegt. */}
+          {k.eingaben.eingabe.projekt && <ProjektAusschreibung projekt={k.eingaben.eingabe.projekt} parzelleId={k.parzelle_id} egrid={k.egrid} kanton={k.kanton} gemeinde={k.gemeinde} wo="Die Kalkulation" />}
           <Ergebnis b={k.ergebnis} annahmen={k.eingaben.eingabe.annahmen} />
         </div>
       </section>

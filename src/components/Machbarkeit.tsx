@@ -13,8 +13,7 @@ import { grundlageLaden, zeichnung, zoneAusBestand, zoneZh } from '@/lib/machbar
 import { gemeindePreise, landText, wohnungText } from '@/lib/preise';
 import { drucken } from '@/lib/drucken';
 import { projektLaden } from '@/lib/bauprojekt';
-import { aufParzelle, useGesucheParzelle } from '@/components/BaugesucheParzelle';
-import { ProjektHinweis } from '@/components/ProjektHinweis';
+import { ProjektAusschreibung } from '@/components/ProjektAusschreibung';
 
 /**
  * Die Machbarkeitsstudie in der Objektansicht (Julian, 15. November:
@@ -153,9 +152,7 @@ export function Machbarkeit({ parzelle }: { parzelle: Parzelle }) {
     queryKey: ['bauprojekt', parzelle.egrid], queryFn: ({ signal }) => projektLaden(parzelle.egrid!, signal),
     enabled: !!parzelle.egrid, staleTime: 60 * 60 * 1000, retry: 1,
   });
-  const gesuche = useGesucheParzelle(parzelle.id, parzelle.egrid ?? null);
-  const gesuch = (gesuche.data ?? []).find(g => aufParzelle(g, parzelle.id, parzelle.egrid ?? null)) ?? null;
-  const hinweis = <ProjektHinweis projekt={projekt.data} gesuch={gesuch} wo="Die Machbarkeit" />;
+  const hinweis = <ProjektAusschreibung projekt={projekt.data} parzelleId={parzelle.id} egrid={parzelle.egrid ?? null} kanton={parzelle.kanton ?? null} gemeinde={parzelle.gemeinde ?? null} wo="Die Machbarkeit" />;
 
   const liste = useMemo(() => zoneAusBestand(parzelle), [parzelle]);
   const wartetAufZone = parzelle.kanton === 'ZH' && !!punkt && amtlich.isLoading;
