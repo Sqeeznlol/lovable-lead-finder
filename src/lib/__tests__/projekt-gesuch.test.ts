@@ -22,7 +22,17 @@ describe('Die Ausschreibung zum Projekt', () => {
     expect(strasseUndNummern('Dietlikerstrasse 49/51 und 53/55')).toEqual({ strasse: 'dietlikerstrasse', nummern: ['49', '51', '53', '55'] });
     expect(strasseUndNummern('Dietlikerstrasse 57 - 73, 8302 Kloten')!.nummern).toContain('65');
     expect(strasseUndNummern('Alte Landstrasse 16a/b und 18 / 20')).toEqual({ strasse: 'alte landstrasse', nummern: ['16a', '16b', '18', '20'] });
-    expect(strasseUndNummern('Rebweg 1-13')!.nummern).toHaveLength(13);
+    // Beide Enden ungerade: nur diese Strassenseite. Ein gerades und ein ungerades Ende: jede Nummer.
+    expect(strasseUndNummern('Rebweg 1-13')!.nummern).toEqual(['1', '3', '5', '7', '9', '11', '13']);
+    expect(strasseUndNummern('Hofmattweg 1-4')!.nummern).toEqual(['1', '2', '3', '4']);
+    expect(strasseUndNummern('Dörflistrasse 21-28')!.nummern).toHaveLength(8);
+    // Eine Liste mit Kommas ist eine Liste; abgeschnitten wird nur Postleitzahl mit Ort oder eine zweite Strasse.
+    expect(strasseUndNummern('Kaiserstuhlstrasse 6, 8')).toEqual({ strasse: 'kaiserstuhlstrasse', nummern: ['6', '8'] });
+    expect(strasseUndNummern('Musterstrasse 6, 8, 10, 12, 14, 16, 18')!.nummern).toHaveLength(7);
+    expect(strasseUndNummern('Florhofstrasse 9/13, Kreuzstrasse 4a/4b')!.nummern).toEqual(['9', '13']);
+    // Die Nummern einer zweiten Strasse gehören nicht zur ersten.
+    expect(strasseUndNummern('Zürichstrasse 63/65 und Betpurstrasse 2/4')).toEqual({ strasse: 'zürichstrasse', nummern: ['63', '65'] });
+    expect(strasseUndNummern('Felsenburgstrasse 7, 9, 11 und Seestrasse 13')!.nummern).toEqual(['7', '9', '11']);
     expect(strasseUndNummern('Dorfstr. 7')).toEqual({ strasse: 'dorfstrasse', nummern: ['7'] });
     // Ohne Hausnummer gibt es nichts zu vergleichen.
     expect(strasseUndNummern('Hagenholzstrasse')).toBeNull();
@@ -39,6 +49,15 @@ describe('Die Ausschreibung zum Projekt', () => {
     expect(gesuchZumProjekt([gesuch({ adresse: 'Dietlikerstrasse 48', beschreibung: 'Mobilfunkanlage' })], hier)).toBeNull();
     // «51a» im Register und «51» in der Ausschreibung sind dasselbe Haus.
     expect(nenntAdresse(g, ['Dietlikerstrasse 51a'])).toBe(true);
+    // Eine Liste mit Kommas nennt jede ihrer Nummern, ein Bereich nur seine Strassenseite.
+    expect(nenntAdresse(gesuch({ adresse: 'Kaiserstuhlstrasse 6, 8' }), ['Kaiserstuhlstrasse 8'])).toBe(true);
+    expect(nenntAdresse(gesuch({ adresse: 'Dietlikerstrasse 57 - 73, 8302 Kloten' }), ['Dietlikerstrasse 60'])).toBe(false);
+    expect(nenntAdresse(gesuch({ adresse: 'Dietlikerstrasse 57 - 73, 8302 Kloten' }), ['Dietlikerstrasse 65'])).toBe(true);
+    // Hausen am Albis, BP-ZH01-0000053623: Anlagen auf den ungeraden Nummern; gegenüber stehen andere Projekte.
+    const pv = gesuch({ gemeinde: 'Hausen am Albis', adresse: 'Jakob-Zürrer-Strasse 1-29 (ungerade Nummern)', beschreibung: 'PV-Anlagen' });
+    expect(nenntAdresse(pv, ['Jakob-Zürrer-Strasse 8a'])).toBe(false);
+    expect(nenntAdresse(pv, ['Jakob-Zürrer-Strasse 7'])).toBe(true);
+    expect(nenntAdresse(gesuch({ adresse: 'Dietlikerstrasse 51 / Lindenweg 3' }), ['Dietlikerstrasse 3'])).toBe(false);
   });
 
   it('ein Gesuch an der Parzelle selbst geht vor; von mehreren zählt das jüngste', () => {

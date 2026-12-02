@@ -344,12 +344,20 @@ export async function neigungLaden(e: number, n: number): Promise<number | null>
   }
 }
 
+/**
+ * Mit Frist: antwortet ein Dienst nicht, bleibt die Angabe leer wie bei einem Fehler. Solange Lage und Nachbarn
+ * laden, lässt sich nicht speichern und nicht einreichen (2. Dezember); ohne Frist hinge das an einem Dienst, der
+ * gar nichts in die Rechnung liefert (belastete Standorte, ÖV, Baugesuche im Umkreis).
+ */
+const oderLeer = <T>(p: PromiseLike<T>, ms = FRIST_MS): Promise<T | null> =>
+  Promise.race([Promise.resolve(p).catch(() => null), new Promise<null>(fertig => setTimeout(() => fertig(null), ms))]);
+
 /** Was das Umfeld sagt: belastete Standorte, ÖV, Baugesuche im Umkreis, Gelände und Lage. Jede Lücke bleibt leer. */
 export async function umfeldLaden(o: Pick<Objekt, 'egrid' | 'punkt' | 'kanton'>, meter = 300): Promise<{ belastet: number | null; oev: string | null; baugesuche: number | null; baugesucheMeter: number; neigung: number | null; zuerichKm: number }> {
   const [zusatz, bau, neigung] = await Promise.all([
-    o.egrid ? zusatzAbfragen(o.egrid, o.punkt[0], o.punkt[1]).catch(() => null) : Promise.resolve(null),
-    o.kanton ? db().rpc('baugesuche_umkreis', { p_e: o.punkt[0], p_n: o.punkt[1], p_kanton: o.kanton, p_meter: meter })
-      .then((r: { data: { n365?: number } | null; error: unknown }) => (r.error ? null : r.data), () => null) as Promise<{ n365?: number } | null> : Promise.resolve(null),
+    o.egrid ? oderLeer(zusatzAbfragen(o.egrid, o.punkt[0], o.punkt[1])) : Promise.resolve(null),
+    o.kanton ? oderLeer(db().rpc('baugesuche_umkreis', { p_e: o.punkt[0], p_n: o.punkt[1], p_kanton: o.kanton, p_meter: meter })
+      .then((r: { data: { n365?: number } | null; error: unknown }) => (r.error ? null : r.data), () => null) as Promise<{ n365?: number } | null>) : Promise.resolve(null),
     neigungLaden(o.punkt[0], o.punkt[1]),
   ]);
   return { belastet: zusatz ? zusatz.belastet.length : null, oev: zusatz?.oev ?? null, baugesuche: bau?.n365 ?? null, baugesucheMeter: meter,
@@ -427,7 +435,7 @@ async function nachbarLaden(egrid: string): Promise<NachbarDaten | null> {
   // Die Zone am Schwerpunkt der Parzelle; bei sehr verwinkelten Parzellen kann er daneben liegen.
   const [register, zone] = await Promise.all([
     registerBund(egrid).catch(() => null),
-    kanton === 'ZH' ? zoneZh(e, n, undefined, 12000).catch(() => null) : zoneAusListe(egrid).catch(() => null),
+    kanton === 'ZH' ? zoneZh(e, n, undefined, 12000).catch(() => null) : oderLeer(zoneAusListe(egrid)),
   ]);
   return { egrid, nummer: a.number ? String(a.number) : null, flaeche, zone, gebaeude: register?.gebaeude ?? [], projekt: register?.projekt ?? null, kanton };
 }
@@ -439,7 +447,10 @@ async function nachbarLaden(egrid: string): Promise<NachbarDaten | null> {
  * dann die Bauzonen ohne Ziffer. Höchstens zwölf.
  */
 export async function nachbarnLaden(egrid: string): Promise<NachbarDaten[]> {
-  const b = await bundParzelle(egrid);
+  // Mit Frist: solange die Nachbarn eines Projekts laden, ist das Speichern gesperrt.
+  const frist = new AbortController();
+  const uhr = setTimeout(() => frist.abort(), FRIST_MS);
+  const b = await bundParzelle(egrid, frist.signal).finally(() => clearTimeout(uhr));
   if (!b) throw new Error('Der Kataster des Bundes hat nicht geantwortet.');
   const alle = await Promise.all(b.nachbarn.slice(0, 12).map(nachbarLaden));
   const rang = (x: NachbarDaten) => ({ ziffer: 0, dichte: 1, keine: 2 })[nachbarArt(x.flaeche, x.zone, CALC_ANNAHMEN)];

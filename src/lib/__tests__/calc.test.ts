@@ -5,7 +5,7 @@ import { baukostenNachErloes, bestandSumme, bewerten, CALC_ANNAHMEN, TOPLAGE, fl
 import { angebotEntwurf, betrag, uhr } from '@/lib/calc-ablauf';
 import { gebaeudeAusRegister } from '@/lib/calc-daten';
 import { REGISTER_MFH_2019 } from './register-beispiel';
-import type { ZonenRegeln } from '@/lib/machbarkeit';
+import type { Gebaeude, ZonenRegeln } from '@/lib/machbarkeit';
 
 /**
  * CALC YOU LATER rechnet zwei Bewertungen und empfiehlt einen Preis.
@@ -955,5 +955,43 @@ describe('CALC YOU LATER: Nachbarn mit der Anlegerrechnung', () => {
     expect(p52.wertProjekt + p50.wertProjekt).toBeCloseTo(2000 * (450 / 0.031 - 6500 - 2500), 3);
     expect(o.empfehlung).toBe(p52.empfehlung);
     expect(o.chancen.some(c => c.startsWith("Mit Parzelle 2055 als ein Projekt, gerechnet mit dessen Nutzfläche von Hand: 2'000 m²"))).toBe(true);
+  });
+});
+
+/**
+ * 2. Dezember, aus der Gegenprüfung zur Parzelle 6425: bestimmt der Bestand den Preis, bewertet doch ein Neubau das
+ * Land (wN), und zwar das Vermieten, sobald es mehr bringt als das Verkaufen. Die Sätze zum Land kamen trotzdem aus
+ * dem Verkaufen: «bleibt nichts für das Land» stand neben CHF 3.05 Mio. Land aus dem Vermieten.
+ */
+describe('CALC YOU LATER: der Bestand bestimmt den Preis, das Vermieten bewertet das Land', () => {
+  // Mehrfamilienhaus von 1985, 8 Wohnungen zu 80 m²: nach seiner Fläche mehr wert als das Land.
+  const haus = { egid: '1', baujahr: 1985, grundflaeche: 220, geschosse: 4, wohnungen: 8, kategorie: 1020,
+    wohnungsliste: Array.from({ length: 8 }, (_, i) => ({ id: `w${i}`, nr: String(i + 1), geschoss: null, zimmer: 3, flaeche: 80 })) } as unknown as Gebaeude;
+  const e: CalcEingabe = {
+    grundlage: { flaeche: 600, bebaubarM2: null, zone: w4, gebaeude: [haus], registerVollstaendig: true },
+    annahmen: { ...CALC_ANNAHMEN, erloes: 11250 }, kanton: 'ZH', hand: {}, jahr: 2026, parzelleNr: '1',
+    umfeld: { gemeinde: 'Kloten', neigung: 14.8, zuerichKm: 8.3 },
+  };
+
+  it('Sätze und Zuschläge kommen aus dem Vermieten, nicht aus dem Verkaufen', () => {
+    const b = bewerten(e);
+    expect(b.massgebend).toBe('bestand');
+    expect(b.neubau!.landwert).toBeLessThan(0);
+    expect(b.neubauMiete!.landwert).toBeGreaterThan(3_000_000);
+    const alle = b.risiken.join('\n');
+    expect(alle).not.toMatch(/bleibt nach Baukosten und Gewinn nichts für das Land/);
+    // Im Landwert aus dem Vermieten steckt kein Zuschlag: was er kosten würde, steht als Zahl da.
+    expect(alle).not.toMatch(/Kleines Projekt|höher gerechnet/);
+    expect(alle).toMatch(/Die Anlegerrechnung rechnet CHF 6.500 Baukosten je m² ohne Zuschläge\. .*wären es CHF 9.920 je m²: CHF 2[.,]02 Mio\. weniger für das Land\./);
+    expect(alle).toMatch(/ist das Haus CHF 2[.,]14 Mio\. mehr wert als das Land/);
+    // Der Hebel «Rendite des Anlegers» gehört zum Preis: den bestimmt hier der Bestand.
+    expect(alle).not.toMatch(/Der Preis hängt an der Rendite des Anlegers/);
+  });
+
+  it('der Landpreis der Gemeinde wird am Landwert aus dem Vermieten gemessen', () => {
+    const b = bewerten({ ...e, umfeld: { ...e.umfeld, land: { m: 2171, q25: 1500, q75: 2800 } } as CalcEingabe['umfeld'] });
+    const alle = b.risiken.join('\n');
+    expect(alle).not.toMatch(/als die Rechnung hergibt \(CHF -/);
+    expect(alle).toMatch(/Der Landwert von CHF 5.080 je m² aus dem Neubau zum Vermieten liegt deutlich über dem/);
   });
 });

@@ -244,6 +244,8 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
     queryKey: ['calc-nachbarn', basis?.egrid], queryFn: () => nachbarnLaden(basis!.egrid!),
     enabled: (nachbarnAuf || !!basis?.projekt) && !!basis?.egrid, staleTime: 30 * 60 * 1000, retry: 1,
   });
+  // Steht hier ein Projekt, gehört die Antwort zu den Nachbarn ins gespeicherte Ergebnis: bis sie da ist, wird nicht gespeichert.
+  const nachbarnOffen = !!basis?.projekt && nachbarListe.isLoading;
   const projektNachbarn = useMemo(() => (basis?.projekt ? (nachbarListe.data ?? []).filter(n => n.projekt)
     .map(n => ({ nummer: n.nummer, status: n.projekt!.status, wohnungen: n.projekt!.wohnungen, wohnflaeche: n.projekt!.wohnflaeche })) : []), [basis?.projekt, nachbarListe.data]);
   const eingabe: CalcEingabe | null = useMemo(() => basis && {
@@ -405,10 +407,12 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
           </p>
         </div>
         {!nachbarnAuf && (
-          <button type="button" className={KNOPF} disabled={!basis.egrid} onClick={() => setNachbarnAuf(true)}>Nachbarparzellen laden</button>
+          <button type="button" className={KNOPF} disabled={!basis.egrid} onClick={() => { setNachbarnAuf(true); if (nachbarListe.isError) void nachbarListe.refetch(); }}>Nachbarparzellen laden</button>
         )}
         {nachbarnAuf && nachbarListe.isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Nachbarn werden beim Bund geholt …</p>}
-        {nachbarnAuf && nachbarListe.error && <p className="text-sm text-destructive">Die Nachbarparzellen liessen sich nicht holen. Bitte später noch einmal.</p>}
+        {/* Die Nachbarn eines Projekts lädt die Seite von selbst: scheitert das, steht es auch ohne Tipp da. */}
+        {(nachbarnAuf || basis.projekt) && nachbarListe.isError && <p className="text-sm text-destructive">Die Nachbarparzellen liessen sich nicht holen.{basis.projekt ? ' Ob nebenan auch ein Projekt steht, ist darum nicht nachgesehen.' : ''}</p>}
+        {nachbarnAuf && nachbarListe.isError && <button type="button" className={KNOPF} onClick={() => void nachbarListe.refetch()}>Noch einmal versuchen</button>}
         {nachbarnAuf && (nachbarListe.data || nachbarn.length > 0) && (
           <ul className={LISTE}>
             {(nachbarListe.data ?? nachbarn.map(n => ({ ...n, kanton: null }))).map(n => {
@@ -691,12 +695,13 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         </label>
         {fehler && <p className="text-sm text-destructive">{fehler}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={KNOPF_HAUPT} disabled={laeuft || umfeld.isLoading || b.empfehlung == null} onClick={() => void speichern(true)}>Zur Prüfung einreichen</button>
-          <button type="button" className={KNOPF} disabled={laeuft || umfeld.isLoading} onClick={() => void speichern(false)}>Als Entwurf speichern</button>
+          <button type="button" className={KNOPF_HAUPT} disabled={laeuft || umfeld.isLoading || nachbarnOffen || b.empfehlung == null} onClick={() => void speichern(true)}>Zur Prüfung einreichen</button>
+          <button type="button" className={KNOPF} disabled={laeuft || umfeld.isLoading || nachbarnOffen} onClick={() => void speichern(false)}>Als Entwurf speichern</button>
           {entwurf && <button type="button" className={KNOPF} disabled={laeuft} onClick={() => void verwerfen()}>Entwurf löschen</button>}
         </div>
         {/* Ein Entwurf lädt Lage und Gelände nicht nach: gespeichert wird erst, wenn die Baukosten mit ihnen gerechnet sind. */}
         {umfeld.isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Lage und Gelände werden noch geladen …</p>}
+        {!umfeld.isLoading && nachbarnOffen && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Die Nachbarparzellen werden noch nach einem Projekt abgesucht …</p>}
         <p className="text-sm text-muted-foreground">Mit dem Einreichen läuft die Uhr: Phase 2 Preis festlegen, Phase 3 verschicken, beides in 24 Stunden.</p>
       </section>
 

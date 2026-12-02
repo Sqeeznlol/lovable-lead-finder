@@ -24,5 +24,7 @@ export function ProjektAusschreibung({ projekt, parzelleId, egrid, kanton, gemei
     () => gesuchZumProjekt([...(hier.data ?? []), ...(strasse.data ?? [])], { parzelleId, egrid, adressen }),
     [hier.data, strasse.data, parzelleId, egrid, adressen],
   );
-  return <ProjektHinweis projekt={projekt} gesuch={gesuch} wo={wo} kanton={kanton} gemeinde={gemeinde} />;
+  // Solange gesucht wird oder die Suche gescheitert ist, weiss die Seite nicht, ob eine Ausschreibung geladen ist.
+  const suche = hier.isLoading || strasse.isLoading ? 'laeuft' as const : hier.isError || strasse.isError ? 'gescheitert' as const : null;
+  return <ProjektHinweis projekt={projekt} gesuch={gesuch} suche={suche} wo={wo} kanton={kanton} gemeinde={gemeinde} />;
 }

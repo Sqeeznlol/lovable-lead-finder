@@ -53,8 +53,11 @@ on:
       # ausgeschrieben (Dietlikerstrasse 51 in Kloten: 25. Juli 2025), und seine Ausschreibung
       # fehlte. Mit «ja» und «tage» (z.B. 1650) werden die Zürcher Gesuche so weit zurück
       # geladen und ihrer Parzelle zugeordnet; Gelegenheiten entstehen daraus keine.
+      # Die EGRID kommt dabei aus dem Gebäuderegister zum Herunterladen, nicht vom Dienst des
+      # Bundes: vier Jahre wären rund 80'000 Abfragen, der Bund nennt 40 je Minute und verlangt
+      # für Mengen den Download. Geladen wird nur, was älter ist als das älteste geladene Gesuch.
       aeltere:
-        description: 'Ältere Zürcher Gesuche nachladen (mit «tage»), nur laden und zuordnen, keine Gelegenheiten'
+        description: 'Ältere Zürcher Gesuche nachladen (mit «tage», nicht zusammen mit «nur_abgleich»), nur laden und zuordnen, keine Gelegenheiten'
         required: false
         default: 'nein'
         type: choice
@@ -127,6 +130,7 @@ jobs:
           SQL
 
       - name: Laden, ergänzen, abgleichen
+        id: laden
         if: ${{ steps.zeit.outputs.weiter != 'nein' }}
         env:
           DB: ${{ secrets.SUPABASE_DB_URL }}
@@ -137,6 +141,12 @@ jobs:
           set -euo pipefail
           [ -n "${DB:-}" ] || { echo "Kein Datenbankzugang."; exit 1; }
           case "$TAGE" in ''|*[!0-9]*) echo "tage muss eine Zahl sein"; exit 1;; esac
+          # «aeltere» heisst: keine Gelegenheiten. «nur_abgleich» legt welche an, so weit «tage»
+          # zurückreicht, und kennt diese Eingabe nicht. Beides zusammen tut darum nichts.
+          if [ "$NUR_ABGLEICH" = ja ] && [ "$AELTERE" = ja ]; then
+            echo "«aeltere» und «nur_abgleich» schliessen sich aus: nichts getan. Vorhandene ältere Gesuche ordnet «nur_abgleich» allein zu (über die EGRID ohne Frist); «tage» bestimmt dort, aus welchen Gesuchen Gelegenheiten entstehen." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
           # Rückwirkend: am 1. November kamen 206'238 Zürcher Parzellen
           # dazu. Gesuche, deren EGRID damals fehlte, finden ihre Parzelle
@@ -192,7 +202,26 @@ jobs:
             exit 0
           fi
 
+          if [ "$AELTERE" = ja ]; then
+            # Der Bund nennt für seine Dienste 40 Abfragen je Minute und verlangt für Mengen den Download
+            # (Nutzungsbedingungen der BGDI, Ziffer 2.3). Die EGRID älterer Gesuche kommt darum aus dem
+            # Gebäuderegister zum Herunterladen; der Dienst des Bundes wird für sie gar nicht gefragt.
+            # Gesuche ohne EGRID findet die Seite über Strasse und Hausnummer (projekt-gesuch.ts).
+            sudo apt-get install -y -qq unzip >/dev/null
+            curl -sSfL --retry 4 -o /tmp/zh.zip https://public.madd.bfs.admin.ch/zh.zip
+            unzip -o -q /tmp/zh.zip gebaeude_batiment_edificio.csv eingang_entree_entrata.csv -d /tmp/gwr
+            python3 -I tools/baugesuche_register.py /tmp/gwr /tmp/register.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+            # Nur, was vor dem ältesten geladenen Gesuch liegt: ein zweiter Lauf lädt nichts mehr.
+            BIS="$(psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "set statement_timeout = '30s'" -c "select coalesce(min(publiziert_am), current_date) from public.baugesuch where quelle = 'zh-statistik'" 2>/dev/null)"
+            case "$BIS" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "Das älteste geladene Gesuch liess sich nicht nachsehen."; exit 1;; esac
+            echo "Geladen wird, was vor dem $BIS publiziert ist." | tee -a "$GITHUB_STEP_SUMMARY"
+            export REGISTER=/tmp/register.tsv OHNE_BUND=ja BIS
+          fi
+
+          rm -f /tmp/baugesuche.csv.absage
           npx -y tsx@4.19.2 tools/baugesuche_laden.ts "$TAGE" /tmp/baugesuche.csv | tee -a "$GITHUB_STEP_SUMMARY"
+          # Hat der Bund Abfragen abgelehnt, wird trotzdem geladen; rot wird der Lauf am Schluss.
+          if [ -s /tmp/baugesuche.csv.absage ]; then echo "absage=ja" >> "$GITHUB_OUTPUT"; fi
 
           # psql versteht «true» und «false» in \if: so entscheidet eine Eingabe, was nach dem Laden läuft.
           [ "$AELTERE" = ja ] && ALT=true || ALT=false
@@ -302,6 +331,14 @@ jobs:
             from p where b.egrid = p.egrid and b.kanton = 'ZH' and b.geometrie is null;
           select count(*) as zh_gesuche, count(geometrie) as mit_punkt from public.baugesuch where kanton = 'ZH';
           SQL
+
+      # Lehnt der Bund Abfragen ab, stehen Gesuche ohne EGRID da, und nichts meldete es (2. Dezember).
+      # Geladen ist trotzdem; der nächste Lauf fragt für dieselben Tage noch einmal.
+      - name: Der Bund hat Abfragen abgelehnt
+        if: steps.laden.outputs.absage == 'ja'
+        run: |
+          echo "Der Bund hat beim Verorten zu viele Abfragen abgelehnt oder nicht beantwortet (Zahlen im Schritt «Laden, ergänzen, abgleichen»): einem Teil der Gesuche fehlt die EGRID. Der nächste Lauf fragt für dieselben Tage noch einmal." | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
 
       - name: Amtsblattportal fehlgeschlagen
         if: steps.amtsblatt.outcome == 'failure'

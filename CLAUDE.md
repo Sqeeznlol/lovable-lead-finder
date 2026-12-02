@@ -336,6 +336,16 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     die Zuschläge kosten würden, rechnet sie aber nicht (Julians Vorgabe);
     gespeichert wird erst, wenn Lage und Gelände geladen sind. Zahlen und
     Wortlaut in `docs/calc-you-later.md`.
+    Eine zweite Gegenprüfung vor dem Push fand zehn weitere Fehler in den
+    eben geschriebenen Korrekturen; seither gilt: Zahlen eines Projekts
+    (Register oder von Hand) bekommen auch im gemeinsamen Projekt keinen
+    Bonus; bestimmt der Bestand den Preis, kommen die Sätze zum Land aus
+    dem Neubau, der es bewertet; eine Sperre auf einem Knopf hängt nie an
+    einer Abfrage ohne Frist; «keine Ausschreibung geladen» steht erst da,
+    wenn fertig gesucht ist. Ältere Baugesuche holen ihre EGRID aus dem
+    Gebäuderegister zum Herunterladen, nicht mit zehntausenden Abfragen
+    beim Bund (er nennt 40 je Minute und verlangt für Mengen den Download);
+    lehnt der Bund im täglichen Lauf Abfragen ab, wird «Baugesuche» rot.
 
   * Tim entscheidet (22. November, Julian: «es muss ein ganz simpler
     Workflow sein, Tim entscheidet immer schlussendlich»): einreichen,

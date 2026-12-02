@@ -26,8 +26,10 @@ const datum = (s: string) => new Date(s.slice(0, 10) + 'T00:00:00').toLocaleDate
  * zeigt, und daneben der Weg zum Bauamt der Gemeinde, wo dessen Seite
  * nachgesehen ist (bauamt.ts).
  */
-export function ProjektHinweis({ projekt, gesuch, wo = 'Die Rechnung', kanton, gemeinde }: {
+export function ProjektHinweis({ projekt, gesuch, suche, wo = 'Die Rechnung', kanton, gemeinde }: {
   projekt: Projekt | null | undefined; gesuch?: Gesuch | null; wo?: string;
+  /** Wie es um die Suche nach der Ausschreibung steht; ohne Angabe ist fertig gesucht. */
+  suche?: 'laeuft' | 'gescheitert' | null;
   /** Für den Verweis ins Bauamt; ohne Angabe gilt die Gemeinde des Gesuchs. */
   kanton?: string | null; gemeinde?: string | null;
 }) {
@@ -75,9 +77,9 @@ export function ProjektHinweis({ projekt, gesuch, wo = 'Die Rechnung', kanton, g
         <p className="text-xs text-muted-foreground">
           Das Amtsblatt zeigte die Ausschreibung bis {datum(vorbei)}; Pläne und Bewilligung liegen bei {amt ? `der ${amt.stelle}` : `der Gemeinde${gesuch.gemeinde ? ` ${gesuch.gemeinde}` : ''}`}.
         </p>
-      ) : projekt && !gesuch ? (
+      ) : projekt && !gesuch && suche !== 'laeuft' ? (
         <p className="text-xs text-muted-foreground">
-          Zu diesem Projekt ist keine Ausschreibung geladen{amt ? `; Auskunft gibt die ${amt.stelle}` : ''}.
+          {suche === 'gescheitert' ? 'Ob zu diesem Projekt eine Ausschreibung geladen ist, liess sich nicht nachsehen' : 'Zu diesem Projekt ist keine Ausschreibung geladen'}{amt ? `; Auskunft gibt die ${amt.stelle}` : ''}.
         </p>
       ) : null}
     </section>

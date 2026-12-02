@@ -52,6 +52,15 @@ describe('Hinweis aufs Projekt', () => {
     expect(screen.getByText(/Zu diesem Projekt ist keine Ausschreibung geladen; Auskunft gibt die Baupolizei der Stadt Kloten\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Bauamt Kloten' })).toBeTruthy();
   });
+  it('solange gesucht wird, steht kein Urteil über die Ausschreibung da', () => {
+    render(<ProjektHinweis projekt={projekt} gesuch={null} suche="laeuft" kanton="ZH" gemeinde="Kloten" />);
+    expect(screen.queryByText(/Ausschreibung geladen/)).toBeNull();
+  });
+  it('ist die Suche gescheitert, sagt die Seite das und nicht «keine geladen»', () => {
+    render(<ProjektHinweis projekt={projekt} gesuch={null} suche="gescheitert" kanton="ZH" gemeinde="Kloten" />);
+    expect(screen.queryByText(/keine Ausschreibung geladen/)).toBeNull();
+    expect(screen.getByText(/Ob zu diesem Projekt eine Ausschreibung geladen ist, liess sich nicht nachsehen; Auskunft gibt die Baupolizei der Stadt Kloten\./)).toBeTruthy();
+  });
   it('eine Gemeinde, deren Bauamt nicht nachgesehen ist, bekommt keinen geratenen Verweis', () => {
     render(<ProjektHinweis projekt={projekt} gesuch={gesuch('2025-07-25')} kanton="ZH" gemeinde="Opfikon" />);
     expect(screen.queryByRole('link', { name: /Bauamt/ })).toBeNull();

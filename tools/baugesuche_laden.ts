@@ -5,10 +5,19 @@
 //
 // Aufruf: npx tsx tools/baugesuche_laden.ts <tage> <ausgabe.csv>
 // Keine Personendaten: von der Bauherrschaft nur die Rechtsform.
+//
+// Für ältere Gesuche (Ablauf «Baugesuche» mit «aeltere») über die Umgebung:
+//   BIS=JJJJ-MM-TT   nur, was vor diesem Tag publiziert ist (was schon geladen ist, nicht noch einmal);
+//   REGISTER=Datei   «strasse|nummer|plz <Tab> EGRID» aus dem Gebäuderegister zum Herunterladen
+//                    (tools/baugesuche_register.py): die EGRID kommt von dort;
+//   OHNE_BUND=ja     der Bund wird gar nicht gefragt.
+// Der Bund nennt für seine Dienste 40 Abfragen je Minute und verlangt für Mengen den Download (Allgemeine
+// Nutzungsbedingungen der BGDI, Ziffer 2.3, gelesen am 2. Dezember). Vier Jahre Gesuche wären rund 80'000 Abfragen.
 import { parallel } from '../src/lib/parallel';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { adresseWaehlen } from '../src/lib/adresswahl';
 import { adressSuche } from '../src/lib/adresssuche';
+import { strasseUndNummern } from '../src/lib/projekt-gesuch';
 
 const QUELLE = 'https://daten.statistik.zh.ch/ogd/daten/ressourcen/KTZH_00002982_00006183.csv';
 const API = 'https://api3.geo.admin.ch/rest/services';
@@ -38,9 +47,35 @@ export function csvLesen(text: string, trenn = ','): string[][] {
 
 const csvFeld = (v: string | null) => (v == null ? '' : `"${String(v).replace(/"/g, '""')}"`);
 
+/** Wie oft der Bund gefragt wurde und wie oft er abgelehnt oder nicht geantwortet hat. */
+export const bund = { gefragt: 0, abgelehnt: 0 };
+const absage = (r: Response | null) => !r || r.status === 403 || r.status === 429 || r.status >= 500;
 async function json(url: string) {
-  const r = await fetch(url, { headers: KENNUNG });
-  return r.ok ? r.json() : null;
+  bund.gefragt++;
+  let r = await fetch(url, { headers: KENNUNG }).catch(() => null);
+  // Eine Absage sieht sonst aus wie «keine Parzelle gefunden», und das Gesuch stünde still ohne EGRID da:
+  // einmal nach kurzer Pause wiederholen, dann zählen. Am Schluss entscheidet die Zahl.
+  if (absage(r)) { await new Promise(f => setTimeout(f, 2000)); r = await fetch(url, { headers: KENNUNG }).catch(() => null); }
+  if (absage(r)) bund.abgelehnt++;
+  return r?.ok ? r.json() : null;
+}
+
+const glatt = (s: string) => s.toLowerCase().trim().replace(/str\.(?=\s|$)/g, 'strasse').replace(/\s+/g, ' ');
+/** Der Schlüssel einer Adresse im Register: Strasse, Hausnummer ohne Leerzeichen, Postleitzahl. */
+export const registerSchluessel = (strasse: string, nummer: string, plz: string) => [glatt(strasse), glatt(nummer).replace(/ /g, ''), plz.trim()].join('|');
+/**
+ * Die EGRID zur Adresse aus dem Register. Nennt das Gesuch mehrere Hausnummern («49/51 und 53/55»), zählt die
+ * erste, die das Register kennt: so verortete auch die Adresssuche (an der ersten Nummer).
+ */
+export function egridAusRegister(register: Map<string, string>, strasse: string, nummer: string, plz: string): string | null {
+  if (!register.size || !strasse || !nummer) return null;
+  const genau = register.get(registerSchluessel(strasse, nummer, plz));
+  if (genau) return genau;
+  for (const n of strasseUndNummern(`${strasse} ${nummer}`)?.nummern ?? []) {
+    const e = register.get(registerSchluessel(strasse, n, plz));
+    if (e) return e;
+  }
+  return null;
 }
 
 /** Punkt der Adresse in LV95, nur wenn die Adresssuche sie eindeutig trifft. */
@@ -88,10 +123,14 @@ if (istHaupt) {
   const [kopf, ...daten] = csvLesen(roh);
   const i = (n: string) => { const k = kopf.indexOf(n); if (k < 0) throw new Error(`Spalte fehlt: ${n}`); return k; };
   const ab = new Date(Date.now() - tage * 864e5).toISOString().slice(0, 10);
-  const neu = daten.filter(z => z[i('publicationDate')] >= ab);
-  console.log(`Quelle: ${daten.length} Gesuche, davon ${neu.length} seit ${ab}`);
+  const bis = process.env.BIS || '9999';
+  const neu = daten.filter(z => z[i('publicationDate')] >= ab && z[i('publicationDate')] < bis);
+  console.log(`Quelle: ${daten.length} Gesuche, davon ${neu.length} seit ${ab}${process.env.BIS ? ` und vor ${bis}` : ''}`);
+  const register = new Map<string, string>(process.env.REGISTER
+    ? readFileSync(process.env.REGISTER, 'utf8').split('\n').filter(Boolean).map(z => z.split('\t') as [string, string]) : []);
+  const ohneBund = process.env.OHNE_BUND === 'ja';
   const zeilen: string[] = [];
-  let mitEgrid = 0, mitNachbarn = 0, fertig = 0;
+  let mitEgrid = 0, mitNachbarn = 0, fertig = 0, ausRegister = 0;
   // Sechs zugleich und je Adresse nur einmal fragen: für ein ganzes
   // Jahr (rund 6000 Gesuche, eines je Parzelle mehrfach) dauerte es
   // nacheinander über eine Stunde.
@@ -109,7 +148,10 @@ if (istHaupt) {
     const strasse = [z[i('projectLocation_address_street')], z[i('projectLocation_address_houseNumber')]].filter(Boolean).join(' ');
     const ort = [z[i('projectLocation_address_swissZipCode')], z[i('projectLocation_address_town')]].filter(Boolean).join(' ');
     const adresse = [strasse, ort].filter(Boolean).join(', ');
-    const { egrid, nb } = strasse ? await verorten(adresse) : { egrid: null, nb: [] as string[] };
+    const imRegister = egridAusRegister(register, z[i('projectLocation_address_street')], z[i('projectLocation_address_houseNumber')], z[i('projectLocation_address_swissZipCode')]);
+    if (imRegister) ausRegister++;
+    const { egrid, nb } = imRegister ? { egrid: imRegister, nb: [] as string[] }
+      : strasse && !ohneBund ? await verorten(adresse) : { egrid: null, nb: [] as string[] };
     if (egrid) { mitEgrid++; if (nb.length) mitNachbarn++; }
     zeilen.push([
       z[i('id')], z[i('publicationNumber')], z[i('publicationDate')], z[i('bfs_nr')], z[i('municipality_name')],
@@ -123,5 +165,13 @@ if (istHaupt) {
     if (++fertig % 500 === 0) console.log(`  ${fertig} von ${neu.length}`);
   });
   writeFileSync(aus, zeilen.join('\n') + (zeilen.length ? '\n' : ''));
-  console.log(`Geschrieben: ${zeilen.length}, mit EGRID ${mitEgrid}, mit Nachbarn ${mitNachbarn}`);
+  console.log(`Geschrieben: ${zeilen.length}, mit EGRID ${mitEgrid}${register.size ? ` (davon aus dem Register ${ausRegister})` : ''}, mit Nachbarn ${mitNachbarn}`);
+  console.log(`Abfragen an den Bund: ${bund.gefragt}, davon abgelehnt oder ohne Antwort: ${bund.abgelehnt}`);
+  // Mit Absagen fehlen EGRID, ohne dass ein Fehler käme. Geladen wird trotzdem (der nächste Lauf fragt für dieselben
+  // Tage noch einmal); der Ablauf wird am Schluss rot, damit es jemand sieht.
+  if (bund.abgelehnt > Math.max(5, bund.gefragt * 0.02)) {
+    const satz = `Der Bund hat ${bund.abgelehnt} von ${bund.gefragt} Abfragen abgelehnt oder nicht beantwortet: diesen Gesuchen fehlt die EGRID.`;
+    console.log(satz);
+    writeFileSync(`${aus}.absage`, satz + '\n');
+  }
 }

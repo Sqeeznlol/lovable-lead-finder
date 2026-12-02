@@ -185,11 +185,12 @@ describe('Geplante Läufe treffen ihre Tageszeit, wie spät GitHub auch startet'
     expect(imFenster(vorabend, von, bis)).toBe(false);
     // Nach der Erneuerung der Quelle (gegen 04:15 UTC).
     expect(minuten(von)).toBeGreaterThanOrEqual(minuten('04:20'));
-    // Jeder Schritt danach hängt an der Uhr -- ausser dem letzten, der nur
-    // meldet, dass das Amtsblattportal ausfiel.
+    // Jeder Schritt danach hängt an der Uhr -- ausser den zwei letzten, die nur
+    // melden: das Amtsblattportal fiel aus, oder der Bund hat Abfragen abgelehnt
+    // (beides gibt es nur, wenn der Schritt davor gelaufen ist).
     const nachDerUhr = t.slice(t.indexOf('tools/zeitfenster.sh'));
     const schritte = [...nachDerUhr.matchAll(/\n {6}- name: ([^\n]+)\n((?: {8}[^\n]*\n)*)/g)]
-      .filter(s => !s[2].includes("steps.amtsblatt.outcome == 'failure'"));
+      .filter(s => !s[2].includes("steps.amtsblatt.outcome == 'failure'") && !s[2].includes("steps.laden.outputs.absage == 'ja'"));
     expect(schritte.map(s => s[1])).toEqual([
       'Werkzeuge', 'Übrige Kantone (Amtsblattportal)', 'Laden, ergänzen, abgleichen', 'Punkte für Zürcher Gesuche (Gebäuderegister)',
     ]);

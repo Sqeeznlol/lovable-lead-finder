@@ -201,6 +201,41 @@ describe('Parzelle 6425 in Kloten: bewilligtes Projekt, Vermieten bestimmt den P
     // Ohne Projekt rechnet derselbe Nachbar nach der Formel: 1 284 × 1.0 ÷ 4 × 4.66 × 0.77, mit Familienbonus.
     const ohne = bewerten({ ...p6425, nachbarn: [{ ...nachbar, projekt: null }] }).zusammen!;
     expect(ohne.parzellen![1].hnf).toBeCloseTo(1284 / 4 * 4.66 * 0.77 * 1.1, 6);
+    // Diese Parzelle von Hand, der Nachbar aus dem Register: auch dann rechnet keine Formel und kein Familienbonus.
+    const hand = bewerten({ ...p6425, projekt: null, hand: { projektHnf: 1500 }, nachbarn: [nachbar] }).zusammen!;
+    expect(hand.hnf).toBe(3080);
+    expect(hand.gesamt!.bauordnung!.boni.find(x => x.titel === 'Familienwohnungen')).toMatchObject({ stand: 'moeglich', text: 'offen: Nutzfläche laut Projekt' });
+    expect(hand.chancen!.join('\n')).not.toMatch(/Familienbonus gerechnet/);
+    expect(hand.gesamt!.bauordnung!.stufen.find(x => x.gerechnet)).toMatchObject({ titel: 'Projekte aller Parzellen', hnf: 3080, text: 'diese Parzelle von Hand, die übrigen laut Gebäuderegister' });
+    // Eine gemeinsame Nutzfläche von Hand steht neben der Summe der Projekte, nicht neben «der Formel».
+    const handZ = bewerten({ ...p6425, hand: { projektHnfZusammen: 3300 }, nachbarn: [nachbar] }).zusammen!;
+    expect(handZ.chancen![0]).toMatch(/Nutzfläche von Hand: 3.300 m²; die Parzellen einzeln ergäben zusammen 3.031 m²\.$/);
+  });
+
+  // Ab der Arealfläche (3 000 m²) bekam auch bewilligte Wohnfläche 10 % Arealbonus: 3 334 m² standen als
+  // «Gebäuderegister» da, wo das Register 3 031 m² führt, und die Empfehlung stieg um CHF 720 000.
+  it('ab 3 000 m² zusammen bekommt die Wohnfläche eines Projekts keinen Arealbonus: die Summe bleibt die des Registers', () => {
+    const nachbar = { egrid: 'CH000000006424', nummer: '6424', flaeche: 1900, zone: w4, gebaeude: [], projekt: projektAus([d49, garage]) };
+    const b = bewerten({ ...p6425, nachbarn: [nachbar] }), z = b.zusammen!;
+    expect(z.flaeche).toBe(3106);
+    expect(z.hnf).toBe(3031);
+    expect(z.bonus).toBe(0);
+    expect(z.lohnt).toBe(false);
+    expect(b.empfehlung).toBe(7_200_000);
+    expect(z.gesamt!.bauordnung!.stufen.find(x => x.gerechnet)).toMatchObject({ titel: 'Bewilligte Projekte aller Parzellen', hnf: 3031 });
+    expect(z.chancen!.join('\n')).not.toMatch(/Gerechnet ist der Familienbonus|mehr als alle Parzellen einzeln/);
+    // Hat nur der Nachbar ein Projekt, zählt es mit den 1 580 m², die der Satz nennt; die Formel dieser Parzelle
+    // trägt ihren einen Bonus (Familie und Areal sind in Kloten gleich hoch, gerechnet wird einer).
+    const nur = bewerten({ ...p6425, projekt: null, nachbarn: [nachbar] });
+    expect(nur.zusammen!.hnf).toBeCloseTo(nur.neubau!.hnf + 1580, 6);
+    expect(nur.empfehlung).toBe(nur.empfehlungAllein);
+    // Auch eine Nutzfläche von Hand kennt ihren eigenen Bonus: 1 500 + 1 580, nicht 1 650 + 1 580.
+    const hand = bewerten({ ...p6425, projekt: null, hand: { projektHnf: 1500 }, nachbarn: [nachbar] }).zusammen!;
+    expect(hand.hnf).toBe(3080);
+    expect(hand.bonus).toBe(0);
+    // Ein Nachbar nach Formel bekommt die Stufe des Projekts weiterhin; die Zahl von Hand bleibt, wie sie ist.
+    const gemischt = bewerten({ ...p6425, projekt: null, hand: { projektHnf: 1500 }, nachbarn: [{ ...nachbar, projekt: null }] }).zusammen!;
+    expect(gemischt.hnf).toBeCloseTo(1500 + 1900 / 4 * 4.66 * 0.77 * 1.1, 6);
   });
 });
 
@@ -234,6 +269,8 @@ describe('Der Hinweis aufs Projekt bleibt, wo gerechnet wird', () => {
     expect(calc).toMatch(/projekt: basis\.projekt/);
     // Die Nachbarn in CALC rechnen ohne das Projekt der Hauptparzelle, aber mit ihrem eigenen.
     expect(calc).toMatch(/nachbarn: \[\], dichte, projekt: n\.projekt \?\? null/);
+    // Gespeichert wird erst, wenn Lage, Gelände und die Nachbarn eines Projekts geladen sind.
+    expect(calc).toMatch(/umfeld\.isLoading \|\| nachbarnOffen/);
     expect(readFileSync('src/lib/calc.ts', 'utf8')).toMatch(/nachbarn: \[\], dichte, projekt: n\.projekt \?\? null/);
   });
 

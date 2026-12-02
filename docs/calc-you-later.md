@@ -172,7 +172,18 @@ Gegenprüfung der Kalkulation fand, was seither gilt:
     Gemeinde und zu dessen Baupublikationen (`src/lib/bauamt.ts`: nur
     Gemeinden, deren Adressen nachgesehen sind; Kloten am 2. Dezember).
     Ältere Zürcher Ausschreibungen lädt «Baugesuche» mit «aeltere» nach
-    (die offene Datei reicht bis Juni 2022 zurück).
+    (die offene Datei reicht bis Juni 2022 zurück). Die EGRID kommt dabei
+    aus dem Gebäuderegister zum Herunterladen (`tools/baugesuche_register.py`),
+    nicht vom Dienst des Bundes: vier Jahre wären rund 80'000 Abfragen
+    gewesen, der Bund nennt 40 je Minute und verlangt für Mengen den
+    Download (Nutzungsbedingungen der BGDI, Ziffer 2.3). Im Probelauf
+    bekamen so 10'248 von 15'461 älteren Zeilen ihre EGRID; die übrigen
+    findet die Seite über Strasse und Hausnummer.
+    Hausnummern liest die Seite, wie sie in den Ausschreibungen stehen:
+    «6, 8» ist eine Liste, «57 - 73» mit zwei ungeraden Enden meint nur
+    diese Strassenseite, und nach «und Betpurstrasse» beginnt eine andere
+    Strasse. Solange gesucht wird, steht kein Urteil da; scheitert die
+    Suche, sagt die Seite das statt «keine Ausschreibung geladen».
   * **Zwei Projekte Seite an Seite.** Führt das Register auch auf einer
     Nachbarparzelle ein Projekt, steht es als Risiko da: hier Parzelle 6424
     (Dietlikerstrasse 49, 20 Wohnungen, 1'580 m²), ausgeschrieben in einem
@@ -182,7 +193,14 @@ Gegenprüfung der Kalkulation fand, was seither gilt:
     Parzelle ein Projekt trägt.
   * **Der Nachbar rechnet mit seinem Projekt.** Angekreuzt zählt auch beim
     Nachbarn das bewilligte Projekt statt der Formel (1'580 statt
-    1'269 m²); zusammen 3'031 m² auf 2'490 m² Land.
+    1'269 m²); zusammen 3'031 m² auf 2'490 m² Land. Zahlen eines Projekts,
+    aus dem Register oder von Hand, zählen im gemeinsamen Projekt, wie sie
+    dastehen: auf sie kommt kein Bonus, auch nicht ab der Arealfläche
+    (vorher standen zwei bewilligte Projekte auf 3'106 m² mit 3'334 m² als
+    «Gebäuderegister» da, wo das Register 3'031 m² führt). Der Bonus des
+    gemeinsamen Projekts gilt für die Parzellen, die nach Formel rechnen.
+    Rechnet jede Parzelle mit einem Projekt, heisst die Nutzfläche
+    «Projekte aller Parzellen», und kein Bonus steht als gerechnet da.
   * **Familienbonus am Projekt gemessen.** Das Register nennt jede Wohnung
     mit Zimmern und Fläche. Art. 23 verlangt mehr als die Hälfte der
     Wohnungen mit mindestens 4 Zimmern und über 40 % der Fläche: hier 9 von
@@ -195,12 +213,20 @@ Gegenprüfung der Kalkulation fand, was seither gilt:
     Anlegerrechnung rechnet CHF 6'500 Baukosten ohne Zuschläge (Julians
     Vorgabe); was Hang und Nähe zu Zürich kosten würden, steht als Zahl da
     (hier CHF 7'630 statt 6'500 je m², CHF 1.64 Mio. weniger für das Land).
-    Ob sie gelten sollen, entscheidet Julian.
+    Ob sie gelten sollen, entscheidet Julian. Dasselbe gilt, wenn der
+    Bestand den Preis bestimmt und das Vermieten das Land bewertet (es
+    bringt mehr als das Verkaufen): «bleibt nichts für das Land» stand
+    sonst neben CHF 3.05 Mio. Land aus dem Vermieten.
   * **Gespeichert wird erst mit Lage und Gelände.** «CALC anlegen»
     speicherte, sobald der Preis dastand, also möglicherweise ohne Neigung
     und Nähe zu Zürich; ein Entwurf lud sie nie nach. Die Knöpfe sind
     seither gesperrt, bis das Umfeld geladen ist, und ein Entwurf ohne
-    Umfeld holt es beim Öffnen nach.
+    Umfeld holt es beim Öffnen nach. Trägt die Parzelle ein Projekt, wartet
+    das Speichern auch auf die Nachbarn (sonst fehlte das Risiko «Projekt
+    nebenan» im gespeicherten Ergebnis). Jede dieser Abfragen hat eine Frist
+    von 8 Sekunden: antwortet ein Dienst nicht, bleibt seine Angabe leer,
+    und die Knöpfe werden frei. Scheitern die Nachbarn, steht es da, mit
+    «Noch einmal versuchen».
   * **Wortlaut.** «Kein bestehendes Gebäude» statt «Kein Gebäude im
     Register», wo das Register ein bewilligtes führt; die Stufe mit
     Untergeschoss heisst nicht mehr «Obergrenze» (Projekte kamen darüber);

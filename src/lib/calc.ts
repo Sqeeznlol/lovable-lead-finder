@@ -480,8 +480,8 @@ export interface CalcEingabe {
    * bewilligt in einem Gesuch mit der Parzelle daneben, mit gemeinsamer Tiefgarage). Steht als Risiko da.
    */
   projektNachbarn?: { nummer: string | null; status: ProjektStatus; wohnungen: number; wohnflaeche: number | null }[];
-  /** Nur für das gemeinsame Projekt: seine Nutzfläche ist die Summe bewilligter Projekte, so heisst sie. */
-  festTitel?: string | null;
+  /** Nur für das gemeinsame Projekt: seine Nutzfläche ist die Summe von Projekten; so heisst sie, und daher stammt sie. */
+  festTitel?: string | null; festText?: string | null;
   /**
    * Nur für das gemeinsame Projekt: der Bestand ist die Summe der Häuser
    * aller Parzellen, jedes mit seinem eigenen Wert (bestandSumme).
@@ -811,7 +811,8 @@ export function bewerten(e: CalcEingabe): Bewertung {
   const fest = imProjekt ? !!pos(e.hand.projektHnfZusammen) || !!e.festTitel : !!handHnf || !!projekt;
   const festTitel = !fest ? null : imProjekt ? e.festTitel ?? 'Gemeinsames Projekt, von Hand eingegeben'
     : handHnf ? 'Projekt, von Hand eingegeben' : projekt!.status === 'im Bau' ? 'Projekt im Bau' : 'Bewilligtes Projekt';
-  const festText = !fest ? null : imProjekt && e.festTitel || (!imProjekt && !handHnf) ? 'Wohnfläche laut Gebäuderegister' : 'aus Plänen oder Angaben des Bauherrn';
+  const festText = !fest ? null : imProjekt && e.festTitel ? e.festText ?? 'Wohnfläche laut Gebäuderegister'
+    : !imProjekt && !handHnf ? 'Wohnfläche laut Gebäuderegister' : 'aus Plänen oder Angaben des Bauherrn';
   // Die Boni der Bauordnung gehören in die Formel (2. Dezember, Julian: «unsere Formel dann auch anpassen mit den
   // anderen, da muss auch das rein»). Wo die Bauordnung gelesen ist und die Zone ihn kennt, rechnet der Familienbonus
   // von selbst mit; «familieAus» schaltet ihn ab. Wo nichts gelesen ist, gilt er nur, wenn ihn jemand setzt.
@@ -955,6 +956,10 @@ export function bewerten(e: CalcEingabe): Bewertung {
   // Das Land, wenn man neu baut: zum Verkaufen oder zum Vermieten, was mehr bringt.
   const wN = Math.max(neubau?.landwert ?? 0, neubauMiete?.landwert ?? 0) || null;
   const wB = bestand?.wert ?? null;
+  // Welcher Neubau das Land bewertet (wie wN): das Vermieten, sobald es mehr bringt als das Verkaufen, auch wenn der
+  // Bestand den Preis bestimmt. Dann stammen die Sätze zum Land und seinen Zuschlägen aus dem Vermieten (2. Dezember:
+  // «bleibt nichts für das Land» stand neben CHF 3.05 Mio. Land aus dem Vermieten).
+  const landMiete = neubauMiete && neubauMiete.landwert > Math.max(neubau?.landwert ?? 0, 0) ? neubauMiete : null;
   const runden = (w: number | null) => { const r = w ? Math.floor((w * (1 - a.abschlag)) / 10000) * 10000 : 0; return r > 0 ? r : null; };
   const empfehlungAllein = runden(wert);
 
@@ -983,12 +988,16 @@ export function bewerten(e: CalcEingabe): Bewertung {
     // herausgerechnet, dann gilt für alle die Stufe des Projekts.
     const stufe = Math.max(familie, areal);
     const ohne = (x: number, drin: number) => x / (1 + drin);
-    const hnfZ = handZ ?? (fest ? hnf * (1 + areal) : ohne(hnf, bonusFormel) * (1 + Math.max(stufe, bonusFormel)))
-      + teile.reduce((s, t) => s + (t.fest ? t.hnf * (1 + areal) : ohne(t.hnf, t.geliehen ? (fest ? 0 : bonusFormel) : familie) * (1 + stufe)), 0);
-    // Besteht das Ganze aus Projekten des Registers, heisst die Nutzfläche auch so.
-    const alleFest = !handZ && !handHnf && !!projekt && teile.every(t => t.fest);
-    // Der Arealbonus, soweit er über den Familienbonus hinaus zählt.
-    const bonus = areal > familie ? areal : 0;
+    // Zahlen eines Projekts, aus dem Register oder von Hand, zählen, wie sie dastehen: auf sie kommt kein Bonus, auch
+    // nicht ab der Arealfläche (2. Dezember: zwei bewilligte Projekte auf zusammen 3'106 m² standen mit 3'334 m² als
+    // «Gebäuderegister» da, wo das Register 3'031 m² führt). Der Bonus des Projekts gilt für die Teile nach Formel.
+    const hnfZ = handZ ?? (fest ? hnf : ohne(hnf, bonusFormel) * (1 + Math.max(stufe, bonusFormel)))
+      + teile.reduce((s, t) => s + (t.fest ? t.hnf : ohne(t.hnf, t.geliehen ? (fest ? 0 : bonusFormel) : familie) * (1 + stufe)), 0);
+    // Besteht das Ganze aus Projekten (Register, diese Parzelle auch von Hand), rechnet keine Formel und kein Bonus:
+    // die Nutzfläche heisst dann auch so.
+    const alleFest = !handZ && fest && teile.every(t => t.fest);
+    // Der Arealbonus, soweit er über den Familienbonus hinaus zählt; rechnen alle Parzellen mit ihrem Projekt, zählt keiner.
+    const bonus = areal > familie && !alleFest ? areal : 0;
     const abbruchZ = abbruch + teile.reduce((s, t) => s + t.gfBestand * a.abbruch, 0);
     // Die ganze Kalkulation als ein Projekt (2. Dezember, Julian: «wenn ich das anwähle,
     // muss die gesamte CALC dann wieder stimmen»): alle Grundstücke, alle Häuser, die
@@ -998,7 +1007,8 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const haeuser = [bestand, ...teile.map(t => t.bestand)].filter((x): x is Bestand => !!x);
     const gesamt = bewerten({
       ...e, nachbarn: [], projekt: null, projektNachbarn: undefined, dichte: undefined, arealGerechnet: bonus, bestandFest: haeuser.length ? bestandSumme(haeuser) : null,
-      festTitel: alleFest ? 'Bewilligte Projekte aller Parzellen' : null,
+      festTitel: alleFest ? (handHnf ? 'Projekte aller Parzellen' : 'Bewilligte Projekte aller Parzellen') : null,
+      festText: alleFest && handHnf ? 'diese Parzelle von Hand, die übrigen laut Gebäuderegister' : null,
       grundlage: { ...g, flaeche: flaecheZ, bebaubarM2: null, bauzoneM2: null, gebaeude: [...g.gebaeude, ...nachbarn.flatMap(n => n.gebaeude)] },
       hand: { az: e.hand.az, vollgeschosse: e.hand.vollgeschosse, vergleiche: e.hand.vergleiche, kaeufe: e.hand.kaeufe, projektHnf: hnfZ, projektHnfZusammen: handZ, projektBaukosten: e.hand.projektBaukostenZusammen ?? null },
     });
@@ -1100,7 +1110,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
       // Bestimmt das Vermieten den Preis, wird dessen Landwert am Markt gemessen (2. Dezember,
       // Neubrunnenstrasse 15 in Kloten: 2'130 je m² aus dem Verkaufen standen «im Rahmen»,
       // die Empfehlung ruhte aber auf 4'760 je m² aus dem Vermieten).
-      const vermieten = massgebend === 'miete' && neubauMiete ? neubauMiete : null;
+      const vermieten = landMiete;
       const landJe = vermieten ? vermieten.jeM2 : neubau.jeM2;
       const je = Math.round(landJe / 10) * 10, weg = vermieten ? ' aus dem Neubau zum Vermieten' : '';
       // Welcher Erlös zum bezahlten Landpreis passt: das macht die Abweichung handhabbar.
@@ -1119,8 +1129,8 @@ export function bewerten(e: CalcEingabe): Bewertung {
       const weniger = (m.ertrag / m.rendite - m.ertrag / hoeher) * (m.gewinnJeM2 ? 1 : 1 - a.marge);
       risiken.push(`Der Preis hängt an der Rendite des Anlegers: bei ${de(hoeher * 100, 1)} statt ${de(m.rendite * 100, 1)} % bleiben ${chf(weniger)} weniger für das Land.`);
     }
-    // Was eine Wohnung kostet, gehört zum Weg Verkaufen: bestimmt das Vermieten den Preis, steht es nicht hier.
-    if (u.stwe && massgebend !== 'miete') {
+    // Was eine Wohnung kostet, gehört zum Weg Verkaufen: bewertet das Vermieten das Land, steht es nicht hier.
+    if (u.stwe && !landMiete) {
       const p = neubau.wohnungPreis;
       if (u.stwe.q75 && p > u.stwe.q75) {
         risiken.push(`Die Rechnung verkauft eine Wohnung von ${de(a.wohnungM2)} m² für ${chf(p)}. Drei Viertel der Eigentumswohnungen in ${ort} gingen für weniger als ${chf(u.stwe.q75)} weg.`);
@@ -1131,7 +1141,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
         chancen.push(satz(`Vorsichtig gerechnet: eine Wohnung von ${de(a.wohnungM2)} m² für ${chf(p)}, der Median in ${ort} liegt bei ${chf(u.stwe.m)}`));
       }
     }
-    if (neubau.landwert <= 0 && massgebend !== 'miete') risiken.push('Mit diesen Annahmen bleibt nach Baukosten und Gewinn nichts für das Land.');
+    if (neubau.landwert <= 0 && !landMiete) risiken.push('Mit diesen Annahmen bleibt nach Baukosten und Gewinn nichts für das Land.');
     if (!projekt && studie.begrenzt === 'huelle') {
       risiken.push(`Die Grenzabstände begrenzen das Volumen, nicht die Ziffer: gerechnet mit ${de(a.grenzabstand, 1)} m rundum, die Bauordnung kann mehr verlangen.`);
     }
@@ -1182,10 +1192,12 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const wer = parzellenText(zusammen.teile);
     const areal = zusammen.bonus > 0 ? `, mit Arealüberbauung (+${prozent(zusammen.bonus)} % ab ${m2(a.arealMin)})` : '';
     const vorC = chancen.length, vorR = risiken.length;
-    if (!zusammen.projektHand && familie > 0 && zusammen.flaeche >= a.arealMin && a.arealBonus > 0 && zusammen.bonus === 0) {
+    // Rechnen alle Parzellen mit ihrem Projekt, ist kein Bonus gerechnet: der Satz zum Familienbonus gilt dann nicht.
+    const alleProjekt = !zusammen.projektHand && fest && zusammen.teile.every(t => t.fest);
+    if (!zusammen.projektHand && !alleProjekt && familie > 0 && zusammen.flaeche >= a.arealMin && a.arealBonus > 0 && zusammen.bonus === 0) {
       chancen.push(`Mit ${wer} sind es ${m2(zusammen.flaeche)}: eine Arealüberbauung wäre möglich. Gerechnet ist der Familienbonus; ob beide Boni zusammen gelten, sagt die Bauordnung nicht.`);
     }
-    if (zusammen.projektHand) chancen.push(`Mit ${wer} als ein Projekt, gerechnet mit dessen Nutzfläche von Hand: ${m2(zusammen.hnf)}; die Formel ergäbe ${m2(zusammen.hnfOhneBonus)}.`);
+    if (zusammen.projektHand) chancen.push(`Mit ${wer} als ein Projekt, gerechnet mit dessen Nutzfläche von Hand: ${m2(zusammen.hnf)}; ${fest || zusammen.teile.some(t => t.fest) ? 'die Parzellen einzeln ergäben zusammen' : 'die Formel ergäbe'} ${m2(zusammen.hnfOhneBonus)}.`);
     // Ein bewilligtes Projekt geht auch beim Nachbarn der Formel vor: sagen, wo damit gerechnet ist.
     const festTeile = zusammen.teile.filter(t => t.fest);
     if (!zusammen.projektHand && festTeile.length && projekt && !handHnf && festTeile.length === zusammen.teile.length) {
@@ -1207,9 +1219,10 @@ export function bewerten(e: CalcEingabe): Bewertung {
     zusammen.chancen = [...chancen.slice(vorC), ...(zusammen.gesamt?.chancen ?? [])];
     zusammen.risiken = [...risiken.slice(vorR), ...(zusammen.gesamt?.risiken ?? [])];
   }
-  // Zuschläge gehören zum Weg, der den Preis bestimmt (2. Dezember, Parzelle 6425 in Kloten: «Kleines Projekt,
-  // 30 % teurer gerechnet» stand unter einem Preis aus dem Vermieten, in dem kein Zuschlag steckt).
-  const zs = massgebend === 'miete' && neubauMiete ? neubauMiete.zuschlaege ?? null
+  // Zuschläge gehören zum Weg, der den Preis bestimmt oder, beim Bestand, das Land bewertet (2. Dezember, Parzelle
+  // 6425 in Kloten: «Kleines Projekt, 30 % teurer gerechnet» stand unter einem Preis aus dem Vermieten, in dem kein
+  // Zuschlag steckt).
+  const zs = landMiete ? landMiete.zuschlaege ?? null
     : neubau && !neubau.kosten.vonHand ? { ...neubau.kosten, gerechnet: true } : null;
   if (zs?.gerechnet && zs.klein > 0) {
     risiken.push(`Kleines Projekt: unter ${chf(a.kleinGrenze ?? CALC_ANNAHMEN.kleinGrenze)} Baukosten, darum ${prozent(zs.klein)} % teurer gerechnet (Planung und Baustelle auf wenig Fläche).`);

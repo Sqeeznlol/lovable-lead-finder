@@ -125,7 +125,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
   const imAngebot = (z?.parzellen ?? []).filter(p => p.angebot);
   const eck: [string, string, string][] = n ? [
     ['Grundstück', m2(s.flaeche), z ? `${z.teile.length + 1} Parzellen zusammen` : 'laut Amtlicher Vermessung'],
-    z ? ['Mögliche Hauptnutzfläche', m2(n.hnf), z.projektHand ? `laut Projekt, von Hand; die Formel ergäbe ${m2(z.hnfOhneBonus)}` : `Summe der Parzellen${z.bonus > 0 ? `, +${Math.round(z.bonus * 100)} % Arealüberbauung` : ''}`]
+    z ? ['Mögliche Hauptnutzfläche', m2(n.hnf), z.projektHand ? `laut Projekt, von Hand; ${b.neubau?.projekt || b.neubau?.projektHand || z.teile.some(t => t.fest) ? 'die Parzellen einzeln ergäben zusammen' : 'die Formel ergäbe'} ${m2(z.hnfOhneBonus)}` : `Summe der Parzellen${z.bonus > 0 ? `, +${Math.round(z.bonus * 100)} % Arealüberbauung` : ''}`]
       : n.projektHand ? ['Nutzfläche laut Projekt', m2(n.hnf), `von Hand${n.hnfFormel > 0 ? `; die Formel ergäbe ${m2(n.hnfFormel)}` : ''}`]
       : n.projekt ? ['Bewilligte Wohnfläche', m2(n.hnf), `Gebäuderegister; die Formel ergäbe ${m2(n.hnfFormel)}`]
       : ['Mögliche Hauptnutzfläche', m2(n.hnf), `${n.hnfText?.startsWith('Praxisformel') ? 'Praxisformel, ' : ''}${m2(n.gf)} Geschossfläche`],

@@ -11,6 +11,9 @@
  * verortete sie an der ersten Hausnummer, also auf der Nachbarparzelle.
  * Darum zählt jetzt auch ein Gesuch, das in derselben Strasse eine
  * Hausnummer des Projekts nennt.
+ *
+ * Zur Laufzeit ohne «@/»-Pfade (der Typ unten fällt beim Übersetzen weg):
+ * tools/baugesuche_laden.ts lädt diese Datei auf dem Runner.
  */
 import type { Gesuch } from '@/lib/baugesuch-belege';
 
@@ -18,14 +21,24 @@ const norm = (s: string) => s.toLowerCase().replace(/str\.(?=\s|$)/g, 'strasse')
 
 /** «Dietlikerstrasse 49/51 und 53/55» -> Strasse und alle Hausnummern, die genannt sind. */
 export function strasseUndNummern(adresse: string | null | undefined): { strasse: string; nummern: string[] } | null {
-  const t = (adresse ?? '').split(',')[0].trim();
+  // Abgeschnitten wird nur, was keine Hausnummer mehr ist («, 8302 Kloten», «, Kreuzstrasse 4a»): «6, 8» ist
+  // eine Liste (im offenen Datensatz des Kantons 407 Gesuche, etwa «Kaiserstuhlstrasse 6, 8» in Oberglatt).
+  const t = (adresse ?? '').replace(/,\s*(?=\d{4}\s+\p{L}{2}|[^\d\s]).*$/u, '').trim();
   const m = /^(\D+?)\s+(\d.*)$/.exec(t);
   if (!m) return null;
   const nummern: string[] = [];
-  // «57 - 73» und «57–73» sind ein Bereich: beide Enden und alles dazwischen.
-  const rest = m[2].replace(/(\d+)\s*[-–]\s*(\d+)/g, (_x, a: string, b: string) => {
+  // «Zürichstrasse 63/65 und Betpurstrasse 2/4»: mit dem nächsten Wort beginnt eine andere Strasse oder eine
+  // Bemerkung; was danach steht, sind nicht mehr Nummern dieser Strasse. Zwischen den Nummern einer Strasse
+  // stehen in den Zürcher Ausschreibungen nur «und», «bis», «sowie» und «Nr.». Ohne Rückwärtsblick, damit auch
+  // ein älteres Safari den Ausdruck liest.
+  const fremd = /[^a-zà-ÿ\d](?!(?:und|bis|sowie|nr)(?![a-zà-ÿ]))[a-zà-ÿ]{2,}/i.exec(m[2]);
+  const eigene = fremd ? m[2].slice(0, fremd.index) : m[2];
+  // «57 - 73» und «57–73» sind ein Bereich. Gerade und ungerade Nummern liegen sich gegenüber: sind beide Enden
+  // gerade oder beide ungerade, zählt nur diese Strassenseite (Hausen am Albis, «Jakob-Zürrer-Strasse 1-29
+  // (ungerade Nummern)»: gegenüber stehen andere Projekte im Register). Sonst jede Nummer.
+  const rest = eigene.replace(/(\d+)\s*[-–]\s*(\d+)/g, (_x, a: string, b: string) => {
     const von = Number(a), bis = Number(b);
-    if (bis > von && bis - von <= 60) for (let i = von; i <= bis; i++) nummern.push(String(i));
+    if (bis > von && bis - von <= 60) for (let i = von; i <= bis; i += (bis - von) % 2 === 0 ? 2 : 1) nummern.push(String(i));
     else nummern.push(a, b);
     return ' ';
   });

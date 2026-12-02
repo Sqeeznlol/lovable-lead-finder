@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 import { REGISTER_MFH_2019 } from './register-beispiel';
-import { adresseLesen, adressen, comparisOrt, gebaeudeAusRegister, neigungAus, parzelleLesen, portalLinks, stockwerk, wohnungenAusRegister } from '@/lib/calc-daten';
+import { adresseLesen, adressen, comparisOrt, gebaeudeAusRegister, neigungAus, parzelleLesen, portalLinks, stockwerk, umfeldLaden, wohnungenAusRegister } from '@/lib/calc-daten';
 
 /**
  * Was CALC YOU LATER vom Bund liest. Die Beispiele sind echte Antworten
@@ -76,6 +76,24 @@ describe('CALC YOU LATER: Kauf und Gelände', () => {
     expect(decodeURIComponent(l[2].adresse)).toContain('"Hochweidstrasse 9" 8802 Kilchberg ZH kaufen');
     expect(comparisOrt('Zürich')).toBe('zuerich');
     expect(comparisOrt('Affoltern am Albis')).toBeNull();
+  });
+
+  // 2. Dezember: solange das Umfeld lädt, lässt sich nicht speichern. Belastete Standorte und ÖV gehen nicht in
+  // die Baukosten; antwortet ihr Dienst nie, darf das Speichern nicht an ihm hängen.
+  it('antwortet ein Dienst des Umfelds nie, kommt es nach der Frist trotzdem: Gelände und Lage bleiben', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn((u: string) => (String(u).includes('/height?')
+      ? Promise.resolve(new Response(JSON.stringify({ height: '450.0' }), { status: 200 })) : new Promise<Response>(() => { /* hängt */ }))));
+    let fertig = false;
+    const p = umfeldLaden({ egrid: 'CH157008770579', punkt: [2686400, 1255900], kanton: null }).then(u => { fertig = true; return u; });
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(fertig).toBe(false);
+    await vi.advanceTimersByTimeAsync(1500);
+    const u = await p;
+    expect(u).toMatchObject({ belastet: null, oev: null, baugesuche: null, neigung: 0 });
+    expect(u.zuerichKm).toBeGreaterThan(5);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('Steigung aus vier Höhen des Geländemodells', () => {
