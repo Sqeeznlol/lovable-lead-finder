@@ -81,8 +81,15 @@ Handy-Fassung. Gebaut wird mit `<Seite>` aus `src/components/rahmen.tsx`.
   * Werbung nur bei Google Ads, Julian und Bauraum zusammen, Budget
     CHF 600 im Monat (18. November: «wir machen nur Google ADS»; 21. November:
     «Budget ist 500-700 Franken pro Monat», gerechnet mit der Mitte). Konto
-    «Bauraum» im Google-Konto von Bauraum, nie in einem privaten. Kein Meta-Pixel mehr
-    (`zustimmung.test.ts` wird rot, wenn es zurückkommt). Kampagnen,
+    «Bauraum» im Google-Konto von Bauraum, nie in einem privaten.
+    Seit dem 7. Dezember auch wieder Facebook für die Check-Seiten (Julian:
+    «für die Checker mache Facebook weiter»), nach Tims Plan vom 7. November
+    (Ratgeber-Anzeigen an ältere Eigentümer, Check-Anzeigen in der
+    Sonderkategorie Wohnraum; `docs/werbeplan-eigentuemer.md`, Abschnitt 5).
+    Das Meta-Pixel lädt nur nach «Einverstanden», vorher geht keine Anfrage
+    an Meta (`meta-pixel.ts`, ID aus VITE_META_PIXEL_ID bei Vercel); es meldet
+    Suche, Ergebnis, Kontakt und Lead, nie Namen oder Nummern
+    (`zustimmung.test.ts`). Kampagnen,
     Keywords, Anzeigen und Standorte erzeugt
     `docs/kampagnenplan/google_ads.py` als Importdatei für den Google Ads
     Editor; der Werbeplan (`werbeplan.py`) nennt dieselben Zahlen. Neue

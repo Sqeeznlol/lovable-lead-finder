@@ -1,9 +1,9 @@
 // Die Wahl im Cookie-Hinweis der Check-Seiten.
 //
 // Heute setzen die Seiten keine Cookies: gezählt wird anonym im Speicher
-// des Tabs (check-zaehlen.ts). Werbe-Cookies (Google Ads) gibt es erst,
+// des Tabs (check-zaehlen.ts). Werbe-Cookies (Google Ads, Meta) gibt es erst,
 // wenn darfWerben() wahr ist; ohne steht Googles Einwilligungsmodus auf
-// «denied» (google-ads.ts). Nach einem Jahr wird neu gefragt,
+// «denied» (google-ads.ts), und das Meta-Pixel lädt gar nicht (meta-pixel.ts). Nach einem Jahr wird neu gefragt,
 // damit eine alte Zustimmung nicht für neue Messpunkte gilt.
 export type Wahl = 'alle' | 'noetig';
 const SCHLUESSEL = 'pc-zustimmung';

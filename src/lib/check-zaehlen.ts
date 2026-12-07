@@ -9,6 +9,7 @@
  */
 import { datenbank } from './datenbank';
 import { googleLead } from '@/lib/google-ads';
+import { pixel, type PixelEreignis } from '@/lib/meta-pixel';
 import { markeFuerHost } from '@/lib/check-marken';
 
 export type Ereignis = 'aufruf' | 'suche' | 'ergebnis' | 'rechner' | 'kontakt' | 'lead' | 'ratgeber' | 'ratgeber_klick' | 'teilen' | 'bericht';
@@ -92,6 +93,11 @@ function nachBewegung(f: () => void): void {
   warten.push(f);
 }
 
+/** Die Schritte als Standardereignisse von Meta; die übrigen gehen nicht an Meta. */
+export const META: Partial<Record<Ereignis, Exclude<PixelEreignis, 'PageView'>>> = {
+  suche: 'Search', ergebnis: 'ViewContent', kontakt: 'InitiateCheckout', lead: 'Lead',
+};
+
 /** Jeden Schritt einmal je Sitzung und Marke. */
 export function zaehlen(marke: string, domain: string, ereignis: Ereignis): void {
   if (typeof window === 'undefined' || !zaehltHier(window.location.hostname)) return;
@@ -100,8 +106,11 @@ export function zaehlen(marke: string, domain: string, ereignis: Ereignis): void
   const schluessel = `${marke}|${ereignis}`;
   if (gesendet.has(schluessel)) return;
   gesendet.add(schluessel);
-  // Geworben wird nur bei Google (Julian, 18. November); gemeldet wird allein der Lead.
+  // Google bekommt allein den Lead. Meta lernt aus den Schritten davor, wer weit kommt (7. Dezember: Facebook
+  // für die Checker wieder); beides ohne Namen, Adresse oder Nummer, Meta nur nach «Einverstanden».
   if (ereignis === 'lead') googleLead();
+  const meta = META[ereignis];
+  if (meta) pixel(meta, { marke, domain: domain.slice(0, 100) });
   const { quelle, kampagne } = sitzungsQuelle();
   const geraet = window.matchMedia?.('(max-width: 999px)').matches ? 'handy' : 'computer';
    
