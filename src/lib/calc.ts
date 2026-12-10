@@ -28,7 +28,7 @@ import { ANNAHMEN, bestandGf, chf, m2, studieRechnen, type Annahmen, type Eingab
 import { MIETEN, MIETEN_JAHR } from '@/lib/mieten-daten';
 import type { Spalten, VerlaufZeile } from '@/lib/preis-herleitung';
 import { projektMix, projektSatz, projektZaehlt, type Projekt, type ProjektStatus } from '@/lib/bauprojekt';
-import { bzoAbgleich, bzoArealMin, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
+import { bmzNachKanton, bzoAbgleich, bzoArealMin, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
 import type { OerebRecht, OerebVorschrift } from '@/lib/oereb';
 
 export interface CalcAnnahmen extends Annahmen {
@@ -775,6 +775,17 @@ function bauordnungLesen(o: {
     for (const s of stufen) s.gerechnet = !o.fest && o.hnf > 0 && Math.abs(s.hnf - o.hnf) < o.hnf * 0.005;
     for (const x of b.belege ?? []) if (x.zone === zone.abkuerzung) stufen.push({ titel: 'in Projekten erreicht', hnf: o.flaeche * x.von, bis: o.flaeche * x.bis, text: `${x.text}; umgerechnet auf dieses Grundstück` });
     // Womit gerechnet ist, wenn nicht mit einer Stufe der Formel: das Projekt als eigene Zeile.
+    if (o.fest && o.festTitel && o.hnf > 0) stufen.push({ titel: o.festTitel, hnf: o.hnf, text: o.festText ?? '', gerechnet: true, projekt: true });
+  } else if (z.bmz && z.vollgeschosse == null && o.flaeche > 0) {
+    // Baumasse ohne Vollgeschosse (Bülach, 10. Dezember, Julian: «beides machen»): CALC teilt die Baumasse durch
+    // die Geschosshöhe der Annahmen; daneben steht, was das Modell des Kantons aus derselben Baumasse macht.
+    const volumen = o.flaeche * z.bmz * (1 + o.areal);
+    const k = bmzNachKanton(volumen, z.gebaeudehoehe);
+    stufen.push({ titel: 'Baumasse ÷ Geschosshöhe', hnf: volumen / a.geschosshoehe * a.hnfFaktor,
+      text: `${m2(o.flaeche)} × ${de(z.bmz, 2)} m³/m² ÷ ${de(a.geschosshoehe, 1)} m × ${prozent(a.hnfFaktor)} %` });
+    stufen.push({ titel: 'Modell des Kantons', hnf: k.von * a.hnfFaktor, bis: k.bis * a.hnfFaktor,
+      text: `Flachdach mit Attika, ${de(k.vollgeschosse)} Vollgeschosse in ${de(z.gebaeudehoehe, 1)} m, Geschosshöhe 3.30 bis 2.70 m, ohne Aussenwand (Kanton Zürich, Modell maximale Geschossfläche 2021); × ${prozent(a.hnfFaktor)} %` });
+    for (const s of stufen) s.gerechnet = !o.fest && o.hnf > 0 && s.bis == null && Math.abs(s.hnf - o.hnf) < o.hnf * 0.005;
     if (o.fest && o.festTitel && o.hnf > 0) stufen.push({ titel: o.festTitel, hnf: o.hnf, text: o.festText ?? '', gerechnet: true, projekt: true });
   }
   return {

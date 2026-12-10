@@ -246,6 +246,13 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     Baumasse ab 3'000 m² (W 1.6 bis W 2.2) oder 5'000 m² (W 3.0, WG 2.2,
     WG 3.0A), sonst keine. Eine Zone kann ihre eigene Arealfläche haben; sie
     gilt auch für das gemeinsame Projekt mit Nachbarn.
+    Baumasse ohne Vollgeschosse (10. Dezember, Julian: «beides machen»):
+    CALC rechnet weiter Baumasse ÷ 3.2 m Geschosshöhe; daneben steht in der
+    Tafel «Bauordnung» das Modell des Kantons zur maximalen Geschossfläche
+    (Wohnen 2.70 bis 3.30 m, Attika, ohne Aussenwand; `bmzNachKanton`).
+    Parzelle 374 in Bülach: CALC 388 m² Nutzfläche, Kanton 308 bis 447 m².
+    Die «55 bis 65 % Ausnützung» aus dem Mail von Studer stehen in diesem
+    Modell nicht; ihre Quelle ist nicht gefunden.
     Die Boni rechnen in der Formel mit (Julian: «unsere Formel dann auch
     anpassen mit den anderen, da muss auch das rein»): wo die Bauordnung
     gelesen ist und die Zone ihn kennt, zählt der Familienbonus von selbst

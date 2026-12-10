@@ -202,3 +202,20 @@ export function bzoHoechstens(flaeche: number, z: BzoZone, bonus: number, hnfFak
   const gf = flaeche * z.az * (1 + bonus) / z.vollgeschosse * geschosse;
   return { gf, hnf: gf * hnfFaktor, geschosse, oben, unten };
 }
+
+/**
+ * Wie viel Geschossfläche eine Baumasse nach dem Modell des Kantons Zürich ergibt («Modell zur Berechnung der
+ * maximal zulässigen Geschossfläche», Dezember 2021, Kapitel 6; gelesen am 10. Dezember 2026). Flachdach mit
+ * Attika: Gebäudegrundfläche = Baumasse ÷ (Geschosshöhe × Vollgeschosse + 0.29 × Geschosshöhe), davon 85 %
+ * ohne Aussenwand je Vollgeschoss, dazu das Attika mit 15 bis 65 % der Grundfläche (vor der Harmonisierung der
+ * Baubegriffe). Geschosshöhe fürs Wohnen 2.70 bis 3.30 m (Abb. 37). Die Zahl der Vollgeschosse nennt die
+ * Bauordnung nicht (Bülach); angenommen ist, was in die Gebäudehöhe passt.
+ */
+export function bmzNachKanton(baumasse: number, gebaeudehoehe: number): { von: number; bis: number; vollgeschosse: number } {
+  const vg = Math.max(1, Math.floor(gebaeudehoehe / 3.3));
+  const gf = (h: number, dach: number) => {
+    const ggf = baumasse / (h * vg + 0.29 * h);
+    return ggf * 0.85 * vg + ggf * dach;
+  };
+  return { von: gf(3.3, 0.15), bis: gf(2.7, 0.65), vollgeschosse: vg };
+}

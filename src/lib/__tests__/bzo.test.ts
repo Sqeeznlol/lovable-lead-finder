@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BZO, bzoAbgleich, bzoArealMin, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
+import { BZO, bmzNachKanton, bzoAbgleich, bzoArealMin, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
 import { bewerten, CALC_ANNAHMEN, type CalcEingabe } from '@/lib/calc';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 
@@ -112,6 +112,18 @@ describe('Bauordnungen', () => {
     ]);
     expect(o.boni).toEqual([expect.objectContaining({ titel: 'Arealüberbauung', stand: 'nicht', bedingung: "ab 5'000 m² Arealfläche" })]);
     expect(o.abweichungen).toEqual([]);
+    // Beides steht da (Julian, 10. Dezember: «beides machen»): CALC mit 3.2 m Geschosshöhe, gerechnet, und das Modell
+    // des Kantons. 538 × 3 = 1 614 m³: Grundfläche 1 614 ÷ (3.3 × 3 + 0.29 × 3.3) = 148.4 m², davon 85 % je
+    // Vollgeschoss und 15 % Attika = 400.6 m²; mit 2.7 m und 65 % Attika 581.1 m² Geschossfläche.
+    const k = bmzNachKanton(1614, 10.5);
+    expect(k.vollgeschosse).toBe(3);
+    expect(k.von).toBeCloseTo(1614 / (3.3 * 3.29) * (0.85 * 3 + 0.15), 6);
+    expect(k.bis).toBeCloseTo(1614 / (2.7 * 3.29) * (0.85 * 3 + 0.65), 6);
+    expect(Math.round(k.von)).toBe(401);
+    expect(Math.round(k.bis)).toBe(581);
+    expect(o.stufen.map(x => [x.titel, Math.round(x.hnf), x.bis != null ? Math.round(x.bis) : null, !!x.gerechnet])).toEqual([
+      ['Baumasse ÷ Geschosshöhe', 388, null, true], ['Modell des Kantons', Math.round(k.von * 0.77), Math.round(k.bis * 0.77), false],
+    ]);
     // Mit Nachbarn auf 3 500 m² zählt die Arealüberbauung nicht: WG 3.0A verlangt 5 000 m², die Annahme von 3 000 gilt hier nicht.
     const n = { egrid: 'CH000000000375', nummer: '375', flaeche: 3000, zone: wg3, gebaeude: [] };
     expect(bewerten({ ...e, nachbarn: [n] }).zusammen!.bonus).toBe(0);
