@@ -239,6 +239,13 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     nicht gilt (so stand er hier zuerst als Quelle). Kloten: Art. 19
     Grundmasse, Art. 23 Familienbonus +10 %, Art. 39 bis 41
     Arealüberbauung ab 3'000 m², Art. 22 Gewerbebonus.
+    Bülach seit dem 10. Dezember (Julian zur Alten Winterthurerstrasse 5:
+    «warum nicht eingelesen die BZO?»): BZO vom 8. Juli 1996, Stand
+    8. Februar 2021 (Dokument 6576). Bülach rechnet mit Baumassenziffer und
+    legt keine Vollgeschosse fest; kein Familienbonus; Arealüberbauung +10 %
+    Baumasse ab 3'000 m² (W 1.6 bis W 2.2) oder 5'000 m² (W 3.0, WG 2.2,
+    WG 3.0A), sonst keine. Eine Zone kann ihre eigene Arealfläche haben; sie
+    gilt auch für das gemeinsame Projekt mit Nachbarn.
     Die Boni rechnen in der Formel mit (Julian: «unsere Formel dann auch
     anpassen mit den anderen, da muss auch das rein»): wo die Bauordnung
     gelesen ist und die Zone ihn kennt, zählt der Familienbonus von selbst

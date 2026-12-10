@@ -23,7 +23,7 @@ import { angabePruefen, erloesHerleiten, quartierLaden, reihenLaden } from '@/li
 import { entwurfLoeschen, entwurfSpeichern, schritt, type Kalkulation } from '@/lib/calc-ablauf';
 import { adressen, gebaeudeFrisch, leadLaden, nachbarnLaden, objektLaden, portalLinks, umfeldLaden, type Adresse } from '@/lib/calc-daten';
 import { chf } from '@/lib/machbarkeit';
-import { bzoFuer, bzoZone } from '@/lib/bzo';
+import { bzoArealMin, bzoFuer, bzoZone } from '@/lib/bzo';
 import { grundlageLaden } from '@/lib/machbarkeit-daten';
 import { wohnungText, type Wert } from '@/lib/preise';
 
@@ -317,7 +317,10 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   const zone = basis?.grundlage.zone;
   const bauordnung = basis ? bzoFuer(basis.kanton, basis.umfeld.gemeinde) : null;
   // Der Familienbonus der Zone laut Bauordnung (0: keiner oder nicht eingelesen), und ob er gerade mitrechnet.
-  const familieZone = bzoZone(bauordnung, zoneMitHand(zone ?? null, hand)?.abkuerzung)?.familie ?? 0;
+  const zoneBzo = bzoZone(bauordnung, zoneMitHand(zone ?? null, hand)?.abkuerzung);
+  const familieZone = zoneBzo?.familie ?? 0;
+  // Die Arealfläche kann je Zone verschieden sein (Bülach: 3 000 oder 5 000 m²; in manchen Zonen gar keine).
+  const arealMinZone = bauordnung ? (zoneBzo ? (zoneBzo.areal > 0 ? bzoArealMin(bauordnung, zoneBzo) : 0) : bauordnung.arealMin ?? null) : null;
   const familieAn = (annahmen.familienBonus ?? 0) > 0 || (!annahmen.familieAus && familieZone > 0);
   const zoneText = zone ? [zone.bezeichnung, zone.abkuerzung && `(${zone.abkuerzung})`, zone.quelle === 'kanton' ? '· Zonenplan des Kantons' : '· eigene Liste'].filter(Boolean).join(' ') : null;
 
@@ -461,8 +464,10 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
               {nachbarn.length > 0 && <Offen titel="Baukosten des gemeinsamen Projekts" wert={hand.projektBaukostenZusammen} einheit="CHF" platz={b.zusammen?.gesamt?.neubau ? de(Math.round(b.zusammen.gesamt.neubau.baukosten / 10000) * 10000) : undefined} setWert={n => vonHand({ projektBaukostenZusammen: n })} />}
             </div>
             <p className="text-sm text-muted-foreground">
-              {bauordnung?.arealMin
-                ? `${bauordnung.gemeinde}: Arealüberbauung ab ${de(bauordnung.arealMin)} m² Arealfläche (${bauordnung.artikel.areal}).`
+              {bauordnung && arealMinZone === 0
+                ? `${bauordnung.gemeinde}: in dieser Zone ist keine Arealüberbauung zulässig.`
+                : bauordnung && arealMinZone
+                ? `${bauordnung.gemeinde}: Arealüberbauung ab ${de(arealMinZone)} m² Arealfläche (${bauordnung.artikel.areal}).`
                 : 'Ab wann und mit welchem Bonus eine Arealüberbauung gilt, steht in der Bauordnung der Gemeinde: die beiden Werte sind eine Annahme.'}
               {nachbarn.length > 0 ? ' Sind Pläne für alle Parzellen bekannt, gehen deren Nutzfläche und Baukosten der Formel vor.' : ''}
             </p>

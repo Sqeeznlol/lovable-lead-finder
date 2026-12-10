@@ -28,7 +28,7 @@ import { ANNAHMEN, bestandGf, chf, m2, studieRechnen, type Annahmen, type Eingab
 import { MIETEN, MIETEN_JAHR } from '@/lib/mieten-daten';
 import type { Spalten, VerlaufZeile } from '@/lib/preis-herleitung';
 import { projektMix, projektSatz, projektZaehlt, type Projekt, type ProjektStatus } from '@/lib/bauprojekt';
-import { bzoAbgleich, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
+import { bzoAbgleich, bzoArealMin, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
 import type { OerebRecht, OerebVorschrift } from '@/lib/oereb';
 
 export interface CalcAnnahmen extends Annahmen {
@@ -736,7 +736,8 @@ function bauordnungLesen(o: {
         : `Die Bauordnung von ${kopf.gemeinde ?? 'dieser Gemeinde'} ist nicht eingelesen: Boni für Familienwohnungen, Arealüberbauung oder Gewerbe und die Grenzabstände sind nicht geprüft.`],
     };
   }
-  const arealOk = !!b.arealMin && o.flaeche >= b.arealMin;
+  const arealMin = bzoArealMin(b, z);
+  const arealOk = !!arealMin && o.flaeche >= arealMin;
   const boni: Bauordnung['boni'] = [];
   if (z.familie > 0) {
     // Stammt die Nutzfläche aus einem Projekt des Registers, lässt sich die Bedingung an seinen Wohnungen messen.
@@ -750,7 +751,7 @@ function bauordnungLesen(o: {
     });
   }
   if (z.areal > 0) boni.push({
-    titel: 'Arealüberbauung', prozent: z.areal, artikel: b.artikel.areal ?? '', bedingung: `ab ${m2(b.arealMin ?? 0)} Arealfläche`,
+    titel: 'Arealüberbauung', prozent: z.areal, artikel: b.artikel.areal ?? '', bedingung: `ab ${m2(arealMin ?? 0)} Arealfläche`,
     stand: o.areal > 0 ? 'gerechnet' : arealOk ? 'moeglich' : 'nicht',
     text: o.areal > 0 ? 'gerechnet' : arealOk ? (o.familie > 0 ? 'nicht zusätzlich gerechnet' : 'möglich, nicht gerechnet') : `nicht erfüllt: ${m2(o.flaeche)}`,
   });
@@ -763,13 +764,14 @@ function bauordnungLesen(o: {
     // Was gerechnet ist, bestimmt die Bonusstufe; sonst zeigt sie, was der Familienbonus brächte.
     const faktor = o.areal > 0 ? (1 + o.areal) * (o.familie > 0 ? 1 + o.familie : 1) : 1 + fam;
     const bonusTitel = o.areal > 0 ? (o.familie > 0 ? 'mit Familien- und Arealbonus' : `mit Arealbonus (+${prozent(o.areal)} %)`) : `mit Familienbonus (+${prozent(fam)} %)`;
+    // Ohne Ausnützungsziffer und Vollgeschosse (Bülach rechnet mit Baumasse) gibt es keine Stufen über der Formel.
     const h = bzoHoechstens(o.flaeche, z, faktor - 1, a.hnfFaktor);
-    const jeGeschoss = h.hnf / h.geschosse;
+    const jeGeschoss = h ? h.hnf / h.geschosse : 0;
     stufen.push({ titel: 'Praxisformel', hnf: o.praxis.hnf, text: `${de(o.praxis.vg)} Vollgeschosse und ${de(o.praxis.attika, 2)} Geschoss darüber, ohne Bonus` });
     if (faktor > 1) stufen.push({ titel: bonusTitel, hnf: o.praxis.hnf * faktor, text: [o.areal > 0 ? b.artikel.areal : null, o.areal > 0 && !(o.familie > 0) ? null : b.artikel.familie].filter(Boolean).join(', ') });
-    if (h.oben) stufen.push({ titel: 'mit ganzem Attika- oder Dachgeschoss', hnf: jeGeschoss * (z.vollgeschosse + 1), text: 'zählt nicht zur Ausnützung, soweit es ein durchschnittliches Vollgeschoss nicht übersteigt (§ 255 Abs. 2 PBG)' });
+    if (h?.oben) stufen.push({ titel: 'mit ganzem Attika- oder Dachgeschoss', hnf: jeGeschoss * (z.vollgeschosse! + 1), text: 'zählt nicht zur Ausnützung, soweit es ein durchschnittliches Vollgeschoss nicht übersteigt (§ 255 Abs. 2 PBG)' });
     // Keine «Obergrenze»: gerechnet ist sie mit dem Anteil Nutzfläche der Formel, und Projekte kamen schon darüber.
-    if (h.unten) stufen.push({ titel: 'dazu ein anrechenbares Untergeschoss', hnf: h.hnf, text: `rechnerisch das Höchste bei ${prozent(a.hnfFaktor)} % Nutzfläche an der Geschossfläche; nur, wo das Gelände Wohnräume im Untergeschoss zulässt` });
+    if (h?.unten) stufen.push({ titel: 'dazu ein anrechenbares Untergeschoss', hnf: h.hnf, text: `rechnerisch das Höchste bei ${prozent(a.hnfFaktor)} % Nutzfläche an der Geschossfläche; nur, wo das Gelände Wohnräume im Untergeschoss zulässt` });
     for (const s of stufen) s.gerechnet = !o.fest && o.hnf > 0 && Math.abs(s.hnf - o.hnf) < o.hnf * 0.005;
     for (const x of b.belege ?? []) if (x.zone === zone.abkuerzung) stufen.push({ titel: 'in Projekten erreicht', hnf: o.flaeche * x.von, bis: o.flaeche * x.bis, text: `${x.text}; umgerechnet auf dieses Grundstück` });
     // Womit gerechnet ist, wenn nicht mit einer Stufe der Formel: das Projekt als eigene Zeile.
@@ -777,10 +779,17 @@ function bauordnungLesen(o: {
   }
   return {
     eingelesen: true, ...kopf, ...kataster, titel: b.titel, stand: b.stand, url: b.url, gelesen: b.gelesen,
-    masse: [
-      { titel: 'Ausnützung', wert: pz(z.az) }, { titel: 'Vollgeschosse', wert: de(z.vollgeschosse) },
+    masse: z.az != null ? [
+      { titel: 'Ausnützung', wert: pz(z.az) }, { titel: 'Vollgeschosse', wert: de(z.vollgeschosse ?? 0) },
       { titel: 'Dachgeschosse, anrechenbar', wert: de(z.dachgeschosse) }, { titel: 'Attikageschoss', wert: de(z.attika) },
       { titel: 'Untergeschosse, anrechenbar', wert: de(z.untergeschosse) }, { titel: 'Gebäudehöhe', wert: `${de(z.gebaeudehoehe, 1)} m` },
+    ] : [
+      // Eine Bauordnung mit Baumasse (Bülach) nennt keine Ausnützung und keine Zahl der Geschosse.
+      ...(z.bmz != null ? [{ titel: 'Baumassenziffer, Hauptgebäude', wert: `${de(z.bmz, 2)} m³/m²` }] : []),
+      { titel: 'Vollgeschosse', wert: z.vollgeschosse != null ? de(z.vollgeschosse) : 'frei im Rahmen der Höhen' },
+      { titel: z.firsthoehe === null && z.bmz != null && z.bmz >= 4 ? 'Gesamthöhe' : 'Gebäudehöhe', wert: `${de(z.gebaeudehoehe, 1)} m` },
+      ...(z.firsthoehe ? [{ titel: 'Firsthöhe', wert: `${de(z.firsthoehe, 1)} m` }] : []),
+      ...(z.freiflaeche ? [{ titel: 'Freiflächenziffer, mindestens', wert: `${prozent(z.freiflaeche)} %` }] : []),
     ],
     masseQuelle: b.artikel.grundmasse, boni, hinweise: b.hinweise,
     abweichungen: zone.quelle === 'kanton' ? bzoAbgleich(z, zone) : [], stufen,
@@ -822,7 +831,12 @@ export function bewerten(e: CalcEingabe): Bewertung {
   // Projektzahlen kennen ihren eigenen Wert: auf sie kommt kein Bonus.
   const bzo = bzoFuer(e.kanton, u.gemeinde), bzoZ = bzoZone(bzo, zone?.abkuerzung);
   const familie = pos(a.familienBonus) ? Math.min(0.5, a.familienBonus!) : !a.familieAus && bzoZ && bzoZ.familie > 0 ? bzoZ.familie : 0;
-  const arealSelbst = !imProjekt && bzoZ && bzoZ.areal > 0 && bzo!.arealMin && bauzone >= bzo!.arealMin ? bzoZ.areal : 0;
+  const arealMinZone = bzoArealMin(bzo, bzoZ);
+  const arealSelbst = !imProjekt && bzoZ && bzoZ.areal > 0 && arealMinZone && bauzone >= arealMinZone ? bzoZ.areal : 0;
+  // Für das gemeinsame Projekt gilt, was die eingelesene Bauordnung für die Zone sagt (Bülach WG 3.0A: ab 5 000 m²,
+  // WG 3.0B gar nicht); nur wo nichts eingelesen ist, gelten die beiden Annahmen.
+  const arealGrenze = bzoZ ? (bzoZ.areal > 0 ? arealMinZone ?? a.arealMin : Infinity) : a.arealMin;
+  const arealProzent = bzoZ ? bzoZ.areal : a.arealBonus;
   // Ob zwei Boni zusammen gelten, sagt eine Bauordnung selten (Kloten sagt es nicht): gerechnet wird der grössere,
   // der andere steht als Chance da.
   const bonusFormel = Math.max(familie, arealSelbst);
@@ -988,7 +1002,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
     const hnfOhneBonus = hnf + teile.reduce((s, t) => s + t.hnf, 0);
     // Zahlen eines gemeinsamen Projekts gehen vor; sie kennen ihren eigenen Bonus.
     const handZ = pos(e.hand.projektHnfZusammen);
-    const areal = !handZ && flaecheZ >= a.arealMin ? a.arealBonus : 0;
+    const areal = !handZ && flaecheZ >= arealGrenze ? arealProzent : 0;
     // Wie bei einer Parzelle zählt ein Bonus, der grössere. Jeder Teil trägt schon seinen eigenen: der wird
     // herausgerechnet, dann gilt für alle die Stufe des Projekts.
     const stufe = Math.max(familie, areal);
@@ -1216,11 +1230,11 @@ export function bewerten(e: CalcEingabe): Bewertung {
   const arealNicht = zusammen?.bonusNicht ? `, ${zusammen.bonusNicht}` : '';
   if (zusammen) {
     const wer = parzellenText(zusammen.teile);
-    const areal = zusammen.bonus > 0 ? `, mit Arealüberbauung (+${prozent(zusammen.bonus)} % ab ${m2(a.arealMin)}${arealNicht})` : '';
+    const areal = zusammen.bonus > 0 ? `, mit Arealüberbauung (+${prozent(zusammen.bonus)} % ab ${m2(arealGrenze)}${arealNicht})` : '';
     const vorC = chancen.length, vorR = risiken.length;
     // Rechnen alle Parzellen mit ihrem Projekt, ist kein Bonus gerechnet: der Satz zum Familienbonus gilt dann nicht.
     const alleProjekt = !zusammen.projektHand && fest && zusammen.teile.every(t => t.fest || t.geliehen);
-    if (!zusammen.projektHand && !alleProjekt && familie > 0 && zusammen.flaeche >= a.arealMin && a.arealBonus > 0 && zusammen.bonus === 0) {
+    if (!zusammen.projektHand && !alleProjekt && familie > 0 && zusammen.flaeche >= arealGrenze && arealProzent > 0 && zusammen.bonus === 0) {
       chancen.push(`Mit ${wer} sind es ${m2(zusammen.flaeche)}: eine Arealüberbauung wäre möglich. Gerechnet ist der Familienbonus; ob beide Boni zusammen gelten, sagt die Bauordnung nicht.`);
     }
     if (zusammen.projektHand) chancen.push(`Mit ${wer} als ein Projekt, gerechnet mit dessen Nutzfläche von Hand: ${m2(zusammen.hnf)}; ${fest || zusammen.teile.some(t => t.fest) ? 'die Parzellen einzeln ergäben zusammen' : 'die Formel ergäbe'} ${m2(zusammen.hnfOhneBonus)}.`);
@@ -1334,7 +1348,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
     ...(zusammen?.parzellen ? [{ titel: 'Parzellen im Projekt', zeilen: [
       { titel: 'Land zusammen', wert: m2(zusammen.flaeche), art: 'amtlich' as const, quelle: 'Amtliche Vermessung, alle Parzellen' },
       { titel: 'Nutzfläche zusammen', wert: m2(zusammen.hnf), art: (zusammen.projektHand ? 'annahme' : 'berechnet') as Posten['art'],
-        quelle: zusammen.projektHand ? 'laut Projekt, von Hand' : `Summe je Parzelle${zusammen.bonus > 0 ? `, +${prozent(zusammen.bonus)} % Arealüberbauung ab ${m2(a.arealMin)}${arealNicht}` : ''}` },
+        quelle: zusammen.projektHand ? 'laut Projekt, von Hand' : `Summe je Parzelle${zusammen.bonus > 0 ? `, +${prozent(zusammen.bonus)} % Arealüberbauung ab ${m2(arealGrenze)}${arealNicht}` : ''}` },
       { titel: 'Wert des Landes als ein Projekt', wert: chf(zusammen.landwert), art: 'berechnet' as const, quelle: 'dieselbe Rechnung für alle Parzellen zusammen, die höchste Bewertung zählt' },
       ...zusammen.parzellen.map(x => ({
         titel: x.nummer ? `Parzelle ${x.nummer}` : x.diese ? 'Diese Parzelle' : 'Nachbarparzelle', wert: chf(x.wertProjekt), art: 'berechnet' as const,

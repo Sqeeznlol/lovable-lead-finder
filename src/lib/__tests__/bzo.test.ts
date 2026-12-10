@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BZO, bzoAbgleich, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
+import { BZO, bzoAbgleich, bzoArealMin, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
+import { bewerten, CALC_ANNAHMEN, type CalcEingabe } from '@/lib/calc';
+import type { ZonenRegeln } from '@/lib/machbarkeit';
 
 /**
  * Julian, 2. Dezember: «auch die BZO lesen und dann verstehen», «achte, dass
@@ -60,10 +62,60 @@ describe('Bauordnungen', () => {
       expect(b.artikel.grundmasse, schluessel).toMatch(/^Art\. \d+/);
       for (const z of Object.values(b.zonen)) {
         if (z.familie > 0) expect(b.artikel.familie && b.familieBedingung, schluessel).toBeTruthy();
-        if (z.areal > 0) expect(b.artikel.areal && b.arealMin, schluessel).toBeTruthy();
+        if (z.areal > 0) expect(b.artikel.areal && bzoArealMin(b, z), schluessel).toBeTruthy();
+        // Jede Zone rechnet mit einer Ziffer: Ausnützung oder Baumasse.
+        expect(z.az ?? z.bmz, schluessel).toBeGreaterThan(0);
         if (z.gewerbe > 0) expect(b.artikel.gewerbe && b.gewerbeBedingung, schluessel).toBeTruthy();
       }
     }
+  });
+
+  // 10. Dezember, Julian zur Alten Winterthurerstrasse 5 (Parzelle 374, WG 3.0A): «warum nicht eingelesen die BZO?».
+  // Die Wohn- und Wohn-Gewerbezonen von Bülach, wie der Zonenplan des Kantons sie am 10. Dezember 2026 führt
+  // (maps.zh.ch, alle Zonenflächen der Gemeinde ausgezählt): Kürzel, Baumassenziffer, Gebäudehöhe bzw. Gesamthöhe.
+  const BUELACH: [string, number, number][] = [
+    ['W 1.3', 1.3, 4.5], ['W 1.6', 1.6, 7.5], ['W 1.9', 1.9, 7.5], ['W 2.2', 2.2, 7.5], ['W 3.0', 3.0, 10.5],
+    ['WG 2.2', 2.2, 7.5], ['WG 3.0A', 3.0, 10.5], ['WG 3.0B', 3.0, 10.5], ['WG 4.0', 4.0, 13.5],
+  ];
+  const buelach = bzoFuer('ZH', 'Bülach')!;
+
+  it('Bülach: jede Wohnzone der Bauordnung stimmt mit dem Zonenplan des Kantons überein', () => {
+    expect(buelach.url).toBe('https://oerebdocs.zh.ch/getDoc?docid=6576');
+    expect(Object.keys(buelach.zonen).sort()).toEqual(BUELACH.map(z => z[0]).sort());
+    for (const [kuerzel, bmz, hoehe] of BUELACH) {
+      const z = bzoZone(buelach, kuerzel)!;
+      expect(z.az, kuerzel).toBeNull();
+      expect(z.vollgeschosse, kuerzel).toBeNull();
+      expect(bzoAbgleich(z, { bmz, hoehe }), kuerzel).toEqual([]);
+    }
+    expect(bzoAbgleich(bzoZone(buelach, 'WG 3.0A')!, { bmz: 2.2, hoehe: 10.5 })).toEqual(['Baumassenziffer: Zonenplan 2.2 m³/m², Bauordnung 3 m³/m²']);
+  });
+
+  it('Bülach: kein Familienbonus, Arealüberbauung +10 % Baumasse ab 3 000 oder 5 000 m², in manchen Zonen gar nicht (Art. 13)', () => {
+    expect(Object.values(buelach.zonen).every(z => z.familie === 0 && z.gewerbe === 0)).toBe(true);
+    const areal = Object.entries(buelach.zonen).map(([k, z]) => `${k} ${z.areal > 0 ? bzoArealMin(buelach, z) : '-'}`);
+    expect(areal).toEqual(['W 1.3 -', 'W 1.6 3000', 'W 1.9 3000', 'W 2.2 3000', 'W 3.0 5000', 'WG 2.2 5000', 'WG 3.0A 5000', 'WG 3.0B -', 'WG 4.0 -']);
+    // Ohne Ausnützung und Vollgeschosse gibt es keine Stufen über der Formel.
+    expect(bzoHoechstens(538, bzoZone(buelach, 'WG 3.0A')!, 0, 0.77)).toBeNull();
+  });
+
+  it('Bülach in CALC: Parzelle 374 bekommt keinen Bonus, die Tafel nennt Baumasse und Höhen', () => {
+    const wg3: ZonenRegeln = { bezeichnung: 'Wohn- und Gewerbezone', abkuerzung: 'WG 3.0A', gemeinde: 'Bülach', az: null, bmz: 3, uez: null,
+      vollgeschosse: null, dachgeschosse: null, untergeschosse: null, hoehe: 10.5, hoeheArt: 'Gebäudehöhe', firsthoehe: 7, wohnanteilMin: null, rechtsstatus: 'inKraft', dokument: null, quelle: 'kanton', bauzone: true };
+    const e: CalcEingabe = { grundlage: { flaeche: 538, bebaubarM2: null, zone: wg3, gebaeude: [], registerVollstaendig: true },
+      annahmen: CALC_ANNAHMEN, kanton: 'ZH', hand: {}, jahr: 2026, umfeld: { gemeinde: 'Bülach' } };
+    const b = bewerten(e), o = b.bauordnung!;
+    expect(o.eingelesen).toBe(true);
+    expect(o.masse).toEqual([
+      { titel: 'Baumassenziffer, Hauptgebäude', wert: '3 m³/m²' }, { titel: 'Vollgeschosse', wert: 'frei im Rahmen der Höhen' },
+      { titel: 'Gebäudehöhe', wert: '10.5 m' }, { titel: 'Firsthöhe', wert: '7 m' }, { titel: 'Freiflächenziffer, mindestens', wert: '25 %' },
+    ]);
+    expect(o.boni).toEqual([expect.objectContaining({ titel: 'Arealüberbauung', stand: 'nicht', bedingung: "ab 5'000 m² Arealfläche" })]);
+    expect(o.abweichungen).toEqual([]);
+    // Mit Nachbarn auf 3 500 m² zählt die Arealüberbauung nicht: WG 3.0A verlangt 5 000 m², die Annahme von 3 000 gilt hier nicht.
+    const n = { egrid: 'CH000000000375', nummer: '375', flaeche: 3000, zone: wg3, gebaeude: [] };
+    expect(bewerten({ ...e, nachbarn: [n] }).zusammen!.bonus).toBe(0);
+    expect(bewerten({ ...e, nachbarn: [{ ...n, flaeche: 4500 }] }).zusammen!.bonus).toBe(0.1);
   });
 
   it('jede Gemeinde hat ihre eigene Bauordnung: ohne Eintrag gibt es keine', () => {
