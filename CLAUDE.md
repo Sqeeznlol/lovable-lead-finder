@@ -62,6 +62,14 @@ Ziel hauschecker.ch) mit Suchbegriffen, die «verkaufen» enthalten; Begriffe
 für Neugierige (Zone, EGRID, Baugesuch) bringen keine Verkäufer. Der
 Messpunkt lädt mit Googles Einwilligungsmodus (ohne Zustimmung «denied»,
 Lead als Ping ohne Cookie; Zweig `akquise`, `google-ads.ts`).
+Am 10. Dezember (Julian: «verbessere die Google Engine und Facebook Ads»):
+vom 3. bis 9. Dezember 34 Besuche aus «Verkäufer Zürich» und keine einzige
+Adresse, weil die Seite mit «Baujahr, Wohnungen, Heizung» begrüsste. Wer
+über eine Anzeige mit «verkauf» in Kampagne oder Suchbegriff kommt, liest
+seither oben «Haus verkaufen?» (`einstiegFuer`, Zweig `akquise`); kurz
+genug, dass das Adressfeld auf dem iPhone über dem Cookie-Hinweis steht.
+Facebook hat seit dem 7. Dezember wieder ein Pixel (nur nach Zustimmung);
+es lädt erst, wenn die Pixel-ID bei Vercel steht.
 Die Anzeigen werben ohne Telefonnummer (25. November, Julian: «korrekt ohne
 Nummer»): Leads kommen nur über das Formular; Bauraum hat keine eigene
 Nummer, die von Studer gehört nicht in diese Anzeigen.
