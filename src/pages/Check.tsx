@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CookieHinweis } from '@/components/CookieHinweis';
 import { setzeZustimmung } from '@/lib/zustimmung';
-import { sitzungsHerkunft } from '@/lib/werbe-herkunft';
+import { einstiegFuer, sitzungsHerkunft } from '@/lib/werbe-herkunft';
 import { DATENQUELLEN, FRAGEN, SCHRITTE, VERGLEICH } from '@/lib/check-inhalt';
 import { preisZeilen, type Preise } from '@/lib/preise';
 import { umkreisLaden, umkreisSatz, umkreisZeilen, type Umkreis } from '@/lib/umkreis';
@@ -94,6 +94,8 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
     if (modus === 'gemeinden') return { ...m, etikett: 'Gemeinden', titel: 'Bauen in Ihrer Gemeinde', satz: 'Baugesuche und Gebäude je Gemeinde, aus den amtlichen Daten. Wählen Sie Ihre Gemeinde oder prüfen Sie direkt Ihre Adresse.' };
     return m;
   }, [vorgabe, markeId, modus, gemeinde]);
+  // Einmal beim Öffnen: die Herkunft steht dann schon fest (main.tsx merkt sie vor dem ersten Bild).
+  const einstieg = useMemo(() => (modus ? null : einstiegFuer(sitzungsHerkunft())), [modus]);
   const domain = useMemo(() => {
     const h = window.location.hostname.replace(/^www\./, '');
     return marke.domains.includes(h) ? h : marke.domains[0];
@@ -544,8 +546,9 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
           <div className="huelle">
             <div>
               <span className="etikett">{marke.etikett}</span>
-              <h1>{marke.titel}</h1>
-              <p className="satz">{marke.satz}</p>
+              {/* Wer über eine Anzeige kommt, liest oben, was die Anzeige versprach (einstiegFuer). */}
+              <h1>{einstieg?.titel ?? marke.titel}</h1>
+              <p className="satz">{einstieg?.satz ?? marke.satz}</p>
               <form className="suche" role="search" autoComplete="off"
                     onSubmit={e => { e.preventDefault(); const v = liste[aktiv >= 0 ? aktiv : 0]; if (v) void waehlen(v); else eingabeRef.current?.focus(); }}>
                 <div className="feldzeile">

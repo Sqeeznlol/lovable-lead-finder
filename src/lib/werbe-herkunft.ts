@@ -45,3 +45,21 @@ export function merkeHerkunft(suche = typeof window === 'undefined' ? '' : windo
 export function sitzungsHerkunft(suche = typeof window === 'undefined' ? '' : window.location.search): Record<string, string> {
   return { ...herkunftAus(suche), ...gemerkt() };
 }
+
+/**
+ * Titel und Satz oben, passend zur Anzeige. Die Kampagne «Verkäufer Zürich» (Google, seit 25. November) wirbt mit
+ * Suchbegriffen rund um «Haus verkaufen»; die Seite begrüsste mit «Was steckt in Ihrem Haus? Baujahr, Wohnungen,
+ * Heizung». Vom 3. bis 9. Dezember kamen 34 Besuche aus der Anzeige und kein einziger gab eine Adresse ein
+ * (Ablauf «Werbung täglich», 9. Dezember; vom 26. bis 30. November waren es noch zwei Leads). Wer verkaufen will,
+ * liest oben, dass es um ihn geht und dass es auf Wunsch ein Kaufangebot gibt. Versprochen wird nur, was die Seite
+ * hält: Prüfung der Adresse aus amtlichen Daten und ein unverbindliches Angebot auf Wunsch.
+ */
+export function einstiegFuer(herkunft: Record<string, string>): { titel: string; satz: string } | null {
+  const merkmal = `${herkunft.utm_campaign ?? ''} ${herkunft.utm_term ?? ''} ${herkunft.utm_content ?? ''}`.toLowerCase();
+  // «verkaeufer» (Kampagne), «verkäufer» und «verkaufen» (Suchbegriff).
+  if (/verkauf|verkaeuf|verkäuf/.test(merkmal)) return {
+    titel: 'Haus verkaufen? Zuerst wissen, was auf Ihrem Grundstück möglich ist.',
+    satz: 'Adresse eingeben: Bauzone, Baureserve und Gebäude aus den amtlichen Registern. Auf Wunsch ein unverbindliches Kaufangebot, ohne Makler.',
+  };
+  return null;
+}

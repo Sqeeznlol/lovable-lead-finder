@@ -144,3 +144,19 @@ describe('Besucher zählen', () => {
     expect(zaehltHier('127.0.0.1')).toBe(false);
   });
 });
+
+describe('Einstieg passend zur Anzeige', () => {
+  // Vom 3. bis 9. Dezember 34 Besuche aus «Verkäufer Zürich», keine einzige Adresse: oben stand Baujahr und Heizung.
+  it('wer über «verkaeufer» kommt, liest oben vom Verkaufen und vom Kaufangebot', async () => {
+    const { einstiegFuer } = await import('@/lib/werbe-herkunft');
+    const e = einstiegFuer({ utm_source: 'google', utm_campaign: 'verkaeufer', gclid: 'x' })!;
+    expect(e.titel).toMatch(/^Haus verkaufen\?/);
+    expect(e.satz).toMatch(/unverbindliches Kaufangebot, ohne Makler/);
+    expect(einstiegFuer({ utm_term: 'haus verkaufen zürich' })).toEqual(e);
+    // Ohne Anzeige oder mit einer anderen Kampagne bleibt der Titel der Marke.
+    expect(einstiegFuer({})).toBeNull();
+    expect(einstiegFuer({ utm_source: 'facebook', utm_campaign: 'ratgeber-60plus' })).toBeNull();
+    // Dieselben Regeln wie jeder Wortlaut der Check-Seiten: nichts, was das Grundstück «trägt» oder «hergibt».
+    expect(`${e.titel} ${e.satz}`).not.toMatch(/\b(trägt|hergibt|erlaubt)\b/);
+  });
+});
