@@ -58,8 +58,10 @@ export function einstiegFuer(herkunft: Record<string, string>): { titel: string;
   const merkmal = `${herkunft.utm_campaign ?? ''} ${herkunft.utm_term ?? ''} ${herkunft.utm_content ?? ''}`.toLowerCase();
   // «verkaeufer» (Kampagne), «verkäufer» und «verkaufen» (Suchbegriff).
   if (/verkauf|verkaeuf|verkäuf/.test(merkmal)) return {
-    titel: 'Haus verkaufen? Zuerst wissen, was auf Ihrem Grundstück möglich ist.',
-    satz: 'Adresse eingeben: Bauzone, Baureserve und Gebäude aus den amtlichen Registern. Auf Wunsch ein unverbindliches Kaufangebot, ohne Makler.',
+    // Kurz: auf dem iPhone muss das Adressfeld über dem Cookie-Hinweis stehen (10. Dezember: mit zwei Sätzen lag
+    // es darunter). Das Kaufangebot steht gleich unter dem Feld in der Liste, nicht noch einmal hier.
+    titel: 'Haus verkaufen?',
+    satz: 'Zuerst wissen, was auf Ihrem Grundstück möglich ist. Adresse eingeben, das Ergebnis kommt aus den amtlichen Registern.',
   };
   return null;
 }

@@ -150,8 +150,10 @@ describe('Einstieg passend zur Anzeige', () => {
   it('wer über «verkaeufer» kommt, liest oben vom Verkaufen und vom Kaufangebot', async () => {
     const { einstiegFuer } = await import('@/lib/werbe-herkunft');
     const e = einstiegFuer({ utm_source: 'google', utm_campaign: 'verkaeufer', gclid: 'x' })!;
-    expect(e.titel).toMatch(/^Haus verkaufen\?/);
-    expect(e.satz).toMatch(/unverbindliches Kaufangebot, ohne Makler/);
+    expect(e.titel).toBe('Haus verkaufen?');
+    expect(e.satz).toMatch(/^Zuerst wissen, was auf Ihrem Grundstück möglich ist\./);
+    // Kurz genug, dass das Adressfeld auf dem iPhone über dem Cookie-Hinweis steht.
+    expect(e.titel.length + e.satz.length).toBeLessThanOrEqual(140);
     expect(einstiegFuer({ utm_term: 'haus verkaufen zürich' })).toEqual(e);
     // Ohne Anzeige oder mit einer anderen Kampagne bleibt der Titel der Marke.
     expect(einstiegFuer({})).toBeNull();
