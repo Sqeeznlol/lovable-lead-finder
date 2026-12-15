@@ -228,16 +228,43 @@ export function reihenLaden(): Promise<PreisReihen | null> {
 }
 
 /**
- * Das statistische Quartier der Stadt Zürich an einem Punkt (LV95). Der
- * Dienst der Stadt erlaubt Abfragen aus dem Browser (am 17. November
- * nachgesehen: Access-Control-Allow-Origin *). Antwortet er nicht, rechnet
- * die Seite mit der ganzen Stadt und sagt das.
+ * Das statistische Quartier der Stadt Zürich an einem Punkt (LV95). Zuerst
+ * beim Kanton (Ebene «Stadtquartiere», Nummer 51 heisst Kreis 5): am
+ * 15. Dezember antwortete der Dienst der Stadt nicht mehr, weder hier noch im
+ * Browser, und CALC hätte die Langstrasse 191 mit dem Preis der ganzen Stadt
+ * gerechnet (6.1 statt 9.25 Mio.). Die 34 Namen des Kantons sind dieselben wie
+ * in der Statistik der Stadt (nachgesehen); der Kanton erlaubt den Abruf aus
+ * dem Browser. Antwortet keiner, rechnet die Seite mit der ganzen Stadt und
+ * sagt das.
  */
+async function quartierKanton(e: number, n: number): Promise<Quartier | null> {
+  const p = new URLSearchParams({
+    service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: 'ms:ogd-0278_arv_basis_up_stadtquartiere_f',
+    outputFormat: 'geojson', bbox: `${e},${n},${e + 1},${n + 1},urn:ogc:def:crs:EPSG::2056`,
+  });
+  const frist = new AbortController();
+  const uhr = setTimeout(() => frist.abort(), 8000);
+  try {
+    const r = await fetch(`https://maps.zh.ch/wfs/OGDZHWFS?${p}`, { signal: frist.signal });
+    if (!r.ok) return null;
+    const f = ((await r.json())?.features ?? []).map((x: { properties?: Record<string, unknown> }) => x.properties ?? {})
+      .find((x: Record<string, unknown>) => Number(x.bfs) === 261 && x.quartiername);
+    const nr = Number(f?.quartiernummer);
+    return f && Number.isFinite(nr) && nr >= 10 ? { qname: String(f.quartiername), knr: Math.floor(nr / 10) } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(uhr);
+  }
+}
+
 export async function quartierLaden(e: number, n: number): Promise<Quartier | null> {
   const p = new URLSearchParams({
     service: 'WFS', version: '1.1.0', request: 'GetFeature', typename: 'adm_statistische_quartiere_map',
     outputFormat: 'GeoJSON', srsName: 'EPSG:2056', propertyName: 'qname,knr', bbox: `${e},${n},${e + 1},${n + 1},EPSG:2056`,
   });
+  const kanton = await quartierKanton(e, n);
+  if (kanton) return kanton;
   const frist = new AbortController();
   const uhr = setTimeout(() => frist.abort(), 6000);
   try {

@@ -287,7 +287,10 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     Stadt (ab 5 Verkäufen in drei Jahren), der mittlere der drei Jahre.
     Langstrasse 191 9.25 Mio.; geprüft an Tims Urteilen: Mutschellenstrasse
     49 5.22 Mio. (Tim 5.4), Schöneggstrasse 18 3.06 Mio. (unter Tims 4.1,
-    zählt nicht). `liegenschaften.test.ts`.
+    zählt nicht). `liegenschaften.test.ts`. Das Quartier kommt seither vom
+    Kanton (Ebene «Stadtquartiere», gleiche 34 Namen, Nummer 51 = Kreis 5),
+    die Stadt nur als Rückfall: ihr Dienst antwortete am 15. Dezember nicht,
+    und ohne Quartier gilt der Preis der ganzen Stadt (`quartier.test.ts`).
     Die Boni rechnen in der Formel mit (Julian: «unsere Formel dann auch
     anpassen mit den anderen, da muss auch das rein»): wo die Bauordnung
     gelesen ist und die Zone ihn kennt, zählt der Familienbonus von selbst
