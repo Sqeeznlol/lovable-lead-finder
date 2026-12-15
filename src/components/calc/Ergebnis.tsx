@@ -132,7 +132,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
   // 75 m² und «rund 0 Wohnungen» aus einem Neubau zwischen Grenzabständen, darunter der Bestand mit 354 m²).
   const eckBestand: [string, string, string][] | null = g.massgebend === 'bestand' && h && !z ? [
     ['Grundstück', m2(s.flaeche), 'laut Amtlicher Vermessung'],
-    ['Vermietbare Fläche heute', m2(h.flaeche ?? 0), h.flaecheArt === 'gemischt' && h.flaecheWohnungen != null
+    [(h.wohnungen ?? 0) <= 2 ? 'Wohnfläche heute' : 'Vermietbare Fläche heute', m2(h.flaeche ?? 0), h.flaecheArt === 'gemischt' && h.flaecheWohnungen != null
       ? `${m2(h.flaecheWohnungen)} Wohnungen laut Register, dazu Gewerbe` : h.flaecheArt === 'register' ? 'Wohnungen laut Gebäuderegister' : h.flaecheArt === 'hand' ? 'von Hand' : 'aus dem Fussabdruck'],
     ['Geschossfläche heute', m2(s.gfBestand ?? 0), 'Grundfläche × Geschosse, Gebäuderegister'],
     ['Wohnungen', de(h.wohnungen ?? 0), 'laut Gebäuderegister'],
@@ -204,7 +204,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
     ),
     bestand: (
       <div key="bestand" className={TAFEL}>
-        {kopf('bestand', h?.haeuser ? `Wert der ${h.haeuser} Häuser` : 'Wert des Hauses', h?.haeuser ? 'je Haus das Höhere aus Ertrag und Fläche' : h?.wertArt === 'flaeche' ? 'nach seiner Fläche, mehr als die Mieten hergeben' : h ? 'mit den heutigen Mieten' : null)}
+        {kopf('bestand', h?.haeuser ? `Wert der ${h.haeuser} Häuser` : 'Wert des Hauses', h?.haeuser ? 'je Haus der höchste Wert' : h?.wertArt === 'vergleich' ? `zum Preis der Einfamilienhäuser in ${h.vergleichOrt}` : h?.wertArt === 'flaeche' ? 'nach seiner Fläche, mehr als die Mieten hergeben' : h ? 'mit den heutigen Mieten' : null)}
         {h ? (
           <>
             <dl className="mt-3 space-y-1.5 border-t pt-3 text-sm">
@@ -215,7 +215,13 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
               {h.mieteHeute != null && <Zeile titel="Miete je m² und Monat" wert={`CHF ${de(h.mieteHeute, 2)}`} />}
               <Zeile titel="Mietertrag im Jahr" wert={chf(h.ertragHeute)} />
               {/* Der Wert steht oben: hier der Weg dahin, und der andere Wert nur als Vergleich (sonst stünde er zweimal da). */}
-              {h.wertArt === 'flaeche' && h.jeM2 != null ? (
+              {h.wertArt === 'vergleich' && h.wertVergleich != null ? (
+                <>
+                  <Zeile titel={`Einfamilienhäuser in ${h.vergleichOrt}, Median, amtlich`} wert={chf(h.wertVergleich)} />
+                  <Zeile titel={`Zum Vergleich mit den Mieten, ${de(annahmen.rendite * 100, 1)} % Rendite`} wert={chf(h.wertMiete)} />
+                  {h.wertFlaeche != null && h.jeM2 != null && <Zeile titel={`Zum Vergleich nach Fläche, CHF ${de(h.jeM2)} je m²`} wert={chf(h.wertFlaeche)} />}
+                </>
+              ) : h.wertArt === 'flaeche' && h.jeM2 != null ? (
                 <>
                   <Zeile titel="Wert je m² vermietbare Fläche" wert={`CHF ${de(h.jeM2)}`} />
                   <Zeile titel={`Zum Vergleich mit den Mieten, ${de(annahmen.rendite * 100, 1)} % Rendite`} wert={chf(h.wertMiete)} />
@@ -261,7 +267,9 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
           Kaufpreisempfehlung <span className="font-semibold">{betrag(b.empfehlung)}</span>.{' '}
           <span className="text-muted-foreground">
             {b.massgebend === 'bestand'
-              ? b.bestand?.wertArt === 'flaeche'
+              ? b.bestand?.wertArt === 'vergleich'
+                ? <>Massgebend ist das Haus, wie es dasteht: Einfamilienhäuser in {b.bestand.vergleichOrt} gehen im Median für {chf(b.wert!)} weg, mehr als das Land für einen Neubau hergibt.</>
+                : b.bestand?.wertArt === 'flaeche'
                 ? <>Massgebend ist der Bestand nach seiner Fläche: {m2(b.bestand.flaeche!)} zu CHF {de(b.bestand.jeM2!)} sind {chf(b.wert!)}, mehr als die Mieten hergeben.</>
                 : <>Massgebend ist der Bestand: mit den heutigen Mieten ist das Haus {chf(b.wert!)} wert.</>
               : b.massgebend === 'miete'

@@ -141,10 +141,12 @@ describe('CALC YOU LATER: Bestand', () => {
     expect(o.chancen.some(c => c.startsWith('Die Inserate liegen 39 % über der heutigen Miete'))).toBe(true);
   });
 
-  it('ein Einfamilienhaus bekommt keinen Ertragswert', () => {
+  // Bis zum 15. Dezember bekam ein Einfamilienhaus keinen Wert als Bestand; seither (Julian: «auch Ist-Preis») den
+  // Ertragswert mit der Miete des Kantons, wo kein amtlicher Vergleich vorliegt.
+  it('ein Einfamilienhaus hat ohne amtlichen Vergleich seinen Ertragswert', () => {
     const o = bewerten({ ...leer, grundlage: { ...leer.grundlage, gebaeude: [{ grundflaeche: 120, geschosse: 2, baujahr: 1990, wohnungen: 1 }] } });
-    expect(o.bestand).toBeNull();
-    expect(o.massgebend).toBe('neubau');
+    expect(o.bestand!.wertArt).not.toBe('vergleich');
+    expect(o.bestand!.wert).toBe(Math.max(o.bestand!.wertMiete, o.bestand!.wertFlaeche ?? 0));
   });
 });
 
@@ -185,7 +187,7 @@ describe('CALC YOU LATER: Chancen und Risiken', () => {
     expect(o.risiken.some(r => r.startsWith('Denkmalschutz'))).toBe(true);
     expect(o.risiken.some(r => r.startsWith('Ortsbild'))).toBe(true);
     expect(o.risiken.some(r => r.startsWith('Im Kataster der belasteten Standorte'))).toBe(true);
-    expect(o.risiken.some(r => r.startsWith('Einfamilienhäuser in Muster'))).toBe(true);
+    expect(o.risiken.some(r => r.startsWith('Der Wert des Hauses ist der Median der Einfamilienhäuser in Muster'))).toBe(true);
     expect(o.chancen).toContain('5 Baugesuche im Umkreis von 300 m in zwölf Monaten: hier wird gebaut.');
     expect(o.chancen).toContain('Baujahr 1961: bei einem Haus dieses Alters steht eine grosse Sanierung an.');
     expect(o.chancen).toContain('Öffentlicher Verkehr: Güteklasse B.');
@@ -1027,5 +1029,43 @@ describe('CALC YOU LATER: Wohnhaus mit Laden im Parterre (Langstrasse 191)', () 
     expect(bewerten({ ...e, grundlage: { ...e.grundlage, gebaeude: [{ ...haus, kategorie: 1025 }] } }).bestand!.flaeche).toBe(354);
     // Ohne Angabe zum Stock wird nichts dazugezählt.
     expect(bewerten({ ...e, grundlage: { ...e.grundlage, gebaeude: [{ ...haus, wohnungsliste: whg.map(w => ({ ...w, geschoss: null })) }] } }).bestand!.flaeche).toBe(354);
+  });
+});
+
+/**
+ * Ist-Wert (15. Dezember, Julian: «nicht nur auf den Neubau, sondern auch Ist-Preis ... Objekte, die können wir nicht
+ * neu bauen, was der Wert einfach so ist»). Kehlhofstrasse 22 in Maur, wie das Gebäuderegister sie am 15. Dezember
+ * führt: Kategorie 1030, Baujahr 1810, 401 m² Grundfläche, 3 Geschosse, zwei Wohnungen im 1. und 2. Stock (75 und
+ * 69 m²). Einfamilienhäuser in Maur: Median CHF 2.42 Mio. (amtlich). Vorher rechnete CALC hier nur den Neubau.
+ */
+describe('CALC YOU LATER: Ist-Wert eines Hauses mit zwei Wohnungen (Kehlhofstrasse 22, Maur)', () => {
+  const whg = [{ id: 'k-0', nr: '0', geschoss: '1. Stock', zimmer: 3, flaeche: 75 }, { id: 'k-1', nr: '1', geschoss: '2. Stock', zimmer: 3, flaeche: 69 }];
+  const haus = { grundflaeche: 401, geschosse: 3, baujahr: 1810, wohnungen: 2, kategorie: 1030, wohnungsliste: whg };
+  const e: CalcEingabe = {
+    ...leer, kanton: 'ZH', umfeld: { ...leer.umfeld, gemeinde: 'Maur', efh: { m: 2_420_000 } },
+    grundlage: { ...leer.grundlage, gebaeude: [haus] },
+  };
+
+  it('das Haus hat einen Wert, wie es dasteht: der Median der Einfamilienhäuser, wo er mehr ist als Ertrag und Fläche', () => {
+    const h = bewerten(e).bestand!;
+    expect(h.wertVergleich).toBe(2_420_000);
+    expect(h.wertArt).toBe('vergleich');
+    expect(h.wert).toBe(2_420_000);
+    expect(h.vergleichOrt).toBe('Maur');
+    // Die Scheune im Parterre ist kein Laden: gezählt werden die Wohnungen.
+    expect(h.flaeche).toBe(144);
+    expect(bewerten(e).risiken.some(r => r.includes('Median der Einfamilienhäuser in Maur') && r.includes('Haus besichtigen'))).toBe(true);
+  });
+
+  it('ohne amtlichen Vergleich zählen Ertrag und Fläche; ohne Haus gibt es keinen Bestand', () => {
+    const ohne = bewerten({ ...e, umfeld: { ...e.umfeld, efh: null } }).bestand!;
+    expect(ohne.wertVergleich).toBeNull();
+    expect(ohne.wertArt).not.toBe('vergleich');
+    expect(bewerten({ ...e, grundlage: { ...e.grundlage, gebaeude: [] } }).bestand).toBeNull();
+  });
+
+  it('ein Haus mit Gewerbe (1040) wird nicht wie ein Einfamilienhaus bewertet', () => {
+    const h = bewerten({ ...e, grundlage: { ...e.grundlage, gebaeude: [{ ...haus, kategorie: 1040 }] } }).bestand;
+    expect(h?.wertVergleich ?? null).toBeNull();
   });
 });

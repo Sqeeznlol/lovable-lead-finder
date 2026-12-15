@@ -138,4 +138,16 @@ describe('CALC: das Ergebnis', () => {
     expect(t).toContain('Wohnungen5laut Gebäuderegister');
     expect(t).not.toMatch(/Mögliche Hauptnutzfläche|rund 0/);
   });
+
+  it('ein Haus mit zwei Wohnungen steht mit seinem Wert, wie es dasteht (Kehlhofstrasse 22, Maur)', () => {
+    const whg = [{ id: 'k-0', nr: '0', geschoss: '1. Stock', zimmer: 3, flaeche: 75 }, { id: 'k-1', nr: '1', geschoss: '2. Stock', zimmer: 3, flaeche: 69 }];
+    const e: CalcEingabe = { ...neubrunnen, umfeld: { gemeinde: 'Maur', efh: { m: 2_420_000 } },
+      grundlage: { ...neubrunnen.grundlage, flaeche: 800, bebaubarM2: 400, zone: { ...w4, gemeinde: 'Maur', abkuerzung: 'W2/35', az: 0.35, vollgeschosse: 2 },
+        gebaeude: [{ grundflaeche: 401, geschosse: 3, baujahr: 1810, wohnungen: 2, kategorie: 1030, wohnungsliste: whg }] } };
+    expect(bewerten(e).massgebend).toBe('bestand');
+    const t = zeigen(e).container.textContent!;
+    expect(t).toContain('Massgebend ist das Haus, wie es dasteht: Einfamilienhäuser in Maur gehen im Median für CHF 2.42 Mio. weg');
+    expect(t).toContain('Einfamilienhäuser in Maur, Median, amtlichCHF 2.42 Mio.');
+    expect(t).toContain('Wohnfläche heute144 m²');
+  });
 });

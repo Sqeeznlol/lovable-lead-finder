@@ -267,10 +267,17 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     Bestimmt der Bestand den Preis, zeigen die Kennzahlen oben das Haus
     (vermietbare Fläche, Geschossfläche, Wohnungen), nicht einen Neubau
     (15. Dezember, Langstrasse 191: oben stand «75 m², rund 0 Wohnungen»).
-    Ein Wohnhaus mit Nebennutzung (Register-Kategorie 1030) ohne Wohnung im
-    Parterre zählt die Geschosse unter der untersten Wohnung als Gewerbe
-    (Grundfläche × 0.77 je Geschoss), nicht das ganze Haus: unter 1030
-    stehen auch Bauernhäuser mit Scheune.
+    Ein Wohnhaus mit Nebennutzung (Register-Kategorie 1030) ab drei
+    Wohnungen ohne Wohnung im Parterre zählt die Geschosse unter der
+    untersten Wohnung als Gewerbe (Grundfläche × 0.77 je Geschoss), nicht
+    das ganze Haus: unter 1030 stehen auch Bauernhäuser mit Scheune.
+    Ist-Wert (15. Dezember, Julian: «nicht nur auf den Neubau, sondern auch
+    Ist-Preis ... Objekte, die können wir nicht neu bauen»): auch ein Haus
+    mit ein oder zwei Wohnungen hat einen Bestand. Massstab ist der Median
+    der Einfamilienhäuser der Gemeinde (amtlich, nur ZH), daneben Ertrag
+    und Fläche; das Höchste zählt, als Risiko steht «Haus besichtigen»
+    (Grösse und Zustand stecken im Median nicht). Häuser mit Gewerbe
+    (1040) nicht. Kehlhofstrasse 22, Maur: vorher nur Neubau.
     Die Boni rechnen in der Formel mit (Julian: «unsere Formel dann auch
     anpassen mit den anderen, da muss auch das rein»): wo die Bauordnung
     gelesen ist und die Zone ihn kennt, zählt der Familienbonus von selbst

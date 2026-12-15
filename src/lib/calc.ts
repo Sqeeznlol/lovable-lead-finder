@@ -574,8 +574,15 @@ export interface Bestand {
   wertFlaeche: number | null;
   /** CHF je m² vermietbare Fläche, für den Flächenwert. */
   jeM2: number | null;
-  /** Welcher der beiden zählt. */
-  wertArt: 'miete' | 'flaeche';
+  /** Welcher zählt. vergleich: Median der Einfamilienhäuser der Gemeinde, für Häuser mit ein oder zwei Wohnungen. */
+  wertArt: 'miete' | 'flaeche' | 'vergleich';
+  /**
+   * Was Einfamilienhäuser in der Gemeinde kosten (Median, amtlich, nur ZH), für ein Haus mit ein oder zwei Wohnungen:
+   * der Wert, wie es dasteht (15. Dezember, Julian: «gibt ja Objekte, die können wir nicht neu bauen, was der Wert
+   * einfach so ist»). Fehlt in Entwürfen von vorher.
+   */
+  wertVergleich?: number | null;
+  vergleichOrt?: string | null;
   /** Median der Inserate, CHF je m² und Monat; null ohne Inserate. */
   marktmiete: number | null;
   vergleiche: number;
@@ -692,7 +699,7 @@ export function bestandSumme(teile: Bestand[]): Bestand {
     mieteQuelle: [...new Set(teile.map(b => b.mieteQuelle))].join('; '),
     ertragHeute, wert: summe(b => b.wert), wertMiete: summe(b => b.wertMiete),
     // Der Flächenwert gilt je Haus (Baujahr, Lage): als Summe steht nur, was je Haus zählt.
-    wertFlaeche: null, jeM2: null, wertArt: 'miete',
+    wertFlaeche: null, jeM2: null, wertArt: 'miete', wertVergleich: null, vergleichOrt: null,
     ertragMarkt: markt ? summe(b => b.ertragMarkt) : null, wertMarkt: markt ? summe(b => b.wertMarkt) : null,
   };
 }
@@ -942,7 +949,9 @@ export function bewerten(e: CalcEingabe): Bewertung {
   const stoecke = haus1030 ? (haus1030.wohnungsliste ?? []).map(w => stockNr(w.geschoss)) : [];
   const ohneWohnung = haus1030 && stoecke.length && stoecke.every(Number.isFinite) && pos(haus1030.grundflaeche) && pos(haus1030.geschosse)
     ? Math.min(Math.min(...stoecke), haus1030.geschosse! - 1) : 0;
-  const unten = !flaecheHand && flaecheRegister != null && ohneWohnung > 0 ? haus1030!.grundflaeche! * a.hnfFaktor * ohneWohnung : 0;
+  // Erst ab drei Wohnungen: ein Haus mit ein oder zwei Wohnungen über dem Parterre ist eher ein Bauernhaus mit Scheune
+  // (Kehlhofstrasse 22, Maur: 1810, Wohnungen im 1. und 2. Stock, 401 m² Grundfläche) als ein Haus mit Laden.
+  const unten = !flaecheHand && flaecheRegister != null && ohneWohnung > 0 && (wohnungen ?? 0) >= 3 ? haus1030!.grundflaeche! * a.hnfFaktor * ohneWohnung : 0;
   const gemischt = gemischt1040 || unten > 0;
   const flaecheB = flaecheHand ?? (gemischt1040 ? schaetzung : unten > 0 ? flaecheRegister! + unten : flaecheRegister) ?? schaetzung;
   const statistik = mieteStatistik(e.kanton, haupt?.baujahr);
@@ -960,9 +969,16 @@ export function bewerten(e: CalcEingabe): Bewertung {
   const ertragHeute = ertragHand ?? (ausSpiegel != null ? ausSpiegel + rest : null) ?? (flaecheB && satzJeM2 ? flaecheB * satzJeM2 * 12 : null);
   // Ein Mehrfamilienhaus laut Register, oder jemand hat Mieten eingetragen.
   const vermietet = (wohnungen ?? 0) >= 3 || !!ertragHand || !!mieteHand || !!flaecheHand || vergleiche.length > 0 || ausSpiegel != null;
+  // Ein Haus mit ein oder zwei Wohnungen hat auch einen Wert, wie es dasteht, nicht nur als Bauland (15. Dezember,
+  // Julian: «nicht nur auf den Neubau, sondern auch Ist-Preis ... Objekte, die können wir nicht neu bauen»). Vorher
+  // rechnete CALC hier nur den Neubau (Kehlhofstrasse 22, Maur: zwei Wohnungen, Bestand «keiner»). Massstab ist, was
+  // Einfamilienhäuser in der Gemeinde kosten (amtlich), dazu Ertrag und Fläche wie beim Mehrfamilienhaus; das
+  // Höchste zählt. Häuser mit Gewerbe nicht: deren Wert kommt aus den Mieten.
+  const klein = wohnungen != null && wohnungen <= 2 && !gemischt1040 && g.gebaeude.every(x => x.kategorie == null || x.kategorie < 1040);
+  const wertVergleich = klein && pos(u.efh?.m) ? u.efh!.m : null;
   let bestand: Bestand | null = null;
   if (e.bestandFest !== undefined) bestand = e.bestandFest;
-  else if (vermietet && ertragHeute && pos(a.rendite)) {
+  else if ((vermietet || klein) && ertragHeute && pos(a.rendite)) {
     const marktmiete = median(vergleiche.map(v => v.miete / v.flaeche));
     const ertragMarkt = marktmiete && flaecheB ? flaecheB * marktmiete * 12 : null;
     const eingabeZahl = spiegel.filter(z => z.quelle === 'eingabe').length;
@@ -983,8 +999,10 @@ export function bewerten(e: CalcEingabe): Bewertung {
       mieteQuelle: art === 'ertrag' ? 'Mietertrag laut Eingabe'
         : art === 'spiegel' ? `${eingabeZahl} von ${spiegel.length} Wohnungen laut Eingabe${eingabeZahl < spiegel.length ? `, die übrigen mit ${mieteHand ? 'der eingegebenen Miete je m²' : statistik!.text}` : ''}${gemischt ? `; Gewerbe (${de(Math.round(flaecheB! - flaecheRegister!))} m²) mit ${mieteHand ? 'der eingegebenen Miete je m²' : statistik!.text}` : ''}`
         : art === 'hand' ? 'Miete laut Eingabe' : statistik!.text,
-      ertragHeute, wert: Math.max(wertMiete, wertFlaeche ?? 0), wertMiete, wertFlaeche, jeM2,
-      wertArt: wertFlaeche != null && wertFlaeche > wertMiete ? 'flaeche' : 'miete', marktmiete, vergleiche: vergleiche.length,
+      ertragHeute, wert: Math.max(wertMiete, wertFlaeche ?? 0, wertVergleich ?? 0), wertMiete, wertFlaeche, jeM2,
+      wertArt: wertVergleich != null && wertVergleich > Math.max(wertMiete, wertFlaeche ?? 0) ? 'vergleich'
+        : wertFlaeche != null && wertFlaeche > wertMiete ? 'flaeche' : 'miete',
+      wertVergleich, vergleichOrt: wertVergleich != null ? ort : null, marktmiete, vergleiche: vergleiche.length,
       ertragMarkt, wertMarkt: ertragMarkt ? ertragMarkt / a.rendite : null,
     };
   }
@@ -1230,11 +1248,13 @@ export function bewerten(e: CalcEingabe): Bewertung {
     if (bestand.marktmiete && bestand.mieteHeute && bestand.marktmiete > bestand.mieteHeute * 1.1 && bestand.wertMarkt) {
       chancen.push(`Die Inserate liegen ${prozent(bestand.marktmiete / bestand.mieteHeute - 1)} % über der heutigen Miete: neu vermietet wäre das Haus ${chf(bestand.wertMarkt)} wert.`);
     }
-    if (bestand.mieteArt === 'statistik') risiken.push(`Die heutige Miete ist nicht bekannt: gerechnet mit dem ${bestand.mieteQuelle}. Mieterspiegel verlangen.`);
+    if (bestand.wertArt === 'vergleich') {
+      risiken.push(`Der Wert des Hauses ist der Median der Einfamilienhäuser in ${ort} (amtlich): Grösse, Zustand und Baujahr dieses Hauses sind nicht berücksichtigt. Haus besichtigen.`);
+    } else if (bestand.mieteArt === 'statistik') risiken.push(`Die heutige Miete ist nicht bekannt: gerechnet mit dem ${bestand.mieteQuelle}. Mieterspiegel verlangen.`);
     if ((bestand.wohnungen ?? 0) >= 3) risiken.push(`${bestand.wohnungen} Wohnungen ${bestand.haeuser ? `in ${bestand.haeuser} Häusern` : 'im Haus'}: Kündigungen und Erstreckungen brauchen Zeit.`);
   }
   if (wN != null && wB != null) {
-    const wie = bestand?.wertArt === 'flaeche' ? 'nach seiner Fläche' : 'mit den heutigen Mieten';
+    const wie = bestand?.wertArt === 'flaeche' ? 'nach seiner Fläche' : bestand?.wertArt === 'vergleich' ? `zum Preis der Einfamilienhäuser in ${ort}` : 'mit den heutigen Mieten';
     if (wN > wB) chancen.push(`Als Bauland ist die Liegenschaft ${chf(wN - wB)} mehr wert als ${wie}.`);
     else risiken.push(`${wie[0].toUpperCase()}${wie.slice(1)} ist das Haus ${chf(wB - wN)} mehr wert als das Land: ein Abbruch lohnt sich nicht.`);
   }
@@ -1312,7 +1332,7 @@ export function bewerten(e: CalcEingabe): Bewertung {
   if (u.denkmal) risiken.push('Denkmalschutz ist eingetragen: Abbruch und Umbau sind eingeschränkt.');
   if (u.isos) risiken.push('Ortsbild von nationaler Bedeutung (ISOS): Neubauten werden streng beurteilt.');
   if ((u.belastet ?? 0) > 0) risiken.push('Im Kataster der belasteten Standorte eingetragen: Untersuchung und Entsorgung einrechnen.');
-  if (wohnungen != null && wohnungen <= 2 && u.efh && empfehlung != null && u.efh.m > empfehlung) {
+  if (wohnungen != null && wohnungen <= 2 && u.efh && empfehlung != null && u.efh.m > empfehlung && bestand?.wertArt !== 'vergleich') {
     risiken.push(`Einfamilienhäuser in ${ort} gehen im Median für ${chf(u.efh.m)} weg: liegt das Angebot darunter, verkauft der Eigentümer eher an eine Familie.`);
   }
 
