@@ -470,7 +470,16 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort }: {
         <div className="space-y-1.5">
           <p className={ETIKETT}>Chancen</p>
           {chancen.length
-            ? <ul className="list-disc space-y-1.5 pl-5 text-sm marker:text-gruen">{chancen.map(c => <li key={c}>{c}</li>)}</ul>
+            ? <ul className="list-disc space-y-1.5 pl-5 text-sm marker:text-gruen">{chancen.map(c => (
+                <li key={c}>
+                  {c}
+                  {/* Der Satz zählt die Gesuche; die Gesuche selbst stehen darunter (15. Dezember, Julian: «wo ist das
+                      Baugesuch zum Klicken und Schauen?»). */}
+                  {ort && /^\d+ Baugesuche im Umkreis/.test(c) && (
+                    <> <a href="#baugesuche-umkreis" className="text-accent underline-offset-2 hover:underline">Ansehen</a></>
+                  )}
+                </li>
+              ))}</ul>
             : <p className="text-sm text-muted-foreground">Keine gefunden.</p>}
         </div>
         <div className="space-y-1.5">

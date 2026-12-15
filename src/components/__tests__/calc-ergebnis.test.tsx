@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
-vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: async () => ({ data: [], error: null }) } }));
 import { Ergebnis } from '@/components/calc/Ergebnis';
 import { bewerten, CALC_ANNAHMEN, type CalcEingabe } from '@/lib/calc';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
@@ -137,6 +138,16 @@ describe('CALC: das Ergebnis', () => {
     expect(t).toContain("Geschossfläche heute840 m²");
     expect(t).toContain('Wohnungen5laut Gebäuderegister');
     expect(t).not.toMatch(/Mögliche Hauptnutzfläche|rund 0/);
+  });
+
+  it('der Satz zu den Baugesuchen im Umkreis führt zur Liste (15. Dezember, Julian: «wo ist das Baugesuch zum Klicken?»)', () => {
+    const e: CalcEingabe = { ...neubrunnen, umfeld: { ...neubrunnen.umfeld, baugesuche: 3, baugesucheMeter: 300 } };
+    const { container } = render(<Ergebnis b={bewerten(e)} annahmen={e.annahmen} ort={null} />);
+    expect(container.querySelector('a[href="#baugesuche-umkreis"]')).toBeNull();
+    const mit = render(<QueryClientProvider client={new QueryClient()}><Ergebnis b={bewerten(e)} annahmen={e.annahmen} ort={{ punkt: [2687000, 1256000], kanton: 'ZH' }} /></QueryClientProvider>);
+    const link = mit.container.querySelector('a[href="#baugesuche-umkreis"]')!;
+    expect(link.textContent).toBe('Ansehen');
+    expect(link.closest('li')!.textContent).toMatch(/^3 Baugesuche im Umkreis von 300 m in zwölf Monaten/);
   });
 
   it('ein Haus mit zwei Wohnungen steht mit seinem Wert, wie es dasteht (Kehlhofstrasse 22, Maur)', () => {

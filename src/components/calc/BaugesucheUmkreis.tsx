@@ -26,7 +26,8 @@ export function useGesucheUmkreis(punkt: [number, number] | null | undefined, ka
       if (r.error) throw r.error;
       return (r.data ?? []) as GesuchUmkreis[];
     },
-    enabled: !!punkt && !!kanton, staleTime: 10 * 60 * 1000, retry: 0,
+    // Der Kanton wählt nichts aus (die Liste nimmt jedes Gesuch im Umkreis); eine Parzelle ohne Adresse kennt ihn nicht.
+    enabled: !!punkt, staleTime: 10 * 60 * 1000, retry: 0,
   });
 }
 
@@ -120,7 +121,7 @@ export function BaugesucheUmkreis({ punkt, kanton, meter = 300 }: { punkt: [numb
   const { data } = useGesucheUmkreis(punkt, kanton, meter);
   if (!data?.length) return null;
   return (
-    <section className="space-y-2">
+    <section id="baugesuche-umkreis" className="scroll-mt-24 space-y-2">
       <p className="text-sm font-medium">
         {data.length === 1 ? 'Das Baugesuch' : `Die ${data.length} Baugesuche`} im Umkreis von {meter.toLocaleString('de-CH')} m, zwölf Monate
       </p>

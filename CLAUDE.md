@@ -382,7 +382,9 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     Einbetten (nachgesehen 15. Dezember); die Funktion holt nur Kennungen
     der Amtsblätter der Kantone, nie fremde Adressen. Die Funktionen bei
     Supabase lassen sich seit dem 15. November nicht ausliefern («Invalid
-    access token» im Ablauf «Funktionen ausliefern»).
+    access token» im Ablauf «Funktionen ausliefern»). Ein gespeicherter
+    Entwurf nimmt die Lage aus seinen Eingaben (vorher blieb die Liste
+    dort leer, Parzelle 8087), und «Ansehen» im Satz führt zur Liste.
     Was die Gegenprüfung an der 6425 fand, gilt als Regel: ein Projekt auf
     der Nachbarparzelle steht als Risiko da (ein Gesuch, eine Tiefgarage)
     und rechnet angekreuzt mit seiner eigenen Wohnfläche; der

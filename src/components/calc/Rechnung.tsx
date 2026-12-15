@@ -186,6 +186,10 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   const altOrt = alt && alt.eingabe.umfeld.zuerichKm === undefined && alt.adresse?.e && alt.adresse?.n
     ? { egrid: entwurf?.egrid ?? null, punkt: [alt.adresse.e, alt.adresse.n] as [number, number], kanton: alt.eingabe.kanton } : null;
   const ort = objekt.data ?? altOrt;
+  // Wo die Adresse liegt, für die Baugesuche im Umkreis: ein gespeicherter Entwurf lädt das Objekt nicht neu, seine
+  // Lage steht in den Eingaben (15. Dezember, Parzelle 8087: der Satz «3 Baugesuche» stand da, die Liste nicht).
+  const lage = objekt.data ? { punkt: objekt.data.punkt, kanton: objekt.data.kanton ?? null }
+    : alt?.adresse?.e && alt?.adresse?.n ? { punkt: [alt.adresse.e, alt.adresse.n] as [number, number], kanton: alt.eingabe.kanton ?? null } : null;
   const umfeld = useQuery({
     queryKey: ['calc-umfeld', ort?.egrid, ort?.punkt[0], ort?.punkt[1]],
     queryFn: () => umfeldLaden(ort!), enabled: !!ort, staleTime: 10 * 60 * 1000, retry: 0,
@@ -400,7 +404,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         </button>
       )}
 
-      <Ergebnis b={b} annahmen={annahmen} ort={ort ? { punkt: ort.punkt, kanton: ort.kanton ?? null } : null} onErloes={erloesSetzen} onAngebot={(egrid, an) => setNachbarn(v => v.map(n => (n.egrid === egrid ? { ...n, angebot: an } : n)))} />
+      <Ergebnis b={b} annahmen={annahmen} ort={lage} onErloes={erloesSetzen} onAngebot={(egrid, an) => setNachbarn(v => v.map(n => (n.egrid === egrid ? { ...n, angebot: an } : n)))} />
 
       <section className="space-y-3">
         <div>
