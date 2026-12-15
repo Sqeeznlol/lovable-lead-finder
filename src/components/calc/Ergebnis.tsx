@@ -1,3 +1,4 @@
+import { BaugesucheUmkreis } from '@/components/calc/BaugesucheUmkreis';
 import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Marke } from '@/components/rahmen';
@@ -110,9 +111,11 @@ type Weg = keyof typeof WEG_TITEL;
  *   5. Die Bauordnung: was gelesen ist, welcher Bonus gerechnet ist, was sie zulässt.
  *   6. Chancen und Risiken; aufklappbar die Herleitung des Verkaufspreises und die Herkunft.
  */
-export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
+export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort }: {
   b: Bewertung; annahmen: CalcAnnahmen; onErloes?: (erloes: number, quelle: ErloesQuelle) => void;
   onAngebot?: (egrid: string, an: boolean) => void;
+  /** Wo die Adresse liegt: dann stehen unter den Chancen die Baugesuche im Umkreis selbst, nicht nur ihre Zahl. */
+  ort?: { punkt: [number, number] | null; kanton: string | null } | null;
 }) {
   // Gehört ein Nachbar dazu, zeigt die ganze Rechnung das gemeinsame Projekt (2. Dezember, Julian:
   // «wenn ich das anwähle, muss die gesamte CALC dann wieder stimmen»), ob es mehr bringt oder nicht.
@@ -477,6 +480,8 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
             : <p className="text-sm text-muted-foreground">Keine gefunden.</p>}
         </div>
       </div>
+
+      {ort && <BaugesucheUmkreis punkt={ort.punkt} kanton={ort.kanton} />}
 
       {n && b.erloesQuelle.begruendung?.length ? <ErloesBegruendung q={b.erloesQuelle} erloes={annahmen.erloes} /> : null}
 

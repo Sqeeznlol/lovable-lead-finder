@@ -366,6 +366,14 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     «Bauamt» und «Baupublikationen» der Gemeinde (`bauamt.ts`: nur
     nachgesehene Adressen, nie geraten). Ältere Zürcher Gesuche lädt
     «Baugesuche» mit «aeltere».
+    Baugesuche im Umkreis (15. Dezember, Julian zu Parzelle 8087: «3
+    Baugesuche eingereicht ... perfekt wäre, wenn da noch die Dokumente
+    direkt da wären ... und um was es geht»): unter Chancen und Risiken
+    steht jedes Gesuch hinter dem Satz «3 Baugesuche im Umkreis» mit Datum,
+    Abstand, Adresse, Beschreibung und Publikation im Amtsblatt (Seite und
+    PDF; nach dem Ablauf der Hinweis auf die Gemeinde). Dieselbe Auswahl wie
+    die Zählung (`baugesuche_umkreis_liste`, nur für Angemeldete, ohne
+    Bauherrschaft; `calc-baugesuche-umkreis.test.tsx`).
     Was die Gegenprüfung an der 6425 fand, gilt als Regel: ein Projekt auf
     der Nachbarparzelle steht als Risiko da (ein Gesuch, eine Tiefgarage)
     und rechnet angekreuzt mit seiner eigenen Wohnfläche; der

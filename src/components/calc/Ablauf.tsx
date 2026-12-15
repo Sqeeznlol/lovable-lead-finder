@@ -446,7 +446,8 @@ export function Ablauf({ k, onGeaendert }: { k: Kalkulation; onGeaendert: (k: Ka
         <div className={`space-y-5 ${rechnungAuf ? '' : 'hidden print:block'}`}>
           {/* Ein bewilligtes Projekt und seine Ausschreibung gehören vor die Rechnung, auch für den, der den Preis festlegt. */}
           {k.eingaben.eingabe.projekt && <ProjektAusschreibung projekt={k.eingaben.eingabe.projekt} parzelleId={k.parzelle_id} egrid={k.egrid} kanton={k.kanton} gemeinde={k.gemeinde} wo="Die Kalkulation" />}
-          <Ergebnis b={k.ergebnis} annahmen={k.eingaben.eingabe.annahmen} />
+          <Ergebnis b={k.ergebnis} annahmen={k.eingaben.eingabe.annahmen}
+            ort={k.eingaben.adresse?.e && k.eingaben.adresse?.n ? { punkt: [k.eingaben.adresse.e, k.eingaben.adresse.n], kanton: k.kanton ?? k.eingaben.eingabe.kanton ?? null } : null} />
         </div>
       </section>
       <div className="print:hidden">

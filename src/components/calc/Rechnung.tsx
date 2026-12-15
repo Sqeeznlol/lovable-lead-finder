@@ -400,7 +400,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         </button>
       )}
 
-      <Ergebnis b={b} annahmen={annahmen} onErloes={erloesSetzen} onAngebot={(egrid, an) => setNachbarn(v => v.map(n => (n.egrid === egrid ? { ...n, angebot: an } : n)))} />
+      <Ergebnis b={b} annahmen={annahmen} ort={ort ? { punkt: ort.punkt, kanton: ort.kanton ?? null } : null} onErloes={erloesSetzen} onAngebot={(egrid, an) => setNachbarn(v => v.map(n => (n.egrid === egrid ? { ...n, angebot: an } : n)))} />
 
       <section className="space-y-3">
         <div>
