@@ -118,6 +118,33 @@ export const BZO: Record<string, Bzo> = {
       { zone: 'W4', von: 1.21, bis: 1.31, text: 'vier Studienaufträge für zwei Parzellen an der Dietlikerstrasse (1’572 m² Land, mit Familienbonus): 1’895 bis 2’058 m² Wohnfläche' },
     ],
   },
+  // 15. Dezember, Julian zur Kehlhofstrasse 22 (WG2/45): «lies die BZO Maur ein und rechne neu». Gelesen im Dokument,
+  // das der Zonenplan des Kantons für jede Maurer Bauzone nennt (7860): festgesetzt am 20. September 2022, genehmigt
+  // am 26. September 2023. Kein Familienbonus; Arealüberbauung +10 % Ausnützung ab 4'000 m², nicht in Kern- und W1-Zonen.
+  'ZH:maur': {
+    kanton: 'ZH', gemeinde: 'Maur',
+    titel: 'Bau- und Zonenordnung der Gemeinde Maur vom 20. September 2022', stand: '26. September 2023',
+    url: 'https://oerebdocs.zh.ch/getDoc?docid=7860', gelesen: '2026-12-15',
+    artikel: { grundmasse: 'Art. 13 und 15', areal: 'Art. 23 bis 27' },
+    arealMin: 4000,
+    hinweise: [
+      'Grünflächenziffer mindestens 40 % in allen Wohnzonen (Art. 13, 15); die Baubehörde kann begründet weniger gestatten.',
+      'Arealüberbauung: Ausnützung höchstens +10 %, externes Fachgutachten und Zustimmung einer Fachperson der Gemeinde (Art. 23, 25, 27).',
+      'Bei Attikageschossen darf die Fassadenhöhe auf den fassadenbündigen Seiten um höchstens 3.30 m steigen, bei Schrägdach um das Mass von 45° Dachneigung, höchstens 5 m (Art. 13 und 15, je Abs. 1 und 2).',
+      'In der Wohnzone W1 gilt ohne anrechenbares Untergeschoss eine Ausnützung von 30 % (Art. 34).',
+      'Ohne Baulinien 6 m Abstand zur Strasse (Art. 28).',
+    ],
+    // Art. 13 (Wohnzonen) und 15 (Wohnzonen mit Gewerbeanteil): Ausnützung, Voll-, Dach- und Untergeschosse,
+    // Fassadenhöhe (generelles Mass). Kein Familien- und kein Gewerbebonus.
+    zonen: {
+      'W1/25': { ...w(0.25, 1, 1, 1, 5.4, 0, 0), areal: 0 },
+      'W2/35': w(0.35, 2, 1, 1, 7.5, 0, 0),
+      'W2/45': w(0.45, 2, 2, 1, 7.5, 0, 0),
+      'W3/60': w(0.60, 3, 2, 1, 10.5, 0, 0),
+      'WG2/45': w(0.45, 2, 2, 1, 8.1, 0, 0),
+      'WG3/60': w(0.60, 3, 2, 1, 11.4, 0, 0),
+    },
+  },
   // 10. Dezember, Julian zur Alten Winterthurerstrasse 5 (Parzelle 374, WG 3.0A): «warum nicht eingelesen die BZO?».
   // Gelesen im Dokument, das der Zonenplan des Kantons für jede Bülacher Zone nennt (6576): Änderungen bis
   // 8. Februar 2021. Bülach rechnet mit Baumassenziffer und legt keine Vollgeschosse fest; einen Familienbonus

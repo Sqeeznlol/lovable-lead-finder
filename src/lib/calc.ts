@@ -930,9 +930,21 @@ export function bewerten(e: CalcEingabe): Bewertung {
   const flaecheRegister = liste.length && liste.every(w => pos(w.flaeche)) ? liste.reduce((s, w) => s + w.flaeche!, 0) : null;
   const schaetzung = studie.gfBestand != null ? studie.gfBestand * a.hnfFaktor : null;
   // Ein Haus mit Gewerbe: das Register kennt nur die Wohnungen, Läden und Büros fehlen.
-  const gemischt = !flaecheHand && flaecheRegister != null && schaetzung != null && schaetzung > flaecheRegister
+  const gemischt1040 = !flaecheHand && flaecheRegister != null && schaetzung != null && schaetzung > flaecheRegister
     && g.gebaeude.some(x => x.kategorie === 1040);
-  const flaecheB = flaecheHand ?? (gemischt ? schaetzung : flaecheRegister) ?? schaetzung;
+  // Ein Wohnhaus mit Nebennutzung (1030), dessen unterste Wohnung über dem Parterre liegt: darunter sind Läden oder
+  // Büros, die das Register nicht führt (15. Dezember, Julian zur Langstrasse 191: «kann nicht sein ... Hauptnutzfläche
+  // 75 m² ... chegge auch die Stöcke»; Wohnungen im 1. bis 4. Stock, das Parterre ohne Wohnung). Gezählt wird je Geschoss
+  // ohne Wohnung die Grundfläche mal den Anteil Nutzfläche, nicht das ganze Haus: unter 1030 stehen auch Bauernhäuser
+  // mit Scheune, deren Fläche keine Miete bringt.
+  const stockNr = (t: string | null | undefined) => (t === 'Parterre' ? 0 : Number(/^(\d+)\. Stock$/.exec(t ?? '')?.[1] ?? NaN));
+  const haus1030 = g.gebaeude.length === 1 && g.gebaeude[0].kategorie === 1030 ? g.gebaeude[0] : null;
+  const stoecke = haus1030 ? (haus1030.wohnungsliste ?? []).map(w => stockNr(w.geschoss)) : [];
+  const ohneWohnung = haus1030 && stoecke.length && stoecke.every(Number.isFinite) && pos(haus1030.grundflaeche) && pos(haus1030.geschosse)
+    ? Math.min(Math.min(...stoecke), haus1030.geschosse! - 1) : 0;
+  const unten = !flaecheHand && flaecheRegister != null && ohneWohnung > 0 ? haus1030!.grundflaeche! * a.hnfFaktor * ohneWohnung : 0;
+  const gemischt = gemischt1040 || unten > 0;
+  const flaecheB = flaecheHand ?? (gemischt1040 ? schaetzung : unten > 0 ? flaecheRegister! + unten : flaecheRegister) ?? schaetzung;
   const statistik = mieteStatistik(e.kanton, haupt?.baujahr);
   const mieteHand = pos(e.hand.mieteHeute);
   const satzJeM2 = mieteHand ?? statistik?.wert ?? null;

@@ -124,4 +124,18 @@ describe('CALC: das Ergebnis', () => {
     const zweite = zeigen(ohneFamilie);
     expect(zweite.container.textContent).toContain('Summe der Parzellen, +10 % ArealüberbauungKubatur');
   });
+
+  it('bestimmt der Bestand den Preis, zeigen die Kennzahlen das Haus, nicht den Neubau (Langstrasse 191)', () => {
+    const whg = [73, 73, 70, 65, 73].map((f, i) => ({ id: `l-${i}`, nr: String(i), geschoss: `${i === 4 ? 1 : i < 2 ? i + 2 : 4}. Stock`, zimmer: 3, flaeche: f }));
+    const e: CalcEingabe = { ...neubrunnen, umfeld: { gemeinde: 'Zürich' }, annahmen: { ...neubrunnen.annahmen, erloes: 21_000 },
+      grundlage: { ...neubrunnen.grundlage, flaeche: 237, bebaubarM2: 32, zone: { ...w4, gemeinde: 'Zürich', abkuerzung: 'QI/4c', az: null },
+        gebaeude: [{ grundflaeche: 120, geschosse: 7, baujahr: 1911, wohnungen: 5, kategorie: 1030, wohnungsliste: whg }] } };
+    const b = bewerten(e);
+    expect(b.massgebend).toBe('bestand');
+    const t = zeigen(e).container.textContent!;
+    expect(t).toContain("Vermietbare Fläche heute446 m²354 m² Wohnungen laut Register, dazu Gewerbe");
+    expect(t).toContain("Geschossfläche heute840 m²");
+    expect(t).toContain('Wohnungen5laut Gebäuderegister');
+    expect(t).not.toMatch(/Mögliche Hauptnutzfläche|rund 0/);
+  });
 });

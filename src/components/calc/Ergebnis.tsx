@@ -127,7 +127,17 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
   // einer gespeicherten Kalkulation. Ein Entwurf von vor dem 2. Dezember kennt das Feld nicht: dort lag der Bonus auf
   // der ganzen Summe, auch auf Zahlen eines Projekts, also ohne Zusatz.
   const bonusNicht = z?.bonusNicht ?? null;
-  const eck: [string, string, string][] = n ? [
+  // Bestimmt der Bestand den Preis, zeigen die Kennzahlen das Haus, nicht den Neubau (15. Dezember, Julian zur
+  // Langstrasse 191: «kann nicht sein, dass Hauptnutzfläche 75 m² ist, weil es ja vier Wohnungen hat»; oben standen
+  // 75 m² und «rund 0 Wohnungen» aus einem Neubau zwischen Grenzabständen, darunter der Bestand mit 354 m²).
+  const eckBestand: [string, string, string][] | null = g.massgebend === 'bestand' && h && !z ? [
+    ['Grundstück', m2(s.flaeche), 'laut Amtlicher Vermessung'],
+    ['Vermietbare Fläche heute', m2(h.flaeche ?? 0), h.flaecheArt === 'gemischt' && h.flaecheWohnungen != null
+      ? `${m2(h.flaecheWohnungen)} Wohnungen laut Register, dazu Gewerbe` : h.flaecheArt === 'register' ? 'Wohnungen laut Gebäuderegister' : h.flaecheArt === 'hand' ? 'von Hand' : 'aus dem Fussabdruck'],
+    ['Geschossfläche heute', m2(s.gfBestand ?? 0), 'Grundfläche × Geschosse, Gebäuderegister'],
+    ['Wohnungen', de(h.wohnungen ?? 0), 'laut Gebäuderegister'],
+  ] : null;
+  const eck: [string, string, string][] = eckBestand ?? (n ? [
     ['Grundstück', m2(s.flaeche), z ? `${z.teile.length + 1} Parzellen zusammen` : 'laut Amtlicher Vermessung'],
     z ? ['Mögliche Hauptnutzfläche', m2(n.hnf), z.projektHand ? `laut Projekt, von Hand; ${b.neubau?.projekt || b.neubau?.projektHand || z.teile.some(t => t.fest) ? 'die Parzellen einzeln ergäben zusammen' : 'die Formel ergäbe'} ${m2(z.hnfOhneBonus)}` : `Summe der Parzellen${z.bonus > 0 ? `, +${Math.round(z.bonus * 100)} % Arealüberbauung${bonusNicht ? `, ${bonusNicht}` : ''}` : ''}`]
       : n.projektHand ? ['Nutzfläche laut Projekt', m2(n.hnf), `von Hand${n.hnfFormel > 0 ? `; die Formel ergäbe ${m2(n.hnfFormel)}` : ''}`]
@@ -135,7 +145,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot }: {
       : ['Mögliche Hauptnutzfläche', m2(n.hnf), `${n.hnfText?.startsWith('Praxisformel') ? 'Praxisformel, ' : ''}${m2(n.gf)} Geschossfläche`],
     ['Kubatur', `${de(Math.round(n.kubatur))} m³`, 'über Boden'],
     n.projekt ? ['Wohnungen', de(n.wohnungen), 'laut Projekt'] : ['Wohnungen', `rund ${de(n.wohnungen)}`, `je ${de(annahmen.wohnungM2)} m²`],
-  ] : [];
+  ] : []);
 
   // Die drei Wege, der höchste zuerst: so steht oben, was den Preis bestimmt.
   const wert: Record<Weg, number | null> = { neubau: n?.landwert ?? null, miete: m?.landwert ?? null, bestand: h?.wert ?? null };

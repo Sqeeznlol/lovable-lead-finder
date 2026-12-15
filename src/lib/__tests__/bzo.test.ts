@@ -130,6 +130,21 @@ describe('Bauordnungen', () => {
     expect(bewerten({ ...e, nachbarn: [{ ...n, flaeche: 4500 }] }).zusammen!.bonus).toBe(0.1);
   });
 
+  // 15. Dezember, Julian zur Kehlhofstrasse 22: «lies die BZO Maur ein». Die Wohnzonen von Maur, wie der Zonenplan des
+  // Kantons sie am 15. Dezember 2026 führt (maps.zh.ch, alle 180 Zonenflächen der Gemeinde ausgezählt).
+  it('Maur: jede Wohnzone stimmt mit dem Zonenplan des Kantons überein, Areal ab 4 000 m², nicht in W1', () => {
+    const maur = bzoFuer('ZH', 'Maur')!;
+    expect(maur.url).toBe('https://oerebdocs.zh.ch/getDoc?docid=7860');
+    const KANTON_MAUR: [string, number, number, number, number][] = [
+      ['W1/25', 25, 1, 1, 1], ['W2/35', 35, 2, 1, 1], ['W2/45', 45, 2, 2, 1], ['W3/60', 60, 3, 2, 1], ['WG2/45', 45, 2, 2, 1], ['WG3/60', 60, 3, 2, 1],
+    ];
+    expect(Object.keys(maur.zonen).sort()).toEqual(KANTON_MAUR.map(z => z[0]).sort());
+    for (const [k, az, vg, dg, ug] of KANTON_MAUR) expect(bzoAbgleich(bzoZone(maur, k)!, { az: az / 100, vollgeschosse: vg, dachgeschosse: dg, untergeschosse: ug }), k).toEqual([]);
+    expect(Object.values(maur.zonen).every(z => z.familie === 0 && z.gewerbe === 0)).toBe(true);
+    expect(Object.entries(maur.zonen).filter(([, z]) => z.areal > 0).map(([k]) => k)).toEqual(['W2/35', 'W2/45', 'W3/60', 'WG2/45', 'WG3/60']);
+    expect(bzoArealMin(maur, bzoZone(maur, 'WG2/45'))).toBe(4000);
+  });
+
   it('jede Gemeinde hat ihre eigene Bauordnung: ohne Eintrag gibt es keine', () => {
     expect(bzoFuer('ZH', 'kloten')).toBe(kloten);
     expect(bzoFuer('ZH', 'Opfikon')).toBeNull();

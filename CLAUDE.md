@@ -261,6 +261,16 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     Parzelle 374 in Bülach: CALC 388 m² Nutzfläche, Kanton 308 bis 447 m².
     Die «55 bis 65 % Ausnützung» aus dem Mail von Studer stehen in diesem
     Modell nicht; ihre Quelle ist nicht gefunden.
+    Maur seit dem 15. Dezember (Julian zur Kehlhofstrasse 22): BZO vom
+    20. September 2022, genehmigt 26. September 2023 (Dokument 7860); kein
+    Familienbonus, Arealüberbauung +10 % ab 4'000 m², nicht in W1.
+    Bestimmt der Bestand den Preis, zeigen die Kennzahlen oben das Haus
+    (vermietbare Fläche, Geschossfläche, Wohnungen), nicht einen Neubau
+    (15. Dezember, Langstrasse 191: oben stand «75 m², rund 0 Wohnungen»).
+    Ein Wohnhaus mit Nebennutzung (Register-Kategorie 1030) ohne Wohnung im
+    Parterre zählt die Geschosse unter der untersten Wohnung als Gewerbe
+    (Grundfläche × 0.77 je Geschoss), nicht das ganze Haus: unter 1030
+    stehen auch Bauernhäuser mit Scheune.
     Die Boni rechnen in der Formel mit (Julian: «unsere Formel dann auch
     anpassen mit den anderen, da muss auch das rein»): wo die Bauordnung
     gelesen ist und die Zone ihn kennt, zählt der Familienbonus von selbst

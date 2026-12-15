@@ -995,3 +995,37 @@ describe('CALC YOU LATER: der Bestand bestimmt den Preis, das Vermieten bewertet
     expect(alle).toMatch(/Der Landwert von CHF 5.080 je m² aus dem Neubau zum Vermieten liegt deutlich über dem/);
   });
 });
+
+/**
+ * Langstrasse 191 (15. Dezember, Julian: «kann nicht sein, dass Hauptnutzfläche 75 m² ist, weil es ja vier
+ * Wohnungen hat ... chegge auch die Stöcke»). So steht das Haus am 15. Dezember im Gebäuderegister: Kategorie 1030
+ * (Wohngebäude mit Nebennutzung), Baujahr 1911, 120 m² Grundfläche, 7 Geschosse, fünf Wohnungen im 1. bis
+ * 4. Stock (73, 73, 70, 65 und 73 m²), keine im Parterre. Quartiererhaltungszone ohne Ziffer, 237 m² Land.
+ */
+describe('CALC YOU LATER: Wohnhaus mit Laden im Parterre (Langstrasse 191)', () => {
+  const stock = ['2. Stock', '3. Stock', '4. Stock', '4. Stock', '1. Stock'];
+  const whg = [73, 73, 70, 65, 73].map((f, i) => ({ id: `l-${i}`, nr: String(i), geschoss: stock[i], zimmer: i === 2 || i === 3 ? 2 : 4, flaeche: f }));
+  const haus = { grundflaeche: 120, geschosse: 7, baujahr: 1911, wohnungen: 5, kategorie: 1030, wohnungsliste: whg };
+  const qi: ZonenRegeln = { ...zone, bezeichnung: 'Quartiererhaltungszone I', abkuerzung: 'QI/4c', az: null, vollgeschosse: 4, dachgeschosse: 1 };
+  const e: CalcEingabe = {
+    ...leer, kanton: 'ZH', annahmen: { ...leer.annahmen, erloes: 21_000 }, umfeld: { ...leer.umfeld, gemeinde: 'Zürich' },
+    grundlage: { ...leer.grundlage, flaeche: 237, bebaubarM2: 32, zone: qi, gebaeude: [haus] },
+  };
+
+  it('das Parterre ohne Wohnung zählt als Gewerbe mit: Wohnungen 354 m² und 120 × 0.77 m² darunter', () => {
+    const b = bewerten(e);
+    expect(b.bestand!.flaecheWohnungen).toBe(354);
+    expect(b.bestand!.flaecheArt).toBe('gemischt');
+    expect(b.bestand!.flaeche).toBeCloseTo(354 + 120 * 0.77, 6);
+    expect(b.bestand!.wohnungen).toBe(5);
+    expect(b.massgebend).toBe('bestand');
+  });
+
+  it('mit einer Wohnung im Parterre oder einem anderen Haustyp bleibt es bei den Wohnungen', () => {
+    const parterre = whg.map((w, i) => (i === 4 ? { ...w, geschoss: 'Parterre' } : w));
+    expect(bewerten({ ...e, grundlage: { ...e.grundlage, gebaeude: [{ ...haus, wohnungsliste: parterre }] } }).bestand!.flaeche).toBe(354);
+    expect(bewerten({ ...e, grundlage: { ...e.grundlage, gebaeude: [{ ...haus, kategorie: 1025 }] } }).bestand!.flaeche).toBe(354);
+    // Ohne Angabe zum Stock wird nichts dazugezählt.
+    expect(bewerten({ ...e, grundlage: { ...e.grundlage, gebaeude: [{ ...haus, wohnungsliste: whg.map(w => ({ ...w, geschoss: null })) }] } }).bestand!.flaeche).toBe(354);
+  });
+});
