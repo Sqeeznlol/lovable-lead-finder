@@ -661,3 +661,25 @@ der Name der Firma als Schrift.
 
 Die dritte Stufe (nach der Reservation: Studie und Due Diligence) ist
 für das Werkzeug «noch nicht wichtig» und fehlt.
+
+## Ganze Liegenschaften in der Stadt Zürich (15. Dezember)
+
+Julian zur Langstrasse 191: «viel zu tief, müsste so zwischen 9 und 13 Mio.
+sein». CALC rechnete 446 m² zu CHF 12'000 (Flächenwert), Empfehlung 4.82 Mio.
+Statistik Stadt Zürich veröffentlicht den Medianpreis ganzer Liegenschaften je
+m² Grundstücksfläche nach Quartier, Kreis und Zone (LIMA, Datensatz od5141,
+Reihe «Preis pro m2 Grundstücksfläche», «Ganze Liegenschaft»).
+
+  * Spalte nach Zone: Q → QU, K → KE, Z → ZE, W2 → W2, W3 → W23, W4 → W34,
+    W5 → W45, W6 → W56 (seit der BZO 2016, laut Bemerkungen des Datensatzes).
+  * Gebiet: das Quartier, wenn dort in den letzten drei Jahren mindestens fünf
+    Häuser dieser Zone verkauft wurden (bei «1–3» zählt die Mitte), sonst der
+    Kreis, sonst die ganze Stadt.
+  * Wert je m²: der mittlere der drei Jahresmediane. Mal Grundstücksfläche ist
+    das ein dritter Wert des Bestands neben Ertrag und Fläche; der höchste zählt.
+
+| Haus | Gebiet, Zone | Jahre | je m² | Grundstück | Wert | Vergleich |
+|---|---|---|---|---|---|---|
+| Langstrasse 191 | Gewerbeschule, QU | 50'086 · 33'221 · 39'015 | 39'015 | 237 m² | 9.25 Mio. | Julian 9 bis 13 Mio. |
+| Mutschellenstrasse 49 | Kreis 2, W45 | 32'484 · 11'377 · 20'139 | 20'139 | 259 m² | 5.22 Mio. | Tim 5.4 Mio. |
+| Schöneggstrasse 18 | Langstrasse, QU | 30'021 · 29'213 · 32'864 | 30'021 | 102 m² | 3.06 Mio. | Tim 4.1 Mio. (zählt nicht) |

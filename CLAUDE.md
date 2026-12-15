@@ -278,6 +278,16 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     und Fläche; das Höchste zählt, als Risiko steht «Haus besichtigen»
     (Grösse und Zustand stecken im Median nicht). Häuser mit Gewerbe
     (1040) nicht. Kehlhofstrasse 22, Maur: vorher nur Neubau.
+    Ganze Liegenschaften in der Stadt Zürich (15. Dezember, Julian zur
+    Langstrasse 191: «viel zu tief, müsste so zwischen 9 und 13 Mio.
+    sein»; CALC 4.82 Mio. aus Fläche und Miete): zum Bestand zählt auch
+    Grundstück × Medianpreis ganzer Liegenschaften je m² Grundstück der
+    Statistik Stadt Zürich (LIMA, od5141; `public/liegenschaften-zh.json`,
+    Ablauf «Preise»), nach Zone, im Quartier, sonst im Kreis, sonst in der
+    Stadt (ab 5 Verkäufen in drei Jahren), der mittlere der drei Jahre.
+    Langstrasse 191 9.25 Mio.; geprüft an Tims Urteilen: Mutschellenstrasse
+    49 5.22 Mio. (Tim 5.4), Schöneggstrasse 18 3.06 Mio. (unter Tims 4.1,
+    zählt nicht). `liegenschaften.test.ts`.
     Die Boni rechnen in der Formel mit (Julian: «unsere Formel dann auch
     anpassen mit den anderen, da muss auch das rein»): wo die Bauordnung
     gelesen ist und die Zone ihn kennt, zählt der Familienbonus von selbst

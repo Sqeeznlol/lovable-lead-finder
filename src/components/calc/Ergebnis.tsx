@@ -207,7 +207,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort }: {
     ),
     bestand: (
       <div key="bestand" className={TAFEL}>
-        {kopf('bestand', h?.haeuser ? `Wert der ${h.haeuser} Häuser` : 'Wert des Hauses', h?.haeuser ? 'je Haus der höchste Wert' : h?.wertArt === 'vergleich' ? `zum Preis der Einfamilienhäuser in ${h.vergleichOrt}` : h?.wertArt === 'flaeche' ? 'nach seiner Fläche, mehr als die Mieten hergeben' : h ? 'mit den heutigen Mieten' : null)}
+        {kopf('bestand', h?.haeuser ? `Wert der ${h.haeuser} Häuser` : 'Wert des Hauses', h?.haeuser ? 'je Haus der höchste Wert' : h?.wertArt === 'liegenschaft' ? 'wie ganze Liegenschaften hier gehandelt werden' : h?.wertArt === 'vergleich' ? `zum Preis der Einfamilienhäuser in ${h.vergleichOrt}` : h?.wertArt === 'flaeche' ? 'nach seiner Fläche, mehr als die Mieten hergeben' : h ? 'mit den heutigen Mieten' : null)}
         {h ? (
           <>
             <dl className="mt-3 space-y-1.5 border-t pt-3 text-sm">
@@ -218,7 +218,13 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort }: {
               {h.mieteHeute != null && <Zeile titel="Miete je m² und Monat" wert={`CHF ${de(h.mieteHeute, 2)}`} />}
               <Zeile titel="Mietertrag im Jahr" wert={chf(h.ertragHeute)} />
               {/* Der Wert steht oben: hier der Weg dahin, und der andere Wert nur als Vergleich (sonst stünde er zweimal da). */}
-              {h.wertArt === 'vergleich' && h.wertVergleich != null ? (
+              {h.wertArt === 'liegenschaft' && h.wertLiegenschaft != null && h.liegenschaftJeM2 != null ? (
+                <>
+                  <Zeile titel={`Ganze Liegenschaften, ${m2(s.flaeche)} Grundstück zu CHF ${de(h.liegenschaftJeM2)} je m²`} wert={chf(h.wertLiegenschaft)} />
+                  <Zeile titel={`Zum Vergleich mit den Mieten, ${de(annahmen.rendite * 100, 1)} % Rendite`} wert={chf(h.wertMiete)} />
+                  {h.wertFlaeche != null && h.jeM2 != null && <Zeile titel={`Zum Vergleich nach Fläche, CHF ${de(h.jeM2)} je m²`} wert={chf(h.wertFlaeche)} />}
+                </>
+              ) : h.wertArt === 'vergleich' && h.wertVergleich != null ? (
                 <>
                   <Zeile titel={`Einfamilienhäuser in ${h.vergleichOrt}, Median, amtlich`} wert={chf(h.wertVergleich)} />
                   <Zeile titel={`Zum Vergleich mit den Mieten, ${de(annahmen.rendite * 100, 1)} % Rendite`} wert={chf(h.wertMiete)} />
@@ -241,6 +247,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort }: {
                 <Zeile titel={`Neu vermietet, CHF ${de(h.marktmiete, 2)} aus ${h.vergleiche} ${h.vergleiche === 1 ? 'Inserat' : 'Inseraten'}`} wert={chf(h.wertMarkt)} />
               )}
             </dl>
+            {h.wertArt === 'liegenschaft' && h.liegenschaftText && <p className="mt-2 text-xs text-muted-foreground">{h.liegenschaftText}.</p>}
             <p className="mt-2 text-xs text-muted-foreground">Miete: {h.mieteQuelle}.</p>
           </>
         ) : (
@@ -270,7 +277,9 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort }: {
           Kaufpreisempfehlung <span className="font-semibold">{betrag(b.empfehlung)}</span>.{' '}
           <span className="text-muted-foreground">
             {b.massgebend === 'bestand'
-              ? b.bestand?.wertArt === 'vergleich'
+              ? b.bestand?.wertArt === 'liegenschaft' && b.bestand.liegenschaftJeM2 != null
+                ? <>Massgebend ist das Haus, wie ganze Liegenschaften hier gehandelt werden: {m2(b.studie.flaeche)} Grundstück zu CHF {de(b.bestand.liegenschaftJeM2)} je m² sind {chf(b.wert!)}.</>
+                : b.bestand?.wertArt === 'vergleich'
                 ? <>Massgebend ist das Haus, wie es dasteht: Einfamilienhäuser in {b.bestand.vergleichOrt} gehen im Median für {chf(b.wert!)} weg, mehr als das Land für einen Neubau hergibt.</>
                 : b.bestand?.wertArt === 'flaeche'
                 ? <>Massgebend ist der Bestand nach seiner Fläche: {m2(b.bestand.flaeche!)} zu CHF {de(b.bestand.jeM2!)} sind {chf(b.wert!)}, mehr als die Mieten hergeben.</>

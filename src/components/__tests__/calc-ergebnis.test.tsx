@@ -150,6 +150,17 @@ describe('CALC: das Ergebnis', () => {
     expect(link.closest('li')!.textContent).toMatch(/^3 Baugesuche im Umkreis von 300 m in zwölf Monaten/);
   });
 
+  it('bestimmt der Preis ganzer Liegenschaften den Wert, sagt der Satz oben woher (Langstrasse 191)', () => {
+    const whg = [73, 73, 70, 65, 73].map((f, i) => ({ id: `l-${i}`, nr: String(i), geschoss: `${i === 4 ? 1 : i < 2 ? i + 2 : 4}. Stock`, zimmer: 3, flaeche: f }));
+    const e: CalcEingabe = { ...neubrunnen, umfeld: { gemeinde: 'Zürich', liegenschaft: { jeM2: 39015, zone: 'QU', text: 'Ganze Liegenschaften in der Quartiererhaltungszone im Quartier Gewerbeschule' } },
+      annahmen: { ...neubrunnen.annahmen, erloes: 21_000 },
+      grundlage: { ...neubrunnen.grundlage, flaeche: 237, bebaubarM2: 32, zone: { ...w4, gemeinde: 'Zürich', abkuerzung: 'QI/4c', az: null },
+        gebaeude: [{ grundflaeche: 120, geschosse: 7, baujahr: 1911, wohnungen: 5, kategorie: 1030, wohnungsliste: whg }] } };
+    const t = zeigen(e).container.textContent!;
+    expect(t).toContain("Massgebend ist das Haus, wie ganze Liegenschaften hier gehandelt werden: 237 m² Grundstück zu CHF 39'015 je m² sind CHF 9.25 Mio.");
+    expect(t).toContain("Ganze Liegenschaften, 237 m² Grundstück zu CHF 39'015 je m²");
+  });
+
   it('ein Haus mit zwei Wohnungen steht mit seinem Wert, wie es dasteht (Kehlhofstrasse 22, Maur)', () => {
     const whg = [{ id: 'k-0', nr: '0', geschoss: '1. Stock', zimmer: 3, flaeche: 75 }, { id: 'k-1', nr: '1', geschoss: '2. Stock', zimmer: 3, flaeche: 69 }];
     const e: CalcEingabe = { ...neubrunnen, umfeld: { gemeinde: 'Maur', efh: { m: 2_420_000 } },

@@ -21,6 +21,7 @@ import { ERLOES_AMTLICH } from '@/lib/erloes-daten';
 import { ERLOES_ANGABEN } from '@/lib/erloes-angaben';
 import { angabePruefen, erloesHerleiten, quartierLaden, reihenLaden } from '@/lib/preis-herleitung';
 import { entwurfLoeschen, entwurfSpeichern, schritt, type Kalkulation } from '@/lib/calc-ablauf';
+import { liegenschaftenLaden, liegenschaftUmfeld } from '@/lib/liegenschaften';
 import { adressen, gebaeudeFrisch, leadLaden, nachbarnLaden, objektLaden, portalLinks, umfeldLaden, type Adresse } from '@/lib/calc-daten';
 import { chf } from '@/lib/machbarkeit';
 import { bzoArealMin, bzoFuer, bzoZone } from '@/lib/bzo';
@@ -162,6 +163,8 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
     queryFn: () => quartierLaden(objekt.data!.punkt[0], objekt.data!.punkt[1]),
     enabled: bfsObjekt === '261', staleTime: Infinity, retry: 0,
   });
+  // Was ganze Liegenschaften in der Stadt Zürich kosten (15. Dezember, Langstrasse 191).
+  const liegenschaften = useQuery({ queryKey: ['liegenschaften-zh'], queryFn: liegenschaftenLaden, staleTime: Infinity, enabled: bfsObjekt === '261' });
   useEffect(() => {
     if (!objekt.data || reihen.isLoading || (bfsObjekt === '261' && quartier.isLoading)) return;
     // Wer den Preis selbst gesetzt hat (von Hand, aus Inseraten, aus dem Landpreis), behält ihn.
@@ -219,11 +222,11 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
       grundlage: { flaeche: o.flaeche, bauzoneM2: o.bauzoneM2, bebaubarM2: o.grundlage?.umriss_da ? o.grundlage.bebaubar_m2 : null,
         zone: o.zone, gebaeude: o.gebaeude, bestandQuelle: o.bestandQuelle, registerVollstaendig: o.registerDa },
       umfeld: { gemeinde: o.preise?.name ?? o.gemeinde, land: o.preise?.land ?? null, stwe: o.preise?.stwe ?? null, efh: o.preise?.efh ?? null,
-        denkmal: o.denkmal, isos: o.isos, ...(umfeld.data ?? {}) },
+        denkmal: o.denkmal, isos: o.isos, ...(umfeld.data ?? {}), liegenschaft: liegenschaftUmfeld(liegenschaften.data, quartier.data, o.zone?.abkuerzung) },
       projekt: o.projekt,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- altOrt hängt nur an alt und entwurf
-  }, [alt, entwurf, objekt.data, umfeld.data, frisch.data]);
+  }, [alt, entwurf, objekt.data, umfeld.data, frisch.data, liegenschaften.data, quartier.data]);
 
   // Ein anderer Grenzabstand: die bebaubare Fläche rechnet die Datenbank am Umriss neu.
   const huelle = useQuery({

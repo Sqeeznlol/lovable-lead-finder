@@ -69,6 +69,9 @@ jobs:
           curl -sSfL --retry 4 -o /tmp/gwr.zip "https://public.madd.bfs.admin.ch/zh.zip"
           mkdir -p /tmp/gwr && unzip -q -o /tmp/gwr.zip gebaeude_batiment_edificio.csv wohnung_logement_abitazione.csv -d /tmp/gwr
           python3 -I tools/preise_reihen.py /tmp/p /tmp/gwr public/preise-reihen.json | tee -a "$GITHUB_STEP_SUMMARY"
+          # Ganze Liegenschaften je m² Grundstück, Stadt Zürich (15. Dezember, Langstrasse 191: tools/liegenschaften_zh.py).
+          curl -sSfL --retry 4 -o /tmp/p/stzh_5141.csv "https://data.stadt-zuerich.ch/dataset/bau_hae_lima_preise_anzahl_hae_art_gebiet_bzo_jahr_od5141/download/BAU514OD5141.csv"
+          python3 -I tools/liegenschaften_zh.py /tmp/p/stzh_5141.csv public/liegenschaften-zh.json | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Aurora braucht dieselben Preise für die Machbarkeitsstudie: was
       # nach der Rechnung für das Land bleibt, steht dort neben dem, was
@@ -77,10 +80,10 @@ jobs:
         run: |
           set -euo pipefail
           cp akquise/public/preise.json public/preise.json
-          if git diff --quiet -- public/preise.json public/preise-reihen.json; then echo "Webseite: unverändert." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          if git diff --quiet -- public/preise.json public/preise-reihen.json public/liegenschaften-zh.json; then echo "Webseite: unverändert." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add public/preise.json public/preise-reihen.json
+          git add public/preise.json public/preise-reihen.json public/liegenschaften-zh.json
           git commit -q -m "Preise je Gemeinde aufgefrischt (Ablauf Preise)"
           git push -q origin HEAD:main
           echo "Webseite: geschrieben und gepusht." >> "$GITHUB_STEP_SUMMARY"

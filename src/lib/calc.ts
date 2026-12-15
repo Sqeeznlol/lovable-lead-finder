@@ -30,6 +30,7 @@ import type { Spalten, VerlaufZeile } from '@/lib/preis-herleitung';
 import { projektMix, projektSatz, projektZaehlt, type Projekt, type ProjektStatus } from '@/lib/bauprojekt';
 import { bmzNachKanton, bzoAbgleich, bzoArealMin, bzoFuer, bzoHoechstens, bzoZone } from '@/lib/bzo';
 import type { OerebRecht, OerebVorschrift } from '@/lib/oereb';
+import { zoneSpalte } from '@/lib/liegenschaften';
 
 export interface CalcAnnahmen extends Annahmen {
   /** Bruttorendite, zu der ein Käufer ein Mehrfamilienhaus kauft (0 bis 1). */
@@ -437,6 +438,11 @@ export interface Umfeld {
   /** Eigentumswohnungen und Einfamilienhäuser in der Gemeinde, CHF je Objekt (amtlich, nur ZH). */
   stwe?: Preis | null;
   efh?: Preis | null;
+  /**
+   * Stadt Zürich: was ganze Liegenschaften dieser Zone je m² Grundstück kosten (Statistik Stadt Zürich, LIMA;
+   * lib/liegenschaften). zone ist die Spalte der Statistik: ein Nachbar in einer anderen Zone rechnet ohne.
+   */
+  liegenschaft?: { jeM2: number; zone: string; text: string } | null;
   denkmal?: boolean;
   isos?: boolean;
   /** Einträge im Kataster der belasteten Standorte. */
@@ -575,7 +581,14 @@ export interface Bestand {
   /** CHF je m² vermietbare Fläche, für den Flächenwert. */
   jeM2: number | null;
   /** Welcher zählt. vergleich: Median der Einfamilienhäuser der Gemeinde, für Häuser mit ein oder zwei Wohnungen. */
-  wertArt: 'miete' | 'flaeche' | 'vergleich';
+  wertArt: 'miete' | 'flaeche' | 'vergleich' | 'liegenschaft';
+  /**
+   * Stadt Zürich: Grundstück × Preis ganzer Liegenschaften je m² Grundstück (15. Dezember, Julian zur Langstrasse 191:
+   * «viel zu tief, müsste so zwischen 9 und 13 Mio. sein»). Fehlt in Entwürfen von vorher.
+   */
+  wertLiegenschaft?: number | null;
+  liegenschaftJeM2?: number | null;
+  liegenschaftText?: string | null;
   /**
    * Was Einfamilienhäuser in der Gemeinde kosten (Median, amtlich, nur ZH), für ein Haus mit ein oder zwei Wohnungen:
    * der Wert, wie es dasteht (15. Dezember, Julian: «gibt ja Objekte, die können wir nicht neu bauen, was der Wert
@@ -699,7 +712,7 @@ export function bestandSumme(teile: Bestand[]): Bestand {
     mieteQuelle: [...new Set(teile.map(b => b.mieteQuelle))].join('; '),
     ertragHeute, wert: summe(b => b.wert), wertMiete: summe(b => b.wertMiete),
     // Der Flächenwert gilt je Haus (Baujahr, Lage): als Summe steht nur, was je Haus zählt.
-    wertFlaeche: null, jeM2: null, wertArt: 'miete', wertVergleich: null, vergleichOrt: null,
+    wertFlaeche: null, jeM2: null, wertArt: 'miete', wertVergleich: null, vergleichOrt: null, wertLiegenschaft: null, liegenschaftJeM2: null, liegenschaftText: null,
     ertragMarkt: markt ? summe(b => b.ertragMarkt) : null, wertMarkt: markt ? summe(b => b.wertMarkt) : null,
   };
 }
@@ -976,9 +989,15 @@ export function bewerten(e: CalcEingabe): Bewertung {
   // Höchste zählt. Häuser mit Gewerbe nicht: deren Wert kommt aus den Mieten.
   const klein = wohnungen != null && wohnungen <= 2 && !gemischt1040 && g.gebaeude.every(x => x.kategorie == null || x.kategorie < 1040);
   const wertVergleich = klein && pos(u.efh?.m) ? u.efh!.m : null;
+  // Stadt Zürich: so werden ganze Häuser dieser Zone gehandelt, je m² Grundstück (Langstrasse 191: 237 m² zu CHF
+  // 39'015 sind 9.25 Mio., Julian erwartete 9 bis 13; CALC rechnete 5.36 Mio. aus der Fläche). Nur mit Haus darauf,
+  // nur in der Zone, für die der Preis gilt.
+  const lg = u.liegenschaft;
+  const wertLiegenschaft = inStadtZuerich(e) && lg && pos(lg.jeM2) && flaeche > 0 && g.gebaeude.length > 0 && zoneSpalte(g.zone?.abkuerzung) === lg.zone
+    ? flaeche * lg.jeM2 : null;
   let bestand: Bestand | null = null;
   if (e.bestandFest !== undefined) bestand = e.bestandFest;
-  else if ((vermietet || klein) && ertragHeute && pos(a.rendite)) {
+  else if ((vermietet || klein || wertLiegenschaft != null) && ertragHeute && pos(a.rendite)) {
     const marktmiete = median(vergleiche.map(v => v.miete / v.flaeche));
     const ertragMarkt = marktmiete && flaecheB ? flaecheB * marktmiete * 12 : null;
     const eingabeZahl = spiegel.filter(z => z.quelle === 'eingabe').length;
@@ -999,9 +1018,11 @@ export function bewerten(e: CalcEingabe): Bewertung {
       mieteQuelle: art === 'ertrag' ? 'Mietertrag laut Eingabe'
         : art === 'spiegel' ? `${eingabeZahl} von ${spiegel.length} Wohnungen laut Eingabe${eingabeZahl < spiegel.length ? `, die übrigen mit ${mieteHand ? 'der eingegebenen Miete je m²' : statistik!.text}` : ''}${gemischt ? `; Gewerbe (${de(Math.round(flaecheB! - flaecheRegister!))} m²) mit ${mieteHand ? 'der eingegebenen Miete je m²' : statistik!.text}` : ''}`
         : art === 'hand' ? 'Miete laut Eingabe' : statistik!.text,
-      ertragHeute, wert: Math.max(wertMiete, wertFlaeche ?? 0, wertVergleich ?? 0), wertMiete, wertFlaeche, jeM2,
-      wertArt: wertVergleich != null && wertVergleich > Math.max(wertMiete, wertFlaeche ?? 0) ? 'vergleich'
+      ertragHeute, wert: Math.max(wertMiete, wertFlaeche ?? 0, wertVergleich ?? 0, wertLiegenschaft ?? 0), wertMiete, wertFlaeche, jeM2,
+      wertArt: wertLiegenschaft != null && wertLiegenschaft > Math.max(wertMiete, wertFlaeche ?? 0, wertVergleich ?? 0) ? 'liegenschaft'
+        : wertVergleich != null && wertVergleich > Math.max(wertMiete, wertFlaeche ?? 0) ? 'vergleich'
         : wertFlaeche != null && wertFlaeche > wertMiete ? 'flaeche' : 'miete',
+      wertLiegenschaft, liegenschaftJeM2: wertLiegenschaft != null ? lg!.jeM2 : null, liegenschaftText: wertLiegenschaft != null ? lg!.text : null,
       wertVergleich, vergleichOrt: wertVergleich != null ? ort : null, marktmiete, vergleiche: vergleiche.length,
       ertragMarkt, wertMarkt: ertragMarkt ? ertragMarkt / a.rendite : null,
     };
@@ -1248,13 +1269,15 @@ export function bewerten(e: CalcEingabe): Bewertung {
     if (bestand.marktmiete && bestand.mieteHeute && bestand.marktmiete > bestand.mieteHeute * 1.1 && bestand.wertMarkt) {
       chancen.push(`Die Inserate liegen ${prozent(bestand.marktmiete / bestand.mieteHeute - 1)} % über der heutigen Miete: neu vermietet wäre das Haus ${chf(bestand.wertMarkt)} wert.`);
     }
-    if (bestand.wertArt === 'vergleich') {
+    if (bestand.wertArt === 'liegenschaft') {
+      risiken.push(`Der Wert des Hauses ist der Preis, zu dem ganze Liegenschaften hier gehandelt werden (${bestand.liegenschaftText}). Zustand, Mieten und Ausbau dieses Hauses stecken darin nicht: Mieterspiegel verlangen, Haus besichtigen.`);
+    } else if (bestand.wertArt === 'vergleich') {
       risiken.push(`Der Wert des Hauses ist der Median der Einfamilienhäuser in ${ort} (amtlich): Grösse, Zustand und Baujahr dieses Hauses sind nicht berücksichtigt. Haus besichtigen.`);
     } else if (bestand.mieteArt === 'statistik') risiken.push(`Die heutige Miete ist nicht bekannt: gerechnet mit dem ${bestand.mieteQuelle}. Mieterspiegel verlangen.`);
     if ((bestand.wohnungen ?? 0) >= 3) risiken.push(`${bestand.wohnungen} Wohnungen ${bestand.haeuser ? `in ${bestand.haeuser} Häusern` : 'im Haus'}: Kündigungen und Erstreckungen brauchen Zeit.`);
   }
   if (wN != null && wB != null) {
-    const wie = bestand?.wertArt === 'flaeche' ? 'nach seiner Fläche' : bestand?.wertArt === 'vergleich' ? `zum Preis der Einfamilienhäuser in ${ort}` : 'mit den heutigen Mieten';
+    const wie = bestand?.wertArt === 'liegenschaft' ? 'zum Preis ganzer Liegenschaften' : bestand?.wertArt === 'flaeche' ? 'nach seiner Fläche' : bestand?.wertArt === 'vergleich' ? `zum Preis der Einfamilienhäuser in ${ort}` : 'mit den heutigen Mieten';
     if (wN > wB) chancen.push(`Als Bauland ist die Liegenschaft ${chf(wN - wB)} mehr wert als ${wie}.`);
     else risiken.push(`${wie[0].toUpperCase()}${wie.slice(1)} ist das Haus ${chf(wB - wN)} mehr wert als das Land: ein Abbruch lohnt sich nicht.`);
   }
