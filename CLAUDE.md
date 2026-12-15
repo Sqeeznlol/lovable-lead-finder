@@ -373,7 +373,16 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     Abstand, Adresse, Beschreibung und Publikation im Amtsblatt (Seite und
     PDF; nach dem Ablauf der Hinweis auf die Gemeinde). Dieselbe Auswahl wie
     die Zählung (`baugesuche_umkreis_liste`, nur für Angemeldete, ohne
-    Bauherrschaft; `calc-baugesuche-umkreis.test.tsx`).
+    Bauherrschaft; `calc-baugesuche-umkreis.test.tsx`). Dazu steht in jeder
+    Zeile der Wortlaut der Ausschreibung (Bauvorhaben, Ort, Kataster und
+    Zone, Projektverfasser nur als Firma, Ausnahmen, Planauflage, Frist),
+    und «PDF der Ausschreibung hier zeigen» öffnet das PDF in der Seite
+    (Julian: «füg die direkt ein»). Beides über `api/amtsblatt.js` bei
+    Vercel: das Amtsblatt erlaubt keinen Abruf aus dem Browser und kein
+    Einbetten (nachgesehen 15. Dezember); die Funktion holt nur Kennungen
+    der Amtsblätter der Kantone, nie fremde Adressen. Die Funktionen bei
+    Supabase lassen sich seit dem 15. November nicht ausliefern («Invalid
+    access token» im Ablauf «Funktionen ausliefern»).
     Was die Gegenprüfung an der 6425 fand, gilt als Regel: ein Projekt auf
     der Nachbarparzelle steht als Risiko da (ein Gesuch, eine Tiefgarage)
     und rechnet angekreuzt mit seiner eigenen Wohnfläche; der
