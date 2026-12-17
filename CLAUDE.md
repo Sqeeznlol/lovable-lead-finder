@@ -74,6 +74,13 @@ Die Anzeigen werben ohne Telefonnummer (25. November, Julian: «korrekt ohne
 Nummer»): Leads kommen nur über das Formular; Bauraum hat keine eigene
 Nummer, die von Studer gehört nicht in diese Anzeigen.
 
+Sofort-Meldung bei neuem Lead (17. Dezember, Julian: «Ja» zum Alarm per
+SMS): `lead_alarm_holen` gibt der Funktion `/api/lead-alarm` im Zweig
+`akquise` die neuen Leads der letzten 30 Minuten heraus, jeden einmal
+(`anfrage.alarm_am`), nur Art, Webseite, Gemeinde, Kanton, Priorität und
+Quelle. Zugang nur mit dem Schlüssel, der bei Vercel steht; hier steht sein
+Prüfwert (`20261217160000_lead_alarm.sql`).
+
 Vor dem Anruf eines Leads (1. Dezember, Julian zum Lead aus Sempach:
 «Vorbereitung PDF für David ... ist es ein Haus, Wohnung etc.»): in der
 Lead-Ansicht «Vorbereitung für den Anruf (PDF)». Oben Kurzfassung (wer,
