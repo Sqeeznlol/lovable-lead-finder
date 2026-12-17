@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Auswahl } from '@/components/Auswahl';
 import { supabase } from '@/integrations/supabase/client';
 import { adressVorschlaege, parzelleAmPunkt, type ParzellenAuskunft, type Vorschlag } from '@/lib/ortsabfrage';
+import { leadMelden } from '@/lib/lead-alarm';
 
 /**
  * Die öffentlichen Seiten: Bewertung, Potenzialcheck, Investor.
@@ -108,6 +109,7 @@ export default function Anfrage({ art }: { art: Art }) {
       adresse: f.adresse.trim() || null, egrid: auskunft?.egrid ?? null, nachricht: f.nachricht.trim() || null,
       angaben, einwilligung: ja,
     });
+    if (!error) leadMelden();
     setZustand(error ? 'fehler' : 'fertig');
   };
 
