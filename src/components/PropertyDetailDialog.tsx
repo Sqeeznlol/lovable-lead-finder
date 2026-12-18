@@ -212,8 +212,9 @@ export function PropertyDetailDialog({ id, onClose }: Props) {
                     rechts eingetragene Nummer. Ohne Nummer hilft «Tel.search» unter
                     «Weitere Quellen» sie zu finden. */}
                 {data.owner_phone && (
-                  <a className={KNOPF} href={telLink(data.owner_phone)}>
-                    <Phone className="h-4 w-4" /> {data.owner_name ? `${data.owner_name} anrufen` : 'Anrufen'}
+                  <a className={`${KNOPF} min-w-0 max-w-full`} href={telLink(data.owner_phone)}>
+                    {/* Ein langer Name ragte auf 390 px über den Rand (h-11, kein Umbruch). */}
+                    <Phone className="h-4 w-4 shrink-0" /> <span className="truncate">{data.owner_name ? `${data.owner_name} anrufen` : 'Anrufen'}</span>
                   </a>
                 )}
               </div>
