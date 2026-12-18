@@ -111,8 +111,10 @@ type Weg = keyof typeof WEG_TITEL;
  *   5. Die Bauordnung: was gelesen ist, welcher Bonus gerechnet ist, was sie zulässt.
  *   6. Chancen und Risiken; aufklappbar die Herleitung des Verkaufspreises und die Herkunft.
  */
-export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort }: {
+export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort, unterSatz }: {
   b: Bewertung; annahmen: CalcAnnahmen; onErloes?: (erloes: number, quelle: ErloesQuelle) => void;
+  /** Was direkt unter den Satz mit dem Preis gehört: im Entwurf «Für das Angebot» und «Zur Prüfung einreichen» (roter Faden, Paket 5). */
+  unterSatz?: ReactNode;
   onAngebot?: (egrid: string, an: boolean) => void;
   /** Wo die Adresse liegt: dann stehen unter den Chancen die Baugesuche im Umkreis selbst, nicht nur ihre Zahl. */
   ort?: { punkt: [number, number] | null; kanton: string | null } | null;
@@ -299,6 +301,7 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort }: {
           </span>
         </p>
       )}
+      {unterSatz}
 
       {/* Der grösste Hebel gleich unter dem Preis: womit gerechnet ist und was der Markt sagt. Nur, wenn das
           Verkaufen den Preis bestimmt: sonst lenkt der Hinweis vom Weg ab, der zählt. */}

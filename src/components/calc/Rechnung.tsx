@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, Loader2, Plus, Search, X } from 'lucide-react';
 import { FELD, KNOPF, KNOPF_HAUPT, KNOPF_LEISE, LISTE } from '@/components/rahmen';
 import { Zahl } from '@/components/Machbarkeit';
 import { Bemerkungen } from '@/components/calc/Bemerkungen';
 import { Ergebnis, Objektkopf } from '@/components/calc/Ergebnis';
+import { annahmenKurz, bestandKurz, einreichenGesperrt, nachbarnKurz, zoneKurz } from '@/lib/calc-entwurf';
 import { useName } from '@/components/calc/name';
 import { Empfaenger } from '@/components/calc/Empfaenger';
 import { GutachtenTafel } from '@/components/calc/GutachtenTafel';
@@ -68,6 +69,24 @@ function Offen({ titel, wert, einheit, setWert, platz }: { titel: string; wert: 
         <span className="shrink-0 text-sm text-muted-foreground">{einheit}</span>
       </span>
     </label>
+  );
+}
+
+/**
+ * Eine Tafel des Entwurfs, eingeklappt mit ihrer Zusammenfassung in einer Zeile (roter Faden, Paket 5):
+ * vorher standen Nachbarn, Annahmen, Bestand und Zone offen untereinander, und «Zur Prüfung einreichen»
+ * kam erst nach rund dreissig Feldern.
+ */
+function Klappe({ titel, kurz, offen, children }: { titel: string; kurz: string; offen?: boolean; children: ReactNode }) {
+  return (
+    <details className="group border-t pt-1" open={offen || undefined}>
+      <summary className="flex min-h-12 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 [&::-webkit-details-marker]:hidden">
+        <h3 className="text-lg">{titel}</h3>
+        <span className="min-w-0 text-sm text-muted-foreground">{kurz}</span>
+        <span aria-hidden className="ml-auto self-center text-muted-foreground transition-transform group-open:rotate-90">›</span>
+      </summary>
+      <div className="space-y-3 pb-4 pt-2">{children}</div>
+    </details>
   );
 }
 
@@ -398,9 +417,12 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
     );
   }
 
+  // Ohne Ziffer rechnet kein Neubau: dann steht «Zone von Hand» offen, wie der Satz oben es verlangt.
+  const ohneZiffer = !(zone?.az || zone?.bmz);
+  const gesperrt = einreichenGesperrt({ laeuft, umfeldLaedt: umfeld.isLoading, nachbarnLaden: nachbarnOffen, empfehlung: b.empfehlung });
   const studieZiel = basis.kanton === 'ZH' ? studieWert({ egrid: basis.egrid, punkt: lage?.punkt }) : null;
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-28 sm:pb-0">
       <Objektkopf adresse={basis.adresse} parzelleNr={basis.parzelleNr} flaeche={basis.grundlage.flaeche} zone={zoneText} eigentuemer={basis.eigentuemer} gebaeude={basis.grundlage.gebaeude} projekt={basis.projekt}
         rechts={!entwurf && <button type="button" className={KNOPF} onClick={andere}><X className="h-4 w-4" /> Andere Adresse</button>} />
       {basis.luecken.length > 0 && <p className="text-sm text-destructive">{basis.luecken.join(' ')}</p>}
@@ -413,15 +435,43 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         </button>
       )}
 
-      <Ergebnis b={b} annahmen={annahmen} ort={lage} onErloes={erloesSetzen} onAngebot={(egrid, an) => setNachbarn(v => v.map(n => (n.egrid === egrid ? { ...n, angebot: an } : n)))} />
+      <Ergebnis b={b} annahmen={annahmen} ort={lage} onErloes={erloesSetzen} onAngebot={(egrid, an) => setNachbarn(v => v.map(n => (n.egrid === egrid ? { ...n, angebot: an } : n)))}
+        unterSatz={<>
+      <Empfaenger quelle={quelle} setQuelle={setQuelle} parzellen={parzellen} setParzellen={setParzellen} personen={personen} setPersonen={setPersonen} fehlt={empfaengerFehlt} />
 
-      <section className="space-y-3">
-        <div>
-          <h3 className="text-lg">Nachbarn dazunehmen</h3>
+      <section className="space-y-3 rounded-[3px] border bg-card p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="block space-y-1.5">
+            <span className={ETIKETT}>Eigentümer oder Lead</span>
+            <input value={kontakt} onChange={e => setKontakt(e.target.value)} placeholder="Frau Muster" className={`${FELD} w-full text-base`} />
+          </label>
+          <label className="block space-y-1.5">
+            <span className={ETIKETT}>Dein Name</span>
+            <input value={name} onChange={e => setName(e.target.value)} autoComplete="given-name" className={`${FELD} w-full text-base`} />
+          </label>
+        </div>
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" checked={test} onChange={e => setTest(e.target.checked)} className="h-5 w-5 accent-foreground" /> Testdaten
+        </label>
+        {fehler && <p className="text-sm text-destructive">{fehler}</p>}
+        {/* Auf dem Handy eine feste Fusszeile: der Knopf ist von jeder Tafel aus erreichbar, mit dem Grund, wenn er gesperrt ist. */}
+        <div data-einreichen className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-background px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 print:hidden">
+          <button type="button" className={`${KNOPF_HAUPT} shrink-0`} disabled={gesperrt != null} aria-describedby={gesperrt ? 'calc-einreichen-grund' : undefined} onClick={() => void speichern(true)}>Zur Prüfung einreichen</button>
+          {gesperrt && <p id="calc-einreichen-grund" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">{gesperrt.endsWith('…') && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}{gesperrt}</p>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={KNOPF} disabled={laeuft || umfeld.isLoading || nachbarnOffen} onClick={() => void speichern(false)}>Als Entwurf speichern</button>
+          {entwurf && <button type="button" className={KNOPF} disabled={laeuft} onClick={() => void verwerfen()}>Entwurf löschen</button>}
+        </div>
+        <p className="text-sm text-muted-foreground">Mit dem Einreichen läuft die Uhr: Phase 2 Preis festlegen, Phase 3 verschicken, beides in 24 Stunden.</p>
+      </section>
+        </>} />
+
+      <div>
+      <Klappe titel="Nachbarn dazunehmen" kurz={nachbarnKurz(nachbarn.length)} offen={nachbarn.length > 0}>
           <p className="text-sm text-muted-foreground">
             Angekreuzte Nachbarn rechnen mit dieser Parzelle als ein Projekt. Oben steht dann, welche Parzelle zu welchem Preis.
           </p>
-        </div>
         {!nachbarnAuf && (
           <button type="button" className={KNOPF} disabled={!basis.egrid} onClick={() => { setNachbarnAuf(true); if (nachbarListe.isError) void nachbarListe.refetch(); }}>Nachbarparzellen laden</button>
         )}
@@ -486,15 +536,12 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
             </p>
           </div>
         )}
-      </section>
+      </Klappe>
 
       {/* In Gruppen nach dem, wozu ein Wert gehört (2. Dezember, Julian: «was macht Sinn und was nicht»): vorher
           standen siebzehn Felder in einem Raster, die Rendite des Anlegers neben dem Grenzabstand. */}
-      <section className="space-y-4">
-        <div>
-          <h3 className="text-lg">Annahmen</h3>
+      <Klappe titel="Annahmen" kurz={annahmenKurz(annahmen, hand, erloesQuelle)}>
           <p className="text-sm text-muted-foreground">Erfahrungswerte, die du ändern kannst. Die Rechnung folgt sofort.</p>
-        </div>
         <div className="space-y-2">
           <p className="text-sm font-medium">Bauen</p>
           <div className={RASTER}>
@@ -576,7 +623,6 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
             Eigentumswohnungen in {basis.umfeld.gemeinde}: {wohnungText(basis.umfeld.stwe as Wert)} (amtlich). Die Rechnung verkauft {de(annahmen.wohnungM2)} m² für CHF {de(annahmen.erloes * annahmen.wohnungM2)}.
           </p>
         )}
-      </section>
 
       <div className="space-y-2 rounded-[3px] border bg-card p-4">
         <p className="font-medium">Was Wohnungen hier kosten</p>
@@ -605,12 +651,10 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
           )}
         </div>
       </div>
+      </Klappe>
 
-      <section className="space-y-3">
-        <div>
-          <h3 className="text-lg">Bestand und Mieten</h3>
+      <Klappe titel="Bestand und Mieten" kurz={bestandKurz(hand, !!gutachten, !!oereb)} offen={gutachtenLiest || !!gutachtenFehler}>
           <p className="text-sm text-muted-foreground">Was der Eigentümer sagt, geht jeder Annahme vor. Leer heisst: nicht bekannt.</p>
-        </div>
         <GutachtenTafel g={gutachten} oereb={oereb} flaecheCalc={eingabe?.grundlage.flaeche ?? null} oerebEntfernen={() => setOereb(null)} empfehlung={b.empfehlung} liest={gutachtenLiest} fehler={gutachtenFehler} laden={d => void gutachtenLaden(d)} entfernen={() => setGutachten(null)} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Offen titel="Mietertrag im Jahr, netto" wert={hand.mietertragJahr} einheit="CHF" setWert={n => vonHand({ mietertragJahr: n })} />
@@ -677,51 +721,21 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
             {marktmiete != null && <p className="text-sm">Median CHF {de(marktmiete, 2)} je m² und Monat</p>}
           </div>
         </div>
-      </section>
+      </Klappe>
 
-      <section className="space-y-3">
-        <div>
-          <h3 className="text-lg">Zone von Hand</h3>
+      <Klappe titel="Zone von Hand" kurz={zoneKurz(hand, ohneZiffer === false)} offen={ohneZiffer}>
           <p className="text-sm text-muted-foreground">
             {zone?.quelle === 'kanton' && !zone.az && !zone.bmz ? 'Der Zonenplan des Kantons nennt für diese Zone keine Ziffer (Quartiererhaltung, Kernzone). Was die Bauordnung erlaubt, hier eintragen.'
               : zone?.quelle === 'kanton' ? 'Der Zonenplan des Kantons ist gelesen. Nur ausfüllen, wenn die Bauordnung etwas anderes sagt.'
               : basis.kanton === 'ZH' ? 'Der Zonenplan des Kantons hat nicht geantwortet: gerechnet ist mit der eigenen Liste. Oben noch einmal fragen, oder Ziffer und Geschosse aus der Bauordnung eintragen.'
               : 'Für diesen Ort ist kein amtlicher Zonenplan angebunden. Ziffer und Geschosse stehen in der Bauordnung der Gemeinde.'}
           </p>
-        </div>
         <div className="grid grid-cols-2 gap-3 sm:max-w-md">
           <Offen titel="Ausnützungsziffer" wert={hand.az} einheit="" platz={zone?.az ? de(zone.az, 2) : 'z.B. 0.6'} setWert={n => vonHand({ az: n })} />
           <Offen titel="Vollgeschosse" wert={hand.vollgeschosse} einheit="" platz={zone?.vollgeschosse ? de(zone.vollgeschosse) : 'z.B. 3'} setWert={n => vonHand({ vollgeschosse: n })} />
         </div>
-      </section>
-
-      <Empfaenger quelle={quelle} setQuelle={setQuelle} parzellen={parzellen} setParzellen={setParzellen} personen={personen} setPersonen={setPersonen} fehlt={empfaengerFehlt} />
-
-      <section className="space-y-3 rounded-[3px] border bg-card p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block space-y-1.5">
-            <span className={ETIKETT}>Eigentümer oder Lead</span>
-            <input value={kontakt} onChange={e => setKontakt(e.target.value)} placeholder="Frau Muster" className={`${FELD} w-full text-base`} />
-          </label>
-          <label className="block space-y-1.5">
-            <span className={ETIKETT}>Dein Name</span>
-            <input value={name} onChange={e => setName(e.target.value)} autoComplete="given-name" className={`${FELD} w-full text-base`} />
-          </label>
-        </div>
-        <label className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" checked={test} onChange={e => setTest(e.target.checked)} className="h-5 w-5 accent-foreground" /> Testdaten
-        </label>
-        {fehler && <p className="text-sm text-destructive">{fehler}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={KNOPF_HAUPT} disabled={laeuft || umfeld.isLoading || nachbarnOffen || b.empfehlung == null} onClick={() => void speichern(true)}>Zur Prüfung einreichen</button>
-          <button type="button" className={KNOPF} disabled={laeuft || umfeld.isLoading || nachbarnOffen} onClick={() => void speichern(false)}>Als Entwurf speichern</button>
-          {entwurf && <button type="button" className={KNOPF} disabled={laeuft} onClick={() => void verwerfen()}>Entwurf löschen</button>}
-        </div>
-        {/* Ein Entwurf lädt Lage und Gelände nicht nach: gespeichert wird erst, wenn die Baukosten mit ihnen gerechnet sind. */}
-        {umfeld.isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Lage und Gelände werden noch geladen …</p>}
-        {!umfeld.isLoading && nachbarnOffen && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Die Nachbarparzellen werden noch nach einem Projekt abgesucht …</p>}
-        <p className="text-sm text-muted-foreground">Mit dem Einreichen läuft die Uhr: Phase 2 Preis festlegen, Phase 3 verschicken, beides in 24 Stunden.</p>
-      </section>
+      </Klappe>
+      </div>
 
       {/* Schon zum Entwurf lässt sich sagen, ob der Preis stimmt; die Datenbank misst gegen die gespeicherte Empfehlung. */}
       {entwurf && <Bemerkungen kalkulationId={entwurf.id} empfehlung={entwurf.empfehlung_chf} kanton={entwurf.kanton} gemeinde={entwurf.gemeinde} />}

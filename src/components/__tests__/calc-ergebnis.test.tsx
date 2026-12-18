@@ -173,3 +173,65 @@ describe('CALC: das Ergebnis', () => {
     expect(t).toContain('Wohnfläche heute144 m²');
   });
 });
+
+/**
+ * Roter Faden, Paket 5 (CALC Entwurf): oben der Satz mit dem Preis, direkt
+ * darunter «Für das Angebot» und «Zur Prüfung einreichen»; die Tafeln
+ * Nachbarn, Annahmen, Bestand und Zone eingeklappt mit einer Zeile; ist der
+ * Knopf gesperrt, steht der Grund daneben; auf dem Handy eine Fusszeile.
+ */
+describe('CALC: der Entwurf', async () => {
+  const { readFileSync } = await import('node:fs');
+  const entwurf = await import('@/lib/calc-entwurf');
+  const rechnung = readFileSync('src/components/calc/Rechnung.tsx', 'utf8');
+
+  it('was unter den Satz gehört, steht direkt nach dem Preis, vor den drei Wegen', () => {
+    render(<Ergebnis b={bewerten(neubrunnen)} annahmen={neubrunnen.annahmen} unterSatz={<button type="button">Zur Prüfung einreichen</button>} />);
+    const text = document.body.textContent!;
+    const satz = text.indexOf('Kaufpreisempfehlung');
+    const knopf = text.indexOf('Zur Prüfung einreichen');
+    expect(satz).toBeGreaterThanOrEqual(0);
+    expect(knopf).toBeGreaterThan(satz);
+    expect(knopf).toBeLessThan(text.indexOf('Drei Wege, der höchste zählt'));
+  });
+
+  it('in der Rechnung kommen Angebot und Einreichen vor jeder Tafel, die Tafeln eingeklappt', () => {
+    const an = (t: string) => rechnung.indexOf(t);
+    expect(an('unterSatz={<>')).toBeGreaterThan(0);
+    for (const t of ['<Empfaenger ', 'Zur Prüfung einreichen</button>']) {
+      expect(an(t)).toBeGreaterThan(an('unterSatz={<>'));
+      expect(an(t)).toBeLessThan(an('<Klappe titel="Nachbarn dazunehmen"'));
+    }
+    const reihe = ['Nachbarn dazunehmen', 'Annahmen', 'Bestand und Mieten', 'Zone von Hand'].map(t => an(`<Klappe titel="${t}"`));
+    expect(reihe.every(i => i > 0)).toBe(true);
+    expect([...reihe].sort((x, y) => x - y)).toEqual(reihe);
+    // Keine dieser Tafeln steht mehr offen als eigener Abschnitt.
+    expect(rechnung).not.toMatch(/<h3 className="text-lg">(Nachbarn dazunehmen|Annahmen|Bestand und Mieten|Zone von Hand)<\/h3>/);
+    // Der Knopf ist einmal da, auf dem Handy als feste Fusszeile, und gesperrt nur mit Grund.
+    expect(rechnung.split('Zur Prüfung einreichen</button>').length - 1).toBe(1);
+    expect(rechnung).toMatch(/fixed inset-x-0 bottom-0[^"]*sm:static/);
+    expect(rechnung).toContain('disabled={gesperrt != null}');
+    expect(rechnung).toContain('{gesperrt && <p id="calc-einreichen-grund"');
+  });
+
+  it('die Zeilen der eingeklappten Tafeln', () => {
+    expect(entwurf.annahmenKurz(CALC_ANNAHMEN, {}, { art: 'amtlich', text: '' })).toBe('Standard');
+    // Der Erlös des Orts ist keine Änderung, einer von Hand schon.
+    expect(entwurf.annahmenKurz({ ...CALC_ANNAHMEN, erloes: 12000 }, {}, { art: 'amtlich', text: '' })).toBe('Standard');
+    expect(entwurf.annahmenKurz({ ...CALC_ANNAHMEN, erloes: 12000, marge: 0.15 }, {}, { art: 'hand', text: '' })).toBe('2 geändert');
+    expect(entwurf.nachbarnKurz(0)).toBe('keine dazugenommen');
+    expect(entwurf.nachbarnKurz(2)).toBe('2 Parzellen dazugenommen');
+    expect(entwurf.bestandKurz({}, false, false)).toBe('nichts eingetragen');
+    expect(entwurf.bestandKurz({ mietertragJahr: 80000 }, true, false)).toBe('Gutachten, Mietertrag');
+    expect(entwurf.zoneKurz({}, false)).toBe('keine Ziffer: bitte eintragen');
+    expect(entwurf.zoneKurz({ az: 0.6 }, true)).toBe('von Hand eingetragen');
+  });
+
+  it('ein gesperrter Knopf nennt seinen Grund', () => {
+    const z = { laeuft: false, umfeldLaedt: false, nachbarnLaden: false, empfehlung: 1_000_000 };
+    expect(entwurf.einreichenGesperrt(z)).toBeNull();
+    expect(entwurf.einreichenGesperrt({ ...z, umfeldLaedt: true })).toBe('Lage und Gelände werden noch geladen …');
+    expect(entwurf.einreichenGesperrt({ ...z, nachbarnLaden: true })).toMatch(/Nachbarparzellen/);
+    expect(entwurf.einreichenGesperrt({ ...z, empfehlung: null })).toMatch(/^Noch keine Kaufpreisempfehlung/);
+  });
+});
