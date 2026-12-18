@@ -43,9 +43,9 @@ describe('Reiter «Auitekt»', () => {
     expect(await screen.findByText(/Keine Adresse gefunden/, {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
-  it('steht in der Navigation unter «Der Weg», nach CALC, und «Reiter prüfen» öffnet ihn', () => {
+  it('steht in der Navigation unter «Rechnen», nach CALC, und «Reiter prüfen» öffnet ihn', () => {
     const index = readFileSync('src/pages/Index.tsx', 'utf8');
-    expect(index).toMatch(/\{ id: 'calc', label: 'Calc You Later'[^\n]*\n[^\n]*\n\s*\{ id: 'auitekt', label: 'Auitekt'/);
+    expect(readFileSync('src/lib/navigation.ts', 'utf8')).toMatch(/\{ id: 'rechnen', label: 'Rechnen'[^]*?\{ id: 'calc', label: 'Calc You Later'[^\n]*\n[^\n]*\n\s*\{ id: 'auitekt', label: 'Auitekt'/);
     expect(index).toContain("nachladen(() => import('@/components/architekt/AuitektStart'), 'AuitektStart')");
     expect(readFileSync('tools/reiter-pruefen.cjs', 'utf8')).toMatch(/const REITER = \[[^\]]*'auitekt'/);
   });

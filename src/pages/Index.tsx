@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { nachladen } from '@/lib/neue-fassung';
-import { Building2, X, Shield, Share, Plus, Map, Target, BarChart3, Gauge, HardHat, MoreHorizontal, Briefcase, LogOut, Orbit, CalendarDays, Inbox, Combine, Flame, Search, Calculator, FolderOpen } from 'lucide-react';
+import { Building2, X, Shield, Share, Plus, Map, Target, BarChart3, Gauge, HardHat, MoreHorizontal, Briefcase, LogOut, Orbit, CalendarDays, Inbox, Combine, Flame, Search, Calculator, FolderOpen, Box } from 'lucide-react';
+import { ALLE_ZIELE, HAUPTREITER, MEHR_ZIELE, hauptVon, istTab, zielVon, type HauptId, type Tab } from '@/lib/navigation';
 import { AuitektSymbol } from '@/components/architekt/AuitektSymbol';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { KontoMenu } from '@/components/KontoMenu';
@@ -47,82 +48,57 @@ import { Auffang } from '@/components/Auffang';
 import { useAuth } from '@/hooks/use-auth';
 import { usePlatform } from '@/hooks/use-platform';
 
-// Jeder Bereich ist eine Adresse: /zentrale, /baugesuche ... ("/" ist
-// das Cockpit). So führt "Zurück" im Browser in den vorigen Bereich.
-const TABS = ['cockpit', 'suche', 'leads', 'calc', 'auitekt', 'zentrale', 'baugesuche', 'leadlisten', 'wunsch', 'karte', 'arrondierung', 'gelegenheiten', 'auswertung', 'kalender', 'karte3d', 'admin'] as const;
 // Frühere Reiter, deren Links weiter gelten: «Nachbarschaft» steht seit dem
 // 22. November oben in «Arrondierung» (Julian: «mach Nachbarschaft und
 // Arrondierung zusammen»).
-const FRUEHER: Record<string, (typeof TABS)[number]> = { nachbarschaft: 'arrondierung' };
-type Tab = typeof TABS[number];
-const istTab = (x: string | undefined): x is Tab => !!x && (TABS as readonly string[]).includes(x);
+const FRUEHER: Record<string, Tab> = { nachbarschaft: 'arrondierung' };
 
 // Die Akquise mit ihren Reitern (Übersicht, Abfrage, Gebäudesuche,
 // Nummern, Pipedrive und die stillgelegten) ist seit dem 7. November ein
 // eigenes Programm, getrennt von dieser Webseite (src/App.tsx).
-type Eintrag = { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> };
+type Zeichen = React.ComponentType<{ className?: string }>;
+type Eintrag = { id: Tab; label: string; icon: Zeichen };
 
-// Geordnet nach dem Weg, nicht nach Technik (Julian, 22. November: «kein
-// roter Faden ... ein klarer Weg, der zeigt, wo man durch muss»): zuerst
-// der Weg vom Lead zum Angebot, dann wo man Grundstücke findet, dann die
-// Kunden, zuletzt Zahlen und Verwaltung.
-const gruppen: { titel: string; eintraege: Eintrag[] }[] = [
-  { titel: 'Der Weg', eintraege: [
-    // Was heute zu tun ist, mit dem Weg vom Lead zum Angebot.
-    { id: 'cockpit', label: 'Cockpit', icon: Gauge },
-    // Die Leads der Check-Seiten (20 Webseiten, eine Liste), mit Zahlen je Webseite.
-    { id: 'leads', label: 'Leads', icon: Inbox },
-    // Vom Lead zur Kaufpreisempfehlung und in einem Tag zum Angebot (16. November).
-    { id: 'calc', label: 'Calc You Later', icon: Calculator },
-    // Die Volumenstudie je Parzelle (18. Dezember, Julian: «wo finde ich auitekt»): vorher nur ein Knopf in CALC.
-    { id: 'auitekt', label: 'Auitekt', icon: AuitektSymbol },
-  ] },
-  { titel: 'Grundstücke finden', eintraege: [
-    // Ein Satz, eine Liste: «Alle W2 in Dietikon» (Julian, 16. November).
-    { id: 'suche', label: 'Suche', icon: Search },
-    { id: 'karte', label: 'Karte', icon: Map },
-    // Feste Ordner mit Parzellen nach einem Kriterium, zuerst über 3000 m² (19. November).
-    { id: 'wunsch', label: 'Parzellen nach Wunsch', icon: FolderOpen },
-    { id: 'gelegenheiten', label: 'Gelegenheiten', icon: Target },
-    { id: 'baugesuche', label: 'Baugesuche', icon: HardHat },
-    // Wohngebäude mit Öl oder Gas, bis 1980 gebaut, Deutschschweiz (Gebäuderegister).
-    { id: 'leadlisten', label: 'Lead-Listen', icon: Flame },
-  ] },
-  { titel: 'Kunden', eintraege: [
-    // Jedes Kundenvorhaben an einem Ort, von der Adressliste an.
-    { id: 'zentrale', label: 'Zentrale', icon: Briefcase },
-    // Nachbarn jeder Parzelle und die Nachbarparzellen der Kundenfonds nach Potenzial.
-    { id: 'arrondierung', label: 'Arrondierung', icon: Combine },
-  ] },
-  { titel: 'Zahlen', eintraege: [
-    { id: 'auswertung', label: 'Auswertung', icon: BarChart3 },
-    // Messen und Kongresse der Branche: wann, wo, mit Adresse.
-    { id: 'kalender', label: 'Immo-Kalender', icon: CalendarDays },
-  ] },
-  { titel: 'Verwaltung', eintraege: [
-    { id: 'admin', label: 'Admin', icon: Shield },
-  ] },
-];
-const tabs: Eintrag[] = gruppen.flatMap(g => g.eintraege);
+// Welche Bereiche zu welchem der fünf Hauptreiter gehören, steht in
+// src/lib/navigation.ts (roter Faden, Paket 1); hier nur die Symbole.
+const SYMBOL: Record<Tab, Zeichen> = {
+  cockpit: Gauge, suche: Search, karte: Map, karte3d: Box, wunsch: FolderOpen, gelegenheiten: Target,
+  baugesuche: HardHat, leadlisten: Flame, arrondierung: Combine, calc: Calculator, auitekt: AuitektSymbol,
+  leads: Inbox, auswertung: BarChart3, zentrale: Briefcase, admin: Shield, kalender: CalendarDays,
+};
+const HAUPT_SYMBOL: Record<HauptId, Zeichen> = { cockpit: Gauge, finden: Map, rechnen: Calculator, leads: Inbox, mehr: MoreHorizontal };
+const mitSymbol = (z: { id: Tab; label: string }): Eintrag => ({ ...z, icon: SYMBOL[z.id] });
+const tabs: Eintrag[] = ALLE_ZIELE.map(mitSymbol);
+// Gewischt wird zwischen den vier Hauptreitern vor «Mehr».
+const WISCH_REITER = HAUPTREITER.filter(h => h.id !== 'mehr');
 
-// Auf dem iPhone der Weg (Cockpit, Leads, Calc, Auitekt) und die Karte fest,
-// alles andere unter «Mehr». Kurze Namen, damit nichts umbricht. Der Auitekt
-// steht seit dem 18. Dezember hier: unter «Mehr» fand ihn niemand.
-const mobileBottomTabs: Tab[] = ['cockpit', 'leads', 'calc', 'auitekt', 'karte'];
-const KURZ: Partial<Record<Tab, string>> = { calc: 'Calc' };
-
-/** Ein Punkt der Icon-Leiste: Symbol, aktiv als schwarzes Quadrat, Name beim Überfahren. */
+/** Ein Punkt der Leiste: ab 1280 px mit Namen, darunter nur das Zeichen, der Name beim Überfahren und bei Tastaturfokus. */
 function LeistenPunkt({ t, an, onClick, imRollbereich }: { t: Eintrag; an: boolean; onClick: () => void; imRollbereich?: boolean }) {
   // Im rollbaren Teil der Leiste schneidet der Rand das eigene Namensschild
   // ab; dort zeigt der Browser den Namen.
   return (
     <button type="button" onClick={onClick} aria-label={t.label} aria-current={an ? 'page' : undefined} title={imRollbereich ? t.label : undefined}
-            className={`group relative grid h-11 w-11 place-items-center rounded-[3px] transition-colors ${an ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}>
-      <t.icon className="h-5 w-5" />
-      {!imRollbereich && <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-[3px] bg-foreground px-2.5 py-1.5 text-xs font-medium text-background opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+            className={`group relative grid h-11 w-11 shrink-0 place-items-center rounded-[3px] transition-colors xl:flex xl:w-full xl:items-center xl:gap-3 xl:px-3 ${an ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}>
+      <t.icon className="h-5 w-5 shrink-0" />
+      <span className="hidden min-w-0 truncate text-sm font-medium xl:inline">{t.label}</span>
+      {!imRollbereich && <span className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-[3px] bg-foreground px-2.5 py-1.5 text-xs font-medium text-background opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 xl:hidden">
         {t.label}
       </span>}
     </button>
+  );
+}
+
+/** Die Unterreiter eines Hauptreiters über der Arbeit: umbrechend, nie verdeckt rollend (Regel 3.3). */
+function Unterreiter({ eintraege, aktiv, gehe }: { eintraege: Eintrag[]; aktiv: Tab; gehe: (t: Tab) => void }) {
+  return (
+    <nav aria-label="Unterreiter" className="mb-5 flex flex-wrap gap-2">
+      {eintraege.map(t => (
+        <button key={t.id} type="button" onClick={() => gehe(t.id)} aria-current={aktiv === t.id ? 'page' : undefined}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-[3px] border px-3 text-sm font-medium ${aktiv === t.id ? 'border-foreground bg-foreground text-background' : 'bg-card text-foreground hover:bg-secondary'}`}>
+          <t.icon className="h-4 w-4 shrink-0" /> {t.label}
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -186,8 +162,13 @@ export default function Index() {
   };
 
   const gehe = (t: Tab, suche = '') => { navigate((t === 'cockpit' ? '/' : `/${t}`) + suche); setMehrAuf(false); window.scrollTo({ top: 0 }); };
+  // Ein Hauptreiter führt mit einem Tipp dorthin zurück, wo man in ihm zuletzt war (etwa die Karte in «Finden»).
+  const haupt = hauptVon(active);
+  const zuletzt = useRef<Partial<Record<HauptId, Tab>>>({});
+  useEffect(() => { zuletzt.current[hauptVon(active).id] = active; }, [active]);
+  const geheHaupt = (id: HauptId) => gehe(zielVon(HAUPTREITER.find(h => h.id === id)!, zuletzt.current));
   // Wischen auf dem iPhone: links/rechts wechselt zwischen den vier
-  // Zielen der unteren Leiste. Nur waagrecht und deutlich -- sonst
+  // Hauptreitern vor «Mehr». Nur waagrecht und deutlich -- sonst
   // stört es das Scrollen. Auf der Karte nicht: dort wischt man die Karte.
   const wischEnde = (e: React.TouchEvent) => {
     // In der Studie auch nicht: wer über den Lageplan wischt, will nicht den Reiter wechseln und sie damit schliessen.
@@ -196,10 +177,10 @@ export default function Index() {
     const dx = t.clientX - wisch.x, dy = t.clientY - wisch.y;
     setWisch(null);
     if (Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
-    const i = mobileBottomTabs.indexOf(active);
+    const i = WISCH_REITER.findIndex(h => h.id === haupt.id);
     if (i < 0) return;
     const j = i + (dx < 0 ? 1 : -1);
-    if (j >= 0 && j < mobileBottomTabs.length) gehe(mobileBottomTabs[j]);
+    if (j >= 0 && j < WISCH_REITER.length) geheHaupt(WISCH_REITER[j].id);
   };
   // Die Karten füllen den Bildschirm: ohne Kopfzeile und Ränder.
   const karteAktiv = !studie && (active === 'karte' || active === 'karte3d');
@@ -228,32 +209,31 @@ export default function Index() {
       {/* Schmale Leiste nur mit Symbolen, wie in der Vorlage (DESIGN.md):
           der aktive Punkt als schwarzes Quadrat. Der Name steht beim
           Überfahren daneben und für Screenreader im Knopf. */}
-      <aside className="sticky top-0 hidden h-screen w-[76px] shrink-0 flex-col items-center border-r bg-card py-5 lg:flex">
+      <aside className="sticky top-0 hidden h-screen w-[76px] shrink-0 flex-col items-center border-r bg-card py-5 lg:flex xl:w-60 xl:items-stretch xl:px-3">
         <button type="button" onClick={() => gehe('cockpit')} aria-label="Cockpit"
-                className="mb-3 grid h-11 w-11 shrink-0 place-items-center rounded-[3px] text-foreground">
+                className="mb-3 grid h-11 w-11 shrink-0 place-items-center rounded-[3px] text-foreground xl:ml-1">
           <Building2 className="h-7 w-7" strokeWidth={2.2} />
         </button>
         {/* Nur senkrecht rollbar: die Namensschilder ragten seitlich hinaus,
             und ein schräges Wischen auf dem Trackpad schob alle Symbole
             165 px aus dem Bild (22. November, Julian: «manchmal verschwindet
             das links beim Scrollen»). */}
-        <nav ref={leiste} className="relative flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overflow-x-hidden overscroll-contain py-1 no-scrollbar" aria-label="Hauptnavigation">
-          {gruppen.filter(g => g.titel !== 'Verwaltung').map((g, gi) => (
-            <div key={g.titel} className={`flex flex-col items-center gap-1 ${gi > 0 ? 'mt-2 border-t pt-2' : ''}`}>
-              {g.eintraege.map(t => (
-                <LeistenPunkt key={t.id} t={t} an={active === t.id} onClick={() => gehe(t.id)} imRollbereich />
+        <nav ref={leiste} className="relative flex min-h-0 flex-1 flex-col items-center gap-1 xl:items-stretch overflow-y-auto overflow-x-hidden overscroll-contain py-1 no-scrollbar" aria-label="Hauptnavigation">
+          {/* Die fünf Hauptreiter als Gruppen; ab 1280 px mit Text und Titel, darunter getrennt durch einen Strich. */}
+          {HAUPTREITER.map((h, hi) => (
+            <div key={h.id} className={`flex w-full flex-col items-center gap-1 xl:items-stretch ${hi > 0 ? 'mt-2 border-t pt-2' : ''}`}>
+              {/* Ein Titel nur, wo er mehr als einen Bereich trägt: «Cockpit» über «Cockpit» stünde doppelt. */}
+              {h.eintraege.length > 1 && <p className="hidden px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground xl:block">{h.label}</p>}
+              {h.eintraege.map(z => (
+                <LeistenPunkt key={z.id} t={mitSymbol(z)} an={active === z.id} onClick={() => gehe(z.id)} imRollbereich />
               ))}
             </div>
           ))}
         </nav>
-        <div className="flex flex-col items-center gap-1 pt-3">
+        <div className="flex flex-col items-center gap-1 pt-3 xl:items-stretch">
           {/* Wohntraums ist ein eigenes Programm für Fondsleitungen --
               darum abgesetzt, unten, und es öffnet eine eigene Adresse. */}
           <LeistenPunkt t={{ id: 'admin', label: 'Wohntraums · Fonds', icon: Orbit }} an={false} onClick={() => navigate('/fonds')} />
-          <span className="my-1 h-px w-6 bg-border" aria-hidden />
-          {gruppen.find(g => g.titel === 'Verwaltung')!.eintraege.map(t => (
-            <LeistenPunkt key={t.id} t={t} an={active === t.id} onClick={() => gehe(t.id)} />
-          ))}
           <LeistenPunkt t={{ id: 'admin', label: 'Abmelden', icon: LogOut }} an={false} onClick={() => void signOut()} />
         </div>
       </aside>
@@ -277,7 +257,7 @@ export default function Index() {
                   Kantone, das Wischen greift nie, und auf dem iPhone lag die
                   Kopfzeile 190 px über dem Rand (gemessen 3. November). */}
               {/* Auf dem iPhone gibt der Titel nach, nicht die Knöpfe: seit
-                  dem Symbol der Suche schob ein langer Titel («Mögliche
+                  dem Zeichen der Suche schob ein langer Titel («Mögliche
                   Arrondierungen») das Konto 10 px über den Rand (Reiter
                   prüfen, 16. November). */}
               <div className="ml-auto flex shrink-0 items-center gap-3 lg:min-w-0 lg:shrink">
@@ -288,10 +268,11 @@ export default function Index() {
                     <Search className="h-5 w-5" />
                   </button>
                 )}
-                <button type="button" onClick={() => gehe('calc')}
+                {/* «Neue Kalkulation» steht einmal im Kopf von «Rechnen», sonst als Hauptknopf im Cockpit (roter Faden). */}
+                {haupt.id === 'rechnen' && <button type="button" onClick={() => gehe('calc')}
                         className="hidden h-11 items-center gap-2 rounded-[3px] bg-accent px-4 text-[15px] font-medium text-accent-foreground transition-transform active:scale-[0.97] lg:inline-flex">
                   <Plus className="h-4 w-4" /> Neue Kalkulation
-                </button>
+                </button>}
                 {/* Auf dem iPhone steht Hell/Dunkel unter «Mehr»: die Kopfzeile bleibt der Suche und dem Konto (22. November). */}
                 <span className="hidden lg:inline-flex"><ThemeToggle /></span>
                 <KontoMenu />
@@ -312,6 +293,8 @@ export default function Index() {
               Zurückkommen weg wären. Jeder andere Reiter wird abgebaut (die 3D-Karte zeichnete sonst weiter). */}
           {(!studie || active === 'calc') && (
           <div className={studie ? 'hidden' : 'contents'}>
+          {/* Ein Hauptreiter mit mehreren Bereichen zeigt sie oben (die Karten füllen den Schirm und haben ihr «Zurück»). */}
+          {!karteAktiv && haupt.eintraege.length > 1 && <Unterreiter eintraege={haupt.eintraege.map(mitSymbol)} aktiv={active} gehe={gehe} />}
           <Auffang key={active} bereich={titel}>
           <Suspense fallback={
             <div className="space-y-4">
@@ -358,52 +341,48 @@ export default function Index() {
           )}
         </div>
 
-        {/* iPhone: fünf feste Ziele und "Mehr". Gleich gross, ein Feld. */}
-        <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-safe lg:hidden" aria-label="Hauptnavigation">
-          <div className="grid grid-cols-6 px-1 pt-1.5">
-            {[...mobileBottomTabs.map(id => tabs.find(x => x.id === id)!), { id: 'mehr' as const, label: 'Mehr', icon: MoreHorizontal }].map(t => {
-              const an = t.id === 'mehr' ? mehrAuf : active === t.id && !mehrAuf;
+        {/* iPhone: genau die fünf Hauptreiter, gleich gross. */}
+        <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-safe lg:hidden" aria-label="Hauptreiter">
+          <div className="grid grid-cols-5 px-1 pt-1.5">
+            {HAUPTREITER.map(h => {
+              const Icon = HAUPT_SYMBOL[h.id];
+              const an = h.id === 'mehr' ? mehrAuf || haupt.id === 'mehr' : haupt.id === h.id && !mehrAuf;
               return (
-                <button key={t.id} type="button"
-                        onClick={() => (t.id === 'mehr' ? setMehrAuf(v => !v) : gehe(t.id as Tab))}
-                        className={`flex flex-col items-center gap-1 py-1.5 text-[11px] font-medium transition-colors ${an ? 'text-foreground' : 'text-muted-foreground'}`}>
+                <button key={h.id} type="button" aria-current={an ? 'page' : undefined}
+                        onClick={() => (h.id === 'mehr' ? setMehrAuf(v => !v) : geheHaupt(h.id))}
+                        className={`flex min-h-11 flex-col items-center gap-1 py-1.5 text-[11px] font-medium transition-colors ${an ? 'text-foreground' : 'text-muted-foreground'}`}>
                   <span className={`grid h-8 w-11 place-items-center rounded-[3px] transition-colors ${an ? 'bg-foreground text-background' : ''}`}>
-                    <t.icon className="h-5 w-5" />
+                    <Icon className="h-5 w-5" />
                   </span>
-                  {KURZ[t.id as Tab] ?? t.label}
+                  {h.label}
                 </button>
               );
             })}
           </div>
         </nav>
 
-        {/* "Mehr": alle Bereiche als Liste, von unten -- wie auf dem iPhone gewohnt. */}
+        {/* "Mehr": nur, was unten nicht schon steht, als Liste von unten -- wie auf dem iPhone gewohnt. */}
         {mehrAuf && (
           <div className="fixed inset-0 z-30 lg:hidden" onClick={() => setMehrAuf(false)}>
             <div className="absolute inset-0 bg-foreground/30" />
             <div className="absolute inset-x-0 bottom-0 max-h-[75vh] overflow-y-auto rounded-t-md bg-card px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-3 animate-fade-in"
                  onClick={e => e.stopPropagation()}>
               <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border" />
-              {gruppen.map(g => (
-                <div key={g.titel} className="mb-4">
-                  <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{g.titel}</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {g.eintraege.map(t => (
-                      <button key={t.id} type="button" onClick={() => gehe(t.id)}
-                              className={`flex h-12 items-center gap-3 rounded-[3px] border px-3 text-sm font-medium ${active === t.id ? 'border-foreground bg-foreground text-background' : 'bg-card'}`}>
-                        <t.icon className="h-4 w-4" /> {t.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
+              <div className="mb-4 grid grid-cols-2 gap-2">
+                {MEHR_ZIELE.map(mitSymbol).map(t => (
+                  <button key={t.id} type="button" onClick={() => gehe(t.id)}
+                          className={`flex h-12 min-w-0 items-center gap-3 rounded-[3px] border px-3 text-sm font-medium ${active === t.id ? 'border-foreground bg-foreground text-background' : 'bg-card'}`}>
+                    <t.icon className="h-4 w-4 shrink-0" /> <span className="truncate">{t.label}</span>
+                  </button>
+                ))}
+              </div>
               <button type="button" onClick={() => navigate('/fonds')}
                       className="mb-4 flex h-12 w-full items-center gap-3 rounded-[3px] border px-3 text-sm font-medium">
                 <Orbit className="h-4 w-4" /> Wohntraums · Fonds <span className="ml-auto text-xs text-muted-foreground">eigenes Programm</span>
               </button>
               <div className="flex items-center justify-between border-t px-2 pt-4">
                 <span className="flex items-center gap-2 text-sm text-muted-foreground"><ThemeToggle /> {konto}</span>
-                <button type="button" onClick={() => void signOut()} className="text-sm font-semibold">Abmelden</button>
+                <button type="button" onClick={() => void signOut()} className="min-h-11 px-2 text-sm font-semibold">Abmelden</button>
               </div>
             </div>
           </div>

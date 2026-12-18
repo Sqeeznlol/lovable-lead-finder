@@ -76,7 +76,7 @@ describe('Parzellen nach Wunsch: der erste Ordner', () => {
 
   it('der Reiter steht in Aurora und in der Prüfung aller Reiter', () => {
     const index = readFileSync('src/pages/Index.tsx', 'utf8');
-    expect(index).toMatch(/\{ id: 'wunsch', label: 'Parzellen nach Wunsch'/);
+    expect(readFileSync('src/lib/navigation.ts', 'utf8')).toMatch(/\{ id: 'wunsch', label: 'Parzellen nach Wunsch'/);
     expect(index).toMatch(/nachladen\(\(\) => import\('@\/components\/ParzellenNachWunsch'\)/);
     expect(readFileSync('tools/reiter-pruefen.cjs', 'utf8')).toMatch(/'wunsch'/);
   });

@@ -265,7 +265,8 @@ async function pruefen(browser, geraet, zeilen) {
     const offen = await seite.waitForSelector('[role=dialog]', { timeout: 20000 }).then(() => true).catch(() => false);
     let ergebnis = 'Objekt öffnet nicht';
     if (offen) {
-      const knopf = seite.getByRole('button', { name: 'Rechnen' });
+      // Im Dialog gesucht: die Leiste hat seit dem roten Faden einen Hauptreiter «Rechnen».
+      const knopf = seite.locator('[role=dialog]').getByRole('button', { name: 'Rechnen', exact: true });
       // Der Dialog steht sofort (mit Namen für Bildschirmleser), sein
       // Inhalt erst, wenn das Objekt geladen ist. Ohne dieses Warten
       // meldete Lauf 19 nach einer Sekunde, die Seite kenne die

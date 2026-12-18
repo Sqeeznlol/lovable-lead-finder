@@ -11,9 +11,10 @@ const arrondierung = readFileSync('src/components/Arrondierung.tsx', 'utf8');
 
 describe('Nachbarschaft und Arrondierung in einem Reiter', () => {
   it('die Navigation kennt nur noch «Arrondierung»', () => {
-    expect(index).toContain("{ id: 'arrondierung', label: 'Arrondierung'");
-    expect(index).not.toMatch(/\{ id: 'nachbarschaft'/);
-    expect(index).not.toMatch(/const TABS = \[[^\]]*'nachbarschaft'/);
+    const nav = readFileSync('src/lib/navigation.ts', 'utf8');
+    expect(nav).toContain("{ id: 'arrondierung', label: 'Arrondierung'");
+    expect(nav + index).not.toMatch(/\{ id: 'nachbarschaft'/);
+    expect(nav).not.toMatch(/const TABS = \[[^\]]*'nachbarschaft'/);
   });
 
   it('ein alter Link auf /nachbarschaft führt zur Arrondierung', () => {

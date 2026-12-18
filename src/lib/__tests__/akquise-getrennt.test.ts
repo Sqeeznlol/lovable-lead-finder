@@ -19,7 +19,8 @@ function quellen(ordner: string): string[] {
 
 describe('Akquise getrennt von der Webseite', () => {
   it('keine Reiter der Akquise und keine öffentlichen Akquise-Seiten', () => {
-    const index = readFileSync('src/pages/Index.tsx', 'utf8');
+    // Die Bereiche stehen seit dem roten Faden in src/lib/navigation.ts.
+    const index = readFileSync('src/pages/Index.tsx', 'utf8') + readFileSync('src/lib/navigation.ts', 'utf8');
     for (const reiter of ['uebersicht', 'master', 'nummern', 'pipedrive', 'gebaeudesuche', 'akquise', 'telsuche', 'phones', 'masterimport']) {
       expect(index).not.toContain(`'${reiter}'`);
     }
