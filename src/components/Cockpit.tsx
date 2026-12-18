@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useUrlSetzen } from '@/hooks/use-url-wert';
-import { Calculator, DraftingCompass, Flame, Inbox, Loader2, MapPin, Phone, Sparkles } from 'lucide-react';
+import { Calculator, Flame, Inbox, Loader2, MapPin, Phone, Sparkles } from 'lucide-react';
+import { AuitektSymbol } from '@/components/architekt/AuitektSymbol';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useCanton } from '@/hooks/use-canton';
@@ -159,7 +160,7 @@ export function Cockpit({ onGehe }: { onGehe: (z: Ziel) => void }) {
     <>
       <button type="button" className={`${KNOPF} px-2 text-sm`} onClick={() => onGehe('leads')}><Inbox className="h-4 w-4 shrink-0" /> Leads</button>
       <button type="button" className={`${KNOPF_HAUPT} px-2 text-sm`} onClick={() => navigate('/calc')}><Calculator className="h-4 w-4 shrink-0" /> Neue Kalkulation</button>
-      <button type="button" className={`${KNOPF} px-2 text-sm`} onClick={() => onGehe('auitekt')}><DraftingCompass className="h-4 w-4 shrink-0" /> Auitekt</button>
+      <button type="button" className={`${KNOPF} px-2 text-sm`} onClick={() => onGehe('auitekt')}><AuitektSymbol className="h-4 w-4 shrink-0" /> Auitekt</button>
     </>
   );
 

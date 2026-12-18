@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { nachladen } from '@/lib/neue-fassung';
-import { Building2, X, Shield, Share, Plus, Map, Target, BarChart3, Gauge, HardHat, MoreHorizontal, Briefcase, LogOut, Orbit, CalendarDays, Inbox, Combine, Flame, Search, Calculator, FolderOpen, DraftingCompass } from 'lucide-react';
+import { Building2, X, Shield, Share, Plus, Map, Target, BarChart3, Gauge, HardHat, MoreHorizontal, Briefcase, LogOut, Orbit, CalendarDays, Inbox, Combine, Flame, Search, Calculator, FolderOpen } from 'lucide-react';
+import { AuitektSymbol } from '@/components/architekt/AuitektSymbol';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { KontoMenu } from '@/components/KontoMenu';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -74,7 +75,7 @@ const gruppen: { titel: string; eintraege: Eintrag[] }[] = [
     // Vom Lead zur Kaufpreisempfehlung und in einem Tag zum Angebot (16. November).
     { id: 'calc', label: 'Calc You Later', icon: Calculator },
     // Die Volumenstudie je Parzelle (18. Dezember, Julian: «wo finde ich auitekt»): vorher nur ein Knopf in CALC.
-    { id: 'auitekt', label: 'Auitekt', icon: DraftingCompass },
+    { id: 'auitekt', label: 'Auitekt', icon: AuitektSymbol },
   ] },
   { titel: 'Grundstücke finden', eintraege: [
     // Ein Satz, eine Liste: «Alle W2 in Dietikon» (Julian, 16. November).
