@@ -856,6 +856,14 @@ dem Handy Listen statt breiter Tabellen. Das Cockpit ist das Muster für jede Se
 "so ist es perfekt"): Luftbild-Bühne, ein Satz mit Zahl,
 Kennzahlenleiste, Tafeln mit Grafik, rechte Spalte mit Karten, Bewegung,
 Handy-Fassung. Gebaut wird mit `<Seite>` aus `src/components/rahmen.tsx`.
+Seit dem 18. Dezember (Julian: «Mega Chaos ... alles 20 mal anklicken»)
+gilt der Umbauplan `docs/roter-faden.md`: fünf Hauptreiter (Cockpit,
+Finden, Rechnen, Leads, Mehr), je Seite oben ein Satz mit Zahl und genau
+ein Hauptknopf zum nächsten Schritt (Lead → «Kalkulieren» → CALC →
+«Auitekt» → Tim legt den Preis fest), Nachweise eingeklappt, jede Zahl
+einmal. Die Klickzahlen (Lead bis Kalkulation 1, Anruf bis erledigt
+höchstens 3, Cockpit bis Preis festlegen höchstens 2) stehen als Tests fest;
+«Reiter prüfen» misst Überlaufen und Tippflächen auf 390 px.
 
 ## Arbeitsweise mit Julian (seine Rückmeldungen, gesammelt)
 
