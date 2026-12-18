@@ -945,7 +945,7 @@ export function Karte({ onSchliessen }: { onSchliessen?: () => void }) {
         )}
       </div>)}
 
-      {/* Handy: die aktiven Filter als eine Zeile, je mit Kreuz zum Entfernen. */}
+      {/* Handy: die aktiven Filter brechen um statt verdeckt zu rollen; je mit Kreuz zum Entfernen. */}
       {!gruppenModus && filterZahl > 0 && (
         <div className="aktiv-zeile nur-handy-flex">
           {[...zonenFilter].map(z => (
@@ -1508,15 +1508,15 @@ const STIL = `
 @keyframes gisk-hoch{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
 .gisk .blatt-kopf{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .gisk .blatt-kopf h3{margin:0;font-size:22px;font-weight:500;letter-spacing:-.01em}
-.gisk .blatt-titel{margin:18px 0 8px;font-size:11px;font-weight:500;color:var(--grau);text-transform:uppercase;letter-spacing:.05em}
+.gisk .blatt-titel{margin:18px 0 8px;font-size:12px;font-weight:500;color:var(--grau);text-transform:uppercase;letter-spacing:.05em}
 .gisk .chips{display:flex;flex-wrap:wrap;gap:8px}
-.gisk .chips button{height:42px;padding:0 14px;border:1px solid var(--linie);border-radius:3px;background:var(--weiss);font-size:15px;cursor:pointer}
+.gisk .chips button{height:44px;padding:0 14px;border:1px solid var(--linie);border-radius:3px;background:var(--weiss);font-size:15px;cursor:pointer}
 .gisk .chips button.an{background:var(--dunkel);border-color:var(--dunkel);color:#fff}
-.gisk .chips.klein{margin-top:8px}.gisk .chips.klein button{height:36px;font-size:13px;padding:0 10px}
+.gisk .chips.klein{margin-top:8px}.gisk .chips.klein button{height:44px;font-size:13px;padding:0 10px}
 .gisk .blatt-fuss{position:sticky;bottom:calc(-14px - env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1.6fr;gap:8px;
   margin:20px -16px 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--weiss);border-top:1px solid var(--linie)}
 .gisk .blatt-fuss .knopf{height:48px;justify-content:center;font-size:15px}
-.gisk .segment.voll{display:flex;margin:6px 0 10px}.gisk .segment.voll button{flex:1;height:42px;font-size:15px}
+.gisk .segment.voll{display:flex;margin:6px 0 10px}.gisk .segment.voll button{flex:1;height:44px;font-size:15px}
 .gisk .schalt-zeile{display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px;min-height:62px;padding:8px 0;
   border:0;border-bottom:1px solid var(--linie);background:none;text-align:left;cursor:pointer}
 .gisk .schalt-zeile b{display:block;font-weight:500;font-size:16px}.gisk .schalt-zeile small{display:block;color:var(--grau);font-size:13px}
@@ -1534,9 +1534,9 @@ const STIL = `
   .gisk .rund.an{background:var(--dunkel);color:#fff;width:auto;padding:0 12px}
   .gisk .suche{flex:1 1 auto;min-width:0}
   .gisk .suche input{height:44px;font-size:16px}
-  .gisk .aktiv-zeile{position:absolute;z-index:690;top:calc(70px + env(safe-area-inset-top));left:8px;right:8px;gap:6px;overflow-x:auto;scrollbar-width:none}
+  .gisk .aktiv-zeile{position:absolute;z-index:690;top:calc(70px + env(safe-area-inset-top));left:8px;right:8px;gap:6px;flex-wrap:wrap}
   .gisk .aktiv-zeile::-webkit-scrollbar{display:none}
-  .gisk .aktiv-zeile button{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px;border:0;border-radius:3px;
+  .gisk .aktiv-zeile button{flex:none;display:inline-flex;align-items:center;gap:6px;height:44px;max-width:100%;padding:0 12px;border:0;border-radius:3px;
     background:var(--dunkel);color:#fff;font-size:13px;box-shadow:var(--schatten);cursor:pointer}
   .gisk .aktiv-zeile .x{width:14px;height:14px;opacity:.8}
   .gisk .tafel{height:auto;padding:0 16px 16px;border-radius:6px 6px 0 0;transition:height .28s cubic-bezier(.2,.7,.2,1)}

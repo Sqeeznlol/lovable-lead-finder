@@ -1005,10 +1005,10 @@ export function Karte3D({ ziel: zielVon, markiert: markiertVon = KEINE, legende,
     <div className={`relative isolate overflow-hidden bg-[#DCE6EF] ${hoehe}`}>
       <div ref={box} className={`absolute inset-0 ${imFoto ? 'karte3d-foto' : '[&_.cesium-viewer-bottom]:hidden [&_.cesium-widget-credits]:hidden'}`} />
 
-      {/* Oben die Suche, darunter die Färbung als Chips (auf dem Handy wischbar). */}
+      {/* Oben die Suche, darunter die Färbung als Chips; sie brechen um, eine verdeckt rollende Zeile versteckte «Zonen» (roter Faden, Paket 10). */}
       <div className="absolute left-3 right-16 top-3 z-20 flex flex-col items-start gap-2">
       <Suche3D onWahl={ortWaehlen} />
-      <div className="flex max-w-full gap-1.5 overflow-x-auto no-scrollbar">
+      <div className="flex max-w-full flex-wrap gap-1.5" data-testid="faerbung-chips">
         {/* Foto ohne Schlüssel: intern als Hinweis, was fehlt; Fondsleitungen sehen den Chip gar nicht. */}
         {FAERBUNGEN.filter(f => faerbungen.includes(f.wert) && (intern || f.wert !== 'reserve') && (f.wert !== 'foto' || FOTO_MOEGLICH)).map(f => (
           <button key={f.wert} type="button" className={chip(faerbung === f.wert)} aria-pressed={faerbung === f.wert}
@@ -1093,7 +1093,7 @@ export function Karte3D({ ziel: zielVon, markiert: markiertVon = KEINE, legende,
         <div className="absolute inset-x-3 top-1/3 z-30 mx-auto max-w-[420px] rounded-[3px] bg-white p-4 text-center text-sm text-[#111] shadow-[0_8px_24px_rgba(0,0,0,0.18)]">
           <p className="font-semibold">Die 3D-Karte hat noch nichts gezeichnet.</p>
           <p className="mt-1 text-[#555]">Neu laden hilft meistens. Bleibt sie leer, bitte diese Zeile weitergeben:</p>
-          <p className="mt-2 break-words font-mono text-[11px] text-[#555]">{stumm}</p>
+          <p className="mt-2 break-words font-mono text-[12px] text-[#555]">{stumm}</p>
           <button type="button" onClick={() => window.location.reload()}
                   className="mt-3 inline-flex h-11 items-center justify-center rounded-[3px] bg-[#111] px-4 text-sm font-medium text-white">Neu laden</button>
         </div>
@@ -1109,7 +1109,7 @@ export function Karte3D({ ziel: zielVon, markiert: markiertVon = KEINE, legende,
 
 function Legende({ eintraege, klein }: { eintraege: { titel: string; farbe: string }[]; klein?: boolean }) {
   return (
-    <span className={`flex flex-wrap gap-x-3 gap-y-1 ${klein ? 'text-[11px] text-[#444]' : ''}`}>
+    <span className={`flex flex-wrap gap-x-3 gap-y-1 ${klein ? 'text-[12px] text-[#444]' : ''}`}>
       {eintraege.map(e => (
         <span key={e.titel} className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: e.farbe }} />{e.titel}
@@ -1122,7 +1122,7 @@ function Legende({ eintraege, klein }: { eintraege: { titel: string; farbe: stri
 function Wert({ t, w, breit }: { t: string; w: string; breit?: boolean }) {
   return (
     <div className={`min-w-0 ${breit ? 'col-span-3 sm:col-span-2' : ''}`}>
-      <dt className="text-[11px] uppercase tracking-wide text-[#777]">{t}</dt>
+      <dt className="text-[12px] uppercase tracking-wide text-[#777]">{t}</dt>
       <dd className="break-words font-medium">{w}</dd>
     </div>
   );

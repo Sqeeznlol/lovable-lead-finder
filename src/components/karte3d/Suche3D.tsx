@@ -92,7 +92,7 @@ export function Suche3D({ onWahl }: { onWahl: (o: Ort) => void }) {
                   <span className="block truncate text-sm font-medium">{o.titel}</span>
                   <span className="block truncate text-xs text-[#666]">{o.unter}</span>
                 </span>
-                <span className="shrink-0 text-[11px] text-[#888]">{ART[o.art]}</span>
+                <span className="shrink-0 text-[12px] text-[#888]">{ART[o.art]}</span>
               </button>
             </li>
           ))}
