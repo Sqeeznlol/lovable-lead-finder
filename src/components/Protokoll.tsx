@@ -120,7 +120,7 @@ export function Protokoll() {
                 </span>
                 <span className="shrink-0 text-right tabular-nums">
                   <span className="block font-medium">{dauer(t.minuten)}</span>
-                  <span className="block text-xs text-muted-foreground">{t.abfragen} Abfragen</span>
+                  <span className="block text-xs text-muted-foreground">{t.abfragen} Abfragen · {t.eintraege} Schritte</span>
                 </span>
               </li>
             ))}

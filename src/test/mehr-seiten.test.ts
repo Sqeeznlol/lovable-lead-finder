@@ -46,3 +46,11 @@ describe('Mehr-Seiten', () => {
     }
   });
 });
+
+describe('Protokoll auf dem Handy', () => {
+  it('die Liste zeigt jede Zahl der Tabelle, auch die Schritte', () => {
+    const s = lies('components/Protokoll.tsx');
+    const liste = s.slice(s.indexOf('sm:hidden'), s.indexOf('<table'));
+    for (const f of ['t.von', 't.bis', 't.minuten', 't.abfragen', 't.eintraege', 't.email']) expect(liste).toContain(f);
+  });
+});
