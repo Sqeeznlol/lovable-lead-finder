@@ -538,8 +538,9 @@ describe('Studie: wie sie geöffnet wird', () => {
     const objekt = readFileSync('src/components/PropertyDetailDialog.tsx', 'utf8');
     expect(objekt).toContain("data.kanton === 'ZH' && data.egrid &&");
     expect(objekt).toContain('setzen({ parzelle: null, studie: data.egrid })}>Auitekt</button>');
-    // Bei der Machbarkeit, nicht in der Reihe der fremden Links; schwarz bleibt «Kaufpreis kalkulieren».
-    expect(objekt.indexOf('>Auitekt</button>')).toBeGreaterThan(objekt.indexOf('<Machbarkeit parzelle={data} />'));
+    // In der Knopfreihe des Wegs (roter Faden, Paket 9), nicht bei den fremden Links; schwarz bleibt «Kaufpreis kalkulieren».
+    expect(objekt.indexOf('>Auitekt</button>')).toBeGreaterThan(objekt.indexOf('data-teil="knopfreihe"'));
+    expect(objekt.indexOf('>Auitekt</button>')).toBeLessThan(objekt.indexOf('data-teil="weitere-quellen"'));
     expect(objekt).toMatch(/className=\{KNOPF\} onClick=\{\(\) => setzen\(\{ parzelle: null, studie/);
   });
 

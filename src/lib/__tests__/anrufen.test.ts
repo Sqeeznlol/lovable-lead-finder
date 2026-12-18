@@ -36,9 +36,10 @@ describe('Wo die Nummer gesucht wird', () => {
 });
 
 describe('Telefon-Knopf in der Objektansicht', () => {
-  it('steht bei «Maps» und «Tel.search», wählt die eingetragene Nummer', () => {
+  it('steht in der Knopfreihe, «Tel.search» unter «Weitere Quellen»; wählt die eingetragene Nummer', () => {
     const t = readFileSync('src/components/PropertyDetailDialog.tsx', 'utf8');
     expect(t).toContain('href={telLink(data.owner_phone)}');
-    expect(t.indexOf('href={telLink(data.owner_phone)}')).toBeGreaterThan(t.indexOf('Tel.search'));
+    expect(t.indexOf('href={telLink(data.owner_phone)}')).toBeGreaterThan(t.indexOf('data-teil="knopfreihe"'));
+    expect(t.indexOf('Tel.search</a>')).toBeGreaterThan(t.indexOf('data-teil="weitere-quellen"'));
   });
 });

@@ -20,7 +20,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { BaugesucheParzelle } from '@/components/BaugesucheParzelle';
 import { Bezuege } from '@/components/Bezuege';
 import { Machbarkeit } from '@/components/Machbarkeit';
-import { heizungBeschreiben, useGwrKodes, useParzellenGebaeude } from '@/lib/parzelle-gebaeude';
+import { heizungBeschreiben, useGwrKodes, useParzellenGebaeude, type ParzelleGebaeude } from '@/lib/parzelle-gebaeude';
 import { useToast } from '@/hooks/use-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Tables } from '@/integrations/supabase/types';
@@ -183,85 +183,99 @@ export function PropertyDetailDialog({ id, onClose }: Props) {
                   <h2 className="text-[28px] leading-tight">{data.address}</h2>
                   {/* Ohne Zahl keine Zeile: «Marge offen» sagte nichts. */}
                   {!!data.marge_chf && <p className="text-2xl font-semibold text-violett">Marge CHF {(data.marge_chf / 1e6).toFixed(1)} Mio</p>}
-                  <p className="text-sm text-muted-foreground">{[data.parzelle && `Parzelle ${data.parzelle}`, data.egrid && `EGRID ${data.egrid}`].filter(Boolean).join(' · ')}</p>
+                  <p className="break-words text-sm text-muted-foreground">{[data.parzelle && `Parzelle ${data.parzelle}`, data.egrid && `EGRID ${data.egrid}`].filter(Boolean).join(' · ')}</p>
                 </div>
-                {/* Der nächste Schritt auf dem Weg Lead, Kalkulation, Angebot
-                    (DESIGN.md, «Der rote Faden»): oben und schwarz, nicht
-                    erst unter der Machbarkeit. Fläche, Geschosse und Wohnungen
-                    standen hier ein zweites Mal; sie stehen im Raster. */}
+              </div>
+
+              {/* Die Knopfreihe des Wegs (docs/roter-faden.md, Paket 9): Kalkulieren,
+                  Auitekt, 3D, Karte, Anrufen. Kalkulieren bleibt schwarz, der nächste
+                  Schritt auf dem Weg Lead, Kalkulation, Angebot. Fläche, Geschosse und
+                  Wohnungen stehen nur in den Merkmalen. */}
+              <div className="flex flex-wrap gap-2" data-teil="knopfreihe">
                 {data.address && (
                   <button type="button" className={`${KNOPF_HAUPT} w-full sm:w-auto`}
                           onClick={() => navigate(`/calc?neu=${encodeURIComponent([data.address, data.gemeinde].filter(Boolean).join(', '))}`)}>
                     Kaufpreis kalkulieren
                   </button>
                 )}
-              </div>
-
-              {/* Merkmal-Raster mit kleinen Grossbuchstaben wie in der Vorlage. */}
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-5 sm:grid-cols-3">
-                {([
-                  ['Zone', data.zone], ['Kategorie', data.kategorie],
-                  ['Baujahr', reg?.haupt_baujahr ?? data.baujahr],
-                  ['Grundstück', zahl(data.area, ' m²')], ['Gebäudefläche', zahl(data.gebaeudeflaeche, ' m²')], ['HNF geschätzt', zahl(data.hnf_schaetzung, ' m²')],
-                  ['Reserve HNF', data.hnf_delta && data.hnf_delta > 0 ? zahl(data.hnf_delta, ' m²') : '–'],
-                  ['Geschosse', reg?.geschosse_max ?? data.geschosse], ['Wohnungen', reg?.wohnungen ?? data.wohnungen],
-                  ['Gebäude', reg ? (reg.gebaeude === 1 ? '1' : `${reg.gebaeude}${reg.baujahr_aeltestes && reg.baujahr_juengstes && reg.baujahr_aeltestes !== reg.baujahr_juengstes ? `, ${reg.baujahr_aeltestes}–${reg.baujahr_juengstes}` : ''}`) : null],
-                  ['Energiebezugsfläche', reg?.energieflaeche ? zahl(reg.energieflaeche, ' m²') : null],
-                  ['Heizung', heizungBeschreiben(reg, kodes)],
-                ] as [string, unknown][])
-                  // Ein Strich je fehlender Angabe füllte auf dem iPhone halbe
-                  // Bildschirme; was fehlt, steht nicht da.
-                  .filter(([, v]) => v != null && v !== '' && v !== '–')
-                  .map(([t, v]) => (
-                  <div key={t} className="min-w-0">
-                    <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{t}</dt>
-                    <dd className="mt-0.5 break-words font-medium">{String(v)}</dd>
-                  </div>
-                ))}
-              </dl>
-
-              <div className="flex flex-wrap gap-2">
-                {/* Der gespeicherte Link fehlt bei den meisten Objekten;
-                    aus Adresse und Ort lässt er sich immer bilden. */}
+                {/* Die Studie zeigt dasselbe Grundstück als Lageplan mit Baufeld und Häusern. Sie steht allein auf der
+                    Seite: die Objektansicht schliesst, «Zurück» öffnet sie wieder. Die Dienste dahinter führt nur der
+                    Kanton Zürich, und sie finden die Parzelle über ihre EGRID. */}
+                {data.kanton === 'ZH' && data.egrid && (
+                  <button type="button" className={KNOPF} onClick={() => setzen({ parzelle: null, studie: data.egrid })}>Auitekt</button>
+                )}
                 {/* Haus, Dach, Höhe, Heizung und Zone in 3D (Karte3D). */}
                 <button type="button" className={KNOPF} onClick={() => navigate(`/karte3d?objekt=${data.id}`)}><Box className="h-4 w-4" /> 3D</button>
                 {/* Die Parzelle auf der eigenen Karte, mit Umriss, Zone und Nachbarn. */}
                 {data.egrid && <button type="button" className={KNOPF} onClick={() => navigate(`/karte?zeige=${data.id}`)}><KartenSymbol className="h-4 w-4" /> Karte</button>}
-                <a className={KNOPF} href={data.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${suche}`} target={FENSTER.karte}><MapPin className="h-4 w-4" /> Maps</a>
-                <a className={KNOPF} href={`https://www.google.com/maps/search/?api=1&query=${suche}&basemap=satellite`} target={FENSTER.karte}><MapPin className="h-4 w-4" /> Satellit</a>
-                {data.gis_url && <a className={KNOPF} href={data.gis_url} target={FENSTER.portal}><ExternalLink className="h-4 w-4" /> GIS</a>}
-                {data.housing_stat_url && <a className={KNOPF} href={data.housing_stat_url} target={FENSTER.portal}><ExternalLink className="h-4 w-4" /> Kataster</a>}
-                {/* Die Auskunft des Grundbuchamts nennt den eingetragenen
-                    Eigentümer. Führt der Link auf die Anmeldung, ist das
-                    die Identifikation des Portals, kein defekter Link. */}
-                {grundbuchUrl(data.egrid, data.bfs_nr, data.kanton) && (
-                  <a className={KNOPF} href={grundbuchUrl(data.egrid, data.bfs_nr, data.kanton)!} target={FENSTER.portal}><ExternalLink className="h-4 w-4" /> Grundbuch</a>
+                {/* Anrufen (22. November, Julian: «da muss ein Telefon-Icon sein»): wählt die
+                    rechts eingetragene Nummer. Ohne Nummer hilft «Tel.search» unter
+                    «Weitere Quellen» sie zu finden. */}
+                {data.owner_phone && (
+                  <a className={KNOPF} href={telLink(data.owner_phone)}>
+                    <Phone className="h-4 w-4" /> {data.owner_name ? `${data.owner_name} anrufen` : 'Anrufen'}
+                  </a>
                 )}
-                {data.owner_name && <a className={KNOPF} href={`https://tel.search.ch/?was=${encodeURIComponent(data.owner_name)}`} target={FENSTER.suche}><Phone className="h-4 w-4" /> Tel.search</a>}
               </div>
-              {/* Anrufen unter «Maps» und «Tel.search» (22. November, Julian: «da muss
-                  ein Telefon-Icon sein»): wählt die rechts eingetragene Nummer. Ohne
-                  Nummer hilft «Tel.search» sie zu finden. */}
-              {data.owner_phone && (
-                <a className={`${KNOPF_HAUPT} w-full sm:w-auto`} href={telLink(data.owner_phone)}>
-                  <Phone className="h-4 w-4" /> {data.owner_name ? `${data.owner_name} anrufen` : 'Anrufen'}
-                </a>
-              )}
+
+              {/* Fremde Seiten eingeklappt: sie sind Nachweis, nicht der Weg. */}
+              <details className="group" data-teil="weitere-quellen">
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  Weitere Quellen
+                </summary>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {/* Der gespeicherte Link fehlt bei den meisten Objekten;
+                      aus Adresse und Ort lässt er sich immer bilden. */}
+                  <a className={KNOPF} href={data.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${suche}`} target={FENSTER.karte}><MapPin className="h-4 w-4" /> Maps</a>
+                  <a className={KNOPF} href={`https://www.google.com/maps/search/?api=1&query=${suche}&basemap=satellite`} target={FENSTER.karte}><MapPin className="h-4 w-4" /> Satellit</a>
+                  {data.gis_url && <a className={KNOPF} href={data.gis_url} target={FENSTER.portal}><ExternalLink className="h-4 w-4" /> GIS</a>}
+                  {data.housing_stat_url && <a className={KNOPF} href={data.housing_stat_url} target={FENSTER.portal}><ExternalLink className="h-4 w-4" /> Kataster</a>}
+                  {/* Die Auskunft des Grundbuchamts nennt den eingetragenen
+                      Eigentümer. Führt der Link auf die Anmeldung, ist das
+                      die Identifikation des Portals, kein defekter Link. */}
+                  {grundbuchUrl(data.egrid, data.bfs_nr, data.kanton) && (
+                    <a className={KNOPF} href={grundbuchUrl(data.egrid, data.bfs_nr, data.kanton)!} target={FENSTER.portal}><ExternalLink className="h-4 w-4" /> Grundbuch</a>
+                  )}
+                  {data.owner_name && <a className={KNOPF} href={`https://tel.search.ch/?was=${encodeURIComponent(data.owner_name)}`} target={FENSTER.suche}><Phone className="h-4 w-4" /> Tel.search</a>}
+                </div>
+              </details>
+
+              {/* Merkmale in zwei Gruppen mit je höchstens sechs Feldern. Was fehlt,
+                  steht nicht da: ein Strich je Lücke füllte auf dem iPhone halbe
+                  Bildschirme. */}
+              <div className="grid gap-5 border-t pt-5 sm:grid-cols-2">
+                {merkmalGruppen(data, reg, kodes, zahl).map(g => (
+                  <section key={g.titel} className="min-w-0 space-y-3" data-gruppe={g.titel}>
+                    <h3 className="text-sm font-semibold">{g.titel}</h3>
+                    <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+                      {g.felder.map(([t, v]) => (
+                        <div key={t} className="min-w-0">
+                          <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{t}</dt>
+                          <dd className="mt-0.5 break-words font-medium">{v}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                ))}
+              </div>
 
               {/* Kunde, Gelegenheit, Lead, Fonds: von hier aus erreichbar. */}
               <Bezuege parzelleId={data.id} egrid={data.egrid} />
 
-              {/* Was hier Platz hat und was es wert ist; rechnet erst auf Wunsch. */}
-              <Machbarkeit parzelle={data} />
-              {/* Die Studie zeigt dasselbe Grundstück als Lageplan mit Baufeld und Häusern. Sie steht allein auf der
-                  Seite: die Objektansicht schliesst, «Zurück» öffnet sie wieder. Die Dienste dahinter führt nur der
-                  Kanton Zürich, und sie finden die Parzelle über ihre EGRID. */}
-              {data.kanton === 'ZH' && data.egrid && (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="min-w-0 text-sm text-muted-foreground">Als Lageplan mit Baufeld und Häusern, mit der Fundstelle jedes Masses.</p>
-                  <button type="button" className={KNOPF} onClick={() => setzen({ parzelle: null, studie: data.egrid })}>Auitekt</button>
-                </div>
+              {/* Was hier Platz hat und was es wert ist; rechnet erst auf Wunsch. Die
+                  gespeicherte Schätzung (HNF, Reserve) steht nur hier, eingeklappt. */}
+              {(!!data.hnf_schaetzung || (!!data.hnf_delta && data.hnf_delta > 0)) && (
+                <details className="group" data-teil="gespeicherte-schaetzung">
+                  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
+                    Gespeicherte Schätzung
+                  </summary>
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-4 pt-2">
+                    {!!data.hnf_schaetzung && <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">HNF geschätzt</dt><dd className="mt-0.5 font-medium">{zahl(data.hnf_schaetzung, ' m²')}</dd></div>}
+                    {!!data.hnf_delta && data.hnf_delta > 0 && <div className="min-w-0"><dt className="text-[11px] uppercase tracking-wide text-muted-foreground">Reserve HNF</dt><dd className="mt-0.5 font-medium">{zahl(data.hnf_delta, ' m²')}</dd></div>}
+                  </dl>
+                </details>
               )}
+              <Machbarkeit parzelle={data} />
 
               <div className="space-y-1.5">
                 <h3 className="text-lg">Notizen</h3>
@@ -338,6 +352,37 @@ export function PropertyDetailDialog({ id, onClose }: Props) {
       </DialogContent>
     </Dialog>
   );
+}
+
+/**
+ * Die Merkmale in zwei Gruppen, Grundstück und Gebäude, je höchstens sechs
+ * Felder (docs/roter-faden.md, Paket 9). Leere Angaben fallen weg.
+ */
+export function merkmalGruppen(
+  data: Property,
+  reg: ParzelleGebaeude | undefined,
+  kodes: Map<string, string> | undefined,
+  zahl: (v: number | null | undefined, e?: string) => string,
+): { titel: string; felder: [string, string][] }[] {
+  const leer = (v: unknown) => v == null || v === '' || v === '–';
+  const gruppe = (titel: string, felder: [string, unknown][]) =>
+    ({ titel, felder: felder.filter(([, v]) => !leer(v)).map(([t, v]) => [t, String(v)] as [string, string]) });
+  return [
+    gruppe('Grundstück', [
+      ['Zone', data.zone],
+      ['Grundstück', zahl(data.area, ' m²')],
+      ['Gebäudefläche', zahl(data.gebaeudeflaeche, ' m²')],
+      ['Gebäude', reg ? (reg.gebaeude === 1 ? '1' : `${reg.gebaeude}${reg.baujahr_aeltestes && reg.baujahr_juengstes && reg.baujahr_aeltestes !== reg.baujahr_juengstes ? `, ${reg.baujahr_aeltestes}–${reg.baujahr_juengstes}` : ''}`) : null],
+    ]),
+    gruppe('Gebäude', [
+      ['Kategorie', data.kategorie],
+      ['Baujahr', reg?.haupt_baujahr ?? data.baujahr],
+      ['Geschosse', reg?.geschosse_max ?? data.geschosse],
+      ['Wohnungen', reg?.wohnungen ?? data.wohnungen],
+      ['Energiebezugsfläche', reg?.energieflaeche ? zahl(reg.energieflaeche, ' m²') : null],
+      ['Heizung', heizungBeschreiben(reg, kodes)],
+    ]),
+  ].filter(g => g.felder.length > 0);
 }
 
 function Feld({ titel, children }: { titel: string; children: React.ReactNode }) {
