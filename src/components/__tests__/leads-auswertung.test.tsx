@@ -72,6 +72,15 @@ describe('Leads-Auswertung', () => {
     await waitFor(() => expect(screen.getAllByText('Besuche').length).toBeGreaterThan(0));
   });
 
+  it('Handy: Kosten stehen aufgeklappt, wenn die Zeile nur «je gutem Lead» nennt', async () => {
+    zeigen();
+    await waitFor(() => expect(document.querySelector('[data-pruefung="werbung-liste"]')).toBeTruthy());
+    const liste = document.querySelector('[data-pruefung="werbung-liste"]')!;
+    const knopf = liste.querySelector('button')!;
+    knopf.click();
+    await waitFor(() => expect(liste.textContent).toContain('Kosten'));
+  });
+
   it('Facebook-Leads nachtragen steht unter «Mehr»', async () => {
     zeigen();
     const mehr = document.querySelector('[data-pruefung="leads-mehr"]')!;

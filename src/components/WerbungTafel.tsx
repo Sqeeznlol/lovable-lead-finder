@@ -20,11 +20,14 @@ const ch = (n: number) => n.toLocaleString('de-CH', { maximumFractionDigits: 0 }
 const kostenText = (s: WerbungSumme) => s.jeLead != null ? `CHF ${ch(s.jeLead)} je gutem Lead` : s.kosten != null ? `CHF ${ch(s.kosten)} Kosten` : 'Kosten offen';
 
 /** Die Zahlen einer Kampagne, die erst aufgeklappt stehen. */
-function Einzelheiten({ s, domain }: { s: WerbungSumme; domain: string }) {
+function Einzelheiten({ s, domain, mitKosten = false }: { s: WerbungSumme; domain: string; mitKosten?: boolean }) {
   const zeilen: [string, string][] = [
     ['Besuche', ch(s.besuche)], ['Ergebnis', ch(s.ergebnisse)], ['Kontakt', ch(s.kontakte)],
     ['Leads', s.gute < s.leads ? `${ch(s.leads)} (${ch(s.leads - s.gute)} nicht gut)` : ch(s.leads)],
   ];
+  // Auf dem Handy nennt die Zeile nur «je gutem Lead»; die Kosten stehen dann
+  // hier, sonst fehlten sie dort ganz (Gegenprüfung Paket 4).
+  if (mitKosten && s.jeLead != null && s.kosten != null) zeilen.push(['Kosten', `CHF ${ch(s.kosten)}`]);
   return (
     <div className="border-t bg-secondary/30 px-4 py-2 text-sm">
       <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
@@ -110,7 +113,7 @@ export function WerbungTafel({ tage }: { tage: number }) {
                   <span className="block text-sm text-muted-foreground">{kostenText(s)}</span>
                 </span>
               </button>
-              {zu && <Einzelheiten s={s} domain={k.domain} />}
+              {zu && <Einzelheiten s={s} domain={k.domain} mitKosten />}
             </li>
           );
         })}
