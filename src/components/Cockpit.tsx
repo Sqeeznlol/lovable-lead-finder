@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useUrlSetzen } from '@/hooks/use-url-wert';
-import { Calculator, Flame, Inbox, Loader2, MapPin, Phone, Sparkles } from 'lucide-react';
+import { Calculator, DraftingCompass, Flame, Inbox, Loader2, MapPin, Phone, Sparkles } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useCanton } from '@/hooks/use-canton';
@@ -23,7 +23,7 @@ import { anrufListe, telLink, woSuchen, type Anruf } from '@/lib/anrufen';
  * Jede Zahl ist in der Datenbank gezählt, nicht geschätzt, und jede
  * führt dorthin, wo man sie abarbeitet.
  */
-export type Ziel = 'zentrale' | 'baugesuche' | 'gelegenheiten' | 'auswertung' | 'karte' | 'leads';
+export type Ziel = 'zentrale' | 'baugesuche' | 'gelegenheiten' | 'auswertung' | 'karte' | 'leads' | 'auitekt';
 
 // Die erzeugten Typen kennen die Plattform-Tabellen noch nicht.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -153,11 +153,13 @@ export function Cockpit({ onGehe }: { onGehe: (z: Ziel) => void }) {
   const entwuerfe = (calc.data ?? []).filter(k => !k.test && k.zustand === 'entwurf').length;
   const gesendet = (calc.data ?? []).filter(k => !k.test && k.zustand === 'gesendet' && k.gesendet_am && Date.parse(k.gesendet_am) > Date.now() - 30 * 864e5).length;
 
-  // Zwei Handlungen, die den Weg beginnen: Leads ansehen, eine Adresse rechnen.
+  // Drei Handlungen, die den Weg beginnen: Leads ansehen, eine Adresse rechnen, eine Parzelle studieren (18. Dezember,
+  // Julian im Cockpit: «schau wo finde ich hier» den Auitekt).
   const aktionen = (
     <>
       <button type="button" className={`${KNOPF} px-2 text-sm`} onClick={() => onGehe('leads')}><Inbox className="h-4 w-4 shrink-0" /> Leads</button>
       <button type="button" className={`${KNOPF_HAUPT} px-2 text-sm`} onClick={() => navigate('/calc')}><Calculator className="h-4 w-4 shrink-0" /> Neue Kalkulation</button>
+      <button type="button" className={`${KNOPF} px-2 text-sm`} onClick={() => onGehe('auitekt')}><DraftingCompass className="h-4 w-4 shrink-0" /> Auitekt</button>
     </>
   );
 

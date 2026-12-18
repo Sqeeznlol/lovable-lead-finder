@@ -104,9 +104,10 @@ const gruppen: { titel: string; eintraege: Eintrag[] }[] = [
 ];
 const tabs: Eintrag[] = gruppen.flatMap(g => g.eintraege);
 
-// Auf dem iPhone der Weg (Cockpit, Leads, Calc) und die Karte fest,
-// alles andere unter «Mehr». Kurze Namen, damit nichts umbricht.
-const mobileBottomTabs: Tab[] = ['cockpit', 'leads', 'calc', 'karte'];
+// Auf dem iPhone der Weg (Cockpit, Leads, Calc, Auitekt) und die Karte fest,
+// alles andere unter «Mehr». Kurze Namen, damit nichts umbricht. Der Auitekt
+// steht seit dem 18. Dezember hier: unter «Mehr» fand ihn niemand.
+const mobileBottomTabs: Tab[] = ['cockpit', 'leads', 'calc', 'auitekt', 'karte'];
 const KURZ: Partial<Record<Tab, string>> = { calc: 'Calc' };
 
 /** Ein Punkt der Icon-Leiste: Symbol, aktiv als schwarzes Quadrat, Name beim Überfahren. */
@@ -356,9 +357,9 @@ export default function Index() {
           )}
         </div>
 
-        {/* iPhone: vier feste Ziele und "Mehr". Gleich gross, ein Feld. */}
+        {/* iPhone: fünf feste Ziele und "Mehr". Gleich gross, ein Feld. */}
         <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-safe lg:hidden" aria-label="Hauptnavigation">
-          <div className="grid grid-cols-5 px-1 pt-1.5">
+          <div className="grid grid-cols-6 px-1 pt-1.5">
             {[...mobileBottomTabs.map(id => tabs.find(x => x.id === id)!), { id: 'mehr' as const, label: 'Mehr', icon: MoreHorizontal }].map(t => {
               const an = t.id === 'mehr' ? mehrAuf : active === t.id && !mehrAuf;
               return (
