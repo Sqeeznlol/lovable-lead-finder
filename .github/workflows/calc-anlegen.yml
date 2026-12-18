@@ -20,7 +20,7 @@ on:
         description: '«neuester» für den jüngsten Lead'
         required: false
       sehen:
-        description: 'Statt anlegen: die Nummer eines Entwurfs, der angemeldet geöffnet wird'
+        description: 'Statt anlegen: die Nummer eines Entwurfs, oder «leads» für den Reiter Leads, angemeldet geöffnet'
         required: false
       sucht:
         description: 'Nur mit «sehen»: Texte, getrennt mit |, von denen gemeldet wird, ob sie dastehen'

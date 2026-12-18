@@ -25,7 +25,8 @@ const SEHEN = (process.env.CALC_SEHEN || '').trim();
 const SUCHT = (process.env.CALC_SUCHT || '').split('|').map(t => t.trim()).filter(Boolean);
 
 (async () => {
-  if (SEHEN && !/^[0-9a-f-]{36}$/.test(SEHEN)) { console.error('CALC_SEHEN ist keine Nummer eines Entwurfs.'); process.exit(1); }
+  // «leads» öffnet den Reiter Leads (18. Dezember: ob «Facebook-Leads nachtragen» dasteht), sonst einen Entwurf.
+  if (SEHEN && SEHEN !== 'leads' && !/^[0-9a-f-]{36}$/.test(SEHEN)) { console.error('CALC_SEHEN ist keine Nummer eines Entwurfs.'); process.exit(1); }
   if (!SEHEN && !ZIEL && !/^[0-9a-f-]{36}$/.test(ANFRAGE)) { console.error('Keine Adresse und kein Lead angegeben.'); process.exit(1); }
   if (!process.env.KONTO_AUI) { console.error('Secret KONTO_AUI fehlt.'); process.exit(1); }
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
@@ -43,8 +44,9 @@ const SUCHT = (process.env.CALC_SUCHT || '').split('|').map(t => t.trim()).filte
   if (await seite.locator('#passwort').count()) { console.log('Anmeldung fehlgeschlagen.'); process.exit(1); }
 
   if (SEHEN) {
-    await seite.goto(`${ADRESSE}/calc?calc=${SEHEN}`, { waitUntil: 'domcontentloaded' });
-    const da = await seite.waitForFunction(() => /Kaufpreisempfehlung CHF|Noch keine Empfehlung/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true).catch(() => false);
+    await seite.goto(SEHEN === 'leads' ? `${ADRESSE}/leads` : `${ADRESSE}/calc?calc=${SEHEN}`, { waitUntil: 'domcontentloaded' });
+    const fertig = SEHEN === 'leads' ? /Leads? (wartet|warten) auf einen Anruf|Alle Leads sind bearbeitet/ : /Kaufpreisempfehlung CHF|Noch keine Empfehlung/;
+    const da = await seite.waitForFunction(m => new RegExp(m).test(document.body.innerText), fertig.source, { timeout: 60000 }).then(() => true).catch(() => false);
     if (!da) { console.log('Der Entwurf ging nicht auf.'); process.exit(1); }
     // Was nachlädt (Baugesuche, ÖREB-Auszug vom Kanton), braucht einen Moment: bis zu 40 Sekunden je Text.
     let fehlt = 0;
@@ -53,7 +55,7 @@ const SUCHT = (process.env.CALC_SUCHT || '').split('|').map(t => t.trim()).filte
       console.log(`«${t}»: ${steht ? 'steht da' : 'fehlt'}`);
       if (!steht) fehlt++;
     }
-    console.log(`Entwurf geöffnet, ${SUCHT.length - fehlt} von ${SUCHT.length} Texten gefunden.`);
+    console.log(`${SEHEN === 'leads' ? 'Reiter Leads' : 'Entwurf'} geöffnet, ${SUCHT.length - fehlt} von ${SUCHT.length} Texten gefunden.`);
     await browser.close();
     process.exit(fehlt ? 1 : 0);
   }
