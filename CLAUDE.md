@@ -680,6 +680,16 @@ seit dem 15. November der Typ der Machbarkeit.
   * «Reiter prüfen» öffnet den Auitekt an einer Klotener Parzelle auf beiden
     Geräten. Antwortet der Kanton dem Runner nicht, sagt die Seite es: das
     ist kein Fehler der Seite.
+  * Bauprojekt nach der Jury (18. Dezember, ein Architekt las die Pläne):
+    Lift erst ab fünf Wohnungen im Haus (§ 239b PBG), darunter ein
+    Treppenhaus von 2.60 m ohne Lift (Bülach HNF/innen 0.43 → 0.74). Bad und
+    Reduit nicht an die Fassade; Wohnen/Essen/Küche mehr als 15 % zu klein
+    verwirft den Plan; kein Zimmer über 4.90 m breit, das vor dem
+    Treppenhaus höchstens 16 m²; Loggia an der Trennwand; ab 4.5 Zimmern ein
+    WC; § 301 nach Fensterfläche; Küche in jeder Wohnung gezeichnet;
+    tragende Wände schwarz, leichte grau. Offen (als Befund gesagt):
+    Hauseingang, Nasszellen im Attika über denen darunter. Je Befund ein
+    Test in `projekt.test.ts`, Einzelheiten in `docs/smart-architekt.md`.
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.

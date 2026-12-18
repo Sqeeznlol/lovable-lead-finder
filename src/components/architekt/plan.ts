@@ -8,6 +8,7 @@ import { lageKuerzen } from '@/lib/architekt/lage';
 import { volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Geschoss, Lage } from '@/lib/architekt/typen';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
+import { bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
 
 /** So viel Umgebung zeigt der Plan rund um das Grundstück, Meter. */
 export const LAGEPLAN_RAND = 12;
@@ -46,14 +47,21 @@ export function lageZumRechnen(lage: Lage, dazu: string[] = []): Lage {
 
 /** Was gerechnet werden soll: die Lage, wie sie vom Kanton kommt, ihre Zone und die dazugenommenen Nachbarn. */
 export interface Auftrag { lage: Lage; zone: ZonenRegeln; dazu: string[]; zonen?: StudieWahl['zonen'] }
-export type Ergebnis = { studie: Volumenstudie; fehler: null } | { studie: null; fehler: string };
+/** `projekte`: zu jeder rechenbaren Variante das Bauprojekt (Grundrisse, Wohnungen), in derselben Reihenfolge. */
+export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; fehler: null } | { studie: null; projekte: []; fehler: string };
 
 /** Die Studie rechnen. Wirft nie: ein Fehler der Rechnung kommt als Meldung zurück, damit die Seite ihn zeigen kann. */
 export function auftragRechnen(a: Auftrag): Ergebnis {
   try {
     // Die Dienste hinter der Lage führt nur der Kanton Zürich; der Name der Gemeinde kommt aus dem Zonenplan.
-    return { studie: volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, 'ZH', a.zone.gemeinde, { dazu: a.dazu, zonen: a.zonen }), fehler: null };
+    const studie = volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, 'ZH', a.zone.gemeinde, { dazu: a.dazu, zonen: a.zonen });
+    // Das Bauprojekt rechnet im selben Programmteil neben der Seite: je Variante 5 bis 75 ms an den Prüffällen.
+    const projekte = studie.varianten.map(v => {
+      if ('grund' in v) return { variante: v.art, grund: v.grund };
+      try { return bauprojekt(v, studie.recht); } catch (x) { return { variante: v.art, grund: `Das Bauprojekt liess sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
+    });
+    return { studie, projekte, fehler: null };
   } catch (x) {
-    return { studie: null, fehler: x instanceof Error ? x.message : String(x) };
+    return { studie: null, projekte: [], fehler: x instanceof Error ? x.message : String(x) };
   }
 }

@@ -1,0 +1,188 @@
+import { useState, type ReactNode } from 'react';
+import { Box, ChevronDown, ExternalLink, FileDown } from 'lucide-react';
+import { Abschnitt, KNOPF, Reiter } from '@/components/rahmen';
+import { Grundriss } from '@/components/architekt/Grundriss';
+import type { ProjektErgebnis } from '@/lib/architekt/projekt';
+import type { Befund, Bauprojekt as Projekt, Flaechen } from '@/lib/architekt/projekt/typen';
+import type { Variante } from '@/lib/architekt/typen';
+import { FENSTER } from '@/lib/fenster';
+
+/**
+ * Die Tafel «Bauprojekt» unter dem Schnitt (Stufe 3 des Auitekts): je Haus
+ * und Geschoss der Grundriss, darunter Wohnungsliste, Flächen nach SIA 416
+ * und die Befunde mit ihrer Quelle. Die Seite rechnet nichts; das Projekt
+ * kommt fertig aus dem Worker (plan.ts).
+ *
+ * Rote Befunde stehen über dem Plan: ein fertig aussehender Plan darf nicht
+ * verdecken, was an ihm nicht stimmt.
+ */
+const ETIKETT = 'text-[11px] uppercase tracking-wide text-muted-foreground';
+const TAFEL = 'rounded-[3px] border bg-card';
+const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
+const m2 = (n: number) => `${de(n)} m²`;
+
+function Aufklappbar({ titel, zahl, children }: { titel: string; zahl?: number; children: ReactNode }) {
+  return (
+    <details className={`group ${TAFEL}`}>
+      <summary className="flex min-h-11 cursor-pointer select-none list-none items-center justify-between gap-3 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        <span>{titel}{zahl != null && <span className="ml-2 font-normal text-muted-foreground tabular-nums">{zahl}</span>}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="border-t px-4 py-3">{children}</div>
+    </details>
+  );
+}
+
+const quelleText = (b: Befund) => `${b.quelle.art} · ${b.quelle.text}`;
+
+function BefundZeile({ b }: { b: Befund }) {
+  const zeichen = b.ok ? 'eingehalten' : b.hart ? 'verletzt' : 'Hinweis';
+  return (
+    <li className="space-y-0.5 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <span className="min-w-0 font-medium">{b.regel}</span>
+        <span className={`ml-auto text-xs ${b.ok ? 'text-muted-foreground' : b.hart ? 'font-medium text-destructive' : 'text-foreground'}`}>{zeichen}</span>
+      </div>
+      <p className="tabular-nums">{b.ist} <span className="text-muted-foreground">· verlangt {b.soll}</span></p>
+      <p className="text-xs text-muted-foreground">
+        {b.quelle.url
+          ? <a href={b.quelle.url} target={FENSTER.extern} className="inline-flex items-center gap-1 underline-offset-2 hover:underline">{quelleText(b)} <ExternalLink className="h-3 w-3 shrink-0" aria-hidden /></a>
+          : quelleText(b)}
+      </p>
+    </li>
+  );
+}
+
+function FlaechenTafel({ f }: { f: Flaechen }) {
+  const zeilen: [string, number, string][] = [
+    ['Hauptnutzfläche (HNF)', f.HNF, 'Wohnen/Essen/Küche und Zimmer'],
+    ['Nebennutzfläche (NNF)', f.NNF, 'Bad, Dusche/WC, Reduit, Ankleide'],
+    ['Verkehrsfläche (VF)', f.VF, 'Treppenhaus, Lift, Korridore'],
+    ['Funktionsfläche (FF)', f.FF, 'Schächte und Technik'],
+    ['Loggien (Aussenfläche)', f.AF, 'im Haus, nicht beheizt'],
+    ['Konstruktionsfläche (KF)', f.KF, 'Aussen- und Innenwände'],
+  ];
+  return (
+    <dl className={`divide-y ${TAFEL}`}>
+      {zeilen.map(([t, w, h]) => (
+        <div key={t} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-3 py-2 text-sm">
+          <dt className="min-w-0">{t}</dt>
+          <dd className="ml-auto font-medium tabular-nums">{m2(w)} <span className="font-normal text-muted-foreground">· {de((w / f.GF) * 100)} %</span></dd>
+          <dd className="basis-full">
+            <span className="relative block h-1.5 w-full overflow-hidden rounded-[1px] bg-foreground/10" aria-hidden>
+              <span className="absolute inset-y-0 left-0 bg-foreground/70" style={{ width: `${Math.min(100, (w / f.GF) * 100)}%` }} />
+            </span>
+          </dd>
+          <dd className="basis-full text-xs text-muted-foreground">{h}</dd>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-baseline gap-x-4 px-3 py-2 text-sm">
+        <dt className="font-medium">Geschossfläche (GF)</dt>
+        <dd className="ml-auto font-medium tabular-nums">{m2(f.GF)}</dd>
+        <dd className="basis-full text-xs text-muted-foreground">SIA 416: die Summe der Zeilen darüber; berechnet aus den gezeichneten Räumen, Wände als Rest.</dd>
+      </div>
+    </dl>
+  );
+}
+
+export function Bauprojekt({ projekt, variante, name }: { projekt: ProjektErgebnis; variante: Variante; name: string }) {
+  const [hausNr, setHausNr] = useState(0);
+  const [geschossWahl, setGeschossWahl] = useState<string | null>(null);
+  const [laedt, setLaedt] = useState<'pdf' | 'glb' | null>(null);
+  if ('grund' in projekt) {
+    return (
+      <Abschnitt titel="Bauprojekt" unter={`Variante «${variante.titel}»`}>
+        <p className={`${TAFEL} p-4 text-sm text-muted-foreground`}>Kein Grundriss: {projekt.grund}</p>
+      </Abschnitt>
+    );
+  }
+  const p: Projekt = projekt;
+  const haus = p.haeuser[Math.min(hausNr, p.haeuser.length - 1)];
+  const geschoss = haus.grundrisse.find(g => g.kurz === geschossWahl) ?? haus.grundrisse.find(g => g.geschoss.art === 'voll') ?? haus.grundrisse[0];
+  const n = p.wohnungen.length;
+  const mixText = p.mix.map(x => `${x.anzahl} × ${de(x.zimmer, 1)}`).join(', ');
+  const rot = p.befunde.filter(b => b.hart && !b.ok);
+  const hinweise = p.befunde.filter(b => !b.hart && !b.ok);
+  const satz = `${n} ${n === 1 ? 'Wohnung' : 'Wohnungen'} (${mixText} Zimmer) mit ${m2(p.flaechen.HNF)} Hauptnutzfläche nach SIA 416, ${de((p.flaechen.HNF / p.flaechen.GF) * 100)} % der Geschossfläche. Die Studie schätzte ${m2(variante.hnf)} (Annahme ${de(0.77 * 100)} % der Fläche innerhalb der Aussenwand).`;
+
+  const pdf = async () => {
+    setLaedt('pdf');
+    try { const { plansetSpeichern } = await import('@/components/architekt/planset'); await plansetSpeichern(p, variante, name); } finally { setLaedt(null); }
+  };
+  const glb = async () => {
+    setLaedt('glb');
+    try { const { glbSpeichern } = await import('@/lib/architekt/projekt/gltf'); glbSpeichern(p, name); } finally { setLaedt(null); }
+  };
+
+  return (
+    <Abschnitt titel="Bauprojekt" unter={`Variante «${variante.titel}» · erste Projektstudie, ersetzt kein Baugesuch`}>
+      <p className="text-[15px]">{satz}</p>
+      {rot.length > 0 && (
+        <div className={`${TAFEL} border-destructive/50`}>
+          <p className="px-3 pt-2 text-sm font-medium text-destructive">{rot.length === 1 ? 'Eine Regel ist verletzt' : `${rot.length} Regeln sind verletzt`}</p>
+          <ul className="divide-y">{rot.map(b => <BefundZeile key={b.regel} b={b} />)}</ul>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2 print:hidden">
+        <button type="button" className={KNOPF} onClick={pdf} disabled={laedt === 'pdf'}><FileDown className="h-4 w-4" aria-hidden /> {laedt === 'pdf' ? 'Wird erstellt …' : 'Planset als PDF'}</button>
+        <button type="button" className={KNOPF} onClick={glb} disabled={laedt === 'glb'}><Box className="h-4 w-4" aria-hidden /> 3D-Modell (.glb)</button>
+      </div>
+
+      <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
+        {p.haeuser.length > 1 && (
+          <div className="print:hidden"><Reiter<string> wahl={String(hausNr)} setWahl={x => { setHausNr(Number(x)); setGeschossWahl(null); }} optionen={p.haeuser.map((h, i) => ({ wert: String(i), titel: h.name }))} /></div>
+        )}
+        <div className="print:hidden"><Reiter<string> wahl={geschoss.kurz} setWahl={setGeschossWahl} optionen={haus.grundrisse.map(g => ({ wert: g.kurz, titel: g.kurz, zahl: g.wohnungen.length }))} /></div>
+        <div>
+          <p className={ETIKETT}>{haus.name} · {geschoss.geschoss.name} · Grundriss</p>
+          <p className="text-sm text-muted-foreground">{haus.typText}. Achsen der tragenden Wände {haus.achsen.slice(1).map((x, i) => de(x - haus.achsen[i], 2)).join(' · ')} m.</p>
+        </div>
+        <Grundriss haus={haus} geschoss={geschoss} titel={`Grundriss ${geschoss.geschoss.name}, ${haus.name}: ${geschoss.wohnungen.length} Wohnungen`} />
+        {geschoss.hinweise.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{geschoss.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div className="min-w-0 space-y-1.5">
+          <p className={ETIKETT}>Wohnungsliste</p>
+          <ul className={`divide-y ${TAFEL} text-sm`}>
+            <li className="hidden grid-cols-[1fr_5rem_4rem_5rem_4.5rem] gap-2 px-3 py-2 text-xs text-muted-foreground sm:grid">
+              <span>Nr. · Geschoss</span><span className="text-right">Zimmer</span><span className="text-right">Balkon</span><span className="text-right">HNF</span><span className="text-right">Richtung</span>
+            </li>
+            {p.wohnungen.map(w => (
+              <li key={w.nr} className="grid grid-cols-[1fr_auto] gap-x-3 px-3 py-2 sm:grid-cols-[1fr_4.5rem_4rem_4.5rem_7rem] sm:gap-2">
+                <span className="min-w-0 font-medium">{w.nr}<span className="font-normal text-muted-foreground sm:hidden"> · {de(w.zimmer, 1)} Zi</span><span className="hidden font-normal text-muted-foreground sm:inline"> · {w.geschoss}</span></span>
+                <span className="hidden text-right tabular-nums sm:block">{de(w.zimmer, 1)} Zi</span>
+                <span className="hidden text-right tabular-nums text-muted-foreground sm:block">{w.balkon > 0 ? m2(w.balkon) : '–'}</span>
+                <span className="text-right font-medium tabular-nums">{m2(w.hnf)}</span>
+                <span className="hidden text-right text-sm text-muted-foreground sm:block">{w.ausrichtung.join(' ')}</span>
+                <span className="col-span-2 text-xs text-muted-foreground sm:hidden">{w.geschoss}{w.balkon > 0 ? ` · Loggia ${m2(w.balkon)}` : ''} · Fenster {w.ausrichtung.join(' ')}</span>
+              </li>
+            ))}
+            <li className="flex items-baseline justify-between px-3 py-2 font-medium"><span>{n} Wohnungen</span><span className="tabular-nums">{m2(p.flaechen.HNF)}</span></li>
+          </ul>
+          <p className="text-xs text-muted-foreground">HNF nach SIA 416: Wohnen/Essen/Küche und Zimmer, ohne Bad, Reduit, Korridor und Loggia. Richtung: wohin die Wohnräume Fenster haben.</p>
+        </div>
+        <div className="min-w-0 space-y-1.5">
+          <p className={ETIKETT}>Flächen nach SIA 416</p>
+          <FlaechenTafel f={p.flaechen} />
+          {p.garage && <p className="text-sm">{p.garage.satz} Abstellräume: {m2(p.garage.keller.m2)} für {p.garage.keller.anzahl} Wohnungen (BBV I § 39) im Untergeschoss der Häuser, Platz rund {m2(p.garage.keller.platz)}.</p>}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <Aufklappbar titel="Befunde mit Quelle" zahl={p.befunde.length}>
+          {hinweise.length > 0 && <p className="mb-2 text-sm text-muted-foreground">{hinweise.length} {hinweise.length === 1 ? 'Hinweis' : 'Hinweise'}: Empfehlungen und Annahmen, die der Plan nicht ganz hält.</p>}
+          <ul className="-mx-3 divide-y">{[...rot, ...hinweise, ...p.befunde.filter(b => b.ok)].map(b => <BefundZeile key={b.regel} b={b} />)}</ul>
+        </Aufklappbar>
+        <Aufklappbar titel="Annahmen des Projekts" zahl={p.annahmen.length}>
+          <ul className="space-y-2 text-sm">{p.annahmen.map(a => <li key={a.titel}><span className="font-medium">{a.titel}:</span> {a.wert}<span className="block text-xs text-muted-foreground">{a.herkunft.quelle}</span></li>)}</ul>
+        </Aufklappbar>
+        {p.offen.length > 0 && (
+          <Aufklappbar titel="Was das Projekt offen lässt" zahl={p.offen.length}>
+            <ul className="list-disc space-y-1 pl-5 text-sm">{p.offen.map(s => <li key={s}>{s}</li>)}</ul>
+          </Aufklappbar>
+        )}
+      </div>
+    </Abschnitt>
+  );
+}

@@ -1,0 +1,333 @@
+import { describe, expect, it } from 'vitest';
+import { enthaelt, flaecheMass, ringMass, vereint, type Flaeche } from '@/lib/architekt/geometrie';
+import { variante } from '@/lib/architekt/volumen';
+import { fall, FAELLE } from '@/lib/architekt/__tests__/faelle';
+import { achsen, bauprojekt, nasszellenVersetzt } from '@/lib/architekt/projekt';
+import { belegen } from '@/lib/architekt/projekt/belegung';
+import { KERN_BREITE, MASSE } from '@/lib/architekt/projekt/katalog';
+import { kern, kernRaeume, kernTiefeMin } from '@/lib/architekt/projekt/kern';
+import { musterFuer, planeWohnung, type Lage } from '@/lib/architekt/projekt/raeume';
+import { befundeWohnung, fensterSetzen, nordAnteil } from '@/lib/architekt/projekt/regeln';
+import { raum } from '@/lib/architekt/projekt/raum';
+import { felder } from '@/lib/architekt/projekt/garage';
+import type { Bauprojekt, Raum, Wohnung } from '@/lib/architekt/projekt/typen';
+import { testVariante } from './hilfe';
+
+const projekt = (name: keyof typeof FAELLE, art: 'realistisch' | 'maximal' = 'realistisch', dazu: string[] = []): Bauprojekt => {
+  const f = fall(name);
+  const v = variante(f.lage, f.recht, art, { dazu });
+  if ('grund' in v) throw new Error(v.grund);
+  const p = bauprojekt(v, f.recht);
+  if ('grund' in p) throw new Error(p.grund);
+  return p;
+};
+const alleRaeume = (p: Bauprojekt) => p.haeuser.flatMap(h => h.grundrisse.flatMap(g => [...g.kerne.flatMap(c => kernRaeume(c)), ...g.wohnungen.flatMap(w => w.raeume), ...g.frei]));
+const W = 0.4;
+const regel = (lage: Partial<Lage> & { T: number }): Lage => {
+  const yK = W + MASSE.zimmerTiefe + MASSE.wandLeicht + MASSE.korridor;
+  return { ya: W, yb: lage.T - W, vorplatz: [yK - MASSE.vorplatz, yK], kernVorn: yK, muster: musterFuer(lage.T - 2 * W, false), ...lage };
+};
+
+describe('Treppenhaus (Schritt 1)', () => {
+  it('Läufe 1.20 m, Steigung höchstens 17.5 cm, Auftritt 29 cm, Vorplatz 1.40 × 1.70 m, Lift 1.60 × 2.10 m', () => {
+    const c = kern(0.4, 0.4, 5.66, 3, false);
+    expect(c.steigung).toBeLessThanOrEqual(0.175);
+    expect(c.auftritt).toBeGreaterThanOrEqual(0.28);
+    expect(2 * c.steigung + c.auftritt).toBeGreaterThanOrEqual(0.62);
+    expect(c.rahmen.x1 - c.rahmen.x0).toBeCloseTo(KERN_BREITE, 6);
+    const l = c.lift.teile[0];
+    expect(l.x1 - l.x0).toBeCloseTo(1.6, 6); expect(l.y1 - l.y0).toBeCloseTo(2.1, 6);
+    const vorplatz = c.treppenhaus.teile[1];
+    expect(vorplatz.y1 - vorplatz.y0).toBeGreaterThanOrEqual(1.4); expect(vorplatz.x1 - vorplatz.x0).toBeGreaterThanOrEqual(1.7);
+    for (const lauf of c.laeufe) expect(Math.abs(lauf.stufen[0][1][0] - lauf.stufen[0][0][0])).toBeCloseTo(MASSE.laufBreite, 6);
+    expect(kernTiefeMin(3)).toBeLessThanOrEqual(5.26 + 1e-6);
+  });
+  it('über fünf Geschossen der Lift für die Krankentrage (BBV I § 40)', () => {
+    const t = kern(0.4, 0.4, 5.66, 3, true).lift.teile[0];
+    expect(t.y1 - t.y0).toBeCloseTo(MASSE.liftTiefeTrage, 6);
+    const p = bauprojekt(testVariante(30, 14, 7)) as Bauprojekt;
+    expect(p.haeuser[0].grundrisse[0].kerne[0].lift.teile[0].y1 - p.haeuser[0].grundrisse[0].kerne[0].lift.teile[0].y0).toBeCloseTo(MASSE.liftTiefeTrage, 6);
+  });
+});
+
+describe('Belegung (Schritt 1)', () => {
+  it('die Teile ergeben zusammen die Lichtlänge (±1 cm), in jedem Muster', () => {
+    for (const L of [13, 18.6, 24, 30, 37.36, 52, 66]) {
+      const b = belegen(W, L - W, regel({ T: 14 }));
+      expect(b, `L = ${L}`).not.toBeNull();
+      const summe = b!.teile.reduce((s, t) => s + t.breite, 0) + (b!.teile.length - 1) * MASSE.wandTragend;
+      expect(Math.abs(summe - (L - 2 * W))).toBeLessThan(0.01);
+    }
+  });
+  it('Haus 30 × 14 m: ein Treppenhaus, je Geschoss zwei Wohnungen; 60 m: mehr Treppenhäuser', () => {
+    const p = bauprojekt(testVariante(30, 14, 4)) as Bauprojekt;
+    expect(p.haeuser[0].typ).toBe('zweispaenner');
+    expect(p.haeuser[0].grundrisse[0].kerne).toHaveLength(1);
+    expect(p.haeuser[0].grundrisse.every(g => g.wohnungen.length === 2)).toBe(true);
+    const lang = bauprojekt(testVariante(60, 14, 4)) as Bauprojekt;
+    expect(lang.haeuser[0].grundrisse[0].kerne.length).toBeGreaterThanOrEqual(2);
+  });
+  it('ein Haus unter 8 m Tiefe ergibt keinen Grundriss, mit Grund', () => {
+    const p = bauprojekt(testVariante(30, 7.5, 3));
+    expect('grund' in p && p.grund).toMatch(/zu wenig tief/);
+  });
+  it('über 900 m² Geschossfläche zwei Treppenhäuser (VKF 16-15 Ziff. 2.4.2)', () => {
+    const p = bauprojekt(testVariante(66, 14, 3)) as Bauprojekt;
+    expect(p.haeuser[0].grundrisse[0].kerne.length).toBeGreaterThanOrEqual(2);
+    expect(p.befunde.find(b => b.regel.startsWith('Zweites Treppenhaus'))!.ok).toBe(true);
+  });
+});
+
+describe('Wohnungen und Räume (Schritt 2)', () => {
+  // Wie bauprojekt(): verletzt ein Plan eine harte Regel, wird es mit einem Zimmer weniger versucht.
+  const pruefe = (lage: Lage, B: number, vk: number) => {
+    let letzter: ReturnType<typeof pruefeEinmal> = 'nichts';
+    for (let zm = 4; zm >= 0; zm--) {
+      const r = pruefeEinmal(lage, B, vk, zm);
+      if (typeof r !== 'string' && !r.befunde.some(b => b.hart && !b.ok)) return r;
+      if (typeof r !== 'string' || typeof letzter === 'string') letzter = r;
+    }
+    return letzter;
+  };
+  const pruefeEinmal = (lage: Lage, B: number, vk: number, zm: number) => {
+    const p = planeWohnung({ xE: 6, s: 1, B, vorKern: vk }, lage, zm);
+    if ('grund' in p) return p.grund;
+    const band = { x0: W, y0: lage.ya, x1: 100, y1: lage.yb };
+    const loggien = p.raeume.filter(r => r.art === 'loggia').flatMap(r => r.teile);
+    for (const r of p.raeume) fensterSetzen(r, band, loggien);
+    const w: Wohnung = { nr: 'T', haus: 'Haus', geschoss: 'Erdgeschoss', zimmer: p.zimmer + 1.5, raeume: p.raeume, hnf: 0, nnf: 0, vf: 0, balkon: 0, ausrichtung: [], fluchtweg: 10 };
+    return { p, befunde: befundeWohnung(w, s => (s === 'vorn' ? -Math.PI / 2 : s === 'hinten' ? Math.PI / 2 : 0)) };
+  };
+  it('jedes Muster besteht an seiner kleinsten und grössten Breite: alle harten Regeln eingehalten', () => {
+    for (const [T, attika] of [[14, false], [15.8, false], [9.2, false], [10.5, false]] as const) for (const vk of [0, KERN_BREITE]) {
+      const lage = regel({ T, muster: musterFuer(T - 2 * W, attika) });
+      const gehen: number[] = [];
+      for (let B = 3; B <= 14.001; B += 0.3) { const r = pruefe(lage, B, vk); if (typeof r !== 'string' && !r.befunde.some(b => b.hart && !b.ok)) gehen.push(B); }
+      expect(gehen.length, `T ${T} vk ${vk}`).toBeGreaterThan(0);
+      for (const B of [Math.min(...gehen), Math.max(...gehen)]) {
+        const r = pruefe(lage, B, vk);
+        if (typeof r === 'string') throw new Error(r);
+        const rot = r.befunde.filter(b => b.hart && !b.ok);
+        expect(rot.map(b => `${b.regel}: ${b.ist}`).join(" | "), `T ${T}, B ${B.toFixed(2)}, vor Kern ${vk}`).toBe("");
+      }
+    }
+  });
+  it('an allen Prüffällen: kein Raum unter seinem Mindestmass, jeder Wohn- und Schlafraum an der Fassade mit Fenster', () => {
+    for (const name of Object.keys(FAELLE) as (keyof typeof FAELLE)[]) for (const art of ['realistisch', 'maximal'] as const) {
+      const p = projekt(name, art);
+      for (const w of p.wohnungen) for (const r of w.raeume) {
+        if (r.art === 'zimmer') expect(r.m2, `${name} ${w.nr}`).toBeGreaterThanOrEqual(10);
+        if (r.art === 'zimmer' || r.art === 'wohnen') {
+          expect(r.fassaden.length, `${name} ${w.nr} ${r.name}`).toBeGreaterThan(0);
+          expect(r.fenster.reduce((s, f) => s + f.flaeche, 0)).toBeGreaterThanOrEqual(r.m2 / 10);
+        }
+        if (r.art === 'bad') { const t = r.teile[0]; expect(Math.max(t.x1 - t.x0, t.y1 - t.y0)).toBeGreaterThanOrEqual(2.5 - 1e-6); expect(Math.min(t.x1 - t.x0, t.y1 - t.y0)).toBeGreaterThanOrEqual(1.8 - 1e-6); }
+        if (r.art === 'korridor') { const t = r.teile[0]; expect(Math.min(t.x1 - t.x0, t.y1 - t.y0)).toBeGreaterThanOrEqual(1.2 - 1e-6); }
+        if (r.art === 'wohnen') expect(r.kueche ?? 0).toBeGreaterThanOrEqual(6);
+      }
+      expect(p.befunde.filter(b => b.hart && !b.ok)).toEqual([]);
+    }
+  });
+  it('Gegenbeispiele: je Regel wird ein Verstoss rot', () => {
+    const r = pruefeEinmal(regel({ T: 14 }), 8, 0, 4);
+    if (typeof r === 'string') throw new Error(r);
+    const w: Wohnung = { nr: 'X', haus: 'Haus', geschoss: 'EG', zimmer: r.p.zimmer + 1.5, raeume: r.p.raeume.map(x => ({ ...x })), hnf: 0, nnf: 0, vf: 0, balkon: 0, ausrichtung: [], fluchtweg: 10 };
+    const nach = (f: (w: Wohnung) => void, s: (x: 'vorn' | 'hinten' | 'anfang' | 'ende') => number = x => (x === 'vorn' ? -Math.PI / 2 : Math.PI / 2)) => {
+      const k: Wohnung = { ...w, raeume: w.raeume.map(x => ({ ...x, fenster: [...x.fenster] })) };
+      f(k); return befundeWohnung(k, s);
+    };
+    const rot = (b: ReturnType<typeof befundeWohnung>, name: string) => b.find(x => x.regel === name)!.ok;
+    expect(rot(nach(() => {}), 'Zimmer mindestens 10 m²')).toBe(true);
+    expect(rot(nach(k => { const z = k.raeume.find(x => x.art === 'zimmer') as Raum; z.m2 = 9.5; }), 'Zimmer mindestens 10 m²')).toBe(false);
+    expect(rot(nach(k => { const z = k.raeume.find(x => x.art === 'zimmer') as Raum; z.fenster = []; }), 'Fenster 1/10 der Bodenfläche')).toBe(false);
+    expect(rot(nach(k => { (k.raeume.find(x => x.art === 'wohnen') as Raum).kueche = 5; }), 'Küche mindestens 6 m²')).toBe(false);
+    expect(rot(nach(k => { k.fluchtweg = 36; }), 'Fluchtweg in der Wohnung')).toBe(false);
+    // Dreht man das Haus, dass die Wohnseite nach Norden schaut, wird § 301 rot.
+    expect(rot(nach(() => {}, x => (x === 'vorn' ? Math.PI / 2 : -Math.PI / 2)), 'Wohnräume nicht mehrheitlich nach Norden')).toBe(false);
+    expect(rot(nach(k => { const b = k.raeume.find(x => x.art === 'bad') as Raum; b.teile = [{ ...b.teile[0], y1: b.teile[0].y0 + 1.6 }]; }), 'Bad 2.50 × 1.80 m')).toBe(false);
+  });
+});
+
+describe('Flächen und Geometrie (Schritt 3 und 4)', () => {
+  it('Flächenprobe: Räume plus Wände ergeben die Innenfläche (±0.5 %), die Räume überlappen nicht, die Wände sind dünn', () => {
+    for (const name of Object.keys(FAELLE) as (keyof typeof FAELLE)[]) {
+      const p = projekt(name);
+      for (const h of p.haeuser) for (const g of h.grundrisse) {
+        const raeume = [...g.kerne.flatMap(c => kernRaeume(c)), ...g.wohnungen.flatMap(w => w.raeume), ...g.frei];
+        const summe = raeume.reduce((s, r) => s + r.m2, 0);
+        for (const r of raeume) expect(Math.abs(Math.abs(ringMass(r.umriss)) - r.m2), `${name} ${g.kurz} ${r.name}: Umriss zerfallen`).toBeLessThan(0.05);
+        const vereinigt = flaecheMass(vereint(...raeume.map(r => [[r.umriss]] as Flaeche)));
+        expect(Math.abs(vereinigt - summe), `${name} ${g.kurz}: Räume überlappen`).toBeLessThan(0.05);
+        const innen = flaecheMass(g.innen), waende = flaecheMass(g.waende);
+        expect(Math.abs(summe + waende - innen) / innen, `${name} ${g.kurz}`).toBeLessThan(0.005);
+        // Kein vergessener Raum: was zwischen den Räumen bleibt, ist im Mittel höchstens 0.30 m dick.
+        const umfang = g.waende.flatMap(v => v).reduce((s, r) => s + r.reduce((u, q, i) => u + Math.hypot(r[(i + 1) % r.length][0] - q[0], r[(i + 1) % r.length][1] - q[1]), 0), 0);
+        expect((2 * waende) / umfang, `${name} ${g.kurz}`).toBeLessThan(0.3);
+      }
+      const f = p.flaechen;
+      expect(f.HNF + f.NNF + f.VF + f.FF + f.KF + f.AF).toBeCloseTo(f.GF, 6);
+    }
+  });
+  it('jeder Raum liegt im Umriss seines Geschosses im Landesnetz (Treppenhaus im Attika: über den Rücksprung, und gesagt)', () => {
+    for (const name of Object.keys(FAELLE) as (keyof typeof FAELLE)[]) {
+      const p = projekt(name);
+      for (const h of p.haeuser) {
+        const { inLandesnetz } = achsen(h.koerper);
+        for (const g of h.grundrisse) {
+          const umriss: Flaeche = [[g.geschoss.umriss]];
+          for (const w of g.wohnungen) for (const r of w.raeume) for (const t of r.teile) {
+            const mitte = inLandesnetz([(t.x0 + t.x1) / 2, (t.y0 + t.y1) / 2]);
+            expect(enthaelt(umriss, mitte), `${name} ${g.kurz} ${w.nr} ${r.name}`).toBe(true);
+          }
+          const ueber = g.kerne.some(c => !enthaelt(umriss, inLandesnetz([(c.rahmen.x0 + c.rahmen.x1) / 2, c.rahmen.y0 + 0.2])));
+          if (ueber) expect(g.hinweise.join(' ')).toMatch(/über den Rücksprung/);
+        }
+      }
+    }
+  });
+  it('Fluchtweg höchstens 35 m, Treppenhaus mit Lift in jedem Geschoss am selben Ort, jede Wohnung am Treppenhaus', () => {
+    for (const name of Object.keys(FAELLE) as (keyof typeof FAELLE)[]) {
+      const p = projekt(name, 'maximal');
+      for (const h of p.haeuser) {
+        const lagen = h.grundrisse.map(g => JSON.stringify(g.kerne.map(c => c.rahmen)));
+        expect(new Set(lagen).size).toBe(1);
+        const anzahl = h.grundrisse.reduce((s, g) => s + g.wohnungen.length, 0);
+        // Lift ab fünf Wohnungen (§ 239b PBG), darunter keiner.
+        for (const g of h.grundrisse) { expect(g.kerne.every(c => (anzahl >= 5 ? (c.lift?.m2 ?? 0) > 3 : c.lift === null)), `${name} ${anzahl} Wohnungen`).toBe(true); for (const w of g.wohnungen) expect(w.fluchtweg).toBeLessThanOrEqual(35); }
+      }
+    }
+  });
+  it('rechnet je Haus unter 300 ms', () => {
+    for (const name of Object.keys(FAELLE) as (keyof typeof FAELLE)[]) {
+      const f = fall(name); const v = variante(f.lage, f.recht, 'maximal');
+      if ('grund' in v) continue;
+      const t = performance.now(); bauprojekt(v, f.recht);
+      expect((performance.now() - t) / v.koerper.length, name).toBeLessThan(300);
+    }
+  });
+});
+
+describe('Prüffälle, festgehalten', () => {
+  // Gemessen am 18. Dezember 2026, neu am 19. Dezember. Eine bessere Planung soll diese Zahlen heben; sinken sie, ist etwas kaputt.
+  const erwartet: [keyof typeof FAELLE, number, number][] = [
+    // 19. Dezember nach der Jury: Treppenhaus ohne Lift unter fünf Wohnungen (Bülach 115 → 197, Dietlikerstrasse 50
+    // 243 → 317), Ankleide statt Zimmer über 4.60 m und WC ab 4.5 Zimmern (Neubrunnenstrasse 1617 → 1579).
+    ['neubrunnen', 20, 1579], ['dietliker50', 4, 317], ['dietliker52', 5, 298], ['buelach', 3, 197], ['maur', 6, 479],
+  ];
+  for (const [name, n, hnf] of erwartet) it(`${name}: ${n} Wohnungen, rund ${hnf} m² HNF`, () => {
+    const p = projekt(name);
+    expect(p.wohnungen).toHaveLength(n);
+    expect(p.flaechen.HNF).toBeGreaterThan(hnf - 2);
+    expect(p.flaechen.HNF).toBeLessThan(hnf + 2);
+    expect(p.flaechen.HNF / p.flaechen.innen).toBeGreaterThan(0.4);
+  });
+  it('HALO Dietlikerstrasse 50 und 52: die Rechteckstudie bleibt unter den 1’895 bis 2’058 m² der Studienaufträge (gesagt, nicht verborgen)', () => {
+    const real = projekt('dietliker50', 'realistisch', ['2056']), max = projekt('dietliker50', 'maximal', ['2056']);
+    expect(real.flaechen.HNF).toBeGreaterThan(1000);
+    expect(real.flaechen.HNF).toBeLessThan(1895);
+    expect(max.flaechen.HNF).toBeLessThan(1895);
+    expect(max.flaechen.HNF).toBeGreaterThan(real.flaechen.HNF);
+  });
+});
+
+describe('Tiefgarage (Schritt 6)', () => {
+  it('Felder 2.50 × 5.00 m an 6.50 m Fahrgasse: 16.5 m Tiefe sind zwei Reihen, 11.5 m eine', () => {
+    expect(felder(25, 16.5)).toEqual({ plaetze: 20, reihen: 2 });
+    expect(felder(25, 11.5)).toEqual({ plaetze: 10, reihen: 1 });
+    expect(felder(25, 11)).toEqual({ plaetze: 0, reihen: 0 });
+  });
+  it('die Plätze passen in die Garage, jeder mit mindestens 25 m² samt Gasse; Abstellräume nach BBV I § 39', () => {
+    const p = bauprojekt(testVariante(30, 14, 4)) as Bauprojekt;
+    const g = p.garage!;
+    expect(g.noetig).toBe(Math.ceil(p.wohnungen.length * 1.1));
+    const m2 = Math.abs(ringMass(g.umriss));
+    expect(g.plaetze * 25).toBeLessThanOrEqual(m2);
+    expect(g.keller.m2).toBe(p.wohnungen.reduce((s, w) => s + (w.zimmer < 3 ? 5 : 8), 0));
+    expect(g.keller.platz).toBeGreaterThanOrEqual(g.keller.m2);
+    void alleRaeume;
+  });
+});
+
+describe('Jury vom 18. Dezember: Befunde, je einer ein Test', () => {
+  it('1. unter fünf Wohnungen kein Lift, das Treppenhaus 2.60 m breit; Bülach HNF/innen ≥ 0.65', () => {
+    const p = projekt('buelach');
+    expect(p.wohnungen.length).toBeLessThan(5);
+    for (const g of p.haeuser[0].grundrisse) for (const c of g.kerne) { expect(c.lift).toBeNull(); expect(c.rahmen.x1 - c.rahmen.x0).toBeCloseTo(2 * MASSE.laufBreite + MASSE.auge, 6); }
+    expect(p.flaechen.HNF / p.flaechen.innen).toBeGreaterThanOrEqual(0.65);
+    expect(p.befunde.find(b => b.regel === 'Lift')!.ok).toBe(true);
+    // Ab fünf Wohnungen wieder mit Lift.
+    const n = projekt('neubrunnen');
+    expect(n.haeuser[0].grundrisse.every(g => g.kerne.every(c => c.lift))).toBe(true);
+  });
+  it('2. Bad und Reduit nicht an der Fassade, Reduit klein, Wohnen/Essen/Küche mehr als 15 % zu klein ist hart', () => {
+    for (const name of ['buelach', 'dietliker50'] as const) {
+      const p = projekt(name);
+      for (const w of p.wohnungen) for (const r of w.raeume) if (r.art === 'bad' || r.art === 'reduit') expect(r.fassaden, `${name} ${w.nr} ${r.name}`).toEqual([]);
+    }
+    const r = planeWohnung({ xE: 6, s: 1, B: 7.2, vorKern: 0 }, regel({ T: 14 }), 4);
+    if ('grund' in r) throw new Error(r.grund);
+    const w: Wohnung = { nr: 'X', haus: 'Haus', geschoss: 'EG', zimmer: r.zimmer + 1.5, raeume: r.raeume, hnf: 0, nnf: 0, vf: 0, balkon: 0, ausrichtung: [], fluchtweg: 10 };
+    const wek = r.raeume.find(x => x.art === 'wohnen')!;
+    const ost = (x: string) => (x === 'vorn' ? -Math.PI / 2 : Math.PI / 2);
+    wek.m2 = 0.84 * 36;
+    w.zimmer = 4.5;
+    expect(befundeWohnung(w, ost).find(b => b.regel === 'Wohnen/Essen/Küche höchstens 15 % zu klein')!.ok).toBe(false);
+    wek.m2 = 0.86 * 36;
+    expect(befundeWohnung(w, ost).find(b => b.regel === 'Wohnen/Essen/Küche höchstens 15 % zu klein')!.ok).toBe(true);
+  });
+  it('3. tragende Wände übereinander: jede Wohnungsgrenze jedes Geschosses liegt auf einer Achse des Hauses (±0.30 m); Nasszellen geprüft', () => {
+    for (const name of Object.keys(FAELLE) as (keyof typeof FAELLE)[]) {
+      const p = projekt(name);
+      for (const h of p.haeuser) for (const g of h.grundrisse) for (const w of g.wohnungen) {
+        const xs = w.raeume.flatMap(r => r.teile.flatMap(t => [t.x0, t.x1]));
+        const lo = Math.min(...xs), hi = Math.max(...xs);
+        for (const x of [lo, hi]) expect(h.achsen.some(a => Math.abs(a - x) <= 0.3) || g.kerne.some(c => Math.abs(c.rahmen.x0 - x) <= 0.3 || Math.abs(c.rahmen.x1 - x) <= 0.3), `${name} ${w.nr} ${x.toFixed(2)}`).toBe(true);
+      }
+      expect(p.befunde.some(b => b.regel === 'Nasszelle über Nasszelle oder an der Steigzone')).toBe(true);
+    }
+    // Die Regelgeschosse sind gleich: dort liegt jede Nasszelle über der darunter.
+    const n = projekt('neubrunnen');
+    expect(nasszellenVersetzt(n.haeuser).every(s => /Attika/.test(s))).toBe(true);
+  });
+  it('4. kein Zimmer über 4.90 m Breite ausser vor dem Treppenhaus; Zimmer vor dem Treppenhaus höchstens 16.5 m²; Loggia an der Wohnungstrennwand; Küche gezeichnet', () => {
+    for (const name of Object.keys(FAELLE) as (keyof typeof FAELLE)[]) {
+      const p = projekt(name);
+      for (const h of p.haeuser) for (const g of h.grundrisse) for (const w of g.wohnungen) {
+        const xs = w.raeume.flatMap(r => r.teile.flatMap(t => [t.x0, t.x1]));
+        const lo = Math.min(...xs), hi = Math.max(...xs);
+        const vorKern = (r: Raum) => g.kerne.some(c => r.teile[0].x0 >= c.rahmen.x0 - 0.01 && r.teile[0].x1 <= c.rahmen.x1 + 0.01);
+        for (const r of w.raeume.filter(x => x.art === 'zimmer')) {
+          if (vorKern(r)) expect(r.m2, `${name} ${w.nr}`).toBeLessThanOrEqual(16.5);
+          else expect(r.teile[0].x1 - r.teile[0].x0, `${name} ${w.nr}`).toBeLessThanOrEqual(MASSE.zimmerBreiteMax + 0.3 + 1e-6);
+        }
+        for (const l of w.raeume.filter(x => x.art === 'loggia')) {
+          const t = l.teile[0];
+          expect(Math.abs(t.x0 - lo) < 0.01 || Math.abs(t.x1 - hi) < 0.01, `${name} ${w.nr} Loggia an der Trennwand`).toBe(true);
+        }
+        expect(w.raeume.find(r => r.art === 'wohnen')!.kuecheZone, `${name} ${w.nr} Küche`).toBeTruthy();
+      }
+    }
+  });
+  it('5. ab 4.5 Zimmern Bad und separates WC (Neubrunnenstrasse); die Regel steht als Befund', () => {
+    const p = projekt('neubrunnen');
+    const gross = p.wohnungen.filter(w => w.zimmer >= 4.5);
+    expect(gross.length).toBeGreaterThan(0);
+    for (const w of gross) expect(w.raeume.some(r => r.art === 'dusche'), w.nr).toBe(true);
+    expect(p.befunde.find(b => b.regel === 'Bad und separates WC ab 4.5 Zimmern')!.ok).toBe(true);
+  });
+  it('7. § 301 nach Fensterfläche: ein Nordraum mit kleinem Seitenfenster bleibt nördlich; Wohnen nur nach Norden ist rot', () => {
+    const r = raum('zimmer', 'Zimmer', [{ x0: 0, y0: 0, x1: 4, y1: 4 }], 'HNF');
+    r.fenster = [{ a: [0, 0], b: [3, 0], seite: 'hinten', flaeche: 6 }, { a: [0, 0], b: [0, 1], seite: 'anfang', flaeche: 2 }];
+    const nordHinten = (s: string) => (s === 'hinten' ? Math.PI / 2 : s === 'vorn' ? -Math.PI / 2 : 0);
+    expect(nordAnteil(r, nordHinten)).toBeCloseTo(0.75, 6);
+    const pl = planeWohnung({ xE: 6, s: 1, B: 9, vorKern: 0 }, regel({ T: 14 }), 4);
+    if ('grund' in pl) throw new Error(pl.grund);
+    const band = { x0: W, y0: W, x1: 100, y1: 14 - W };
+    const loggien = pl.raeume.filter(x => x.art === 'loggia').flatMap(x => x.teile);
+    for (const x of pl.raeume) fensterSetzen(x, band, loggien);
+    const w: Wohnung = { nr: 'X', haus: 'Haus', geschoss: 'EG', zimmer: pl.zimmer + 1.5, raeume: pl.raeume, hnf: 0, nnf: 0, vf: 0, balkon: 0, ausrichtung: [], fluchtweg: 10 };
+    const wohnNord = (s: string) => (s === 'vorn' ? Math.PI / 2 : -Math.PI / 2);
+    expect(befundeWohnung(w, wohnNord).find(b => b.regel === 'Wohnen/Essen/Küche nicht nur nach Norden')!.ok).toBe(false);
+    expect(befundeWohnung(w, s => -wohnNord(s)).find(b => b.regel === 'Wohnen/Essen/Küche nicht nur nach Norden')!.ok).toBe(true);
+  });
+});

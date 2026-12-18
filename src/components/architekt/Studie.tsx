@@ -10,6 +10,8 @@ import { studieRechnen } from '@/components/architekt/rechnen';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
 import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
+import type { ProjektErgebnis } from '@/lib/architekt/projekt';
+import { Bauprojekt } from '@/components/architekt/Bauprojekt';
 import { grundlageLaden, umkreisFuer, zielAus } from '@/lib/architekt/studie-daten';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
 import { drucken } from '@/lib/drucken';
@@ -86,7 +88,7 @@ const Name = () => (<><span className="print:hidden">{NAME}</span><span classNam
 /** Steht nach fünf Sekunden neben «Rechnet …»: bei einem grossen Grundstück ist die Seite nicht hängen geblieben. */
 const DAUERT = 'Ein grosses Grundstück braucht länger, bis eine halbe Minute.';
 
-type Stand = { schluessel: string; studie: Volumenstudie | null; fehler: string | null };
+type Stand = { schluessel: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; fehler: string | null };
 
 export function Studie({ wert, onZurueck }: {
   /** Der Wert aus der Adresse: eine EGRID oder ein Punkt «E,N» im Landesnetz. */
@@ -334,6 +336,12 @@ export function Studie({ wert, onZurueck }: {
             </Abschnitt>
             </div>
           )}
+
+          {/* Das Bauprojekt nach den Nachbarn: wer ankreuzt, sieht gleich darunter, was daraus wird. */}
+          {v && (() => {
+            const p = meine?.projekte.find(x => x.variante === v.art);
+            return p ? <Bauprojekt projekt={p} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} /> : null;
+          })()}
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <div className="min-w-0">

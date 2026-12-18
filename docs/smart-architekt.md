@@ -409,3 +409,89 @@ Gebäudenummer und 621 eine Höhe (vorher keine).
   Prüffälle vor: dieser Teil ist nur an erfundenen Grundstücken geprüft.
 - Abstand zur Grenze einer Nichtbauzone: die Zonengrenzen der Nachbarn
   holt die Studie noch nicht; sie sagt es.
+
+## Stufe 3: Bauprojekt (gebaut am 18. Dezember 2026)
+
+Code in `src/lib/architekt/projekt/` (katalog, kern, raeume, belegung, regeln,
+garage, gltf, index mit `bauprojekt()`), Oberfläche `Bauprojekt.tsx`,
+`Grundriss.tsx`, `planset.ts`; gerechnet im Worker (`plan.ts`). Je Haus der
+gewählten Variante: Treppenhaus mit Lift ab fünf Wohnungen (5.40 × 5.26 m, sonst 2.60 m ohne Lift; 18 Steigungen zu
+16.7/29 cm), Zweispänner oder Einspänner, Breiten im Raster 0.30 m per
+dynamischer Programmierung, Wohnungen durchgesteckt (mit oder ohne Korridor)
+oder im Attika einbündig. Harte Regeln (PBG §§ 301–303, BBV I § 36, Bad
+2.50 × 1.80, Korridor 1.20, VKF 35 m) verwerfen einen Plan; dann ein Zimmer
+weniger, sonst bleibt der Streifen «nicht geplant» und es steht da, warum.
+
+Gemessen (realistisch, HNF des Projekts gegen die Annahme 77 % der Studie):
+Neubrunnenstrasse 15: 20 Wohnungen, 1'617 m² (Studie 1'830); Dietlikerstrasse 50:
+4 / 243; 52: 5 / 285; Bülach: 3 / 115; Maur: 6 / 488. HALO (50 + 52): 10
+Wohnungen, 1'050 m² realistisch, 1'631 m² maximal: unter 1'895 bis 2'058 m²,
+weil die Studie nur ein Rechteck von 24 × 15 m setzt. HNF je Geschossfläche
+37 bis 67 %, unter dem Ziel 72 bis 80 %: Loggien liegen im Haus, kleine Häuser
+tragen das Treppenhaus allein.
+
+Offen: Treppenhaus im Attika reicht nach altem Recht über den Rücksprung
+(als Befund gesagt); keine Dreispänner, Laubengänge, Winkelhäuser; 3D nur als
+.glb zum Herunterladen, nicht in Cesium; Tiefgarage nur als Zahl.
+
+### Jury vom 18. Dezember 2026 und was daraus gilt
+
+Ein Architekt hat die Pläne der Neubrunnenstrasse 15 und von Bülach
+gegengelesen (elf Befunde). Jeder wurde nachgemessen; behoben ist, was
+stimmte, je mit Test in `projekt.test.ts` («Jury vom 18. Dezember»):
+
+  * Lift erst ab fünf Wohnungen im Haus (§ 239b PBG; § 239a ab neun).
+    Darunter ein Treppenhaus ohne Lift, 2.60 m breit (zwei Läufe und Auge).
+    Bülach: HNF/innen 0.43 → 0.74, HNF 115 → 197 m²; Dietlikerstrasse 50
+    243 → 317 m². Das Projekt plant jedes Haus erst ohne Lift und nimmt den
+    Lift, sobald es fünf Wohnungen oder mehr hat.
+  * Bad und Reduit nicht an der Fassade: im Muster ohne Korridor liegt das
+    Bad innen am Wohnen (2.50 m tief), was an der Fassade bleibt, ist
+    Nische des Zimmers; ein Reduit höchstens 1.60 m breit, der Rest gehört
+    dem Wohnen. Wohnen/Essen/Küche mehr als 15 % unter der Annahme ist
+    jetzt hart (der Plan gilt nicht), darüber weich.
+  * Zimmer nicht über 4.60 m (+0.30) breit: der Rest wird Ankleide am
+    Korridor (innen, 1.60 m tief) oder Teil des Wohnens. Das Zimmer vor dem
+    Treppenhaus höchstens rund 16 m² (vorher 24.8 m² neben 12.2 m²); weich
+    «grösstes Zimmer ≤ 1.6 × kleinstes».
+  * Loggia an der Wohnungstrennwand, nie mitten im Wohnen.
+  * Ab 4.5 Zimmern Bad und Dusche/WC, wo die Nasszeile es nicht fasst ein
+    WC von 1.20 m (Annahme), sonst ein WC in der Ecke an Treppenhaus und
+    Trennwand. Innen liegende Nasszellen stehen als «mechanisch entlüftet
+    (Annahme)» da.
+  * § 301 nach Fensterfläche: ein Raum gilt als nördlich, wenn mehr als die
+    Hälfte seines Glases nach Nordost bis Nordwest geht (Glas der Loggia
+    zählt zur Wohnseite). Ein Wohnraum mit Sonnenseite bekommt nach Norden
+    nur ein Seitenfenster von 1.00 m. Weich dazu: Wohnen/Essen/Küche nicht
+    nur nach Norden.
+  * Küche in jeder Wohnung gezeichnet, auch die Kochnische im Attika, an der
+    Wand zum Bad.
+  * Darstellung: tragende Wände (Achsen, Treppenhaus) schwarz, leichte grau;
+    Achsen nummeriert; Treppe beschriftet (18 × 16.7/29); Kote des Bodens
+    (±0.00 = m ü. M. im Erdgeschoss) und Geschosshöhe.
+
+Nachgemessen und nicht so: die Wohnungstrennwände springen nicht, jedes
+Geschoss hat dieselbe Belegung (Test «tragende Wände übereinander»); die
+Zimmertüren schlagen schon ins Zimmer, nicht in den Korridor.
+
+Nicht behoben, und warum:
+
+  * Nasszellen im Attika liegen nicht über denen darunter: das Attika ist
+    einbündig, das Regelgeschoss durchgesteckt. Steht als weicher Befund
+    «Nasszelle über Nasszelle oder an der Steigzone» da; in den
+    Regelgeschossen hält es (Test).
+  * Hauseingang, Velo- und Kinderwagenraum, Briefkästen: der Kern hat im
+    Erdgeschoss keinen Zugang von aussen; die Zwischenpodeste liegen an der
+    Rückfassade auf halber Höhe. Steht als roter weicher Befund da. Braucht
+    ein eigenes Erdgeschoss des Kerns.
+  * Schlafzimmer der 4.5 Zimmer nur über den Korridor: das Zimmer vor dem
+    Treppenhaus ist vom Wohnen aus erschlossen.
+  * Küche höchstens 5 m vom Fenster: im Korridor-Muster liegt die Küche
+    innen hinter dem Wohnen (wie in tiefen Zürcher Grundrissen üblich).
+  * Loggien vor der Fassade, Schnittlinie A–A im Grundriss, Masskette der
+    Öffnungen, Kern über Dach im Schnitt, Wendeflächen vor jeder Tür.
+
+Gemessen am 19. Dezember (realistisch): Neubrunnenstrasse 15 20 Wohnungen,
+1'579 m² HNF, HNF/innen 0.65; Dietlikerstrasse 50 4 / 317 (0.77); 52 5 / 298
+(0.57); Bülach 3 / 197 (0.74); Maur 6 / 479 (0.69). Gesunken sind Neubrunnen
+(−38 m²) und Maur (−9 m²): Ankleiden und WC sind Nebennutzfläche.
