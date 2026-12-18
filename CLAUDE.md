@@ -115,6 +115,16 @@ Webhooks gilt das feste, öffentliche `aurora-leads-hauschecker` (jede
 Meldung muss trotzdem mit dem App-Geheimcode unterschrieben sein). Bei
 Vercel braucht es nur noch META_APP_SECRET. Die App «Aurora Leads» ist seit
 dem 18. Dezember «Live».
+Mail bei jedem neuen Lead (18. Dezember, Julian: «wenn ein Lead reinkommt
+über Google oder Meta, soll direkt ein Mail ausgehen», an ihn): ein
+Auslöser in der Datenbank (`anfrage_melden`, pg_net) ruft bei jedem neuen
+Eintrag `api/lead-meldung.js` mit der Kennung; die holt den Lead mit
+`anfrage_meldung` genau einmal und nur in den ersten 15 Minuten und schickt
+ihn über Resend (Name, Kontakt, Liegenschaft, Herkunft, jede Antwort, Link
+nach Aurora; Tests mit «[Test]» im Betreff). Bei Vercel: RESEND_API_KEY und
+MELDUNG_AN; ohne eigene Domain sendet Resend nur von onboarding@resend.dev an
+die Adresse seines eigenen Kontos. Empfänger und Schlüssel stehen nie im
+Repository (`lead-meldung.test.ts`).
 Die Anzeigen werben ohne Telefonnummer (25. November, Julian: «korrekt ohne
 Nummer»): Leads kommen nur über das Formular; Bauraum hat keine eigene
 Nummer, die von Studer gehört nicht in diese Anzeigen.
