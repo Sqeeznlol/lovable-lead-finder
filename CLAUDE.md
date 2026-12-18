@@ -94,6 +94,16 @@ eine Adresse aus dem Namensfeld ab, lässt Phase und Zuständige des
 Leads-Centers weg und zeigt «Anrufen, Adresse der Liegenschaft erfragen»
 statt «Bericht senden»; die ersten zwei Zeilen berichtigt
 `20261218120000_facebook_leads_berichtigen.sql`.
+Kein Schlüssel zum Kopieren (18. Dezember, Julian: «du machst mir jetzt
+einen Prompt, der alles erledigt»; der Assistent im Browser setzt keine
+Schlüssel ein): «Mit Facebook verbinden» (`api/meta-verbinden.js?app=<App-ID>`,
+für Apps vom Typ Unternehmen `&config=<Konfiguration>`) holt nach einem Klick
+bei Facebook den Seitenschlüssel selbst, legt ihn verschlüsselt mit dem
+App-Geheimcode in `meta_zugang` ab und abonniert «leadgen». Als Prüfwort des
+Webhooks gilt das feste, öffentliche `aurora-leads-hauschecker` (jede
+Meldung muss trotzdem mit dem App-Geheimcode unterschrieben sein). Bei
+Vercel braucht es nur noch META_APP_SECRET. Die App «Aurora Leads» ist seit
+dem 18. Dezember «Live».
 Die Anzeigen werben ohne Telefonnummer (25. November, Julian: «korrekt ohne
 Nummer»): Leads kommen nur über das Formular; Bauraum hat keine eigene
 Nummer, die von Studer gehört nicht in diese Anzeigen.

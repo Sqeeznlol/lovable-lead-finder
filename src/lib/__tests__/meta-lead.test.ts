@@ -71,9 +71,14 @@ describe('Leads aus dem Sofortformular von Meta', () => {
     r = antwort();
     await handler({ method: 'GET', query: { 'hub.mode': 'subscribe', 'hub.verify_token': 'falsch', 'hub.challenge': '42' } }, r);
     expect(r.code).toBe(403);
+    // Das feste Prüfwort gilt immer: niemand muss eines kopieren (18. Dezember).
+    r = antwort();
+    await handler({ method: 'GET', query: { 'hub.mode': 'subscribe', 'hub.verify_token': 'aurora-leads-hauschecker', 'hub.challenge': '7' } }, r);
+    expect([r.code, r.body]).toEqual([200, '7']);
 
     const meldung = JSON.stringify({ object: 'page', entry: [{ changes: [{ field: 'leadgen', value: { leadgen_id: '1234567890123456', form_id: '99' } }] }] });
     expect(leadIds(JSON.parse(meldung))).toEqual(['1234567890123456']);
+    expect(leadIds({ entry: [{ id: '555', changes: [{ field: 'leadgen', value: { leadgen_id: '9', page_id: '777' } }] }] }, true)).toEqual([{ id: '9', seite: '777' }]);
     const unterschrift = `sha256=${createHmac('sha256', 'TEST-geheim').update(meldung).digest('hex')}`;
     expect(vonMeta(meldung, unterschrift, 'TEST-geheim')).toBe(true);
     expect(vonMeta(meldung, 'sha256=00', 'TEST-geheim')).toBe(false);
@@ -130,5 +135,65 @@ describe('Leads aus dem Sofortformular von Meta', () => {
     const m = readFileSync('supabase/migrations/20261218090000_anfrage_meta_lead.sql', 'utf8');
     expect(m).toContain("create unique index if not exists anfrage_meta_lead_einmal");
     expect(m).toContain("on public.anfrage ((angaben->>'meta_lead'))");
+  });
+});
+
+describe('Mit Facebook verbinden, ohne einen Schlüssel zu kopieren (18. Dezember)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  it('der Seitenschlüssel liegt nur verschlüsselt in der Datenbank; ohne den App-Geheimcode ist er wertlos', async () => {
+    const { verschluesseln, entschluesseln, zustand, zustandLesen } = await import('../../../api/_lib/meta-geheim.js');
+    const g = verschluesseln('EAA-TEST-schluessel', 'TEST-geheim');
+    expect(g).not.toContain('EAA');
+    expect(entschluesseln(g, 'TEST-geheim')).toBe('EAA-TEST-schluessel');
+    expect(entschluesseln(g, 'anderer')).toBeNull();
+    expect(entschluesseln('kaputt', 'TEST-geheim')).toBeNull();
+    const z = zustand('123456', 'TEST-geheim');
+    expect(zustandLesen(z, 'TEST-geheim')).toMatchObject({ app: '123456' });
+    expect(zustandLesen(z, 'anderer')).toBeNull();
+    expect(zustandLesen(z, 'TEST-geheim', Date.now() + 31 * 60 * 1000)).toBeNull();
+    const { seitenSchluessel } = await import('../../../api/meta-leads.js');
+    const abruf = vi.fn(async () => ({ ok: true, json: async () => [{ geheim: 'falsch.eingefuegt.x' }, { geheim: g }] }));
+    expect(await seitenSchluessel('1421103921091578', { url: 'https://test.supabase.co', anon: 'TEST', geheim: 'TEST-geheim', abruf })).toBe('EAA-TEST-schluessel');
+    expect(await seitenSchluessel('1', { url: 'x', anon: 'x', geheim: 'x', fest: 'VON-VERCEL', abruf })).toBe('VON-VERCEL');
+  });
+
+  it('der Knopf schickt zu Facebook und legt danach je Seite den Schlüssel ab und abonniert «leadgen»', async () => {
+    vi.stubEnv('META_APP_SECRET', 'TEST-geheim'); vi.stubEnv('VITE_SUPABASE_URL', 'https://test.supabase.co'); vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'TEST-oeffentlich');
+    const { default: verbinden } = await import('../../../api/meta-verbinden.js');
+    const { zustand, entschluesseln } = await import('../../../api/_lib/meta-geheim.js');
+    const antwort = () => { const r = { code: 0, kopf: {} as Record<string, string>, body: '' as unknown, status(c: number) { r.code = c; return r; }, setHeader(k: string, v: string) { r.kopf[k] = v; return r; }, send(b: unknown) { r.body = b; return r; }, end() { return r; } }; return r; };
+    let r = antwort();
+    await verbinden({ query: { app: '123456' } }, r);
+    expect(r.code).toBe(302);
+    expect(r.kopf.Location).toMatch(/^https:\/\/www\.facebook\.com\/v21\.0\/dialog\/oauth\?client_id=123456&redirect_uri=https%3A%2F%2Fwww\.wohntraums\.life%2Fapi%2Fmeta-verbinden/);
+    expect(r.kopf.Location).toContain('scope=leads_retrieval');
+    r = antwort();
+    await verbinden({ query: { app: '123456', config: '987654' } }, r);
+    expect(r.kopf.Location).toContain('config_id=987654');
+
+    const abrufe: { url: string; body?: string }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, o?: { body?: string }) => {
+      abrufe.push({ url, body: typeof o?.body === 'string' ? o.body : String(o?.body ?? '') });
+      const j = (x: unknown) => ({ ok: true, status: 200, json: async () => x });
+      if (url.includes('/oauth/access_token') && url.includes('code=')) return j({ access_token: 'kurz' });
+      if (url.includes('/oauth/access_token')) return j({ access_token: 'lang' });
+      if (url.includes('/me/accounts')) return j({ data: [{ id: '1421103921091578', name: 'TEST Seite', access_token: 'EAA-seite' }] });
+      if (url.includes('/subscribed_apps')) return j({ success: true });
+      return { ok: true, status: 201, json: async () => ({}) };
+    }));
+    r = antwort();
+    await verbinden({ query: { code: 'TEST-code', state: zustand('123456', 'TEST-geheim') } }, r);
+    expect(r.code).toBe(200);
+    expect(String(r.body)).toContain('Facebook ist verbunden: TEST Seite');
+    const ablage = abrufe.find(a => a.url === 'https://test.supabase.co/rest/v1/meta_zugang')!;
+    const zeile = JSON.parse(ablage.body!);
+    expect(zeile.seite_id).toBe('1421103921091578');
+    expect(zeile.geheim).not.toContain('EAA');
+    expect(entschluesseln(zeile.geheim, 'TEST-geheim')).toBe('EAA-seite');
+    expect(abrufe.some(a => a.url.endsWith('/1421103921091578/subscribed_apps') && a.body!.includes('subscribed_fields=leadgen'))).toBe(true);
+    r = antwort();
+    await verbinden({ query: { code: 'x', state: 'gefaelscht.x' } }, r);
+    expect(r.code).toBe(400);
   });
 });
