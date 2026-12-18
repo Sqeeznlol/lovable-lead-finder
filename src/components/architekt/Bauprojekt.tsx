@@ -46,7 +46,7 @@ function BefundZeile({ b }: { b: Befund }) {
       <p className="tabular-nums">{b.ist} <span className="text-muted-foreground">· verlangt {b.soll}</span></p>
       <p className="text-xs text-muted-foreground">
         {b.quelle.url
-          ? <a href={b.quelle.url} target={FENSTER.extern} className="inline-flex items-center gap-1 underline-offset-2 hover:underline">{quelleText(b)} <ExternalLink className="h-3 w-3 shrink-0" aria-hidden /></a>
+          ? <a href={b.quelle.url} target={FENSTER.extern} className="inline-flex min-h-11 items-center gap-1 underline-offset-2 hover:underline">{quelleText(b)} <ExternalLink className="h-3 w-3 shrink-0" aria-hidden /></a>
           : quelleText(b)}
       </p>
     </li>
