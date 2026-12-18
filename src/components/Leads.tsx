@@ -178,6 +178,8 @@ export function Leads() {
                       <div className="text-sm">{l.adresse ?? '–'}{a.flaeche ? ` · ${a.flaeche} m²` : ''}{a.zone ? ` · ${a.zone}` : ''}{wohnungText(a.wohnung) ? ` · Wohnung ${wohnungText(a.wohnung)}` : ''}{bodenText(a) ? <span className="font-medium"> · {bodenText(a)}</span> : null}</div>
                       {(() => { const s = naechsterSchritt(l); return s ? <div className={`text-sm ${s.jetzt ? 'font-medium' : 'text-muted-foreground'}`}>{s.kurz}: {s.titel}{s.jetzt ? ' – fällig' : ` ab ${s.faellig.toLocaleDateString('de-CH')}`}</div> : null; })()}
                       {antwort && <div className="text-sm text-muted-foreground">{antwort}</div>}
+                      {/* Das Formular in Facebook fragt nur den bevorzugten Weg (18. Dezember): so steht er da. */}
+                      {a.kanal && <div className="text-sm text-muted-foreground">Möchte per {String(a.kanal)} kontaktiert werden{a.adresse_aus_name ? ' · Adresse aus dem Namensfeld, ohne Ort' : ''}</div>}
                       <div className="flex flex-wrap items-center gap-x-4 text-sm">
                         {/* Angerufen wird mit dem Knopf «Anrufen»; die Nummer steht nur zum Lesen da, nicht als zweiter Weg zum selben. */}
                         {l.telefon && <span className="tabular-nums">{l.telefon}</span>}

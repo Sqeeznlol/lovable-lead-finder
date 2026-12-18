@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { createHmac } from 'node:crypto';
-import { anfrageAusMeta, dateiText, leadsAusCsv, nummer } from '../../../api/_lib/meta-lead.js';
+import { anfrageAusMeta, dateiText, eingang, leadsAusCsv, nameUndAdresse, nummer } from '../../../api/_lib/meta-lead.js';
+import { naechsterSchritt } from '@/lib/nachfass';
 import handler, { leadIds, vonMeta } from '../../../api/meta-leads.js';
 
 /**
@@ -100,6 +101,29 @@ describe('Leads aus dem Sofortformular von Meta', () => {
     await handler({ method: 'POST', headers: { 'x-hub-signature-256': unterschrift }, body: meldung }, r);
     expect(r.body).toEqual({ ergebnis: ['schon da'] });
     vi.unstubAllEnvs();
+  });
+
+  it('die Datei des Leads-Centers: Eingang in Zürcher Zeit, Adresse aus dem Namen, ohne Phase und Zuständige (18. Dezember)', () => {
+    // So sah die Datei aus: nur Name, Kanal, Telefon und E-Mail, dazu Spalten, die das Leads-Center selbst führt.
+    const csv = 'Erstellt,Name,Kanal,Phase,E-Mail,Eigentümer,Telefonnummer\n12/17/2026 2:37am,TEST Person.  Oberdorfstrasse 20,Telefonnummer,Neu,,Unassigned,+41760000000\n'
+      + '12/17/2026 12:18pm,TEST Zwei,E-Mail-Adresse,Neu,test@example.ch,Unassigned,+41780000000\n';
+    const [a, b] = leadsAusCsv(csv).map(l => anfrageAusMeta(l)!);
+    expect(a).toMatchObject({ name: 'TEST Person', adresse: 'Oberdorfstrasse 20', erstellt_am: '2026-12-17T10:37:00.000Z', angaben: { kanal: 'Telefon', adresse_aus_name: true } });
+    expect(a.angaben.formular).toEqual({ Name: 'TEST Person.  Oberdorfstrasse 20', Kanal: 'Telefonnummer', Telefonnummer: '+41760000000' });
+    expect(b).toMatchObject({ erstellt_am: '2026-12-17T20:18:00.000Z', angaben: { kanal: 'E-Mail' } });
+    // Die Berichtigung in der Datenbank bildet dieselbe Kennung: dieselbe Datei nochmals trägt nichts doppelt ein.
+    expect(a.angaben.meta_lead).toBe('datei:2026-12-17T10:37:00.000Z:+41760000000:');
+    expect(readFileSync('supabase/migrations/20261218120000_facebook_leads_berichtigen.sql', 'utf8')).toContain(`'datei:' || to_char(alt.eingang at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') || ':' || coalesce(a.telefon, '') || ':' || coalesce(a.email, '')`);
+    expect([nameUndAdresse('TEST Anna-Lena Meier').adresse, nameUndAdresse('TEST Name, Hauptstrasse 5a, 8000 Zürich').adresse]).toEqual([null, 'Hauptstrasse 5a, 8000 Zürich']);
+    // Sommerzeit an der Pazifikküste: sieben Stunden, im Winter acht.
+    expect([eingang('7/1/2026 12:05am'), eingang('2026-12-17T19:41:02+0000'), eingang('')]).toEqual(['2026-07-01T07:05:00.000Z', '2026-12-17T19:41:02.000Z', null]);
+  });
+
+  it('ein Lead aus dem Formular ohne Adresse: zuerst anrufen und nach der Liegenschaft fragen, nicht «Bericht senden»', () => {
+    const s = naechsterSchritt({ name: 'TEST Person', adresse: null, erstellt_am: '2026-12-17T10:37:00.000Z', bearbeitet: false, angaben: { domain: 'Facebook-Formular' } }, new Date('2026-12-18T08:00:00Z'))!;
+    expect(s).toMatchObject({ titel: 'Anrufen, Adresse der Liegenschaft erfragen', kurz: 'Sofort', jetzt: true });
+    expect(s.text).toContain('Um welche Liegenschaft geht es');
+    expect(naechsterSchritt({ name: 'TEST', adresse: 'TEST-Weg 1', erstellt_am: '2026-12-17T10:37:00.000Z', bearbeitet: false, angaben: { domain: 'hauschecker.ch' } }, new Date('2026-12-18T08:00:00Z'))!.titel).toBe('Bericht senden');
   });
 
   it('jeder Lead nur einmal: die Datenbank hält die Kennung von Meta eindeutig', () => {

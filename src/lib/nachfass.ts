@@ -36,6 +36,14 @@ export function naechsterSchritt(l: NachfassLead, heute = new Date()): Schritt |
   const s = STUFEN[stufe];
   const faellig = new Date(new Date(l.erstellt_am).getTime() + s.tag * 864e5);
   const link = berichtLink(l);
+  // Ein Lead aus dem Formular in Facebook hat keinen Bericht und oft keine Adresse (18. Dezember): zuerst anrufen und
+  // fragen, um welche Liegenschaft es geht, und zwar gleich, nicht erst am Tag 1.
+  if (stufe === 0 && l.angaben?.domain === 'Facebook-Formular' && !link) {
+    const jetztFaellig = new Date(l.erstellt_am);
+    return { stufe, titel: l.adresse ? 'Anrufen' : 'Anrufen, Adresse der Liegenschaft erfragen', kurz: 'Sofort', faellig: jetztFaellig, jetzt: jetztFaellig.getTime() <= heute.getTime(),
+      betreff: 'Ihre Anfrage zu Ihrer Liegenschaft',
+      text: `${anrede(l.name)}\n\nVielen Dank für Ihre Anfrage über Facebook. Damit wir prüfen können, was auf Ihrem Grundstück möglich ist: Um welche Liegenschaft geht es (Strasse, Nummer, Ort)?\n\nGerne rufen wir Sie auch kurz an. Wann passt es Ihnen?\n\nFreundliche Grüsse` };
+  }
   const ort = l.adresse ?? 'Ihre Liegenschaft';
   const texte = [
     { betreff: `Ihre Analyse: ${ort}`, text: `${anrede(l.name)}\n\nVielen Dank für Ihre Anfrage. Hier ist die Berechnung für ${ort}:\n${link ?? ''}\n\nGerne besprechen wir mit Ihnen, was auf dem Grundstück möglich ist. Wann passt Ihnen ein kurzes Telefon?\n\nFreundliche Grüsse` },

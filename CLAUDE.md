@@ -84,6 +84,16 @@ Julian anlegen kann. Verpasste trägt im Reiter «Leads» «Facebook-Leads
 nachtragen» aus der CSV des Leads-Centers nach. Jede Kennung von Meta steht
 nur einmal (`anfrage_meta_lead_einmal`); Probeleads von Meta («Sample
 Lead») zählen als Test (`meta-lead.test.ts`).
+Warum die Facebook-Leads leer dastehen (18. Dezember, Julian: «wieso so
+unten schön Formular von Google, Facebook so leer»): das Formular in
+Facebook fragt nur Name, Telefon, E-Mail und den bevorzugten Kanal; die
+Datei des Leads-Centers hat nichts weiter (nachgesehen). Adresse, Eigentümer,
+Absicht und Zeitraum muss das Formular bei Meta fragen. Aurora nimmt seither
+die Zeit des Eingangs (die Datei schreibt die Zeit der Pazifikküste), trennt
+eine Adresse aus dem Namensfeld ab, lässt Phase und Zuständige des
+Leads-Centers weg und zeigt «Anrufen, Adresse der Liegenschaft erfragen»
+statt «Bericht senden»; die ersten zwei Zeilen berichtigt
+`20261218120000_facebook_leads_berichtigen.sql`.
 Die Anzeigen werben ohne Telefonnummer (25. November, Julian: «korrekt ohne
 Nummer»): Leads kommen nur über das Formular; Bauraum hat keine eigene
 Nummer, die von Studer gehört nicht in diese Anzeigen.
