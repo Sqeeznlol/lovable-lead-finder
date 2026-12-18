@@ -591,17 +591,24 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     rechnet die Zeile mit der Miete des Kantons. Inserate von Comparis und
     Homegate liest Aurora weiterhin nicht automatisch.
 
-## Smart-Architekt (Studie)
+## Auitekt (Smart-Architekt)
 
 Julian, 18. Dezember: für jede Parzelle im Kanton Zürich eine
 Machbarkeitsstudie, «wie sie ein ganzes Architektenteam macht», in vier
 Stufen (Baurecht, Volumen, Grundriss, Darstellung). Plan, Quellen und
 Prüffälle in `docs/smart-architekt.md`. Gebaut sind Stufe 1 und 2: die
-Seite `?studie=<EGRID oder E,N>` (Knopf «Studie» in CALC und in der
+Seite `?studie=<EGRID oder E,N>` (Knopf «Auitekt» in CALC und in der
 Objektansicht), Code in `src/lib/architekt/` und
 `src/components/architekt/`. Im Code heisst es «Architekt»: `Studie` ist
 seit dem 15. November der Typ der Machbarkeit.
 
+  * Der Name ist «Auitekt», zwischen Aui und Architekt (18. Dezember,
+    Julian: «auitekt … Das sollte aber nur auf der Auroraseite sein»):
+    Knöpfe, Überzeile und Kopf auf dem Handy. Was Aurora verlässt, heisst
+    nicht so: das gedruckte PDF sagt «Volumenstudie», der Satz am Schluss
+    bleibt «Volumenstudie, ersetzt kein Baugesuch.». Die Check-Seiten und
+    die Akquise kennen den Namen nicht. Im Code heisst es weiter
+    `architekt` und `?studie=` (Links bleiben gültig).
   * Unter jeder Studie steht «Volumenstudie, ersetzt kein Baugesuch.
     Grundlagen: …». Keine Namen von Eigentümern, in keinem Typ ein Feld
     dafür.
@@ -656,7 +663,7 @@ seit dem 15. November der Typ der Machbarkeit.
   * Reicht ein dazugenommener Nachbar über den geholten Umkreis (40 m um
     die Hauptparzelle) hinaus, holt die Seite die Umgebung weiter (bis
     200 m); sonst gälte seine Strassenfront als Nachbargrenze.
-  * «Reiter prüfen» öffnet die Studie an einer Klotener Parzelle auf beiden
+  * «Reiter prüfen» öffnet den Auitekt an einer Klotener Parzelle auf beiden
     Geräten. Antwortet der Kanton dem Runner nicht, sagt die Seite es: das
     ist kein Fehler der Seite.
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle

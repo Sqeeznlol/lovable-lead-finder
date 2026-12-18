@@ -73,6 +73,14 @@ function Aufklappbar({ titel, zahl, children }: { titel: string; zahl?: number; 
   );
 }
 
+/**
+ * Der Name des Werkzeugs (18. Dezember, Julian: «nenne dieses Auitekt … das sollte aber nur auf der Auroraseite
+ * sein»): auf dem Schirm heisst es «Auitekt». Was Aurora verlässt, das gedruckte PDF, heisst «Volumenstudie»: dort
+ * steht kein Name eines Werkzeugs, sondern was das Papier ist.
+ */
+export const NAME = 'Auitekt';
+const Name = () => (<><span className="print:hidden">{NAME}</span><span className="hidden print:inline">Volumenstudie</span></>);
+
 /** Steht nach fünf Sekunden neben «Rechnet …»: bei einem grossen Grundstück ist die Seite nicht hängen geblieben. */
 const DAUERT = 'Ein grosses Grundstück braucht länger, bis eine halbe Minute.';
 
@@ -143,7 +151,7 @@ export function Studie({ wert, onZurueck }: {
     </div>
   );
   const nochmals = () => { void grundlage.refetch(); };
-  const rahmen = (ueber: string, titel: string, unter: ReactNode, inhalt: ReactNode) => (
+  const rahmen = (ueber: ReactNode, titel: string, unter: ReactNode, inhalt: ReactNode) => (
     <div ref={blatt} className="bericht-druck space-y-3">
       {zurueck}
       <Seite bild={BILD.calc} ueber={ueber} titel={titel} unter={unter}>{inhalt}</Seite>
@@ -152,24 +160,24 @@ export function Studie({ wert, onZurueck }: {
 
   // ---- was vor der Studie steht: kein Ort, laden, Fehler, keine Zone
   if (!ziel || (grundlage.isSuccess && !g)) {
-    return rahmen('Volumenstudie', 'Hier gibt es keine Studie', undefined,
+    return rahmen(<Name />, 'Hier gibt es keine Studie', undefined,
       <Leer titel="Keine Parzelle gefunden" aktion={{ text: 'Zurück', onClick: onZurueck }}>
         Für diesen Ort führt der Kanton Zürich keine Parzelle. Die Studie gibt es vorerst nur im Kanton Zürich.
       </Leer>);
   }
   if (grundlage.isFetching && !studie) {
-    return rahmen('Volumenstudie', 'Die Grundlagen werden geholt', undefined,
+    return rahmen(<Name />, 'Die Grundlagen werden geholt', undefined,
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Holt Vermessung, Zonenplan und Baulinien beim Kanton …</p>);
   }
   if (grundlage.isError || !g) {
-    return rahmen('Volumenstudie', 'Die Grundlagen fehlen', undefined,
+    return rahmen(<Name />, 'Die Grundlagen fehlen', undefined,
       <div className="space-y-3 rounded border bg-card p-6">
         <p className="text-sm text-destructive">Die Grundlagen liessen sich nicht laden. {grundlage.error instanceof Error ? grundlage.error.message : ''}</p>
         <button type="button" className={KNOPF} onClick={nochmals}>Nochmals versuchen</button>
       </div>);
   }
   const parzelle = g.lage.parzelle;
-  const ort = (nummern: string[]) => ['Volumenstudie', `${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${aufzaehlen(nummern)}`, zone?.gemeinde].filter(Boolean).join(' · ');
+  const ort = (nummern: string[]) => <><Name /> · {[`${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${aufzaehlen(nummern)}`, zone?.gemeinde].filter(Boolean).join(' · ')}</>;
   if (!zone) {
     return rahmen(ort([parzelle.nummer]), 'Ohne Zone keine Studie', undefined,
       <Leer titel={g.ohneZone === 'keine' ? 'An diesem Ort führt der Zonenplan des Kantons keine Zone: ohne Zone lässt sich nichts rechnen.' : 'Der Zonenplan des Kantons antwortet nicht: ohne Zone lässt sich nichts rechnen.'}
@@ -189,7 +197,7 @@ export function Studie({ wert, onZurueck }: {
       </div>);
   }
   if (!studie) {
-    return rahmen(ort([parzelle.nummer]), 'Die Studie wird gerechnet', undefined,
+    return rahmen(ort([parzelle.nummer]), `${NAME} rechnet`, undefined,
       <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Rechnet …{lange ? ` ${DAUERT}` : ''}</p>);
   }
 

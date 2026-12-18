@@ -9,6 +9,9 @@ Herkunft.
 Unter jeder Studie steht: «Volumenstudie, ersetzt kein Baugesuch.
 Grundlagen: …»
 
+In Aurora heisst das Werkzeug «Auitekt» (aus Aui und Architekt, Julian am
+18. Dezember), nur dort: das gedruckte PDF heisst «Volumenstudie».
+
 ## Die vier Stufen
 
 | Stufe | Was sie liefert | Stand |

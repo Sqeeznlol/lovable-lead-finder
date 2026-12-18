@@ -13,7 +13,7 @@ import { useEffect, useRef, useState, type ComponentType, type CSSProperties, ty
  * Verlauf, kein Weichzeichner -- der Text bleibt scharf.
  */
 export function Kopf({ ueber, titel, children, bild, gross }: {
-  ueber?: string; titel: string; children?: ReactNode; bild?: string | null; gross?: boolean;
+  ueber?: ReactNode; titel: string; children?: ReactNode; bild?: string | null; gross?: boolean;
 }) {
   const text = (
     <header className="relative space-y-2">
@@ -302,7 +302,7 @@ export function Hochzaehlen({ text }: { text: string }) {
  * Alles steigt gestaffelt auf; das Bild zoomt langsam auf.
  */
 export function Seite({ bild, buehne, ueber, titel, unter, kennzahlen, aktionen, seite, children }: {
-  bild: string; ueber?: string; titel: string; unter?: ReactNode;
+  bild: string; ueber?: ReactNode; titel: string; unter?: ReactNode;
   /**
    * Das Luftbild als Bühne steht nur im Cockpit (22. November, Julian: «was
    * muss weg»): auf den Arbeitsseiten kostete es auf dem iPhone 170 bis

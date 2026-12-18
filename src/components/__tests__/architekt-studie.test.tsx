@@ -72,6 +72,12 @@ function zeigen(wert: string, suche = '') {
 /** Bis die Studie gerechnet ist: sie rechnet erst nach dem ersten Bild. */
 const fertig = () => screen.findByText(/Volumenstudie, ersetzt kein Baugesuch\. Grundlagen:/, {}, { timeout: 8000 });
 const text = () => document.body.textContent ?? '';
+/** Die Überzeile, wie sie auf dem Schirm steht: ohne das, was nur gedruckt wird. */
+const ueberzeile = () => {
+  const p = screen.getByRole('heading', { level: 1 }).parentElement!.querySelector('p')!.cloneNode(true) as HTMLElement;
+  p.querySelectorAll('.print\\:inline').forEach(x => x.remove());
+  return p.textContent;
+};
 
 describe('Studie: die Seite', () => {
   it('Neubrunnenstrasse 15 in Kloten: Satz mit Zahl, vier Tafeln in ihrer Reihenfolge, jede Zahl mit Fundstelle', async () => {
@@ -84,7 +90,7 @@ describe('Studie: die Seite', () => {
     expect(schluss.textContent).toContain('Bau- und Zonenordnung der Stadt Kloten');
     expect(laden).toHaveBeenCalledWith({ egrid: 'CH707705790812' }, expect.anything());
 
-    expect(text()).toContain('Volumenstudie · Parzelle 1766 · Kloten');
+    expect(ueberzeile()).toBe('Auitekt · Parzelle 1766 · Kloten');
     // Der Titel ist ein Satz mit der Zahl der Variante, die zählt.
     const soll = rechnen(KLOTEN), haupt = hauptvariante(soll)!;
     const titel = screen.getByRole('heading', { level: 1 }).textContent!;
@@ -156,14 +162,14 @@ describe('Studie: die Seite', () => {
     laden.mockResolvedValue(fall('kloten-dietlikerstrasse-50'));
     zeigen('CH357008770511');
     await fertig();
-    expect(text()).toContain('Volumenstudie · Parzelle 2055 · Kloten');
+    expect(ueberzeile()).toBe('Auitekt · Parzelle 2055 · Kloten');
     const kreuz = screen.getByRole('checkbox', { name: /^Parzelle 2056 · 739 m² · \d+ m gemeinsame Grenze$/ });
     // Die Zeile ist die Tippfläche: das Kästchen steht in seiner Beschriftung, 44 px hoch.
     expect(kreuz.closest('label')!.className).toContain('min-h-11');
     fireEvent.click(kreuz);
     expect(screen.getByTestId('adresse').textContent).toContain('dazu=2056');
     await screen.findByRole('heading', { level: 2, name: 'Gemeinsames Projekt mit Parzelle 2056' }, { timeout: 8000 });
-    expect(text()).toContain('Volumenstudie · Parzellen 2055 und 2056 · Kloten');
+    expect(ueberzeile()).toBe('Auitekt · Parzellen 2055 und 2056 · Kloten');
     expect(text()).toContain('Rechnet, als gehörten die Parzellen zusammen: die Grenze dazwischen fällt weg.');
     // Titel und Grundstück gelten jetzt für beide Parzellen zusammen.
     const zusammen = hauptvariante(rechnen('kloten-dietlikerstrasse-50', ['2056']))!;
@@ -176,7 +182,7 @@ describe('Studie: die Seite', () => {
     laden.mockResolvedValue(fall(BUELACH));
     zeigen('CH819998497739');
     await fertig();
-    expect(text()).toContain('Volumenstudie · Parzelle 374 · Bülach');
+    expect(ueberzeile()).toBe('Auitekt · Parzelle 374 · Bülach');
     const annahmen = screen.getByText('Annahmen').closest('details')!;
     const soll = rechnen(BUELACH), v = hauptvariante(soll)!;
     expect(soll.recht.vollgeschosse).toBeNull();
@@ -218,6 +224,20 @@ describe('Studie: die Seite', () => {
     zeigen('CH707705790812', '&dazu=9999');
     await fertig();
     await waitFor(() => expect(laden.mock.calls.some(c => typeof c[2] === 'number' && c[2] >= 110)).toBe(true));
+  });
+
+  it('«Auitekt» heisst es nur auf dem Schirm: das gedruckte PDF heisst «Volumenstudie»', async () => {
+    laden.mockResolvedValue(fall(KLOTEN));
+    zeigen('CH707705790812');
+    await fertig();
+    const zeile = screen.getByRole('heading', { level: 1 }).parentElement!.querySelector('p')!;
+    const schirm = zeile.querySelector('.print\\:hidden')!, druck = zeile.querySelector('.print\\:inline')!;
+    expect(schirm.textContent).toBe('Auitekt');
+    expect(druck.textContent).toBe('Volumenstudie');
+    expect(druck.className).toContain('hidden');
+    // Ausser in der Überzeile steht der Name nirgends: der Satz am Schluss und der Name der Datei bleiben «Volumenstudie».
+    expect(text().split('Auitekt').length - 1).toBe(1);
+    expect(text()).toContain('Volumenstudie, ersetzt kein Baugesuch.');
   });
 
   it('wo der Kanton keine Parzelle führt, steht das da; «Zurück» ruft den Aufrufer', async () => {
@@ -364,7 +384,7 @@ describe('Studie: wie sie geöffnet wird', () => {
   it('sie kommt erst mit ihrem Aufruf und steht an der Stelle des Reiters', () => {
     expect(index).toContain("nachladen(() => import('@/components/architekt/Studie'), 'Studie')");
     expect(index).toContain('const { studie, schliessen: studieSchliessen } = useStudieInAdresse();');
-    expect(index).toMatch(/<Auffang key=\{studie\} bereich="Die Studie">\s*<Suspense[^]*?<Studie wert=\{studie\} onZurueck=\{studieSchliessen\} \/>/);
+    expect(index).toMatch(/<Auffang key=\{studie\} bereich="Auitekt">\s*<Suspense[^]*?<Studie wert=\{studie\} onZurueck=\{studieSchliessen\} \/>/);
     // Unter der Studie bleibt nur CALC bestehen (Eingaben von Hand), unsichtbar; die Karten füllen den Schirm nicht mehr.
     expect(index).toContain("{(!studie || active === 'calc') && (");
     expect(index).toContain("<div className={studie ? 'hidden' : 'contents'}>");
@@ -435,12 +455,12 @@ describe('Studie: wie sie geöffnet wird', () => {
     expect(calc).toContain("basis.kanton === 'ZH' ? studieWert({ egrid: basis.egrid, punkt: lage?.punkt }) : null");
     // CALC lädt die Flächenrechnung der Studie nicht mit: weder direkt noch über einen Helfer von dort.
     expect(calc).not.toMatch(/from '@\/lib\/architekt/);
-    expect(calc).toContain('onClick={() => setStudie(studieZiel)}>Studie</button>');
+    expect(calc).toContain('onClick={() => setStudie(studieZiel)}>Auitekt</button>');
     const objekt = readFileSync('src/components/PropertyDetailDialog.tsx', 'utf8');
     expect(objekt).toContain("data.kanton === 'ZH' && data.egrid &&");
-    expect(objekt).toContain('setzen({ parzelle: null, studie: data.egrid })}>Studie</button>');
+    expect(objekt).toContain('setzen({ parzelle: null, studie: data.egrid })}>Auitekt</button>');
     // Bei der Machbarkeit, nicht in der Reihe der fremden Links; schwarz bleibt «Kaufpreis kalkulieren».
-    expect(objekt.indexOf('>Studie</button>')).toBeGreaterThan(objekt.indexOf('<Machbarkeit parzelle={data} />'));
+    expect(objekt.indexOf('>Auitekt</button>')).toBeGreaterThan(objekt.indexOf('<Machbarkeit parzelle={data} />'));
     expect(objekt).toMatch(/className=\{KNOPF\} onClick=\{\(\) => setzen\(\{ parzelle: null, studie/);
   });
 

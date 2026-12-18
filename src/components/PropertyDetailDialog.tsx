@@ -259,7 +259,7 @@ export function PropertyDetailDialog({ id, onClose }: Props) {
               {data.kanton === 'ZH' && data.egrid && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="min-w-0 text-sm text-muted-foreground">Als Lageplan mit Baufeld und Häusern, mit der Fundstelle jedes Masses.</p>
-                  <button type="button" className={KNOPF} onClick={() => setzen({ parzelle: null, studie: data.egrid })}>Studie</button>
+                  <button type="button" className={KNOPF} onClick={() => setzen({ parzelle: null, studie: data.egrid })}>Auitekt</button>
                 </div>
               )}
 

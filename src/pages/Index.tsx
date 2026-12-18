@@ -264,7 +264,7 @@ export default function Index() {
               <span className="grid h-9 w-9 place-items-center rounded-[3px] bg-foreground text-background lg:hidden">
                 <Building2 className="h-5 w-5" />
               </span>
-              <span className="min-w-0 shrink truncate text-lg font-semibold lg:hidden">{studie ? 'Studie' : titel}</span>
+              <span className="min-w-0 shrink truncate text-lg font-semibold lg:hidden">{studie ? 'Auitekt' : titel}</span>
               <div className="relative hidden h-11 w-[380px] lg:block">
                 <div className="absolute inset-x-0 top-0 z-40"><Parzellensuche kanton={kantonJetzt} /></div>
               </div>
@@ -297,7 +297,7 @@ export default function Index() {
 
         <div className={karteAktiv ? 'flex-1' : `w-full flex-1 overflow-x-clip px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 lg:px-10 lg:pb-12 lg:pt-4 animate-fade-in`} key={active}>
           {studie && (
-            <Auffang key={studie} bereich="Die Studie">
+            <Auffang key={studie} bereich="Auitekt">
               <Suspense fallback={<div className="space-y-4"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-64 w-full" /></div>}>
                 <Studie wert={studie} onZurueck={studieSchliessen} />
               </Suspense>

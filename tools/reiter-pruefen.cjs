@@ -202,7 +202,7 @@ async function pruefen(browser, geraet, zeilen) {
     await seite.waitForTimeout(500);
     const stand = await seite.evaluate(messen, [geraet.name === 'iPhone', false]);
     const gerechnet = /ersetzt kein Baugesuch/.test(stand.text);
-    let ergebnis = !da ? 'Studie erscheint nicht' : gerechnet ? `gerechnet · Lageplan ${await seite.locator('svg[aria-label^="Lageplan"]').count() ? 'ja' : 'nein'}` : 'der Kanton antwortet nicht, die Seite sagt es';
+    let ergebnis = !da ? 'Auitekt erscheint nicht' : gerechnet ? `gerechnet · Lageplan ${await seite.locator('svg[aria-label^="Lageplan"]').count() ? 'ja' : 'nein'}` : 'der Kanton antwortet nicht, die Seite sagt es';
     // Kennt dieser Stand der Seite die Studie noch nicht, steht einfach CALC da: kein Fehler (wie bei der Machbarkeit).
     if (!da && /Calc You Later|Kaufpreis/i.test(stand.text)) ergebnis = 'gerechnet: dieser Stand der Seite kennt die Studie noch nicht';
     const merkmale = MERKMALE.filter(m => m.test(stand.text)).map(m => m.source.replace(/\\b/g, ''));
@@ -416,7 +416,7 @@ const TRAEGE_MS = 4000;
   }
   // Jeder Durchgang unter seinem Namen: am 16. November stand das Ergebnis
   // von CALC YOU LATER unter «Machbarkeit an einer Zürcher Parzelle».
-  const DURCHGANG = { studie: 'Studie an einer Klotener Parzelle', 'objekt und machbarkeit': 'Machbarkeit an einer Zürcher Parzelle', kalkulation: 'CALC YOU LATER an einer Zürcher Adresse', '3d verlassen': 'Von der Karte in die 3D-Karte und zurück', 'neue fassung': 'Ein Reiter, dessen Programmteil mitten in einer Auslieferung fehlt' };
+  const DURCHGANG = { studie: 'Auitekt an einer Klotener Parzelle', 'objekt und machbarkeit': 'Machbarkeit an einer Zürcher Parzelle', kalkulation: 'CALC YOU LATER an einer Zürcher Adresse', '3d verlassen': 'Von der Karte in die 3D-Karte und zurück', 'neue fassung': 'Ein Reiter, dessen Programmteil mitten in einer Auslieferung fehlt' };
   for (const z of zeilen.filter(z => z.notiz)) aus.push('', `${DURCHGANG[z.reiter] ?? z.reiter}: ${z.notiz}.`);
   // Der Browser war beschäftigt, die Datenbank nicht: zur Einordnung.
   for (const z of zeilen.filter(z => (z.spaet || []).length)) {

@@ -406,7 +406,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
       {basis.luecken.length > 0 && <p className="text-sm text-destructive">{basis.luecken.join(' ')}</p>}
       <ProjektAusschreibung projekt={basis.projekt} parzelleId={basis.parzelleId} egrid={basis.egrid} kanton={basis.kanton} gemeinde={basis.gemeinde} wo="Die Kalkulation" />
       {/* Die Studie zeichnet, was hier gerechnet wird: Lageplan, Baufeld, Häuser. Vorerst nur, wo der Kanton Zürich die Lage liefert. */}
-      {studieZiel && <div className="print:hidden"><button type="button" className={KNOPF} onClick={() => setStudie(studieZiel)}>Studie</button></div>}
+      {studieZiel && <div className="print:hidden"><button type="button" className={KNOPF} onClick={() => setStudie(studieZiel)}>Auitekt</button></div>}
       {zonenplanAus && (
         <button type="button" className={KNOPF} disabled={objekt.isFetching} onClick={() => void objekt.refetch()}>
           {objekt.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Zonenplan noch einmal fragen
