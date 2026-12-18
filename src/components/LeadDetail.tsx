@@ -46,7 +46,7 @@ function ParzelleZusatz({ egrid, lv95 }: { egrid: string; lv95: number[] }) {
   });
   return (
     <section>
-            {isLoading ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p> : !data ? null : (
+      {isLoading ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p> : !data ? null : (
         <>
           {data.oereb && (
             <a href={data.oereb.pdf} target={FENSTER.extern}
@@ -126,7 +126,7 @@ function FondsInDerNaehe({ lv95 }: { lv95: number[] }) {
   const renditen = nah.map(f => Number(f.brutto_rendite)).filter(x => x > 0).sort((a, b) => a - b);
   return (
     <section>
-            {!data ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p>
+      {!data ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p>
         : !nah.length ? <p className="py-2 text-sm text-muted-foreground">Kein reguliertes Gefäss hält im Umkreis von 2 km eine Liegenschaft (laut den eingelesenen Jahresberichten).</p>
         : (
           <>
@@ -191,7 +191,7 @@ function Klappe({ titel, children }: { titel: string; children: ReactNode }) {
  * die Art des Objekts aus dem Register.
  */
 function Kurzfassung({ lead }: { lead: Lead }) {
-  const { data: bauten } = useQuery({
+  const { data: bauten, isLoading } = useQuery({
     queryKey: ['lead-register', lead.egrid],
     queryFn: () => registerZurParzelle(lead.egrid),
     staleTime: 60 * 60 * 1000,
@@ -200,7 +200,7 @@ function Kurzfassung({ lead }: { lead: Lead }) {
   const kurz = v.kurz.filter(([t]) => t !== 'Name' && t !== 'Liegenschaft');
   return (
     <section data-pruefung="lead-kurzfassung" aria-label="Kurzfassung" className="space-y-2">
-      <div>{kurz.map(([t, w]) => <div key={t}>{zeile(t, t === 'Objekt' && !bauten && lead.egrid ? 'lädt …' : w)}</div>)}</div>
+      <div>{kurz.map(([t, w]) => <div key={t}>{zeile(t, t === 'Objekt' && isLoading && lead.egrid ? 'lädt …' : w)}</div>)}</div>
       {v.fragen.length > 0 && (
         <div>
           <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Fragen fürs Gespräch</h3>
@@ -294,14 +294,6 @@ export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onG
 
             <Kurzfassung lead={lead} />
 
-            <div className="grid grid-cols-2 gap-2">
-              {lead.telefon && <a className={KNOPF_HAUPT} href={`tel:${lead.telefon.replace(/\s/g, '')}`}>Anrufen</a>}
-              {/* CALC YOU LATER übernimmt Adresse und Lead-Kennung (?anfrage=), nichts wird neu eingetippt. */}
-              {lead.adresse && <button type="button" className={KNOPF} onClick={() => navigate(`/calc?anfrage=${lead.id}`)}>Kalkulieren</button>}
-              {/* Für den Anruf (1. Dezember, Julian: «Vorbereitung PDF für David»): Kurzfassung, Fragen, alle Angaben. */}
-              <VorbereitungKnopf lead={lead} />
-            </div>
-
             {(lead.email || typeof a.wohnadresse === 'string' || a.kanal || antworten.length > 0) && (
               <section>
                 {lead.email && (
@@ -317,6 +309,14 @@ export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onG
                 {antworten.map(([frage, antwort]) => <div key={frage}>{zeile(frage, antwort)}</div>)}
               </section>
             )}
+
+            <div className="grid grid-cols-2 gap-2">
+              {lead.telefon && <a className={KNOPF_HAUPT} href={`tel:${lead.telefon.replace(/\s/g, '')}`}>Anrufen</a>}
+              {/* CALC YOU LATER übernimmt Adresse und Lead-Kennung (?anfrage=), nichts wird neu eingetippt. */}
+              {lead.adresse && <button type="button" className={KNOPF} onClick={() => navigate(`/calc?anfrage=${lead.id}`)}>Kalkulieren</button>}
+              {/* Für den Anruf (1. Dezember, Julian: «Vorbereitung PDF für David»): Kurzfassung, Fragen, alle Angaben. */}
+              <VorbereitungKnopf lead={lead} />
+            </div>
 
             <section className="space-y-3">
               <Notiz key={lead.id} lead={lead} onNotiz={onNotiz} />
