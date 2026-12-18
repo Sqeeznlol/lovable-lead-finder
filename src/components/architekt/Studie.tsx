@@ -11,7 +11,7 @@ import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
 import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
-import { Bauprojekt } from '@/components/architekt/Bauprojekt';
+import { Bauprojekt, ProjektAnnahmen, ProjektOffen } from '@/components/architekt/Bauprojekt';
 import { grundlageLaden, umkreisFuer, zielAus } from '@/lib/architekt/studie-daten';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
 import { drucken } from '@/lib/drucken';
@@ -218,9 +218,11 @@ export function Studie({ wert, onZurueck }: {
   // «und Attika» nur, wenn jedes Haus eine hat: ein schmales Haus hat keine.
   const attiken = (x: Variante) => x.koerper.filter(k => k.geschosse.some(s => s.art === 'attika')).length;
   const geschossText = (x: Variante) => `${x.vollgeschosse} ${x.vollgeschosse === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${attiken(x) === x.koerper.length ? ' und Attika' : ''}`;
-  const titel = haupt ? `${m2(haupt.hnf)} Hauptnutzfläche in ${haeuser(haupt.koerper.length)} mit ${geschossText(haupt)}` : 'Kein Haus lässt sich rechnen';
+  // Der Satz oben gehört der gewählten Variante (roter Faden, Paket 8): wer «Maximal» wählt, liest oben dessen Zahl.
+  const satzVon = (x: Variante) => `${m2(x.hnf)} Hauptnutzfläche in ${haeuser(x.koerper.length)} mit ${geschossText(x)}`;
+  const titel = v ? satzVon(v) : haupt ? 'In dieser Variante lässt sich kein Haus rechnen' : 'Kein Haus lässt sich rechnen';
   const grund = (x: Volumenstudie['varianten'][number]) => ('grund' in x ? x.grund : null);
-  const unter = haupt ? haupt.satz : grund(studie.varianten[0]);
+  const unter = v ? v.satz : grund(gewaehlt);
   const name = `Volumenstudie ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${nummern.join(' ')} ${recht.gemeinde}`.trim();
 
   const mitAttika = !!v && attiken(v) > 0;
@@ -240,18 +242,21 @@ export function Studie({ wert, onZurueck }: {
     return { a: aufAchse(a, g[0] - 4), b: aufAchse(a, g[1] + 4), blick: a.blick };
   })();
   const laeuft = <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Rechnet …{lange ? ` ${DAUERT}` : ''}</p>;
+  const projekt = v ? meine?.projekte.find(x => x.variante === v.art) ?? null : null;
+  const fertigesProjekt = projekt && !('grund' in projekt) ? projekt : null;
+  const offenAnzahl = pruefen.length + lage.festlegungen.length + (fertigesProjekt ? fertigesProjekt.befunde.filter(b => !b.ok).length + fertigesProjekt.offen.length : 0);
   const umschalten = (nr: string, an: boolean) => setDazuWert((an ? [...dazu.filter(x => x !== nr), nr] : dazu.filter(x => x !== nr)).join(','));
 
   return (
     <div ref={blatt} className="bericht-druck space-y-3">
       {zurueck}
       <Seite bild={BILD.calc} ueber={ort(nummern)} titel={titel} unter={unter}
+        // Drei Kennzahlen, die für jede Variante gleich sind (roter Faden, Paket 8). Geschossfläche und genutzte Ziffer
+        // gehören der Variante: sie stehen einmal, bei ihr.
         kennzahlen={[
           { titel: 'Grundstück', wert: m2(grundstueckM2) },
           { titel: `Baufeld · ${de((feld.m2 / grundstueckM2) * 100)} % des Grundstücks`, wert: m2(feld.m2) },
-          { titel: 'Geschossfläche über Boden (SIA 416)', wert: v ? m2(v.gf) : '–' },
-          // Die Hauptnutzfläche steht im Satz darüber und in der Liste der Variante: hier, wie weit die Ziffer genutzt ist.
-          { titel: `${az ? 'Ausnützung' : 'Baumasse'} genutzt`, wert: v && v.ziffer.zulaessig > 0 ? `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} %` : '–' },
+          { titel: `Zulässige ${az ? 'Ausnützungsziffer' : 'Baumassenziffer'}`, wert: recht.ziffer ? (az ? `${de(recht.ziffer.wert * 100)} %` : `${de(recht.ziffer.wert, 2)} m³/m²`) : '–' },
         ]}
         aktionen={<button type="button" className={`${KNOPF} print:hidden`} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Als PDF</button>}>
         {rechnet && laeuft}
@@ -285,27 +290,37 @@ export function Studie({ wert, onZurueck }: {
               {!v && <p className={`${TAFEL} p-4 text-sm text-muted-foreground`}>Nicht rechenbar: {grund(gewaehlt)}</p>}
               {v && (
                 <>
-                  <p className="text-[15px]">{v.satz}</p>
+                  {/* Offen nur drei Zeilen; wie gezählt wird, steht eingeklappt darunter (roter Faden, Paket 8). */}
                   <dl className={`divide-y ${TAFEL}`}>
-                    <Zeile titel={v.koerper.length === 1 ? 'Haus' : `${v.koerper.length} Häuser`} wert={aufzaehlen(v.koerper.map(k => `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`))}
-                      herkunft={`berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${v.koerper.length > 1 ? ', je Haus' : ''}` : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
-                    <Zeile titel="Vollgeschosse" wert={`${v.vollgeschosse}${attikaText}${mitUnter ? ', dazu ein Untergeschoss' : ''}`}
-                      herkunft={recht.vollgeschosse ? herkunftText(recht.vollgeschosse.herkunft)
-                        // Die Zahl steht schon rechts: hier nur, warum es so viele sind.
-                        : annahme('Vollgeschosse') ? `${herkunftText(annahme('Vollgeschosse')!.herkunft)}; ${annahme('Vollgeschosse')!.wert.replace(/^\d+,\s*/, '')}` : undefined} />
-                    <Zeile titel="Überbaute Fläche" wert={m2(v.grundflaeche)}
-                      herkunft={`berechnet · Grundfläche ${v.koerper.length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
-                    <Zeile titel="Geschossfläche über Boden nach SIA 416" wert={m2(v.gf)} herkunft={`berechnet · Vollgeschosse${mitAttika ? ' und Attika' : ''} mit Aussenwand`} />
-                    <Zeile titel="Fläche innerhalb der Aussenwand" wert={m2(v.innen)}
-                      herkunft={`berechnet · alle bewohnten Geschosse ohne Aussenwand${az && v.innenFrei >= 0.5 ? `; davon ${m2(v.innenFrei)} frei von der Ausnützung im Attika- und Untergeschoss (§ 255 PBG)` : ''}`} />
-                    <Zeile titel={`Anrechenbar an die ${az ? 'Ausnützung' : 'Baumasse'}`} wert={`${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${az ? 'm²' : 'm³'}`}
-                      herkunft={`berechnet · ${az ? `Ausnützungsziffer ${de((recht.ziffer?.wert ?? 0) * 100)} %` : `Baumassenziffer ${de(recht.ziffer?.wert ?? 0, 2)} m³/m²`} mal ${m2(v.ziffer.flaeche)} Grundstück${v.ziffer.flaeche < v.grundstueckM2 - 0.5 ? ' in dieser Zone' : ''}${v.ziffer.bonusText ? `, ${v.ziffer.bonusText}` : ''}`}>
+                    <Zeile titel="Hauptnutzfläche" wert={m2(v.hnf)} />
+                    <Zeile titel="Vollgeschosse" wert={`${v.vollgeschosse}${attikaText}${mitUnter ? ', dazu ein Untergeschoss' : ''}`} />
+                    <Zeile titel={`${az ? 'Ausnützung' : 'Baumasse'} genutzt`}
+                      wert={v.ziffer.zulaessig > 0 ? `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${az ? 'm²' : 'm³'}` : '–'}>
                       <Balken anteil={v.ziffer.zulaessig > 0 ? v.ziffer.erreicht / v.ziffer.zulaessig : 0} />
                     </Zeile>
-                    <Zeile titel="Hauptnutzfläche" wert={m2(v.hnf)} herkunft={annahme('Hauptnutzfläche') ? `Annahme · ${annahme('Hauptnutzfläche')!.wert}` : 'Annahme'} />
-                    <Zeile titel="Gebäudevolumen über Boden" wert={`${de(v.volumen)} m³`}
-                      herkunft={`berechnet · Geschossfläche mal Geschosshöhe${annahme('Geschosshöhe') ? ` (Annahme: ${annahme('Geschosshöhe')!.wert})` : ''}`} />
                   </dl>
+                  <Aufklappbar titel="Wie gezählt">
+                    <dl className="-mx-4 -my-4 divide-y">
+                      <Zeile titel="Hauptnutzfläche" wert="" herkunft={annahme('Hauptnutzfläche') ? `Annahme · ${annahme('Hauptnutzfläche')!.wert}` : 'Annahme'} />
+                      {(recht.vollgeschosse || annahme('Vollgeschosse')) && (
+                        <Zeile titel="Vollgeschosse" wert=""
+                          herkunft={recht.vollgeschosse ? herkunftText(recht.vollgeschosse.herkunft)
+                            // Die Zahl steht schon oben: hier nur, warum es so viele sind.
+                            : `${herkunftText(annahme('Vollgeschosse')!.herkunft)}; ${annahme('Vollgeschosse')!.wert.replace(/^\d+,\s*/, '')}`} />
+                      )}
+                      <Zeile titel={`${az ? 'Ausnützung' : 'Baumasse'} genutzt`} wert=""
+                        herkunft={`berechnet · ${az ? `Ausnützungsziffer ${de((recht.ziffer?.wert ?? 0) * 100)} %` : `Baumassenziffer ${de(recht.ziffer?.wert ?? 0, 2)} m³/m²`} mal ${m2(v.ziffer.flaeche)} Grundstück${v.ziffer.flaeche < v.grundstueckM2 - 0.5 ? ' in dieser Zone' : ''}${v.ziffer.bonusText ? `, ${v.ziffer.bonusText}` : ''}`} />
+                      <Zeile titel={v.koerper.length === 1 ? 'Haus' : `${v.koerper.length} Häuser`} wert={aufzaehlen(v.koerper.map(k => `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`))}
+                        herkunft={`berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${v.koerper.length > 1 ? ', je Haus' : ''}` : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
+                      <Zeile titel="Überbaute Fläche" wert={m2(v.grundflaeche)}
+                        herkunft={`berechnet · Grundfläche ${v.koerper.length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
+                      <Zeile titel="Geschossfläche über Boden nach SIA 416" wert={m2(v.gf)} herkunft={`berechnet · Vollgeschosse${mitAttika ? ' und Attika' : ''} mit Aussenwand`} />
+                      <Zeile titel="Fläche innerhalb der Aussenwand" wert={m2(v.innen)}
+                        herkunft={`berechnet · alle bewohnten Geschosse ohne Aussenwand${az && v.innenFrei >= 0.5 ? `; davon ${m2(v.innenFrei)} frei von der Ausnützung im Attika- und Untergeschoss (§ 255 PBG)` : ''}`} />
+                      <Zeile titel="Gebäudevolumen über Boden" wert={`${de(v.volumen)} m³`}
+                        herkunft={`berechnet · Geschossfläche mal Geschosshöhe${annahme('Geschosshöhe') ? ` (Annahme: ${annahme('Geschosshöhe')!.wert})` : ''}`} />
+                    </dl>
+                  </Aufklappbar>
                   <div className={`${TAFEL} p-3 sm:p-4`}>
                     <p className={ETIKETT}>Schnitt A–A</p>
                     <div className="mt-2"><Schnitt koerper={v.koerper} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={studie.dazu} /></div>
@@ -320,7 +335,9 @@ export function Studie({ wert, onZurueck }: {
             // Gedruckt nur, wenn Nachbarn dazugehören: die Kästchen selbst sind nichts für das Papier.
             <div className={studie.dazu.length ? undefined : 'print:hidden'}>
             <Abschnitt titel={studie.dazu.length ? `Gemeinsames Projekt mit ${studie.dazu.length > 1 ? 'den Parzellen' : 'Parzelle'} ${aufzaehlen(studie.dazu)}` : 'Nachbarn dazunehmen'}>
-              <p className="text-sm text-muted-foreground">Rechnet, als gehörten die Parzellen zusammen: die Grenze dazwischen fällt weg.</p>
+              <Aufklappbar titel="Was heisst dazunehmen?">
+                <p className="text-sm text-muted-foreground">Rechnet, als gehörten die Parzellen zusammen: die Grenze dazwischen fällt weg.</p>
+              </Aufklappbar>
               <ul className={`divide-y ${TAFEL} print:hidden`}>
                 {studie.nachbarn.map(n => (
                   <li key={n.nummer}>
@@ -338,10 +355,7 @@ export function Studie({ wert, onZurueck }: {
           )}
 
           {/* Das Bauprojekt nach den Nachbarn: wer ankreuzt, sieht gleich darunter, was daraus wird. */}
-          {v && (() => {
-            const p = meine?.projekte.find(x => x.variante === v.art);
-            return p ? <Bauprojekt projekt={p} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} /> : null;
-          })()}
+          {v && projekt && <Bauprojekt projekt={projekt} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} />}
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <div className="min-w-0">
@@ -376,9 +390,8 @@ export function Studie({ wert, onZurueck }: {
                   <Zeile titel={<span className="font-medium">Bleibt als Baufeld</span>} wert={m2(feld.m2)} />
                 </dl>
               </div>
-              <div className="space-y-1.5">
-                <p className={ETIKETT}>Die Grenze, Stück um Stück</p>
-                <ul className={`divide-y ${TAFEL} text-sm`}>
+              <Aufklappbar titel="Die Grenze, Stück um Stück" zahl={grenze.length}>
+                <ul className="-mx-4 -my-4 divide-y text-sm">
                   {grenze.map((s, i) => (
                     <li key={i} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-3 py-2">
                       <span className="min-w-0">
@@ -393,34 +406,52 @@ export function Studie({ wert, onZurueck }: {
                     </li>
                   ))}
                 </ul>
-              </div>
+              </Aufklappbar>
             </Abschnitt>
             </div>
           </div>
 
+          {/* Am Schluss genau zwei Aufklapper (roter Faden, Paket 8): was angenommen ist, und was noch offen ist. */}
           <div className="space-y-3">
-            {v && v.annahmen.length > 0 && (
-              <Aufklappbar titel="Annahmen" zahl={v.annahmen.length}>
-                <dl className="divide-y rounded-[3px] border">
-                  {v.annahmen.map(a => <Zeile key={a.titel} titel={a.titel} wert={a.wert} herkunft={herkunftText(a.herkunft)} />)}
-                </dl>
+            {v && (v.annahmen.length > 0 || fertigesProjekt) && (
+              <Aufklappbar titel="Annahmen" zahl={v.annahmen.length + (fertigesProjekt?.annahmen.length ?? 0)}>
+                <div className="space-y-4">
+                  {v.annahmen.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className={ETIKETT}>Volumen</p>
+                      <dl className="divide-y rounded-[3px] border">
+                        {v.annahmen.map(a => <Zeile key={a.titel} titel={a.titel} wert={a.wert} herkunft={herkunftText(a.herkunft)} />)}
+                      </dl>
+                    </div>
+                  )}
+                  {fertigesProjekt && <ProjektAnnahmen projekt={fertigesProjekt} />}
+                </div>
               </Aufklappbar>
             )}
-            {pruefen.length > 0 && (
-              <Aufklappbar titel="Noch zu prüfen" zahl={pruefen.length}>
-                <ul className="list-disc space-y-1.5 pl-5 text-sm">{pruefen.map(s => <li key={s}>{s}</li>)}</ul>
-              </Aufklappbar>
-            )}
-            {lage.festlegungen.length > 0 && (
-              <Aufklappbar titel="Was sonst auf dem Grundstück liegt" zahl={lage.festlegungen.length}>
-                <ul className="divide-y rounded-[3px] border text-sm">
-                  {lage.festlegungen.map((f, i) => (
-                    <li key={`${f.text}${i}`} className="flex flex-wrap items-baseline gap-x-4 px-3 py-2">
-                      <span className="min-w-0">{f.text}{f.rechtsstatus && f.rechtsstatus !== 'inKraft' && <span className="text-muted-foreground"> · in Revision</span>}</span>
-                      {f.anteil != null && <span className="ml-auto tabular-nums text-muted-foreground">{de(f.anteil * 100)} % der Parzelle</span>}
-                    </li>
-                  ))}
-                </ul>
+            {offenAnzahl > 0 && (
+              <Aufklappbar titel="Noch offen" zahl={offenAnzahl}>
+                <div className="space-y-4">
+                  {pruefen.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className={ETIKETT}>Noch zu prüfen</p>
+                      <ul className="list-disc space-y-1.5 pl-5 text-sm">{pruefen.map(s => <li key={s}>{s}</li>)}</ul>
+                    </div>
+                  )}
+                  {lage.festlegungen.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className={ETIKETT}>Was sonst auf dem Grundstück liegt</p>
+                      <ul className="divide-y rounded-[3px] border text-sm">
+                        {lage.festlegungen.map((f, i) => (
+                          <li key={`${f.text}${i}`} className="flex flex-wrap items-baseline gap-x-4 px-3 py-2">
+                            <span className="min-w-0">{f.text}{f.rechtsstatus && f.rechtsstatus !== 'inKraft' && <span className="text-muted-foreground"> · in Revision</span>}</span>
+                            {f.anteil != null && <span className="ml-auto tabular-nums text-muted-foreground">{de(f.anteil * 100)} % der Parzelle</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {fertigesProjekt && <ProjektOffen projekt={fertigesProjekt} />}
+                </div>
               </Aufklappbar>
             )}
           </div>

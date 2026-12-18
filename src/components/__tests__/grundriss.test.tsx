@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import { Grundriss } from '@/components/architekt/Grundriss';
-import { Bauprojekt } from '@/components/architekt/Bauprojekt';
+import { Bauprojekt, ProjektOffen } from '@/components/architekt/Bauprojekt';
 import { bauprojekt } from '@/lib/architekt/projekt';
 import type { Bauprojekt as Projekt } from '@/lib/architekt/projekt/typen';
 import { testVariante } from '@/lib/architekt/projekt/__tests__/hilfe';
@@ -34,7 +34,9 @@ describe('Grundriss (Schritt 3)', () => {
     const { container, getAllByText } = render(<Bauprojekt projekt={p} variante={v} name="Projektstudie" />);
     expect(getAllByText(/Wohnungsliste/).length).toBeGreaterThan(0);
     expect(container.textContent).toContain('Hauptnutzfläche (HNF)');
-    expect(container.textContent).toContain('Befunde mit Quelle');
+    // Befunde, Annahmen und Offenes stehen seit Paket 8 am Schluss der Studie («Annahmen», «Noch offen»).
+    expect(container.textContent).not.toContain('Befunde mit Quelle');
+    expect(render(<ProjektOffen projekt={p} />).container.textContent).toContain('Befunde mit Quelle');
     expect(container.textContent).toContain('Attika');
     expect(container.textContent).not.toContain('Auitekt');
   });

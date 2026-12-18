@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Box, ChevronDown, ExternalLink, FileDown } from 'lucide-react';
+import { useState } from 'react';
+import { Box, ExternalLink, FileDown } from 'lucide-react';
 import { Abschnitt, KNOPF, Reiter } from '@/components/rahmen';
 import { Grundriss } from '@/components/architekt/Grundriss';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
@@ -20,18 +20,6 @@ const ETIKETT = 'text-[11px] uppercase tracking-wide text-muted-foreground';
 const TAFEL = 'rounded-[3px] border bg-card';
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
 const m2 = (n: number) => `${de(n)} m²`;
-
-function Aufklappbar({ titel, zahl, children }: { titel: string; zahl?: number; children: ReactNode }) {
-  return (
-    <details className={`group ${TAFEL}`}>
-      <summary className="flex min-h-11 cursor-pointer select-none list-none items-center justify-between gap-3 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
-        <span>{titel}{zahl != null && <span className="ml-2 font-normal text-muted-foreground tabular-nums">{zahl}</span>}</span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
-      </summary>
-      <div className="border-t px-4 py-3">{children}</div>
-    </details>
-  );
-}
 
 const quelleText = (b: Befund) => `${b.quelle.art} · ${b.quelle.text}`;
 
@@ -169,20 +157,37 @@ export function Bauprojekt({ projekt, variante, name }: { projekt: ProjektErgebn
         </div>
       </div>
 
-      <div className="space-y-3">
-        <Aufklappbar titel="Befunde mit Quelle" zahl={p.befunde.length}>
-          {hinweise.length > 0 && <p className="mb-2 text-sm text-muted-foreground">{hinweise.length} {hinweise.length === 1 ? 'Hinweis' : 'Hinweise'}: Empfehlungen und Annahmen, die der Plan nicht ganz hält.</p>}
-          <ul className="-mx-3 divide-y">{[...rot, ...hinweise, ...p.befunde.filter(b => b.ok)].map(b => <BefundZeile key={b.regel} b={b} />)}</ul>
-        </Aufklappbar>
-        <Aufklappbar titel="Annahmen des Projekts" zahl={p.annahmen.length}>
-          <ul className="space-y-2 text-sm">{p.annahmen.map(a => <li key={a.titel}><span className="font-medium">{a.titel}:</span> {a.wert}<span className="block text-xs text-muted-foreground">{a.herkunft.quelle}</span></li>)}</ul>
-        </Aufklappbar>
-        {p.offen.length > 0 && (
-          <Aufklappbar titel="Was das Projekt offen lässt" zahl={p.offen.length}>
-            <ul className="list-disc space-y-1 pl-5 text-sm">{p.offen.map(s => <li key={s}>{s}</li>)}</ul>
-          </Aufklappbar>
-        )}
-      </div>
     </Abschnitt>
+  );
+}
+
+/** Die Annahmen des Projekts, im Aufklapper «Annahmen» am Schluss der Studie (roter Faden, Paket 8). */
+export function ProjektAnnahmen({ projekt: p }: { projekt: Projekt }) {
+  return (
+    <div className="space-y-1.5">
+      <p className={ETIKETT}>Projekt</p>
+      <ul className="space-y-2 text-sm">{p.annahmen.map(a => <li key={a.titel}><span className="font-medium">{a.titel}:</span> {a.wert}<span className="block text-xs text-muted-foreground">{a.herkunft.quelle}</span></li>)}</ul>
+    </div>
+  );
+}
+
+/** Was am Projekt offen ist und alle Befunde mit Quelle, im Aufklapper «Noch offen» am Schluss der Studie. */
+export function ProjektOffen({ projekt: p }: { projekt: Projekt }) {
+  const rot = p.befunde.filter(b => b.hart && !b.ok);
+  const hinweise = p.befunde.filter(b => !b.hart && !b.ok);
+  return (
+    <>
+      {p.offen.length > 0 && (
+        <div className="space-y-1.5">
+          <p className={ETIKETT}>Was das Projekt offen lässt</p>
+          <ul className="list-disc space-y-1 pl-5 text-sm">{p.offen.map(s => <li key={s}>{s}</li>)}</ul>
+        </div>
+      )}
+      <div className="space-y-1.5">
+        <p className={ETIKETT}>Befunde mit Quelle · {p.befunde.length}</p>
+        {hinweise.length > 0 && <p className="text-sm text-muted-foreground">{hinweise.length} {hinweise.length === 1 ? 'Hinweis' : 'Hinweise'}: Empfehlungen und Annahmen, die der Plan nicht ganz hält.</p>}
+        <ul className="divide-y rounded-[3px] border">{[...rot, ...hinweise, ...p.befunde.filter(b => b.ok)].map(b => <BefundZeile key={b.regel} b={b} />)}</ul>
+      </div>
+    </>
   );
 }

@@ -132,33 +132,63 @@ describe('Studie: die Seite', () => {
     for (const a of links) expect(Object.values(FENSTER)).toContain(a.getAttribute('target'));
   });
 
-  it('die Kennzahlen folgen der gewählten Variante: «Maximal» ändert Geschossfläche und Hauptnutzfläche', async () => {
+  it('Satz und Zahlen folgen der gewählten Variante: «Maximal» ändert Satz, Ausnützung und Geschossfläche', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
     zeigen('CH707705790812');
     await fertig();
-    // Die Kennzahl steht zuerst; weiter unten nennt die Liste dieselbe Grösse mit ihrer Herkunft.
     const kennzahl = (titel: string) => screen.getAllByText(titel)[0].parentElement!.textContent!.replace(titel, '');
+    // Die Zeile der Variante: Wert ohne Balken; die Geschossfläche steht hinter «Wie gezählt».
+    const zeile = (titel: string) => screen.getAllByText(titel)[0].parentElement!.querySelector('dd')!.textContent;
     const soll = rechnen(KLOTEN), real = variante(soll, 'realistisch'), max = variante(soll, 'maximal');
     expect(m2(max.hnf)).not.toBe(m2(real.hnf));
-    // Die Hauptnutzfläche steht im Satz oben und in der Liste der Variante, nicht noch als Kennzahl; dort steht, wie weit die Ziffer genutzt ist.
-    const anteil = (v: Variante) => `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} %`;
-    expect(kennzahl('Ausnützung genutzt')).toBe(anteil(real));
+    const anteil = (v: Variante) => `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m²`;
+    expect(zeile('Ausnützung genutzt')).toBe(anteil(real));
     expect(text()).toContain(`Hauptnutzfläche${m2(real.hnf)}`);
     expect(kennzahl('Grundstück')).toBe(m2(soll.lage.parzelle.flaeche));
-    expect(kennzahl('Geschossfläche über Boden (SIA 416)')).toBe(m2(real.gf));
+    expect(zeile('Geschossfläche über Boden nach SIA 416')).toBe(m2(real.gf));
     expect(screen.getByRole('tab', { name: 'Realistisch' })).toHaveAttribute('aria-selected', 'true');
     const mitUnter = (v: Variante) => v.koerper[0].geschosse.some(x => x.art === 'unter');
     expect(!!document.querySelector('[data-teil="unter"]')).toBe(mitUnter(real));
 
     fireEvent.click(screen.getByRole('tab', { name: 'Maximal' }));
     expect(text()).toContain(`Hauptnutzfläche${m2(max.hnf)}`);
-    expect(kennzahl('Ausnützung genutzt')).toBe(anteil(max));
-    expect(kennzahl('Geschossfläche über Boden (SIA 416)')).toBe(m2(max.gf));
+    expect(zeile('Ausnützung genutzt')).toBe(anteil(max));
+    expect(zeile('Geschossfläche über Boden nach SIA 416')).toBe(m2(max.gf));
     expect(text()).toContain(max.satz);
     // Der Schnitt zeigt das Untergeschoss unter der Bodenlinie.
     expect(!!document.querySelector('[data-teil="unter"]')).toBe(mitUnter(max));
-    // Der Satz oben bleibt bei der Variante, die zählt.
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m2(real.hnf));
+    // Der Satz oben gehört der gewählten Variante (roter Faden, Paket 8).
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m2(max.hnf));
+  });
+
+  it('roter Faden, Paket 8: drei Kennzahlen, die Geschossfläche einmal hinter «Wie gezählt», am Schluss genau zwei Aufklapper', async () => {
+    laden.mockResolvedValue(fall(KLOTEN));
+    zeigen('CH707705790812');
+    await fertig();
+    const soll = rechnen(KLOTEN), real = variante(soll, 'realistisch');
+    // Oben drei Kennzahlen, die für jede Variante gelten.
+    const leiste = screen.getAllByText('Grundstück')[0].closest('div.grid')!;
+    expect([...leiste.children].map(k => k.firstElementChild!.textContent)).toEqual(['Grundstück', expect.stringMatching(/^Baufeld · \d+ % des Grundstücks$/), 'Zulässige Ausnützungsziffer']);
+    expect(leiste.textContent).toContain(`Zulässige Ausnützungsziffer${de(soll.recht.ziffer!.wert * 100)} %`);
+    // Die Geschossfläche der Studie steht genau einmal, eingeklappt bei der Variante.
+    expect(screen.getAllByText(/Geschossfläche über Boden/)).toHaveLength(1);
+    expect(screen.getByText('Geschossfläche über Boden nach SIA 416').closest('details')!.querySelector('summary')!.textContent).toBe('Wie gezählt');
+    // Offen je Variante: Hauptnutzfläche, Geschosse, Ausnützung mit Balken.
+    const varianten = screen.getByRole('heading', { level: 2, name: 'Varianten' }).closest('section')!;
+    const offen = varianten.querySelector(':scope dl:not(details dl)')!;
+    expect([...offen.querySelectorAll(':scope > div > dt')].map(d => d.textContent)).toEqual(['Hauptnutzfläche', 'Vollgeschosse', 'Ausnützung genutzt']);
+    expect(offen.textContent).toContain(`Hauptnutzfläche${m2(real.hnf)}`);
+    // Eingeklappt: die Grenze Stück um Stück und der Erklärsatz der Nachbarn.
+    expect(screen.getByText('Die Grenze, Stück um Stück').closest('details')).not.toBeNull();
+    expect(screen.getByText(/^Rechnet, als gehörten die Parzellen zusammen/).closest('details')).not.toBeNull();
+    // Am Schluss genau zwei Aufklapper; das Bauprojekt hat keinen eigenen mehr.
+    const bauprojekt = screen.getByRole('heading', { level: 2, name: 'Bauprojekt' }).closest('section')!;
+    expect(bauprojekt.querySelectorAll('details')).toHaveLength(0);
+    const grenzen = screen.getByRole('heading', { level: 2, name: /^Grenzen und Abstände/ }).closest('section')!;
+    const nachher = [...document.querySelectorAll('details')].filter(d => grenzen.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING && !grenzen.contains(d));
+    expect(nachher.map(d => d.querySelector('summary')!.firstElementChild!.firstChild!.textContent)).toEqual(['Annahmen', 'Noch offen']);
+    expect(nachher[1].textContent).toContain('Befunde mit Quelle');
+    expect(nachher[0].textContent).toMatch(/Volumen.*Projekt/);
   });
 
   it('ein angekreuzter Nachbar steht in der Adresse, und die Studie rechnet das gemeinsame Projekt', async () => {
@@ -193,11 +223,13 @@ describe('Studie: die Seite', () => {
     expect(a.wert).toMatch(/^\d+, so viele passen in [\d.]+ m Gebäudehöhe$/);
     expect(annahmen.textContent).toContain(`Vollgeschosse${a.wert}`);
     expect(annahmen.textContent).toContain('Annahme: die Bauordnung legt keine Zahl fest');
-    // In der Liste der Variante steht die Zahl mit demselben Grund, nicht als amtlich.
-    expect(text()).toContain(`Vollgeschosse${v.vollgeschosse}Annahme: die Bauordnung legt keine Zahl fest; ${a.wert.replace(/^\d+, /, '')}`);
+    // Offen steht die Zahl; hinter «Wie gezählt» derselbe Grund, nicht als amtlich.
+    expect(text()).toContain(`Vollgeschosse${v.vollgeschosse}Baumasse genutzt`);
+    const gezaehlt = screen.getByText('Wie gezählt').closest('details')!;
+    expect(gezaehlt.textContent).toContain(`VollgeschosseAnnahme: die Bauordnung legt keine Zahl fest; ${a.wert.replace(/^\d+, /, '')}`);
     // Baumasse statt Ausnützung, in Kubikmetern.
     expect(v.ziffer.art).toBe('BMZ');
-    expect(text()).toContain(`Anrechenbar an die Baumasse${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m³`);
+    expect(text()).toContain(`Baumasse genutzt${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m³`);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
   });
 
