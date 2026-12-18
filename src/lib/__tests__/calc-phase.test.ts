@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { phase, phaseText } from '@/lib/calc-ablauf';
+import { readFileSync } from 'node:fs';
+import { beiMir, inWahl, phase, phaseText, startWahl, type Zustand } from '@/lib/calc-ablauf';
+import { cockpitZiele } from '@/components/Cockpit';
 
 /**
  * Julian, 22. November: «man muss auch sehen, in welcher Phase die
@@ -38,5 +40,62 @@ describe('Phase einer Kalkulation', () => {
     const verlauf = [{ schritt: 'einreichen', name: 'TEST Ersteller', am }, { schritt: 'senden', name: 'TEST Entscheid', am }];
     expect(phaseText(phase({ zustand: 'gesendet', verlauf }, personen))).toBe('Verschickt · von TEST Entscheid');
     expect(phaseText(phase({ zustand: 'abgelehnt', verlauf: [{ schritt: 'ablehnen', name: 'TEST Entscheid', am }] }, personen))).toBe('Abgelehnt · von TEST Entscheid');
+  });
+});
+
+/**
+ * Roter Faden, Paket 7: die Liste zeigt zuerst, was bei dir liegt; die
+ * Phasen 1, 2 und 3 filtern getrennt; Tim sieht in Phase 2 oben die
+ * Entscheidung. Cockpit bis «Preis festlegen» höchstens zwei Klicks.
+ */
+describe('Liste der Kalkulationen', () => {
+  const k = (zustand: Zustand, von?: string) => ({ zustand, verlauf: von ? [{ schritt: 'einreichen', name: von, am }] : [] });
+  const liste = [k('entwurf', 'TEST Ersteller'), k('pruefung'), k('kontrolle'), k('angebot'), k('gesendet'), k('abgelehnt')];
+
+  it('«bei dir» zählt für wen entscheidet Phase 2 und 3, für den Ersteller seinen Entwurf', () => {
+    expect(liste.filter(x => inWahl(x, 'bei-dir', 'test entscheid', personen)).map(x => x.zustand)).toEqual(['pruefung', 'kontrolle', 'angebot']);
+    expect(liste.filter(x => inWahl(x, 'bei-dir', 'TEST Ersteller', personen)).map(x => x.zustand)).toEqual(['entwurf']);
+    expect(liste.filter(x => inWahl(x, 'bei-dir', '', personen))).toEqual([]);
+    expect(beiMir({ nr: 2, titel: 'Preis festlegen', bei: 'TEST A oder TEST B' }, 'TEST B')).toBe(true);
+    expect(beiMir({ nr: null, titel: 'Verschickt', bei: 'TEST B' }, 'TEST B')).toBe(false);
+  });
+
+  it('die Phasen filtern getrennt, jede Kalkulation steht in genau einer Liste', () => {
+    for (const x of liste) {
+      const treffer = ([1, 2, 3, 'gesendet', 'abgelehnt'] as const).filter(w => inWahl(x, w, '', personen));
+      expect(treffer).toHaveLength(1);
+    }
+    expect(liste.filter(x => inWahl(x, 2, '', personen)).map(x => x.zustand)).toEqual(['pruefung', 'kontrolle']);
+  });
+
+  it('das Cockpit führt in die richtige Liste, sonst steht «bei dir» zuerst', () => {
+    expect(startWahl('pruefen', 'TEST')).toBe(2);
+    expect(startWahl('entwuerfe', 'TEST')).toBe(1);
+    expect(startWahl('gesendet', '')).toBe('gesendet');
+    expect(startWahl(null, 'TEST')).toBe('bei-dir');
+    expect(startWahl(null, '')).toBe(2);
+  });
+
+  it('Cockpit bis «Preis festlegen» höchstens zwei Klicks', () => {
+    // Eine wartend: der Tipp im Cockpit öffnet sie (1 Klick).
+    expect(cockpitZiele(['a'])).toMatchObject({ preise: '/calc?calc=a' });
+    // Mehrere: Tipp im Cockpit zeigt nur Phase 2 (1), dann die Zeile (2).
+    const ziel = new URL(cockpitZiele(['a', 'b']).preise, 'https://x.ch');
+    expect(startWahl(ziel.searchParams.get('liste'), 'TEST')).toBe(2);
+    // Die offene Kalkulation zeigt in Phase 2 die Entscheidung oben, vor Nachricht und Verlauf.
+    const ablauf = readFileSync('src/components/calc/Ablauf.tsx', 'utf8');
+    const oben = ablauf.indexOf("{k.zustand === 'pruefung' && naechster}");
+    expect(oben).toBeGreaterThan(0);
+    expect(oben).toBeLessThan(ablauf.indexOf('Bescheid geben'));
+    expect(oben).toBeLessThan(ablauf.indexOf('<Aufklapper titel={`Verlauf'));
+    const tafel = ablauf.slice(ablauf.indexOf('const naechster'));
+    expect(tafel.indexOf('<GutachtenVergleich')).toBeLessThan(tafel.indexOf('Vorschlag von Aurora'));
+    expect(tafel.indexOf("preisfeld('Kaufpreis im Angebot')")).toBeLessThan(tafel.indexOf('Vorschlag von Aurora'));
+  });
+
+  it('keine Reiter mehr über der Liste: die Phasen sind die Auswahl', () => {
+    const seite = readFileSync('src/components/CalcYouLater.tsx', 'utf8');
+    expect(seite).not.toMatch(/<Reiter/);
+    expect(seite).not.toMatch(/unterwegs`/);
   });
 });

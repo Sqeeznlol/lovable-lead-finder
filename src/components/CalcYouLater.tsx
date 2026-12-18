@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, Loader2 } from 'lucide-react';
-import { Abschnitt, KNOPF, Leer, LISTE, Marke, Reiter, Seite, Strichbalken } from '@/components/rahmen';
+import { Abschnitt, KNOPF, Leer, LISTE, Marke, Seite, Strichbalken } from '@/components/rahmen';
 import { Rechnung } from '@/components/calc/Rechnung';
 import { Ablauf } from '@/components/calc/Ablauf';
-import { useJetzt } from '@/components/calc/name';
+import { useJetzt, useName } from '@/components/calc/name';
 import { useUrlSetzen, useUrlWert } from '@/hooks/use-url-wert';
 import { BILD, luftbildLv95 } from '@/lib/luftbild';
-import { ablaufPersonenLaden, betrag, kalkulationenLaden, kalkulationLaden, phase, phaseText, PHASEN, uhr, UNTERWEGS, type Kalkulation, type KalkulationKurz, type Zustand } from '@/lib/calc-ablauf';
+import { ablaufPersonenLaden, beiMir, betrag, inWahl, kalkulationenLaden, kalkulationLaden, phase, phaseText, PHASEN, startWahl, uhr, UNTERWEGS, type Kalkulation, type KalkulationKurz, type ListenWahl } from '@/lib/calc-ablauf';
 import type { AblaufPerson } from '@/lib/angebot';
 
 /**
@@ -24,8 +24,6 @@ import type { AblaufPerson } from '@/lib/angebot';
  * Kalkulation steht in der Adresse (?calc=...): so lässt sie sich
  * weitergeben, und «Zurück» schliesst sie.
  */
-type Wahl = 'offen' | 'entwurf' | 'gesendet' | 'abgelehnt';
-const IN_WAHL: Record<Wahl, Zustand[]> = { offen: UNTERWEGS, entwurf: ['entwurf'], gesendet: ['gesendet'], abgelehnt: ['abgelehnt'] };
 
 export function CalcYouLater() {
   const [offenId] = useUrlWert('calc');
@@ -34,11 +32,11 @@ export function CalcYouLater() {
   const setzen = useUrlSetzen();
   const qc = useQueryClient();
   const jetzt = useJetzt();
-  // Das Cockpit führt mit ?liste= direkt in die passende Liste (Der Weg).
-  const [wahl, setWahl] = useState<Wahl>(() => {
-    const l = new URLSearchParams(window.location.search).get('liste');
-    return l === 'entwuerfe' ? 'entwurf' : l === 'gesendet' ? 'gesendet' : 'offen';
-  });
+  // Wer hier arbeitet: derselbe Name wie im Verlauf (das Gerät merkt ihn sich).
+  const [ich] = useName();
+  // Das Cockpit führt mit ?liste= direkt in die passende Liste (Der Weg);
+  // sonst steht zuerst, was bei dir liegt (roter Faden, Paket 7).
+  const [wahl, setWahl] = useState<ListenWahl>(() => startWahl(new URLSearchParams(window.location.search).get('liste'), ich));
   const [mitTest, setMitTest] = useState(false);
 
   // Jede Minute neu: wer prüfen oder freigeben soll, sieht ohne Neuladen, was hereinkommt.
@@ -56,28 +54,27 @@ export function CalcYouLater() {
 
   const tests = (liste.data ?? []).filter(k => k.test).length;
   const alle = (liste.data ?? []).filter(k => mitTest || !k.test);
-  const zahl = (z: Zustand) => alle.filter(k => k.zustand === z).length;
-  const unterwegs = alle.filter(k => UNTERWEGS.includes(k.zustand));
-  const ueberfaellig = unterwegs.filter(k => uhr(k, jetzt)?.ueberfaellig).length;
-  const gezeigt = alle.filter(k => IN_WAHL[wahl].includes(k.zustand));
-  const zeigen = (w: Wahl) => { setWahl(w); document.getElementById('calc-liste')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const zahl = (w: ListenWahl) => alle.filter(k => inWahl(k, w, ich, personen)).length;
+  const ueberfaellig = alle.filter(k => UNTERWEGS.includes(k.zustand) && uhr(k, jetzt)?.ueberfaellig).length;
+  const beiDir = alle.filter(k => beiMir(phase(k, personen), ich)).length;
+  const gezeigt = alle.filter(k => inWahl(k, wahl, ich, personen));
+  const zeigen = (w: ListenWahl) => { setWahl(w); document.getElementById('calc-liste')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   // Eine offene Kalkulation sagt im Titel, in welcher Phase sie ist und
   // bei wem sie liegt (Julian, 22. November: «wo ist sie aktuell?»).
   const ph = offen.data ? phase({ ...offen.data, von: offen.data.eingaben?.name }, personen) : null;
-  const titel = offenId ? (ph ? (ph.nr ? `Phase ${ph.nr} von ${PHASEN.length}: ${ph.titel}` : ph.titel) : ' ') : unterwegs.length
-    ? `${unterwegs.length} ${unterwegs.length === 1 ? 'Kalkulation' : 'Kalkulationen'} unterwegs`
-    : 'Vom Lead zum Angebot in einem Tag';
+  // Ohne offene Kalkulation sagt der Titel nur, was bei dir liegt; die
+  // Phasen zählen die Kennzahlen darunter (eine Zahl steht einmal).
+  const titel = offenId ? (ph ? (ph.nr ? `Phase ${ph.nr} von ${PHASEN.length}: ${ph.titel}` : ph.titel) : ' ')
+    : ich.trim() ? `Bei dir: ${beiDir}` : 'Vom Lead zum Angebot in einem Tag';
   const unter = offenId ? (ph?.bei ? (ph.nr ? `Liegt bei ${ph.bei}` : `von ${ph.bei}`) : undefined) : <>Adresse eingeben, Kaufpreis erhalten.</>;
-  const inPhase2 = unterwegs.filter(k => k.zustand !== 'angebot').length;
 
   return (
     <Seite bild={BILD.calc} ueber="CALC YOU LATER" titel={titel} unter={unter}
       kennzahlen={offenId ? undefined : [
-        { titel: 'Phase 1 · Entwürfe', wert: String(zahl('entwurf')), onClick: () => zeigen('entwurf') },
-        { titel: `Phase 2 · ${PHASEN[1]}`, wert: String(inPhase2), marke: ueberfaellig ? <Marke art="heiss">{ueberfaellig} überfällig</Marke> : undefined, onClick: () => zeigen('offen') },
-        { titel: `Phase 3 · ${PHASEN[2]}`, wert: String(zahl('angebot')), onClick: () => zeigen('offen') },
-        { titel: 'Gesendet', wert: String(zahl('gesendet')), onClick: () => zeigen('gesendet') },
+        { titel: 'Phase 1 · Entwürfe', wert: String(zahl(1)), an: wahl === 1, onClick: () => zeigen(1) },
+        { titel: `Phase 2 · ${PHASEN[1]}`, wert: String(zahl(2)), an: wahl === 2, marke: ueberfaellig ? <Marke art="heiss">{ueberfaellig} überfällig</Marke> : undefined, onClick: () => zeigen(2) },
+        { titel: `Phase 3 · ${PHASEN[2]}`, wert: String(zahl(3)), an: wahl === 3, onClick: () => zeigen(3) },
       ]}>
       <div className="space-y-4 rounded border bg-card p-4 sm:p-6">
         {offenId ? (
@@ -100,18 +97,18 @@ export function CalcYouLater() {
           komplette Seite so unübersichtlich»): Liste und Rollen erst zurück. */}
       {!offenId && <>
       <div id="calc-liste" className="scroll-mt-24 print:hidden">
-        <Abschnitt titel="Kalkulationen" symbol={Calculator} kachel="schwarz" unter="In einem Tag zum Versand"
+        <Abschnitt titel={LISTEN_TITEL(wahl)} symbol={Calculator} kachel="schwarz" unter="In einem Tag zum Versand"
           rechts={tests > 0 ? <button type="button" className={KNOPF} onClick={() => setMitTest(!mitTest)}>{mitTest ? 'Testdaten ausblenden' : `Testdaten zeigen (${tests})`}</button> : undefined}>
-          <Reiter<Wahl> wahl={wahl} setWahl={setWahl} optionen={[
-            { wert: 'offen', titel: 'Unterwegs', zahl: unterwegs.length },
-            { wert: 'entwurf', titel: 'Entwürfe', zahl: zahl('entwurf') },
-            { wert: 'gesendet', titel: 'Gesendet', zahl: zahl('gesendet') },
-            { wert: 'abgelehnt', titel: 'Abgelehnt', zahl: zahl('abgelehnt') },
-          ]} />
           {liste.isLoading ? <Leer titel="Lädt …" />
             : liste.error ? <Leer titel="Die Kalkulationen liessen sich nicht laden.">Bitte später noch einmal.</Leer>
-            : !gezeigt.length ? <Leer titel={wahl === 'offen' ? 'Nichts unterwegs.' : 'Nichts in dieser Liste.'}>{wahl === 'offen' ? 'Oben eine Adresse eingeben und einreichen.' : undefined}</Leer>
+            : !gezeigt.length ? <Leer titel={wahl === 'bei-dir' ? 'Bei dir liegt nichts.' : 'Nichts in dieser Liste.'}>{wahl === 1 ? 'Oben eine Adresse eingeben.' : undefined}</Leer>
             : <ul className={LISTE}>{gezeigt.map(k => <Zeile key={k.id} k={k} personen={personen} jetzt={jetzt} an={k.id === offenId} oeffnen={() => { setzen({ calc: k.id, neu: null, anfrage: null }); window.scrollTo({ top: 0 }); }} />)}</ul>}
+          {/* Was nicht in einer Phase steht: zurück zu «bei dir», Verschickt, Abgelehnt. */}
+          <nav aria-label="Weitere Listen" className="flex flex-wrap gap-2 pt-2">
+            {ich.trim() && wahl !== 'bei-dir' && <button type="button" className={KNOPF} onClick={() => setWahl('bei-dir')}>Bei dir</button>}
+            <button type="button" className={KNOPF} aria-pressed={wahl === 'gesendet'} onClick={() => setWahl('gesendet')}>Verschickt · {zahl('gesendet')}</button>
+            <button type="button" className={KNOPF} aria-pressed={wahl === 'abgelehnt'} onClick={() => setWahl('abgelehnt')}>Abgelehnt · {zahl('abgelehnt')}</button>
+          </nav>
         </Abschnitt>
       </div>
 
@@ -119,6 +116,9 @@ export function CalcYouLater() {
     </Seite>
   );
 }
+
+const LISTEN_TITEL = (w: ListenWahl): string =>
+  w === 'bei-dir' ? 'Bei dir' : w === 'gesendet' ? 'Verschickt' : w === 'abgelehnt' ? 'Abgelehnt' : `Phase ${w} · ${PHASEN[w - 1]}`;
 
 /** Eine Kalkulation in der Liste: wo sie steht, bei wem zuletzt, wie viel Zeit bleibt. */
 function Zeile({ k, personen, jetzt, an, oeffnen }: { k: KalkulationKurz; personen: AblaufPerson[]; jetzt: number; an: boolean; oeffnen: () => void }) {

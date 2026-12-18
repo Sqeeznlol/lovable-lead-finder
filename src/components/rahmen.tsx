@@ -224,7 +224,7 @@ export function Strichbalken({ anteil, farbe = 'heiss', titel }: { anteil: numbe
  * feine Linien getrennt, je Titel, grosse Zahl und eine Marke. Ein Tipp
  * führt dorthin, wo man die Zahl abarbeitet.
  */
-export function Kennzahlen({ werte }: { werte: { titel: string; wert: string; marke?: ReactNode; onClick?: () => void }[] }) {
+export function Kennzahlen({ werte }: { werte: { titel: string; wert: string; marke?: ReactNode; onClick?: () => void; an?: boolean }[] }) {
   return (
     <div className={`grid grid-cols-2 overflow-hidden rounded border bg-card lg:grid-cols-4 ${AUF}`} style={verz(1)}>
       {werte.map((w, i) => {
@@ -243,7 +243,7 @@ export function Kennzahlen({ werte }: { werte: { titel: string; wert: string; ma
           </>
         );
         return w.onClick
-          ? <button key={w.titel} type="button" onClick={w.onClick} className={`block p-5 text-left transition-colors hover:bg-secondary/60 ${linie}`}>{inhalt}</button>
+          ? <button key={w.titel} type="button" onClick={w.onClick} aria-pressed={w.an ?? undefined} className={`block p-5 text-left transition-colors hover:bg-secondary/60 ${w.an ? 'bg-secondary/60' : ''} ${linie}`}>{inhalt}</button>
           : <div key={w.titel} className={`p-5 ${linie}`}>{inhalt}</div>;
       })}
     </div>

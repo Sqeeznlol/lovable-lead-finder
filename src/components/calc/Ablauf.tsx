@@ -234,83 +234,9 @@ export function Ablauf({ k, onGeaendert }: { k: Kalkulation; onGeaendert: (k: Ka
     </div>
   );
 
-  return (
-    <div className="space-y-6">
-      <section className="bericht-druck space-y-6">
-        <Objektkopf adresse={k.eingaben.adresse} parzelleNr={k.eingaben.parzelleNr} flaeche={k.eingaben.eingabe.grundlage.flaeche} eigentuemer={k.eingaben.eigentuemer} gebaeude={k.eingaben.eingabe.grundlage.gebaeude} projekt={k.eingaben.eingabe.projekt ?? null}
-          zone={zoneText(k)}
-          rechts={<span className="flex flex-wrap items-center gap-2 print:hidden">
-            {k.test && <Marke>Test</Marke>}
-            {k.quelle === 'mail' && <Marke>per Mail</Marke>}
-          </span>} />
-        <p className="hidden text-sm print:block">Kalkulation vom {wann(k.erstellt_am)}{k.kontakt ? ` · ${k.kontakt}` : ''}</p>
-
-        {u && (
-          <div className="max-w-md print:hidden">
-            <Strichbalken anteil={Math.min(1, u.anteil)} farbe={u.ueberfaellig ? 'heiss' : k.zustand === 'gesendet' ? 'gruen' : 'akzent'} />
-            <p className={`mt-1 text-sm ${u.ueberfaellig ? 'font-medium text-heiss' : 'text-accent'}`}>{u.text}</p>
-          </div>
-        )}
-
-        {/* Die drei Phasen mit Nummer (Julian, 22. November: «in welcher
-            Phase ... wo ist sie aktuell?»); bei wem sie liegt, sagt der
-            Titel der Seite. Verschickt: alle drei erledigt. */}
-        <ol className="flex flex-wrap gap-x-1 gap-y-1 text-sm print:hidden" aria-label="Phasen der Kalkulation">
-          {PHASEN.map((titel, i) => {
-            const hier = ph.nr === i + 1, erledigt = k.zustand === 'gesendet' || (ph.nr != null && i + 1 < ph.nr);
-            return (
-              <li key={titel} className={`flex items-center gap-1 ${hier ? 'font-medium text-foreground' : erledigt ? 'text-foreground/70' : 'text-muted-foreground'}`} aria-current={hier ? 'step' : undefined}>
-                {erledigt && <Check className="h-3.5 w-3.5" />}{i + 1} {titel}{i < PHASEN.length - 1 && <span className="px-1 text-muted-foreground">›</span>}
-              </li>
-            );
-          })}
-        </ol>
-
-        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded border bg-border sm:max-w-xl">
-          <div className="bg-card p-4">
-            <dt className={ETIKETT}>Empfehlung der Rechnung</dt>
-            <dd className="mt-1 text-[22px] leading-tight tracking-tight">{k.empfehlung_chf != null ? betrag(k.empfehlung_chf) : '–'}</dd>
-          </div>
-          <div className="bg-card p-4">
-            <dt className={ETIKETT}>{k.zustand === 'pruefung' || k.zustand === 'abgelehnt' ? 'Kaufpreis' : 'Kaufpreis im Angebot'}</dt>
-            <dd className="mt-1 text-[22px] leading-tight tracking-tight text-violett">{k.preis_chf != null ? betrag(k.preis_chf) : 'noch offen'}</dd>
-          </div>
-        </dl>
-        {k.preis_urteil && (
-          <p className="max-w-2xl text-[15px]"><span className="font-medium">{URTEIL_TEXT[k.preis_urteil]}:</span> {k.preis_grund}</p>
-        )}
-
-        {/* Wer jetzt am Zug ist, und ein Knopf, ihm Bescheid zu geben. */}
-        {n && (
-          <div className={`space-y-2 rounded-[3px] border p-4 print:hidden ${eben ? 'border-accent' : ''}`}>
-            <p className="text-[15px]">
-              <span className="font-medium">{entscheider ? `${entscheider} Bescheid geben` : 'Noch niemand eingetragen, der entscheidet'}</span>
-              {eben ? ' · jetzt' : ''}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <a className={eben ? KNOPF_HAUPT : KNOPF} href={n.mail}><Mail className="h-4 w-4" /> E-Mail</a>
-              {n.whatsapp && <a className={KNOPF} href={n.whatsapp} target={FENSTER.extern}><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
-            </div>
-            {!zugLeute.some(p => p.email) && <p className="text-sm text-muted-foreground">Wer welche Rolle hat, legt ein Admin im Reiter Admin bei «Wer was tut» fest; dann steht die Adresse schon in der Nachricht.</p>}
-          </div>
-        )}
-
-        <div className="space-y-1.5 print:hidden">
-          <Aufklapper titel={`Verlauf · ${k.verlauf.length} ${k.verlauf.length === 1 ? 'Schritt' : 'Schritte'}`} auf={verlaufAuf} setAuf={setVerlaufAuf} />
-          {verlaufAuf && (
-          <ol className="divide-y rounded-[3px] border bg-card">
-            {k.verlauf.map((v, i) => (
-              <li key={i} className="px-4 py-2.5 text-sm">
-                <span className="font-medium">{v.name}</span> · {SCHRITT_TEXT[v.schritt] ?? v.schritt}{v.chf != null ? ` · ${betrag(v.chf)}` : ''}{v.urteil ? ` · ${URTEIL_TEXT[v.urteil]}` : ''}
-                <span className="text-muted-foreground"> · {wann(v.am)}</span>
-                {v.notiz && <span className="block text-muted-foreground">{v.notiz}</span>}
-              </li>
-            ))}
-          </ol>
-          )}
-        </div>
-
-        {/* Genau ein nächster Schritt. */}
+  // Genau ein nächster Schritt. In Phase 2 steht er gleich unter den Preisen
+  // (roter Faden, Paket 7: «Tim oben Entscheidung»), sonst nach dem Verlauf.
+  const naechster = (
         <div className="space-y-4 rounded-[3px] border bg-card p-4 print:hidden">
           {k.zustand === 'pruefung' && (
             <>
@@ -318,6 +244,19 @@ export function Ablauf({ k, onGeaendert }: { k: Kalkulation; onGeaendert: (k: Ka
                 <p className={ETIKETT}>Teil 1 von 2</p>
                 <p className="text-lg">Ist der Preis richtig?</p>
                 <p className="text-sm text-muted-foreground">{entscheider ?? 'Wer entscheidet'} legt ihn fest: dieser Preis gilt und geht so ins Angebot. Urteil und Grund lernt Aurora, auch wo im Ort es liegt.</p>
+              </div>
+              {/* Phase 2 oben die Entscheidung (roter Faden, Paket 7): Gutachten zum
+                  Vergleich, dann Feld und Urteil; der Vorschlag aus den Urteilen darunter. */}
+              {k.eingaben.gutachten && <GutachtenVergleich g={k.eingaben.gutachten} empfehlung={k.empfehlung_chf} />}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {preisfeld('Kaufpreis im Angebot')}
+                {namensfeld}
+              </div>
+              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Urteil über die Empfehlung">
+                {(['zu_tief', 'passt', 'zu_hoch'] as const).map(x => (
+                  <button key={x} type="button" role="radio" aria-checked={urteil === x} className={WAHL(urteil === x)}
+                          onClick={() => { setUrteil(x); if (x === 'passt') setPreis(String(Math.round(k.empfehlung_chf ?? 0))); }}>{URTEIL_TEXT[x]}</button>
+                ))}
               </div>
               {/* Was Aurora rechnet und was Menschen geschrieben haben, klar
                   getrennt (22. November, Julian: «ist das vom System oder von
@@ -346,17 +285,6 @@ export function Ablauf({ k, onGeaendert }: { k: Kalkulation; onGeaendert: (k: Ka
                   )}
                 </div>
               )}
-              <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Urteil über die Empfehlung">
-                {(['zu_tief', 'passt', 'zu_hoch'] as const).map(x => (
-                  <button key={x} type="button" role="radio" aria-checked={urteil === x} className={WAHL(urteil === x)}
-                          onClick={() => { setUrteil(x); if (x === 'passt') setPreis(String(Math.round(k.empfehlung_chf ?? 0))); }}>{URTEIL_TEXT[x]}</button>
-                ))}
-              </div>
-              {k.eingaben.gutachten && <GutachtenVergleich g={k.eingaben.gutachten} empfehlung={k.empfehlung_chf} />}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {preisfeld('Kaufpreis im Angebot')}
-                {namensfeld}
-              </div>
               <label className="block space-y-1.5">
                 <span className={ETIKETT}>Warum (mindestens ein Satz)</span>
                 <textarea value={notiz} onChange={x => setNotiz(x.target.value)} rows={3} className={TEXTFELD}
@@ -437,6 +365,87 @@ export function Ablauf({ k, onGeaendert }: { k: Kalkulation; onGeaendert: (k: Ka
           )}
           {fehler && <p className="text-sm text-destructive">{fehler}</p>}
         </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      <section className="bericht-druck space-y-6">
+        <Objektkopf adresse={k.eingaben.adresse} parzelleNr={k.eingaben.parzelleNr} flaeche={k.eingaben.eingabe.grundlage.flaeche} eigentuemer={k.eingaben.eigentuemer} gebaeude={k.eingaben.eingabe.grundlage.gebaeude} projekt={k.eingaben.eingabe.projekt ?? null}
+          zone={zoneText(k)}
+          rechts={<span className="flex flex-wrap items-center gap-2 print:hidden">
+            {k.test && <Marke>Test</Marke>}
+            {k.quelle === 'mail' && <Marke>per Mail</Marke>}
+          </span>} />
+        <p className="hidden text-sm print:block">Kalkulation vom {wann(k.erstellt_am)}{k.kontakt ? ` · ${k.kontakt}` : ''}</p>
+
+        {u && (
+          <div className="max-w-md print:hidden">
+            <Strichbalken anteil={Math.min(1, u.anteil)} farbe={u.ueberfaellig ? 'heiss' : k.zustand === 'gesendet' ? 'gruen' : 'akzent'} />
+            <p className={`mt-1 text-sm ${u.ueberfaellig ? 'font-medium text-heiss' : 'text-accent'}`}>{u.text}</p>
+          </div>
+        )}
+
+        {/* Die drei Phasen mit Nummer (Julian, 22. November: «in welcher
+            Phase ... wo ist sie aktuell?»); bei wem sie liegt, sagt der
+            Titel der Seite. Verschickt: alle drei erledigt. */}
+        <ol className="flex flex-wrap gap-x-1 gap-y-1 text-sm print:hidden" aria-label="Phasen der Kalkulation">
+          {PHASEN.map((titel, i) => {
+            const hier = ph.nr === i + 1, erledigt = k.zustand === 'gesendet' || (ph.nr != null && i + 1 < ph.nr);
+            return (
+              <li key={titel} className={`flex items-center gap-1 ${hier ? 'font-medium text-foreground' : erledigt ? 'text-foreground/70' : 'text-muted-foreground'}`} aria-current={hier ? 'step' : undefined}>
+                {erledigt && <Check className="h-3.5 w-3.5" />}{i + 1} {titel}{i < PHASEN.length - 1 && <span className="px-1 text-muted-foreground">›</span>}
+              </li>
+            );
+          })}
+        </ol>
+
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded border bg-border sm:max-w-xl">
+          <div className="bg-card p-4">
+            <dt className={ETIKETT}>Empfehlung der Rechnung</dt>
+            <dd className="mt-1 text-[22px] leading-tight tracking-tight">{k.empfehlung_chf != null ? betrag(k.empfehlung_chf) : '–'}</dd>
+          </div>
+          <div className="bg-card p-4">
+            <dt className={ETIKETT}>{k.zustand === 'pruefung' || k.zustand === 'abgelehnt' ? 'Kaufpreis' : 'Kaufpreis im Angebot'}</dt>
+            <dd className="mt-1 text-[22px] leading-tight tracking-tight text-violett">{k.preis_chf != null ? betrag(k.preis_chf) : 'noch offen'}</dd>
+          </div>
+        </dl>
+        {k.preis_urteil && (
+          <p className="max-w-2xl text-[15px]"><span className="font-medium">{URTEIL_TEXT[k.preis_urteil]}:</span> {k.preis_grund}</p>
+        )}
+
+        {k.zustand === 'pruefung' && naechster}
+
+        {/* Wer jetzt am Zug ist, und ein Knopf, ihm Bescheid zu geben. */}
+        {n && (
+          <div className={`space-y-2 rounded-[3px] border p-4 print:hidden ${eben ? 'border-accent' : ''}`}>
+            <p className="text-[15px]">
+              <span className="font-medium">{entscheider ? `${entscheider} Bescheid geben` : 'Noch niemand eingetragen, der entscheidet'}</span>
+              {eben ? ' · jetzt' : ''}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a className={eben ? KNOPF_HAUPT : KNOPF} href={n.mail}><Mail className="h-4 w-4" /> E-Mail</a>
+              {n.whatsapp && <a className={KNOPF} href={n.whatsapp} target={FENSTER.extern}><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
+            </div>
+            {!zugLeute.some(p => p.email) && <p className="text-sm text-muted-foreground">Wer welche Rolle hat, legt ein Admin im Reiter Admin bei «Wer was tut» fest; dann steht die Adresse schon in der Nachricht.</p>}
+          </div>
+        )}
+
+        <div className="space-y-1.5 print:hidden">
+          <Aufklapper titel={`Verlauf · ${k.verlauf.length} ${k.verlauf.length === 1 ? 'Schritt' : 'Schritte'}`} auf={verlaufAuf} setAuf={setVerlaufAuf} />
+          {verlaufAuf && (
+          <ol className="divide-y rounded-[3px] border bg-card">
+            {k.verlauf.map((v, i) => (
+              <li key={i} className="px-4 py-2.5 text-sm">
+                <span className="font-medium">{v.name}</span> · {SCHRITT_TEXT[v.schritt] ?? v.schritt}{v.chf != null ? ` · ${betrag(v.chf)}` : ''}{v.urteil ? ` · ${URTEIL_TEXT[v.urteil]}` : ''}
+                <span className="text-muted-foreground"> · {wann(v.am)}</span>
+                {v.notiz && <span className="block text-muted-foreground">{v.notiz}</span>}
+              </li>
+            ))}
+          </ol>
+          )}
+        </div>
+
+        {k.zustand !== 'pruefung' && naechster}
 
         <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
           <Aufklapper titel="Die eingereichte Rechnung" unter="Flächen, Kosten, Erlös, Chancen und Risiken" auf={rechnungAuf} setAuf={setRechnungAuf} gross />

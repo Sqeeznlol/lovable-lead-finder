@@ -279,6 +279,38 @@ export function phaseText(p: Phase): string {
     .filter(Boolean).join(' · ');
 }
 
+/**
+ * Die Liste der Kalkulationen (roter Faden, Paket 7): zuerst, was bei dir
+ * liegt; die Phasen 1, 2 und 3 filtern getrennt; Verschickt und Abgelehnt
+ * stehen darunter. Das Cockpit führt mit ?liste= hinein.
+ */
+export type ListenWahl = 'bei-dir' | 1 | 2 | 3 | 'gesendet' | 'abgelehnt';
+
+/** Liegt die Kalkulation bei diesem Namen? «Tim oder Julian» zählt für beide. */
+export function beiMir(p: Phase, ich: string): boolean {
+  const n = ich.trim().toLowerCase();
+  if (!n || p.nr == null || !p.bei) return false;
+  return p.bei.split(' oder ').some(b => b.trim().toLowerCase() === n);
+}
+
+/** Welche Liste zuerst steht: ?liste= aus dem Cockpit, sonst «bei dir», ohne Namen Phase 2. */
+export function startWahl(liste: string | null, ich: string): ListenWahl {
+  switch (liste) {
+    case 'entwuerfe': return 1;
+    case 'pruefen': return 2;
+    case 'angebot': return 3;
+    case 'gesendet': return 'gesendet';
+    case 'abgelehnt': return 'abgelehnt';
+    default: return ich.trim() ? 'bei-dir' : 2;
+  }
+}
+
+export function inWahl(k: { zustand: Zustand; verlauf: VerlaufEintrag[] }, wahl: ListenWahl, ich: string, personen: { name: string; rollen: string[] }[]): boolean {
+  if (wahl === 'gesendet' || wahl === 'abgelehnt') return k.zustand === wahl;
+  const p = phase(k, personen);
+  return wahl === 'bei-dir' ? beiMir(p, ich) : p.nr === wahl;
+}
+
 // ------------------------------------------------------------- Wer was tut
 
 const PERSON = 'id, name, titel, email, telefon, firma, rollen, user_id, reihe';
