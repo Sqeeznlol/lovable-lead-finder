@@ -2,7 +2,7 @@ name: 3D-Gebäude
 
 # Hält das Zürcher Verzeichnis der 3D-Gebäude (public/3d/zh) auf der
 # Fassung des Bundes. Das Verzeichnis verweist auf die Hauskacheln in
-# einem Ordner pro Fassung (z.B. 20260520); veröffentlicht der Bund eine
+# einem Ordner pro Fassung (z.B. 20261116); veröffentlicht der Bund eine
 # neue, könnte er den alten Ordner entfernen -- dann fielen die Häuser
 # aus der Karte, bis neu gebaut ist. Deshalb wöchentlich: neu bauen und
 # nur dann committen, wenn sich etwas geändert hat.

@@ -13,9 +13,11 @@ import { adressSuche } from '@/lib/adresssuche';
  *   Gelände      3d.geo.admin.ch/ch.swisstopo.terrain.3d (quantized-mesh)
  *   Gebäude      3d.geo.admin.ch/ch.swisstopo.swissbuildings3d.3d (3D Tiles,
  *                je Gebäude EGID, GESAMTHOEHE, DACH_MIN/MAX, OBJEKTART --
- *                nicht überall: am 4. November in Kloten an 0 von 1'386
- *                Gebäudeteilen eine EGID, keine Höhe; in Albisrieden und
- *                im Niederdorf an 98 bis 99 %. Siehe egidAmOrt.)
+ *                nicht überall. Bis zur Fassung 20260520 trug in Kloten
+ *                keines von 1'386 Gebäudeteilen eine EGID oder Höhe; seit
+ *                der Fassung 20261116 (im Prüfbrowser gemessen am
+ *                18. Dezember) in Kloten 606 von 638, in Maur 462 von
+ *                479, in Albisrieden 1'036 von 1'061. Siehe egidAmOrt.)
  *   Zonen        maps.zh.ch/wfs/OGDZHWFS, Grundnutzung aller Zürcher
  *                Gemeinden (typ_zh_code, vollgeschosse_max, gebaeudehoehe_max)
  *   Register     Tabelle `gebaeude` (Ablauf "Gebäude", aus dem BFS-Register)
@@ -38,7 +40,8 @@ export const GEBAEUDE_URL = 'https://3d.geo.admin.ch/ch.swisstopo.swissbuildings
  * Dieselben Gebäude, aber mit eigenem, schlankem Verzeichnis für den
  * Kanton Zürich (tools/gebaeude_kacheln.py, Ablauf "3D-Gebäude"): das des
  * Bundes kostete beim Öffnen 24 MB, unseres eine Wurzel von 105 kB und
- * Felder von höchstens 54 kB. Die Häuser selbst kommen weiter vom Bund.
+ * Felder von höchstens 82 kB (Fassung 20261116: 66'707 Hauskacheln). Die
+ * Häuser selbst kommen weiter vom Bund.
  */
 export const GEBAEUDE_ZH_URL = '/3d/zh/tileset.json';
 /** Der Rahmen, für den das Zürcher Verzeichnis gebaut ist (Grad, wie im Werkzeug). */
@@ -189,8 +192,9 @@ export function naechsteEgid(treffer: unknown, e: number, n: number): number | n
 
 /**
  * Kennung eines Gebäudes in den Kacheln des Bundes, auch ohne EGID: die
- * UUID. Ein Haus steht dort zweimal, einmal mit geschweiften Klammern,
- * einmal ohne (in Kloten an allen 14 Teilen einer Kachel gesehen).
+ * UUID. Bis zur Fassung 20260520 stand ein Haus dort zweimal, einmal mit
+ * geschweiften Klammern, einmal ohne (in Kloten an allen 14 Teilen einer
+ * Kachel gesehen); seit 20261116 tragen nur noch offene Gebäude Klammern.
  */
 export function hausKennung(uuid: unknown): string | null {
   const s = String(uuid ?? '').replace(/[{}\s]/g, '').toUpperCase();
