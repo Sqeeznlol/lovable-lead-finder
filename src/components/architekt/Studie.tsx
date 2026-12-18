@@ -428,7 +428,8 @@ export function Studie({ wert, onZurueck }: {
                 </div>
               </Aufklappbar>
             )}
-            {offenAnzahl > 0 && (
+            {/* Auch ohne offenen Punkt: die erfüllten Befunde mit Quelle stehen nur hier. */}
+            {(offenAnzahl > 0 || fertigesProjekt) && (
               <Aufklappbar titel="Noch offen" zahl={offenAnzahl}>
                 <div className="space-y-4">
                   {pruefen.length > 0 && (
