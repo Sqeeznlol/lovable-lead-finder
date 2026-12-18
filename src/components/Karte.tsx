@@ -1535,7 +1535,6 @@ const STIL = `
   .gisk .suche{flex:1 1 auto;min-width:0}
   .gisk .suche input{height:44px;font-size:16px}
   .gisk .aktiv-zeile{position:absolute;z-index:690;top:calc(70px + env(safe-area-inset-top));left:8px;right:8px;gap:6px;flex-wrap:wrap}
-  .gisk .aktiv-zeile::-webkit-scrollbar{display:none}
   .gisk .aktiv-zeile button{flex:none;display:inline-flex;align-items:center;gap:6px;height:44px;max-width:100%;padding:0 12px;border:0;border-radius:3px;
     background:var(--dunkel);color:#fff;font-size:13px;box-shadow:var(--schatten);cursor:pointer}
   .gisk .aktiv-zeile .x{width:14px;height:14px;opacity:.8}
