@@ -27,6 +27,8 @@ import { chf } from '@/lib/machbarkeit';
 import { bzoArealMin, bzoFuer, bzoZone } from '@/lib/bzo';
 import { grundlageLaden } from '@/lib/machbarkeit-daten';
 import { wohnungText, type Wert } from '@/lib/preise';
+import { useUrlWert } from '@/hooks/use-url-wert';
+import { studieWert } from '@/components/architekt/adresse';
 
 /**
  * Eine Kalkulation rechnen: Adresse eingeben, und alles steht da. Was
@@ -103,6 +105,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   const [name, setName] = useName();
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
+  const [, setStudie] = useUrlWert('studie');
   const setze = (teil: Partial<CalcAnnahmen>) => setAnnahmen(a => ({ ...a, ...teil }));
   const vonHand = (teil: Partial<VonHand>) => setHand(h => ({ ...h, ...teil }));
   // Gelesen wird im Browser (gutachten-pdf.ts): die Datei nennt Eigentümer und geht an keinen Server.
@@ -395,12 +398,15 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
     );
   }
 
+  const studieZiel = basis.kanton === 'ZH' ? studieWert({ egrid: basis.egrid, punkt: lage?.punkt }) : null;
   return (
     <div className="space-y-6">
       <Objektkopf adresse={basis.adresse} parzelleNr={basis.parzelleNr} flaeche={basis.grundlage.flaeche} zone={zoneText} eigentuemer={basis.eigentuemer} gebaeude={basis.grundlage.gebaeude} projekt={basis.projekt}
         rechts={!entwurf && <button type="button" className={KNOPF} onClick={andere}><X className="h-4 w-4" /> Andere Adresse</button>} />
       {basis.luecken.length > 0 && <p className="text-sm text-destructive">{basis.luecken.join(' ')}</p>}
       <ProjektAusschreibung projekt={basis.projekt} parzelleId={basis.parzelleId} egrid={basis.egrid} kanton={basis.kanton} gemeinde={basis.gemeinde} wo="Die Kalkulation" />
+      {/* Die Studie zeichnet, was hier gerechnet wird: Lageplan, Baufeld, Häuser. Vorerst nur, wo der Kanton Zürich die Lage liefert. */}
+      {studieZiel && <div className="print:hidden"><button type="button" className={KNOPF} onClick={() => setStudie(studieZiel)}>Studie</button></div>}
       {zonenplanAus && (
         <button type="button" className={KNOPF} disabled={objekt.isFetching} onClick={() => void objekt.refetch()}>
           {objekt.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Zonenplan noch einmal fragen

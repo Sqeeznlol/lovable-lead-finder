@@ -30,6 +30,8 @@ const ADRESSE = (process.env.ADRESSE || 'https://www.wohntraums.life').replace(/
 const ATTRAPPE = process.env.ATTRAPPE === '1';
 // Eine Zürcher Liegenschaft aus der Amtlichen Vermessung (Stichprobe vom 15. November).
 const OBJEKT = process.env.OBJEKT_EGRID || 'CH958799779192';
+// Eine Klotener Liegenschaft für die Studie (Prüffall Neubrunnenstrasse 15; die EGRID ist eine öffentliche Kennung).
+const STUDIE = process.env.STUDIE_EGRID || 'CH707705790812';
 // Eine öffentliche Adresse für CALC YOU LATER (ein Bürohaus in Zürich, keine Angabe zu einer Person).
 const CALC_ADRESSE = process.env.CALC_ADRESSE || 'Dufourstrasse 90, Zürich';
 // Die Suche mit Julians Beispiel: so läuft auch die Abfrage dahinter einmal echt.
@@ -68,6 +70,41 @@ async function attrappe(seite) {
     return js([]);
   });
 }
+
+// Was auf der offenen Seite gemessen wird: Breite, Text, zu kleine Tippflächen, zu kleine Schrift. Als eigene
+// Funktion, damit auch ein Durchgang (die Studie) so misst wie die Reiter.
+const messen = ([handy, attrappe]) => {
+  const text = document.body.innerText || '';
+  // Auf dem iPhone (22. November, Julian: «iPhone zuerst»): jede
+  // Tippfläche mindestens 44 px, jedes Eingabefeld mindestens 16 px
+  // Schrift -- darunter zoomt Safari beim Antippen in die Seite.
+  const klein = [], zoom = [];
+  if (handy) {
+    // Mit echten Daten trüge der Text eines Knopfs Namen ins öffentliche
+    // Protokoll; dort steht darum nur die Art des Elements mit seinen
+    // ersten Klassen («BUTTON.h-9.rounded-lg»), das genügt zum Finden.
+    const name = el => attrappe
+      ? (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 30)
+      : [el.tagName, ...[...el.classList].filter(c => /^(h|w|min-h|text|px|rounded)-/.test(c)).slice(0, 3)].join('.');
+    for (const el of document.querySelectorAll('button, a[href], [role="button"], [role="tab"], [role="radio"], select, summary, input:not([type="hidden"]), textarea')) {
+      const r = el.getBoundingClientRect(), st = getComputedStyle(el);
+      if (!r.width || !r.height || st.visibility === 'hidden' || el.disabled || el.closest('[aria-hidden="true"], .leaflet-container, .cesium-viewer')) continue;
+      // Ein Link mitten im Text ist keine eigene Tippfläche; ein Kästchen
+      // in einer Beschriftung tippt man über die ganze Zeile.
+      if (el.tagName === 'A' && st.display === 'inline') continue;
+      if ((el.type === 'checkbox' || el.type === 'radio') && el.closest('label')) continue;
+      if (r.height < 43.5 || r.width < 43.5) klein.push(name(el));
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) && !['checkbox', 'radio', 'range', 'color', 'file'].includes(el.type) && parseFloat(st.fontSize) < 16) zoom.push(name(el));
+    }
+  }
+  return {
+    breite: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+    text,
+    // Eine Seite ohne Überschrift und fast ohne Text ist nicht geladen.
+    leer: text.trim().length < 40,
+    klein: [...new Set(klein)], zoom: [...new Set(zoom)],
+  };
+};
 
 async function pruefen(browser, geraet, zeilen) {
   const ctx = await browser.newContext(geraet.einstellung);
@@ -145,44 +182,35 @@ async function pruefen(browser, geraet, zeilen) {
     await seite.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
     const ms = Date.now() - start;
     await seite.waitForTimeout(800);
-    const stand = await seite.evaluate(([handy, attrappe]) => {
-      const text = document.body.innerText || '';
-      // Auf dem iPhone (22. November, Julian: «iPhone zuerst»): jede
-      // Tippfläche mindestens 44 px, jedes Eingabefeld mindestens 16 px
-      // Schrift -- darunter zoomt Safari beim Antippen in die Seite.
-      const klein = [], zoom = [];
-      if (handy) {
-        // Mit echten Daten trüge der Text eines Knopfs Namen ins öffentliche
-        // Protokoll; dort steht darum nur die Art des Elements mit seinen
-        // ersten Klassen («BUTTON.h-9.rounded-lg»), das genügt zum Finden.
-        const name = el => attrappe
-          ? (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 30)
-          : [el.tagName, ...[...el.classList].filter(c => /^(h|w|min-h|text|px|rounded)-/.test(c)).slice(0, 3)].join('.');
-        for (const el of document.querySelectorAll('button, a[href], [role="button"], [role="tab"], [role="radio"], select, summary, input:not([type="hidden"]), textarea')) {
-          const r = el.getBoundingClientRect(), st = getComputedStyle(el);
-          if (!r.width || !r.height || st.visibility === 'hidden' || el.disabled || el.closest('[aria-hidden="true"], .leaflet-container, .cesium-viewer')) continue;
-          // Ein Link mitten im Text ist keine eigene Tippfläche; ein Kästchen
-          // in einer Beschriftung tippt man über die ganze Zeile.
-          if (el.tagName === 'A' && st.display === 'inline') continue;
-          if ((el.type === 'checkbox' || el.type === 'radio') && el.closest('label')) continue;
-          if (r.height < 43.5 || r.width < 43.5) klein.push(name(el));
-          if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) && !['checkbox', 'radio', 'range', 'color', 'file'].includes(el.type) && parseFloat(st.fontSize) < 16) zoom.push(name(el));
-        }
-      }
-      return {
-        breite: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-        text,
-        // Eine Seite ohne Überschrift und fast ohne Text ist nicht geladen.
-        leer: text.trim().length < 40,
-        klein: [...new Set(klein)], zoom: [...new Set(zoom)],
-      };
-    }, [geraet.name === 'iPhone', !!ATTRAPPE]);
+    const stand = await seite.evaluate(messen, [geraet.name === 'iPhone', !!ATTRAPPE]);
     zeilen.push({
       geraet: geraet.name, reiter: r || 'cockpit', ms, fehler: [...new Set(fehler)], abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(),
       breite: stand.breite, merkmale: MERKMALE.filter(m => m.test(stand.text)).map(m => m.source.replace(/\\b/g, '')), leer: stand.leer,
       klein: stand.klein, zoom: stand.zoom,
     });
   }
+  // Die Studie (Volumenstudie, seit dem 18. Dezember) an einer Klotener Parzelle, auf beiden Geräten: sie steht
+  // hinter einem Knopf und käme in der Schleife oben nie vor. Sie holt Vermessung, Zonenplan und Baulinien beim
+  // Kanton und rechnet im Browser; die Datenbank fragt sie nicht. Antwortet der Kanton dem Runner nicht (am
+  // 15. November antwortete maps.zh.ch ihm nicht), zeigt die Seite das mit einem Satz: kein Fehler der Seite.
+  // Rot ist, wenn sie gar nicht erscheint, über den Rand ragt, auffälligen Text zeigt oder Tippflächen zu klein sind.
+  if (!ATTRAPPE) {
+    fehler = []; abgelehnt = [];
+    const start = Date.now();
+    await seite.goto(`${ADRESSE}/calc?studie=${STUDIE}`, { waitUntil: 'domcontentloaded' });
+    const da = await seite.waitForFunction(() => /ersetzt kein Baugesuch|keine Parzelle|Nochmals versuchen/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true).catch(() => false);
+    await seite.waitForTimeout(500);
+    const stand = await seite.evaluate(messen, [geraet.name === 'iPhone', false]);
+    const gerechnet = /ersetzt kein Baugesuch/.test(stand.text);
+    let ergebnis = !da ? 'Studie erscheint nicht' : gerechnet ? `gerechnet · Lageplan ${await seite.locator('svg[aria-label^="Lageplan"]').count() ? 'ja' : 'nein'}` : 'der Kanton antwortet nicht, die Seite sagt es';
+    // Kennt dieser Stand der Seite die Studie noch nicht, steht einfach CALC da: kein Fehler (wie bei der Machbarkeit).
+    if (!da && /Calc You Later|Kaufpreis/i.test(stand.text)) ergebnis = 'gerechnet: dieser Stand der Seite kennt die Studie noch nicht';
+    const merkmale = MERKMALE.filter(m => m.test(stand.text)).map(m => m.source.replace(/\\b/g, ''));
+    const gut = /^(gerechnet|der Kanton antwortet nicht)/.test(ergebnis);
+    zeilen.push({ geraet: geraet.name, reiter: 'studie', ms: Date.now() - start, fehler: [...new Set(fehler)].concat(gut ? [] : [ergebnis]),
+      abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(), breite: stand.breite, merkmale, leer: false, klein: stand.klein, zoom: stand.zoom, notiz: ergebnis });
+  }
+
   // Ein Objekt öffnen und die Machbarkeit rechnen lassen: der Weg, auf
   // dem am meisten zusammenkommt (EGRID auflösen, Objektansicht,
   // Bezüge, Umriss aus der Datenbank, Zonenplan). Die EGRID ist eine
@@ -388,7 +416,7 @@ const TRAEGE_MS = 4000;
   }
   // Jeder Durchgang unter seinem Namen: am 16. November stand das Ergebnis
   // von CALC YOU LATER unter «Machbarkeit an einer Zürcher Parzelle».
-  const DURCHGANG = { 'objekt und machbarkeit': 'Machbarkeit an einer Zürcher Parzelle', kalkulation: 'CALC YOU LATER an einer Zürcher Adresse', '3d verlassen': 'Von der Karte in die 3D-Karte und zurück', 'neue fassung': 'Ein Reiter, dessen Programmteil mitten in einer Auslieferung fehlt' };
+  const DURCHGANG = { studie: 'Studie an einer Klotener Parzelle', 'objekt und machbarkeit': 'Machbarkeit an einer Zürcher Parzelle', kalkulation: 'CALC YOU LATER an einer Zürcher Adresse', '3d verlassen': 'Von der Karte in die 3D-Karte und zurück', 'neue fassung': 'Ein Reiter, dessen Programmteil mitten in einer Auslieferung fehlt' };
   for (const z of zeilen.filter(z => z.notiz)) aus.push('', `${DURCHGANG[z.reiter] ?? z.reiter}: ${z.notiz}.`);
   // Der Browser war beschäftigt, die Datenbank nicht: zur Einordnung.
   for (const z of zeilen.filter(z => (z.spaet || []).length)) {

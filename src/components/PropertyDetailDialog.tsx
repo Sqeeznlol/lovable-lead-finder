@@ -253,6 +253,15 @@ export function PropertyDetailDialog({ id, onClose }: Props) {
 
               {/* Was hier Platz hat und was es wert ist; rechnet erst auf Wunsch. */}
               <Machbarkeit parzelle={data} />
+              {/* Die Studie zeigt dasselbe Grundstück als Lageplan mit Baufeld und Häusern. Sie steht allein auf der
+                  Seite: die Objektansicht schliesst, «Zurück» öffnet sie wieder. Die Dienste dahinter führt nur der
+                  Kanton Zürich, und sie finden die Parzelle über ihre EGRID. */}
+              {data.kanton === 'ZH' && data.egrid && (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="min-w-0 text-sm text-muted-foreground">Als Lageplan mit Baufeld und Häusern, mit der Fundstelle jedes Masses.</p>
+                  <button type="button" className={KNOPF} onClick={() => setzen({ parzelle: null, studie: data.egrid })}>Studie</button>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <h3 className="text-lg">Notizen</h3>

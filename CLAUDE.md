@@ -313,7 +313,9 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     CALC rechnet weiter Baumasse ÷ 3.2 m Geschosshöhe; daneben steht in der
     Tafel «Bauordnung» das Modell des Kantons zur maximalen Geschossfläche
     (Wohnen 2.70 bis 3.30 m, Attika, ohne Aussenwand; `bmzNachKanton`).
-    Parzelle 374 in Bülach: CALC 388 m² Nutzfläche, Kanton 308 bis 447 m².
+    Parzelle 374 in Bülach: CALC 388 m² Nutzfläche, Kanton 325 bis 378 m²
+    (bis zum 18. Dezember stand 308 bis 447 m² da: die Faktoren des Modells
+    waren falsch gepaart, gefunden beim ganzen Lesen des Dokuments).
     Die «55 bis 65 % Ausnützung» aus dem Mail von Studer stehen in diesem
     Modell nicht; ihre Quelle ist nicht gefunden.
     Maur seit dem 15. Dezember (Julian zur Kehlhofstrasse 22): BZO vom
@@ -589,6 +591,78 @@ rechnet und speichert, und nennt im Protokoll nur den Link, keine Preise.
     rechnet die Zeile mit der Miete des Kantons. Inserate von Comparis und
     Homegate liest Aurora weiterhin nicht automatisch.
 
+## Smart-Architekt (Studie)
+
+Julian, 18. Dezember: für jede Parzelle im Kanton Zürich eine
+Machbarkeitsstudie, «wie sie ein ganzes Architektenteam macht», in vier
+Stufen (Baurecht, Volumen, Grundriss, Darstellung). Plan, Quellen und
+Prüffälle in `docs/smart-architekt.md`. Gebaut sind Stufe 1 und 2: die
+Seite `?studie=<EGRID oder E,N>` (Knopf «Studie» in CALC und in der
+Objektansicht), Code in `src/lib/architekt/` und
+`src/components/architekt/`. Im Code heisst es «Architekt»: `Studie` ist
+seit dem 15. November der Typ der Machbarkeit.
+
+  * Unter jeder Studie steht «Volumenstudie, ersetzt kein Baugesuch.
+    Grundlagen: …». Keine Namen von Eigentümern, in keinem Typ ein Feld
+    dafür.
+  * Die Studie fragt die Datenbank nicht. Parzelle, Nachbarn,
+    Bodenbedeckung, Baulinien, Gewässerraum und Zone kommen direkt vom
+    Kanton in den Browser (`maps.zh.ch/wfs/OGDZHWFS`, 0.7 bis 2.7 Sekunden),
+    das Gelände vom Bund. Fällt eine Nebenabfrage aus, steht ein Satz da.
+  * Abstände stehen nur in der Bauordnung (`huelle` in `bzo.ts`), mit
+    Artikel und Seite. Eine Bauordnung gilt erst als eingelesen, wenn ein
+    zweiter Leser sie Angabe für Angabe gegengeprüft hat (Kloten 194,
+    Bülach 162, Maur 77 Angaben). Sonst «nicht eingelesen»: 3.5 m nach
+    § 270 PBG, und die Studie sagt, dass das Baufeld eher zu gross ist.
+  * Alte oder neue Fassung des kantonalen Rechts hängt an der Gemeinde:
+    bis sie ihre Bauordnung harmonisiert hat, gelten 32 Paragraphen des PBG
+    in der Fassung bis 28. Februar 2017 (Kloten, Bülach: alt; Maur: neu).
+    Das ändert Höhenbegriff und Rücksprung des Attikas (ganze oder halbe
+    Höhe). Jede Zahl nennt ihre Fassung.
+  * Ein Abstand ist die kürzeste Entfernung: ein Streifen mit runden Enden
+    um jede Grenzstrecke, nicht ein Versatz der Kanten. Die Streifen werden
+    einzeln abgezogen (vereint versagt `polygon-clipping`), gerechnet wird
+    um einen nahen Ursprung (im Landesnetz lag der Schwerpunkt sonst 0.69 m
+    daneben). Der Umriss wird dafür auf 2 cm ausgedünnt: der Kanton liefert
+    Bögen als Sehnen, und jede Sehne ist ein Schnitt (Bülach mit zwei
+    Nachbarn 47 Sekunden, danach 6).
+  * Die Verkehrsbaulinie tritt an die Stelle des Strassenabstands. Die der
+    anderen Strassenseite gilt nicht (sie sperrte an der Dietlikerstrasse
+    50 drei Viertel der Parzelle). Parzellen werden tolerant zusammengelegt:
+    stimmen die Ecken nur auf Zentimeter, bleibt sonst die innere Grenze
+    stehen. Beide Fehler zeigte erst das Bild: ein Baufeld ansehen, bevor
+    man seiner Zahl glaubt.
+  * Die Ausnützung zählt die Fläche innerhalb der Aussenwand in den
+    Vollgeschossen; Attika und Untergeschoss sind bis zur Fläche eines
+    mittleren Vollgeschosses frei (§ 255 PBG). Julians Formel rechnet CALC
+    weiter; die Studie steht daneben.
+  * Gemessen, nicht beschönigt: Neubrunnenstrasse 15 realistisch 1'830,
+    maximal 2'230 m² (Tim 2'100). Dietlikerstrasse 50 und 52 zusammen 76 %
+    der Ausnützung realistisch, 90 % maximal; die vier Studienaufträge
+    erreichen 100 %. Die Studie setzt Rechtecke; `volumen.test.ts` hält die
+    Zahlen fest, damit eine bessere Suche messbar wird.
+  * Gegenprüfung vor dem ersten Push (vier Leser, jeder Befund nachgestellt):
+    rund vierzig Fehler in der eben geschriebenen Rechnung. Daraus gilt: die
+    Zone wird über die ganze Parzelle gelesen, nie an einem Punkt (Maur,
+    Parzelle 2982: ganz Kernzone, am Schwerpunkt «Zone für öffentliche
+    Bauten»); bei mehreren Zonen zählt für die Ziffer nur der Teil in der
+    gerechneten. Eine Baulinie gilt nur, wo sie neben der Grenze herläuft;
+    wo sie endet, gelten 6 m. Über die Ziffer wird nie gebaut (das kleinste
+    Haus bekam sonst 110 bis 126 %): lieber ein Geschoss weniger. Erreicht
+    die Studie die Ziffer nicht, sagt sie «mehr bringt die Studie mit
+    rechteckigen Häusern nicht unter», nie «mehr hat keinen Platz». Ohne
+    Bodenbedeckung kein Haus. Je Fehler ein Test in
+    `gegenpruefung.test.ts`, die Zahlen von Hand gerechnet.
+  * Reicht ein dazugenommener Nachbar über den geholten Umkreis (40 m um
+    die Hauptparzelle) hinaus, holt die Seite die Umgebung weiter (bis
+    200 m); sonst gälte seine Strassenfront als Nachbargrenze.
+  * «Reiter prüfen» öffnet die Studie an einer Klotener Parzelle auf beiden
+    Geräten. Antwortet der Kanton dem Runner nicht, sagt die Seite es: das
+    ist kein Fehler der Seite.
+  * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
+    `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
+    Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.
+
 ## 3D-Karte
 
 Am 17. November (Julian: «die 3D-Ansicht ist mega langsam und dann stockt
@@ -607,6 +681,14 @@ die ganze Webseite») waren es zwei Dinge, beide erst durch Messen gefunden:
     ob mit Schatten, steht in `src/lib/karte3d-guete.ts`; kommt ein Gerät
     nicht mit, geht die Karte selbst Stufe um Stufe zurück und merkt sich
     das einen Tag.
+
+Die Häuser kommen vom Bund über ein eigenes Zürcher Verzeichnis
+(`public/3d/zh`, Ablauf «3D-Gebäude»). Der Ablauf war vom 30. November bis
+zum 18. Dezember rot, und niemand las ihn: der Bund hatte auf die Fassung
+20261116 mit zwei Unterverzeichnissen umgestellt, das Werkzeug nahm nur das
+erste. Seither folgt es jedem Verweis und bricht ab, wenn der Aufbau wieder
+anders ist. Neu tragen die Häuser auch ausserhalb der Stadt Gebäudenummer
+und Höhe (Kloten: 606 von 638 Gebäudeteilen, vorher keines).
 
 Geprüft ist ein Bereich erst, wenn man ihn auch wieder verlassen hat,
 ohne neu zu laden. «Reiter prüfen» lädt jeden Reiter frisch und sah den

@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { PropertyDetailDialog } from '@/components/PropertyDetailDialog';
 import { useSchliessen, useUrlWert } from '@/hooks/use-url-wert';
+import { useStudieInAdresse } from '@/components/architekt/adresse';
 import { Skeleton } from '@/components/ui/skeleton';
 const Auswertung = nachladen(() => import('@/components/Auswertung'), 'Auswertung');
 const Arrondierung = nachladen(() => import('@/components/Arrondierung'), 'Arrondierung');
@@ -35,6 +36,8 @@ const Teams = nachladen(() => import('@/components/Teams'), 'Teams');
 const AdminSettings = nachladen(() => import('@/components/AdminSettings'), 'AdminSettings');
 // «Wer was tut» trägt nur ein Admin ein: darum hier, nicht auf der CALC-Seite (22. November).
 const AblaufPersonen = nachladen(() => import('@/components/calc/AblaufPersonen'), 'AblaufPersonen');
+// Die Studie (Volumenstudie) rechnet mit Flächen und bringt dafür eine eigene Bibliothek mit: erst, wenn jemand sie öffnet.
+const Studie = nachladen(() => import('@/components/architekt/Studie'), 'Studie');
 import { Parzellensuche } from '@/components/Parzellensuche';
 import { useCanton } from '@/hooks/use-canton';
 import { AdminZugang } from '@/components/AdminZugang';
@@ -152,6 +155,11 @@ export default function Index() {
     setSuche(alt => { const neu = new URLSearchParams(alt); neu.delete('egrid'); if (id) neu.set('parzelle', id); return neu; }, { replace: true });
     if (!id) toast({ title: 'Diese Parzelle ist nicht im Bestand', description: 'Aurora führt Zürich und Thurgau.' });
   }, [egridWert, egridAufloesung.isLoading, egridAufloesung.data, setSuche]);
+  // Die Studie zu einer Parzelle (?studie=EGRID oder E,N) steht allein, an der Stelle des Reiters: wie eine offene
+  // Kalkulation, und «Zurück» schliesst sie samt den dazugenommenen Nachbarn (?dazu=).
+  const { studie, schliessen: studieSchliessen } = useStudieInAdresse();
+  // Sie beginnt oben: wer weit unten in einer Kalkulation «Studie» tippt, stünde sonst mitten in der Studie.
+  useEffect(() => { if (studie) window.scrollTo({ top: 0 }); }, [studie]);
   const [mehrAuf, setMehrAuf] = useState(false);
   const { current: kantonJetzt } = useCanton();
   const [wisch, setWisch] = useState<{ x: number; y: number } | null>(null);
@@ -177,7 +185,8 @@ export default function Index() {
   // Zielen der unteren Leiste. Nur waagrecht und deutlich -- sonst
   // stört es das Scrollen. Auf der Karte nicht: dort wischt man die Karte.
   const wischEnde = (e: React.TouchEvent) => {
-    if (!wisch || active === 'karte') return;
+    // In der Studie auch nicht: wer über den Lageplan wischt, will nicht den Reiter wechseln und sie damit schliessen.
+    if (!wisch || active === 'karte' || studie) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - wisch.x, dy = t.clientY - wisch.y;
     setWisch(null);
@@ -188,7 +197,7 @@ export default function Index() {
     if (j >= 0 && j < mobileBottomTabs.length) gehe(mobileBottomTabs[j]);
   };
   // Die Karten füllen den Bildschirm: ohne Kopfzeile und Ränder.
-  const karteAktiv = active === 'karte' || active === 'karte3d';
+  const karteAktiv = !studie && (active === 'karte' || active === 'karte3d');
   // Der gewählte Punkt steht nie halb am Rand der Leiste (22. November,
   // Julian: «abgehackt»): ist die Leiste niedriger als ihr Inhalt, rollt
   // sie ihn ganz ins Bild. Nur die Leiste rollt, nicht die Seite.
@@ -255,7 +264,7 @@ export default function Index() {
               <span className="grid h-9 w-9 place-items-center rounded-[3px] bg-foreground text-background lg:hidden">
                 <Building2 className="h-5 w-5" />
               </span>
-              <span className="min-w-0 shrink truncate text-lg font-semibold lg:hidden">{titel}</span>
+              <span className="min-w-0 shrink truncate text-lg font-semibold lg:hidden">{studie ? 'Studie' : titel}</span>
               <div className="relative hidden h-11 w-[380px] lg:block">
                 <div className="absolute inset-x-0 top-0 z-40"><Parzellensuche kanton={kantonJetzt} /></div>
               </div>
@@ -287,6 +296,17 @@ export default function Index() {
         )}
 
         <div className={karteAktiv ? 'flex-1' : `w-full flex-1 overflow-x-clip px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 lg:px-10 lg:pb-12 lg:pt-4 animate-fade-in`} key={active}>
+          {studie && (
+            <Auffang key={studie} bereich="Die Studie">
+              <Suspense fallback={<div className="space-y-4"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-64 w-full" /></div>}>
+                <Studie wert={studie} onZurueck={studieSchliessen} />
+              </Suspense>
+            </Auffang>
+          )}
+          {/* Unter der Studie bleibt nur CALC bestehen, unsichtbar: dort stehen Eingaben von Hand, die sonst beim
+              Zurückkommen weg wären. Jeder andere Reiter wird abgebaut (die 3D-Karte zeichnete sonst weiter). */}
+          {(!studie || active === 'calc') && (
+          <div className={studie ? 'hidden' : 'contents'}>
           <Auffang key={active} bereich={titel}>
           <Suspense fallback={
             <div className="space-y-4">
@@ -328,6 +348,8 @@ export default function Index() {
             )}
           </Suspense>
           </Auffang>
+          </div>
+          )}
         </div>
 
         {/* iPhone: vier feste Ziele und "Mehr". Gleich gross, ein Feld. */}

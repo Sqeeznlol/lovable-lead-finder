@@ -1,0 +1,377 @@
+/**
+ * Stufe 2 des Smart-Architekten: was im Baufeld Platz hat.
+ *
+ * Gesetzt werden Häuser mit rechteckigem Grundriss, wie sie in einer
+ * Volumenstudie üblich sind. Für jede Richtung der Grundstücksgrenzen und
+ * für mehrere Längen und Tiefen wird das Baufeld neu gerechnet (längere
+ * Fassaden brauchen wegen des Mehrlängenzuschlags mehr Abstand) und das
+ * grösste Rechteck darin gesucht. Das erste Haus nimmt, was die Ziffer
+ * zulässt; reicht ein Haus nicht, kommt ein zweites dazu, im Abstand der
+ * Summe beider Grenzabstände (§ 271 PBG).
+ *
+ * Zwei Varianten:
+ *
+ *   realistisch   Häuser bis 15 m Tiefe (das Modell des Kantons rechnet mit
+ *                 12 m, Spanne 10 bis 15 m), Vollgeschosse und Attika
+ *   maximal       was das Recht höchstens hergibt: Häuser bis 22 m Tiefe
+ *                 und ein Untergeschoss mit Wohnräumen, wo die Zone eines
+ *                 zulässt. Beides hängt am Entwurf und am Gelände.
+ *
+ * Ein gemeinsames Projekt mit Nachbarn ist dieselbe Rechnung auf dem
+ * zusammengelegten Grundstück (`dazu`).
+ *
+ * Die Ausnützung zählt die Fläche innerhalb der Aussenwand in den
+ * Vollgeschossen (§ 255 PBG). Flächen im Attika- und im Untergeschoss
+ * zählen nur, soweit sie je Geschoss die Fläche eines mittleren
+ * Vollgeschosses überschreiten; das Attika ist kleiner als das Geschoss
+ * darunter, also frei. Darum ist die Fläche der Studie grösser als
+ * Ausnützung mal Grundstück, wie in den vier Studienaufträgen für die
+ * Dietlikerstrasse (Hauptnutzfläche 1.13 bis 1.20 mal die anrechenbare).
+ *
+ * Julians Praxisformel rechnet CALC weiter; die Studie ersetzt sie nicht.
+ */
+import { MINDESTABSTAND, baufeldVorbereiten, grenzabstand, grundstueckParzellen } from '@/lib/architekt/baufeld';
+import {
+  groesstesRechteck, groesstesStueck, hauptrichtungen, mitAbstand, ohne, rechteckMit,
+  type Punkt, type Rechteck,
+} from '@/lib/architekt/geometrie';
+import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, Variante } from '@/lib/architekt/typen';
+
+export interface VolumenAnnahmen {
+  /** Höhe eines Geschosses von Boden zu Boden, Meter. */
+  geschosshoehe: number;
+  /** Dicke der Aussenwand, Meter. */
+  wand: number;
+  /** Grösste Tiefe eines Hauses, Meter: realistisch und im Höchstfall. */
+  tiefeRealistisch: number;
+  tiefeMaximal: number;
+  /** Kleinstes Haus, das noch gesetzt wird: Länge und Tiefe in Metern. */
+  mindestLaenge: number;
+  mindestTiefe: number;
+  /** Anteil Hauptnutzfläche an der Fläche innerhalb der Aussenwand. */
+  hnfFaktor: number;
+  /** Höchstens so viele Häuser. */
+  haeuser: number;
+}
+
+export const VOLUMEN_ANNAHMEN: VolumenAnnahmen = {
+  geschosshoehe: 3.0, wand: 0.4, tiefeRealistisch: 15, tiefeMaximal: 22, mindestLaenge: 10, mindestTiefe: 9, hnfFaktor: 0.77, haeuser: 3,
+};
+
+const MODELL: Herkunft = { art: 'annahme', quelle: 'Annahme nach dem «Modell zur Berechnung der maximal zulässigen Geschossfläche» des Kantons Zürich (Dezember 2021)' };
+const LAENGEN = [10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 45, 50, 60];
+const TIEFEN = [9, 10, 12, 14, 15, 18, 20, 22];
+
+const de = (n: number, s = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: s });
+
+/** Gelände an einem Punkt, aus den geladenen Höhen gemittelt (näher zählt mehr). Null ohne Höhen. */
+export function gelaendeBei(lage: Pick<Lage, 'gelaende'>, p: Punkt): number | null {
+  if (!lage.gelaende.length) return null;
+  let s = 0, g = 0;
+  for (const h of lage.gelaende) {
+    const d = Math.hypot(h.punkt[0] - p[0], h.punkt[1] - p[1]);
+    if (d < 0.01) return h.hoehe;
+    s += h.hoehe / (d * d); g += 1 / (d * d);
+  }
+  return s / g;
+}
+
+/** Der Bonus, der auf die Grundziffer zählt: der grössere von Familien- und Arealbonus, wie CALC ihn rechnet. */
+export function bonusFuer(recht: Baurecht, grundstueckM2: number): { wert: number; text: string | null } {
+  const b = recht.bonus;
+  if (!b) return { wert: 0, text: null };
+  const areal = b.arealAb != null && grundstueckM2 >= b.arealAb ? b.areal : 0;
+  if (areal > b.familie) return { wert: areal, text: `Arealüberbauung +${de(areal * 100)} % (ab ${de(b.arealAb!)} m²; ${b.herkunft.quelle})` };
+  if (b.familie > 0) return { wert: b.familie, text: `Familienwohnungen +${de(b.familie * 100)} % (${b.herkunft.quelle})` };
+  return { wert: 0, text: null };
+}
+
+/** Wohin die Hauptwohnseite eines Hauses dieser Richtung schaut: die Längsseite, die mehr nach Süden zeigt; liegt das Haus Nord-Süd, nach Westen. */
+export function hauptseiteFuer(richtung: number): number {
+  const a = richtung + Math.PI / 2, b = richtung - Math.PI / 2;
+  const sa = Math.sin(a), sb = Math.sin(b);
+  if (Math.abs(sa - sb) > 0.2) return sa < sb ? a : b;
+  return Math.cos(a) < Math.cos(b) ? a : b;
+}
+
+interface Rahmen {
+  art: Variante['art'];
+  n: number;
+  gh: number;
+  hoehe: number;
+  /** Was ein Haus von l × t Metern von der Ziffer braucht, und wie lang es höchstens sein darf, um `rest` nicht zu überschreiten. */
+  bedarf(l: number, t: number): number;
+  laengeFuer(rest: number, t: number): number;
+  attikaTiefe(t: number): number;
+}
+
+export interface VolumenWahl {
+  /** Nummern von Nachbarparzellen, die zum Grundstück gehören. */
+  dazu?: string[];
+  annahmen?: Partial<VolumenAnnahmen>;
+  /** Der Teil der Hauptparzelle, der in der gerechneten Zone liegt (0 bis 1): nur er zählt für die Ziffer (§ 259 PBG). */
+  anteilInZone?: number;
+}
+
+/** Warum sich nichts rechnen lässt, in einem Satz; oder die Variante. */
+export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl: VolumenWahl = {}): Variante | { grund: string } {
+  const a = { ...VOLUMEN_ANNAHMEN, ...wahl.annahmen };
+  const dazu = wahl.dazu ?? [];
+  const parzellen = grundstueckParzellen(lage, dazu);
+  const F = parzellen.reduce((s, p) => s + p.flaeche, 0);
+  // Für die Ziffer zählt, was in der Zone liegt: der Rest der Hauptparzelle (andere Zone, Wald, Landwirtschaft) nicht.
+  const inZone = Math.max(0, Math.min(1, wahl.anteilInZone ?? 1));
+  const Fz = F - lage.parzelle.flaeche * (1 - inZone);
+  if (!recht.ziffer) return { grund: 'Die Zone nennt weder Ausnützungs- noch Baumassenziffer.' };
+
+  const ziffer = recht.ziffer;
+  const az = ziffer.art === 'AZ';
+
+  // ---- Geschosse: die Zahl der Zone; wo sie keine nennt (Baumasse), was in die Höhe der Fassade passt.
+  let gh = a.geschosshoehe;
+  let n = recht.vollgeschosse?.wert ?? (recht.hoehe ? Math.max(1, Math.floor(recht.hoehe.wert / gh + 1e-9)) : 0);
+  if (!n) return { grund: 'Die Zone nennt weder Vollgeschosse noch eine Höhe.' };
+  if (recht.hoehe && n * gh > recht.hoehe.wert + 1e-9) {
+    // Die Geschosse müssen unter die Höhe der Zone: erst niedriger, bis zum Mindestmass des Modells, dann eines weniger.
+    gh = Math.max(2.7, recht.hoehe.wert / n);
+    while (n > 1 && n * gh > recht.hoehe.wert + 1e-9) n--;
+  }
+  const nNachHoehe = n;
+
+  const unten = art === 'maximal' && az && (recht.untergeschosse?.wert ?? 0) > 0;
+  // Wer auf das anrechenbare Untergeschoss verzichtet, bekommt wo die Bauordnung es so will die höhere Ziffer (Maur W1/25, Art. 34).
+  const ohneUg = !unten ? ziffer.ohneUntergeschoss ?? null : null;
+  const bonus = bonusFuer(recht, Fz);
+  const zulaessig = (ohneUg?.wert ?? ziffer.wert) * Fz * (1 + bonus.wert);
+  const w2 = 2 * a.wand;
+  const dachErlaubt = (recht.attika?.wert ?? 0) > 0 || (recht.dachgeschosse?.wert ?? 0) > 0 || (!az && (recht.dachhoehe?.wert ?? 0) >= gh);
+  const rahmen = (zahl: number): Rahmen => {
+    const hoehe = zahl * gh;
+    // Unter einer Gesamthöhe muss auch das Attika Platz haben; unter Gebäude- und Fassadenhöhe steht es darüber.
+    const dach = dachErlaubt && (recht.hoehe?.name !== 'Gesamthöhe' || (zahl + 1) * gh <= recht.hoehe.wert + 1e-9);
+    const attikaTiefe = (t: number) => { const ta = t - 2 * recht.attikaRuecksprung.wert * gh; return dach && ta >= 4.5 ? ta : 0; };
+    return az ? {
+      art, n: zahl, gh, hoehe, attikaTiefe,
+      bedarf: (l, t) => zahl * (l - w2) * (t - w2),
+      laengeFuer: (rest, t) => rest / (zahl * (t - w2)) + w2,
+    } : {
+      art, n: zahl, gh, hoehe, attikaTiefe,
+      // Die Baumasse zählt das ganze Volumen über Boden, das Dach inbegriffen (§ 258 PBG).
+      bedarf: (l, t) => l * (t * hoehe + attikaTiefe(t) * gh),
+      laengeFuer: (rest, t) => rest / (t * hoehe + attikaTiefe(t) * gh),
+    };
+  };
+  // Auf einem kleinen Grundstück braucht schon das kleinste Haus mit allen Geschossen mehr, als die Ziffer hergibt:
+  // dann ein Geschoss weniger, statt über die Ziffer zu bauen (gemessen: 110 bis 126 % auf 300 bis 400 m²).
+  let r = rahmen(n);
+  while (n > 1 && r.bedarf(a.mindestLaenge, a.mindestTiefe) > zulaessig + 0.01) r = rahmen(--n);
+  if (r.bedarf(a.mindestLaenge, a.mindestTiefe) > zulaessig + 0.01) {
+    return { grund: `Schon ein Haus von ${de(a.mindestLaenge)} × ${de(a.mindestTiefe)} m mit einem Geschoss braucht mehr als die ${de(zulaessig)} ${az ? 'm² anrechenbare Fläche' : 'm³ Baumasse'}, die die Ziffer zulässt.` };
+  }
+  const hoehe = r.hoehe;
+  const attikaTiefe = r.attikaTiefe;
+  // Über 12 m wächst der kantonale Mindestabstand um die Mehrhöhe (§ 270 Abs. 2 PBG); zwischen zwei Häusern für beide.
+  const mehrhoehe = hoehe > 12 ? Math.min(16.5, MINDESTABSTAND + hoehe - 12) : 0;
+
+  const vorbereitet = baufeldVorbereiten(lage, recht, dazu);
+  const tMax = art === 'maximal' ? a.tiefeMaximal : a.tiefeRealistisch;
+  const lMax = recht.gebaeudelaenge?.wert ?? 60;
+  const aussen = groesstesStueck(vorbereitet.fuer().grundstueck);
+  if (!aussen) return { grund: 'Das Grundstück hat keinen Umriss.' };
+  const richtungen: number[] = [];
+  for (const h of hauptrichtungen(aussen[0]).slice(0, 3)) for (const w of [h.richtung, h.richtung + Math.PI / 2]) {
+    const x = ((w % Math.PI) + Math.PI) % Math.PI;
+    if (!richtungen.some(y => Math.abs(Math.sin(x - y)) < 0.09)) richtungen.push(x);
+  }
+  if (!richtungen.length) richtungen.push(0, Math.PI / 2);
+
+  // ---- Häuser setzen. Ein grosses Haus braucht wegen des Mehrlängenzuschlags mehr Abstand als zwei kleine: darum
+  // wird die Ziffer auch auf zwei und auf drei Häuser verteilt versucht, und der Plan mit der grössten Fläche gilt.
+  const streifen = recht.anStrasse;
+  const imStreifen = (h: Rechteck): boolean => !!streifen && h.ring.every(p => vorbereitet.hinterFlucht(p) <= streifen.tiefe + 0.3);
+  const schaut = (wohin: number, nx: number, ny: number) => Math.cos(wohin) * nx + Math.sin(wohin) * ny > 0.99;
+  const setzen = (anzahl: number): { haeuser: Rechteck[]; rest: number } => {
+    const haeuser: Rechteck[] = [];
+    let rest = zulaessig;
+    while (haeuser.length < anzahl && rest > zulaessig * 0.03) {
+      // Jedes Haus nimmt seinen Teil von dem, was noch offen ist.
+      const teil = rest / (anzahl - haeuser.length);
+      let best: { r: Rechteck; wert: number; ueber: number } | null = null;
+      for (const richtung of richtungen) for (const T of TIEFEN) {
+        if (T > tMax + 1e-9) continue;
+        const hs = hauptseiteFuer(richtung);
+        const fassaden = [
+          { n: [-Math.sin(richtung), Math.cos(richtung)], lang: true }, { n: [Math.sin(richtung), -Math.cos(richtung)], lang: true },
+          { n: [Math.cos(richtung), Math.sin(richtung)], lang: false }, { n: [-Math.cos(richtung), -Math.sin(richtung)], lang: false },
+        ];
+        // Länger als nötig muss das Haus nicht sein: so trägt es auch nur den Mehrlängenzuschlag, den es braucht.
+        // Zuerst die nötige Länge, dann kürzere: hat das Haus in voller Grösse Platz, bringt ein kürzeres nicht mehr.
+        const noetig = Math.min(lMax, Math.max(T, a.mindestLaenge, r.laengeFuer(teil, T)));
+        for (const L of [noetig, ...LAENGEN.filter(x => x < noetig - 0.5 && x >= T).reverse()]) {
+          const feld = vorbereitet.fuer({ richtung, laenge: L, tiefe: T, hoehe, hauptseite: hs });
+          // Zum schon gesetzten Haus die Summe der beiden Grenzabstände (§ 271 PBG): je Seite nach den Fassaden, die
+          // sich gegenüberstehen, vor einer Hauptwohnseite mit dem grossen Grundabstand. Wo die Bauordnung im
+          // Streifen an der Strasse einen kleineren Grundabstand kennt (Kloten Art. 56), gilt er für Häuser, die
+          // ganz in diesem Streifen stehen.
+          const suchen = (vorn: boolean): Rechteck | null => {
+            let frei = feld.flaeche;
+            for (const g of haeuser) {
+              const gHs = hauptseiteFuer(g.richtung), gVorn = imStreifen(g);
+              const kanten = g.ring.map((p, i) => {
+                const q = g.ring[(i + 1) % 4];
+                const mx = (p[0] + q[0]) / 2 - g.mitte[0], my = (p[1] + q[1]) / 2 - g.mitte[1], ml = Math.hypot(mx, my) || 1;
+                const nx = mx / ml, ny = my / ml;
+                const eigen = grenzabstand(recht, i % 2 === 0 ? g.laenge : g.tiefe, { hoehe, gross: schaut(gHs, nx, ny), grund: gVorn ? streifen!.abstand : undefined });
+                // Die Fassade des neuen Hauses, die dieser Seite zugewandt ist.
+                const zu = fassaden.reduce((x, y) => (y.n[0] * -nx + y.n[1] * -ny > x.n[0] * -nx + x.n[1] * -ny ? y : x));
+                const neu = grenzabstand(recht, zu.lang ? L : T, { hoehe, gross: schaut(hs, zu.n[0], zu.n[1]), grund: vorn ? streifen!.abstand : undefined });
+                return { a: p, b: q, abstand: Math.max(eigen, mehrhoehe) + Math.max(neu, mehrhoehe) };
+              });
+              frei = mitAbstand(ohne(frei, [[g.ring]]), kanten);
+            }
+            const stueck = groesstesStueck(frei);
+            if (!stueck) return null;
+            // Nach der genauen Prüfung ist das Rechteck rundum etwas enger (gesetzt wurden so Häuser von 8.8 m Tiefe):
+            // darum wird die Mindesttiefe am Ergebnis geprüft. Eine Reserve in der Suche nähme einem Baufeld von genau 9 m das Haus.
+            const h = groesstesRechteck([stueck], richtung, L, T, a.mindestTiefe, 0.25, anzahl > 1 && haeuser.length === 0 ? -1 : 0);
+            return h && h.laenge >= a.mindestLaenge - 1e-9 && h.tiefe >= a.mindestTiefe - 1e-9 && (!vorn || imStreifen(h)) ? h : null;
+          };
+          const haus = (streifen && haeuser.length ? suchen(true) : null) ?? suchen(false);
+          if (!haus) continue;
+          const braucht = r.bedarf(haus.laenge, haus.tiefe);
+          const wert = Math.min(braucht, teil), ueber = Math.max(0, braucht - teil);
+          // Mehr von der Ziffer ist besser; bei Gleichstand das Haus, das näher an 13 m Tiefe liegt (gute Grundrisse), dann das knappere.
+          const besser = !best || wert > best.wert + 0.5
+            || (Math.abs(wert - best.wert) <= 0.5 && (Math.abs(haus.tiefe - 13) < Math.abs(best.r.tiefe - 13) - 0.2
+              || (Math.abs(Math.abs(haus.tiefe - 13) - Math.abs(best.r.tiefe - 13)) <= 0.2 && ueber < best.ueber - 0.5)));
+          if (besser) best = { r: haus, wert, ueber };
+          if (haus.laenge >= L - 0.5 && haus.tiefe >= T - 0.5) break;
+        }
+      }
+      if (!best) break;
+      // Mehr als sein Teil der Ziffer: das Haus wird kürzer, bis es genau reicht; ist es schon so kurz wie tief, auch schmaler.
+      let haus = best.r;
+      if (r.bedarf(haus.laenge, haus.tiefe) > teil + 0.01) {
+        let t = haus.tiefe;
+        let l = Math.max(t, a.mindestLaenge, r.laengeFuer(teil, t));
+        while (r.bedarf(l, t) > teil + 0.01 && t > a.mindestTiefe) {
+          t = Math.max(a.mindestTiefe, t - 0.25);
+          l = Math.max(t, a.mindestLaenge, r.laengeFuer(teil, t));
+        }
+        if (l < haus.laenge || t < haus.tiefe) haus = rechteckMit(haus, Math.min(l, haus.laenge), Math.min(t, haus.tiefe));
+      }
+      // Braucht auch das kleinste Haus mehr als sein Teil, bleibt es weg: die Ziffer wird nie überschritten.
+      if (r.bedarf(haus.laenge, haus.tiefe) > rest + 0.01) break;
+      haeuser.push(haus);
+      rest -= r.bedarf(haus.laenge, haus.tiefe);
+    }
+    return { haeuser, rest };
+  };
+  let plan = setzen(1);
+  for (let anzahl = 2; anzahl <= a.haeuser && plan.rest > zulaessig * 0.015; anzahl++) {
+    const p = setzen(anzahl);
+    if (p.rest < plan.rest - zulaessig * 0.01) plan = p;
+  }
+  const haeuser = plan.haeuser;
+  if (!haeuser.length) {
+    const leer = vorbereitet.fuer();
+    return { grund: leer.m2 < 1 ? 'Zwischen den Abständen bleibt kein Baufeld.' : `Im Baufeld von ${de(leer.m2)} m² hat kein Haus von rund ${de(a.mindestLaenge)} × ${de(a.mindestTiefe)} m Platz.` };
+  }
+  // Das Baufeld, das die Studie zeigt. Ein Haus: das Feld für dieses Haus, wie es wirklich dasteht (nicht für die
+  // Masse, mit denen gesucht wurde). Mehrere Häuser: jedes hat sein eigenes Feld (andere Fassaden, andere Zuschläge);
+  // gezeigt wird das Feld mit den Grundabständen, in dem alle liegen.
+  const feld = haeuser.length === 1
+    ? vorbereitet.fuer({ richtung: haeuser[0].richtung, laenge: haeuser[0].laenge, tiefe: haeuser[0].tiefe, hoehe, hauptseite: hauptseiteFuer(haeuser[0].richtung) })
+    : vorbereitet.fuer();
+
+  // ---- Geschosse als Körper. Attika- und Untergeschoss zählen nur über dem Freibetrag: der Fläche, die sich ergibt,
+  // wenn die zulässige Ausnützung gleichmässig auf die zulässigen Vollgeschosse verteilt wird (§ 255 PBG).
+  const freibetrag = az ? zulaessig / (recht.vollgeschosse?.wert ?? n) : Infinity;
+  const bauen = (mitUnten: boolean, mitAttika: boolean) => {
+    const koerper: Baukoerper[] = haeuser.map(h => {
+      const innen = (h.laenge - w2) * (h.tiefe - w2);
+      const geschosse: Geschoss[] = [];
+      if (mitUnten) geschosse.push({ name: 'Untergeschoss mit Wohnräumen', art: 'unter', umriss: h.ring, von: -gh, bis: 0, gf: h.laenge * h.tiefe, innen, anrechenbar: 0 });
+      for (let i = 0; i < n; i++) {
+        geschosse.push({ name: i === 0 ? 'Erdgeschoss' : `${i}. Obergeschoss`, art: 'voll', umriss: h.ring, von: i * gh, bis: (i + 1) * gh, gf: h.laenge * h.tiefe, innen, anrechenbar: innen });
+      }
+      const ta = mitAttika ? attikaTiefe(h.tiefe) : 0;
+      if (ta > 0) {
+        const att = rechteckMit(h, h.laenge, ta);
+        geschosse.push({ name: 'Attika', art: 'attika', umriss: att.ring, von: n * gh, bis: (n + 1) * gh, gf: h.laenge * ta, innen: (h.laenge - w2) * (ta - w2), anrechenbar: 0 });
+      }
+      const ecken = [h.mitte, ...h.ring].map(p => gelaendeBei(lage, p)).filter((x): x is number => x != null);
+      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe, kote: ecken.length ? ecken.reduce((s, x) => s + x, 0) / ecken.length : null, geschosse };
+    });
+    const alle = koerper.flatMap(k => k.geschosse);
+    const summe = (f: (g: Geschoss) => number, nur?: Geschoss['art']) => alle.filter(g => !nur || g.art === nur).reduce((s, g) => s + f(g), 0);
+    for (const artFrei of ['attika', 'unter'] as const) {
+      const ueber = summe(g => g.innen, artFrei) - freibetrag;
+      if (ueber > 0.5) { const erstes = alle.find(g => g.art === artFrei); if (erstes) erstes.anrechenbar = ueber; }
+    }
+    const volumen = koerper.reduce((s, k) => s + k.geschosse.filter(g => g.art !== 'unter').reduce((x, g) => x + g.gf * (g.bis - g.von), 0), 0);
+    return { koerper, alle, summe, volumen, erreicht: az ? summe(g => g.anrechenbar) : volumen };
+  };
+  // Mit weniger Geschossen als zulässig sind sie grösser als der Freibetrag: was darüber liegt, zählt an die Ziffer.
+  // Reicht sie dafür nicht, bleibt erst das Untergeschoss weg, dann das Attika.
+  let mitUnten = unten, mitAttika = true;
+  let bau = bauen(mitUnten, mitAttika);
+  if (bau.erreicht > zulaessig + 0.5 && mitUnten) { mitUnten = false; bau = bauen(mitUnten, mitAttika); }
+  if (bau.erreicht > zulaessig + 0.5 && mitAttika) { mitAttika = false; bau = bauen(mitUnten, mitAttika); }
+  const { koerper, alle, summe, volumen, erreicht } = bau;
+  const begrenzt: Variante['begrenzt'] = erreicht >= zulaessig * 0.985 ? 'ziffer' : 'baufeld';
+  const innen = summe(g => g.innen);
+  const innenFrei = summe(g => g.innen - g.anrechenbar);
+  const gf = summe(g => g.gf, 'voll') + summe(g => g.gf, 'attika');
+  const grundflaeche = haeuser.reduce((s, h) => s + h.laenge * h.tiefe, 0);
+
+  const mass = (h: Rechteck) => `${de(h.laenge, 1)} × ${de(h.tiefe, 1)} m`;
+  const masse = haeuser.map(mass).join(' und ');
+  const attiken = koerper.filter(k => k.geschosse.some(g => g.art === 'attika')).length;
+  const mitDach = attiken === 0 ? '' : attiken === koerper.length ? ' und Attika' : ' und Attika, wo das Haus tief genug ist';
+  const zahlwort = ['Ein', 'Zwei', 'Drei', 'Vier', 'Fünf'][haeuser.length - 1] ?? String(haeuser.length);
+  const was = `${haeuser.length === 1 ? 'Ein Haus' : `${zahlwort} Häuser`} von ${masse} mit ${n} ${n === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${mitDach}${mitUnten ? ', dazu ein Untergeschoss mit Wohnräumen' : ''}`;
+  const anteil = Math.round((erreicht / zulaessig) * 100);
+  const dichte = az ? 'Ausnützung' : 'Baumasse';
+  // Was begrenzt, wird gesagt, wie es ist: die Studie setzt wenige Rechtecke und findet nicht jede Lösung, die ein
+  // Entwurf fände. («Mehr hat keinen Platz» stand auch da, wo nur die Höchstzahl der Häuser begrenzte.)
+  const grenze = ['', 'zwei', 'drei', 'vier', 'fünf'][a.haeuser - 1] ?? String(a.haeuser);
+  const satz = begrenzt === 'ziffer' ? `${was}: die ${dichte} ist ausgeschöpft.`
+    : `${was}: mehr bringt die Studie mit ${haeuser.length >= a.haeuser && grenze ? `höchstens ${grenze} ` : ''}rechteckigen Häusern zwischen den Abständen nicht unter, ${anteil} % der ${dichte} sind genutzt.`;
+
+  const annahmen: Annahme[] = [
+    { titel: 'Geschosshöhe', wert: `${de(gh, 2)} m von Boden zu Boden`, herkunft: { ...MODELL, quelle: `${MODELL.quelle}: Wohnen 2.70 bis 3.30 m` } },
+    { titel: 'Aussenwand', wert: `${de(a.wand * 100)} cm`, herkunft: { ...MODELL, quelle: `${MODELL.quelle}: Wandstärke 0.4 m` } },
+    { titel: 'Tiefe der Häuser', wert: `höchstens ${de(tMax)} m`, herkunft: art === 'realistisch' ? { ...MODELL, quelle: `${MODELL.quelle}: Gebäudebreite 12 m, Spanne 10 bis 15 m` }
+      : { art: 'annahme', quelle: 'Annahme: tiefe Häuser mit innenliegendem Kern; ob die Wohnungen genug Licht bekommen, zeigt erst der Grundriss' } },
+    { titel: 'Grundriss der Häuser', wert: `Rechtecke, längs oder quer zu den Grundstücksgrenzen; höchstens ${de(a.haeuser)} Häuser${recht.gebaeudelaenge ? '' : `, je höchstens ${de(lMax)} m lang`}, keines kleiner als rund ${de(a.mindestLaenge)} × ${de(a.mindestTiefe)} m`, herkunft: { art: 'annahme', quelle: 'Annahme der Volumenstudie' } },
+    { titel: 'Hauptnutzfläche', wert: `${de(a.hnfFaktor * 100)} % der Fläche innerhalb der Aussenwand`, herkunft: { art: 'annahme', quelle: 'Annahme von Julian, wie in CALC; in vier Studienaufträgen in Kloten 74 bis 77 % der Geschossfläche' } },
+  ];
+  if (n < nNachHoehe) annahmen.unshift({ titel: 'Vollgeschosse', wert: `${n} statt ${nNachHoehe}: mit mehr Geschossen braucht schon das kleinste Haus mehr, als die Ziffer zulässt`, herkunft: { art: 'berechnet', quelle: 'berechnet aus Ziffer und Grundstücksfläche' } });
+  else if (!recht.vollgeschosse) annahmen.unshift({ titel: 'Vollgeschosse', wert: `${n}, so viele passen in ${de(recht.hoehe!.wert, 1)} m ${recht.hoehe!.name}`, herkunft: { art: 'annahme', quelle: 'Annahme: die Bauordnung legt keine Zahl fest' } });
+  if (recht.grundabstandGross) annahmen.push({ titel: 'Hauptwohnseite', wert: 'die Längsseite, die mehr nach Süden schaut', herkunft: { art: 'annahme', quelle: `Annahme; die Bauordnung: «${recht.hauptseite ?? 'vor der Hauptwohnseite'}»` } });
+  if (bonus.text) annahmen.push({ titel: `Bonus auf die ${dichte}`, wert: bonus.text, herkunft: recht.bonus!.herkunft });
+  if (ohneUg) annahmen.push({ titel: 'Ausnützungsziffer', wert: `${de(ohneUg.wert * 100)} % statt ${de(ziffer.wert * 100)} %: ohne anrechenbares Untergeschoss`, herkunft: ohneUg.herkunft });
+
+  const pruefen: string[] = [];
+  if (mitUnten) pruefen.push(recht.fassung === 'alt'
+    ? 'Das Untergeschoss mit Wohnräumen setzt voraus, dass das Gelände es belichtet und es mehrheitlich im gewachsenen Boden liegt; sonst zählt es als Vollgeschoss.'
+    : 'Das Untergeschoss mit Wohnräumen setzt voraus, dass das Gelände es belichtet; es darf im Mittel höchstens 2.5 m über das massgebende Terrain ragen (§ 275 Abs. 3 PBG).');
+  if (attiken) pruefen.push(`Das Attikageschoss springt an den Längsseiten um ${recht.attikaRuecksprung.wert === 1 ? 'seine ganze' : 'seine halbe'} Höhe zurück (${recht.attikaRuecksprung.herkunft.quelle}); an den Schmalseiten steht es bündig.`);
+  if (haeuser.length > 1) {
+    pruefen.push('Zwischen den Häusern ist die Summe beider Grenzabstände frei gehalten (§ 271 PBG), vor einer Hauptwohnseite mit dem grossen Grundabstand.');
+    pruefen.push('Gezeigt ist das Baufeld mit den Grundabständen; jedes Haus hält dazu die Zuschläge ein, die für seine eigenen Fassaden gelten (Mehrlänge, Hauptwohnseite, Höhe).');
+  }
+  if (hoehe > 12) pruefen.push('Über 12 m Höhe wächst der kantonale Mindestabstand rückwärtig und, hinter den ersten 20 m ab der Bauflucht, auch seitlich um die Mehrhöhe (§ 270 Abs. 2 PBG): eingerechnet für das ganze Haus, auch zwischen den Häusern.');
+  if (recht.fassung === 'alt' && feld.grenze.some(g => g.baulinie)) pruefen.push('Vor der Harmonisierung begrenzt der Abstand der Verkehrsbaulinien die Gebäudehöhe an der Strasse (Baulinienabstand mal 10/9 in den ersten 15 m, §§ 278 und 279 PBG in der Fassung bis 28. Februar 2017), wo die Bauordnung es nicht ausschliesst: nicht eingerechnet.');
+  const hang = lage.gelaende.length ? Math.max(...lage.gelaende.map(g => g.hoehe)) - Math.min(...lage.gelaende.map(g => g.hoehe)) : null;
+  if (hang != null && hang >= 2) pruefen.push(`Das Gelände fällt über das Grundstück um ${de(hang, 1)} m: die Höhe der Fassade wird talseitig gemessen, die Studie rechnet mit ebenem Boden.`);
+  if (recht.freiflaeche) pruefen.push(`${recht.freiflaeche.name} mindestens ${de(recht.freiflaeche.wert * 100)} %: überbaut sind ${de((grundflaeche / F) * 100)} % des Grundstücks; Zufahrten und Plätze sind nicht gezeichnet.`);
+
+  return {
+    art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', satz,
+    parzellen: parzellen.map(p => p.nummer), grundstueckM2: F, baufeld: feld, koerper, vollgeschosse: n,
+    ziffer: { art: ziffer.art, flaeche: Fz, zulaessig, erreicht, bonus: bonus.wert, bonusText: bonus.text },
+    begrenzt, gf, innen, innenFrei, hnf: innen * a.hnfFaktor, volumen, grundflaeche, annahmen, pruefen,
+  };
+}

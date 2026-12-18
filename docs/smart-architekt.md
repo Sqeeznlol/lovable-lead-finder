@@ -1,0 +1,408 @@
+# Smart-Architekt: die Volumenstudie in Aurora
+
+Stand 18. Dezember 2026. Der Plan, was gebaut ist, was jede Zahl stützt und
+was als Nächstes kommt. Auftrag von Julian vom 18. Dezember: für jede
+Parzelle im Kanton Zürich eine Machbarkeitsstudie, «wie sie ein ganzes
+Architektenteam macht», in Metern und aus Regeln gerechnet, jede Zahl mit
+Herkunft.
+
+Unter jeder Studie steht: «Volumenstudie, ersetzt kein Baugesuch.
+Grundlagen: …»
+
+## Die vier Stufen
+
+| Stufe | Was sie liefert | Stand |
+|---|---|---|
+| 1 Baurecht | je Zone jedes Mass der Hülle mit Erlass, Artikel und Seite | gebaut für Kloten, Bülach, Maur |
+| 2 Volumen | Baufeld, Häuser, Geschosse als Körper, zwei Varianten, gemeinsames Projekt mit Nachbarn | gebaut |
+| 3 Grundriss | Erschliessung, Wohnungsmix, Tiefgarage, Flächen nach SIA 416 | Grundlagen gelesen, nicht gebaut |
+| 4 Darstellung | 3D in der Karte, IFC, glTF, PDF | Werkzeuge geprüft, Häuserverzeichnis repariert, sonst nicht gebaut |
+
+Fertig ist eine Stufe erst, wenn Tests und Bau grün sind, sie auf der Seite
+und auf dem iPhone geprüft ist, «Was ist live» und «Reiter prüfen» grün sind
+und `CLAUDE.md` die neuen Regeln kennt.
+
+## Datenfluss
+
+```
+Adresse oder Parzelle
+   │
+   ▼
+Lage (Browser ← Kanton Zürich, WFS)            src/lib/architekt/lage-daten.ts, lage.ts
+   Parzelle, Nachbarn, Bodenbedeckung, Baulinien, Gewässerraum,
+   Wald- und Gewässerlinien, Festlegungen; Gelände ← Bund
+   │
+   ▼
+Zone (Browser ← Zonenplan des Kantons)         src/lib/architekt/studie-daten.ts
+   alle Zonenflächen an der Parzelle mit ihrem Anteil; gerechnet wird
+   die Bauzone mit dem grössten Anteil, auf ihrem Teil der Fläche
+   │
+   ▼
+Baurecht (rechnet nur)                         src/lib/architekt/baurecht.ts, src/lib/bzo.ts
+   Bauordnung, wo gelesen; sonst Zonenplan und kantonales Recht
+   │
+   ▼
+Baufeld (rechnet nur)                          src/lib/architekt/baufeld.ts, geometrie.ts
+   Grundstück ohne Baulinienbereich, Strassenabstand, Grenzabstände,
+   Gewässerraum, Wald
+   │
+   ▼
+Volumen (rechnet nur)                          src/lib/architekt/volumen.ts
+   Häuser als Rechtecke im Baufeld, Geschosse als Körper
+   │
+   ▼
+Studie                                         src/lib/architekt/studie.ts
+   Oberfläche `?studie=<EGRID oder E,N>`       src/components/architekt/
+```
+
+### Was im Browser läuft und was auf dem Runner
+
+- **Im Browser: alles, was die Studie zeigt.** Der Kanton liefert die
+  Geometrie direkt (`https://maps.zh.ch/wfs/OGDZHWFS`, Abruf von fremden
+  Seiten erlaubt, in LV95 auf Millimeter). Ein Abruf der Lage sind 13
+  Abfragen, 12 davon nebeneinander: gemessen 0.7 bis 2.7 Sekunden. Die
+  Rechnung dauert 0.2 bis 1.5 Sekunden.
+- **Die Datenbank wird für die Studie nicht gefragt.** Sie läuft auf der
+  kleinsten Instanz; `machbarkeit_grundlage` (ein Abstand rundum, gerechnet
+  in der Datenbank) braucht der Smart-Architekt nicht.
+- **Auf dem Runner: nur das IFC** (Stufe 4), siehe unten.
+- **In die Datenbank kommt vorerst nichts.** Eine Studie entsteht bei jedem
+  Öffnen neu aus den amtlichen Daten des Tages. Soll sie gespeichert werden
+  (an einer Kalkulation, für das IFC), dann als Ergebnis in einer Zeile:
+  Polygone je Geschoss, Höhen, Zahlen. Keine Modelle in Spalten.
+
+### Dienste (alle am 18. Dezember 2026 abgefragt)
+
+| Was | Dienst und Ebene |
+|---|---|
+| Liegenschaften | Kanton, `ms:ogd-0404_arv_basis_avzh_liegenschaften_f` |
+| Bodenbedeckung (Gebäude, Strasse, Trottoir, Gewässer, Wald) | `ms:ogd-0401_arv_basis_avzh_bodenbedeckung_f` |
+| unterirdische Gebäude | `ms:ogd-0402_arv_basis_avzh_einzelobjekte_f` |
+| Baulinien, kommunal und kantonal | `ms:ogd-0158_arv_basis_abstandslinie_baulinie_l` |
+| Waldgrenzen, Wald- und Gewässerabstandslinien | `ms:ogd-0150…`, `ms:ogd-0152…`, `ms:ogd-0153…` |
+| Gewässerraum | `ms:ogd-0185_arv_basis_gewaesserraum_f` |
+| überlagernde Festlegungen, Quartierpläne | `ms:ogd-0155…_flaeche_f` (auch `_proj_f`), `ms:ogd-0021…` |
+| Zonen | `ms:ogd-0156_arv_basis_np_gn_zonenflaeche_f` |
+| Gelände an den Ecken | Bund, `api3.geo.admin.ch/rest/services/profile.json` mit `only_requested_points=true` |
+
+Alles im Umkreis von 40 m kommt mit einem Filter `DWithin` um den Umriss.
+Lange Umrisse gehen als POST (der Kanton lehnt Adressen ab 8'151 Zeichen
+ab). Fällt eine Nebenabfrage aus, rechnet die Studie weiter und sagt in
+einem Satz, was fehlt.
+
+## Stufe 1: Baurecht
+
+### Drei Quellen, in dieser Reihenfolge
+
+1. **Bauordnung der Gemeinde** (`src/lib/bzo.ts`, Feld `huelle`): Abstände,
+   Mehrlängenzuschlag, Gebäudelänge, mit Artikel und Seite. Nur was im
+   rechtskräftigen Erlass gelesen ist. Welche Fassung gilt, sagt der
+   ÖREB-Kataster, nicht die Webseite der Gemeinde.
+2. **Zonenplan des Kantons**: Ziffern, Geschosse, Höhen.
+3. **Kantonales Recht**, wo die Bauordnung schweigt, mit Paragraph.
+
+Was nicht gelesen ist, heisst «nicht eingelesen»: dann rechnet die Studie
+mit dem kantonalen Mindestabstand von 3.5 m (§ 270 PBG), ohne grossen
+Grundabstand, Mehrlängenzuschlag und Gebäudelänge, und sagt, dass das
+Baufeld damit eher zu gross ist.
+
+### Alte oder neue Fassung des kantonalen Rechts
+
+Der Kanton hat die Baubegriffe am 1. März 2017 harmonisiert. Bis eine
+Gemeinde ihre Bauordnung angepasst hat, gelten für sie 32 Paragraphen des
+PBG, 22 der ABV und 2 der BBV II in der Fassung bis 28. Februar 2017 weiter
+(Übergangsbestimmung zur Änderung vom 14. September 2015; Frist seit dem
+1. August 2026: 29. Februar 2028). Den Stand je Gemeinde führt der Kanton
+im Dienst `wms.zh.ch/AreIVHBZH`.
+
+| Gemeinde | Stand laut Kanton | gilt |
+|---|---|---|
+| Kloten | «harmonisierte Bauordnung nach IVHB vorgeprüft» | alte Fassung |
+| Bülach | «Keine harmonisierte Bauordnung nach IVHB» | alte Fassung |
+| Maur | «in Kraft», seit 11. Januar 2025 | neue Fassung |
+
+Das ändert in der Studie: wie die Höhe heisst und gemessen wird (Gebäudehöhe
+ab gewachsenem Boden oder Fassadenhöhe ab massgebendem Terrain), und wie
+weit das Attikageschoss an den Traufseiten zurückspringt (alt: um seine
+ganze Höhe, Dachprofil unter 45°; neu: um die halbe Höhe, § 275 Abs. 4 PBG).
+Die Regel für Dach-, Attika- und Untergeschosse steht alt in § 255 Abs. 2,
+neu in Abs. 3.
+
+### Was aus dem kantonalen Recht gerechnet wird
+
+| Thema | Regel | Fundstelle |
+|---|---|---|
+| Grenzabstand | Grundabstand, dann Mehrlänge, dann Mehrhöhe; rechtwinklig zur Fassade und radial über die Ecken | § 260 PBG, §§ 21 bis 26 ABV |
+| Mindestabstand | 3.5 m; ab 12 m Höhe hinten und rückwärtig mehr, höchstens 16.5 m | § 270 PBG |
+| Strasse ohne Baulinie | 6 m zu Strassen und Plätzen, 3.5 m zu Wegen | § 265 PBG |
+| Verkehrsbaulinie | tritt an die Stelle des Strassenabstands | §§ 96 bis 100, 264 PBG |
+| Gebäudeabstand | Summe der beiden Grenzabstände | § 271 PBG |
+| Wald | Waldabstandslinie des Zonenplans; fehlt sie, 30 m als Annahme | §§ 66, 262 PBG |
+| Gewässer | festgelegter Gewässerraum ist gesperrt | Art. 41c GSchV |
+| Ausnützung | Fläche innerhalb der Aussenwand in den Vollgeschossen; Dach-, Attika- und Untergeschoss nur über der Fläche eines mittleren Vollgeschosses | § 255 PBG |
+| Baumasse | ganzes Volumen über Boden, Dach inbegriffen | § 258 PBG |
+
+Der ganze Wortlaut mit Seiten liegt nicht im Repository; gelesen sind PBG
+(LS 700.1), ABV (700.2), BBV I und II in der geltenden Fassung samt den
+Anhängen mit der alten.
+
+### Die drei Bauordnungen
+
+Jede ist ganz gelesen und von einem zweiten Leser Angabe für Angabe
+gegengeprüft (Kloten 194, Bülach 162, Maur 77 Angaben; kein Zahlenfehler
+bei Abständen, Längen und Höhen).
+
+| | Kloten | Bülach | Maur |
+|---|---|---|---|
+| Dokument | 5484, 19 Seiten | 6576, 42 Seiten | 7860, 17 Seiten |
+| sha256 des PDF | `24285e8b…3730107` | `47e51ba3…6fb9f63` | `6b891bfa…0240810` |
+| Grundabstand | einer: 5 m (L2 4.5 m), Art. 19 lit. h | klein 4 oder 5 m, gross 8 oder 10 m, Ziff. 4.1.1, 5.1.1 | klein 4 oder 6 m, gross 8 oder 10 m, Art. 13, 15 |
+| grosser gilt | – | vor der längeren, am meisten nach Süden gerichteten Seite (Ziff. 11.2) | Hauptwohnseite im Sektor Südost bis Südwest (Art. 29) |
+| Mehrlänge | ein Drittel über 12 m (WG3 bis WG5: 14 m), Grenzabstand höchstens 10 m (L2 9 m), Art. 54 | ein Viertel über 25 m, höchstens 5 m, erst ab 10.5 m Höhe (über 13.5 m: ab 20 m), Ziff. 11.1 | ein Drittel über 18 m, höchstens 6 m, Art. 32 |
+| an der Strasse | 3.5 m bis 14 m Bautiefe in W3 bis W5, WG3 bis WG5, Art. 56 | – | 6 m zu Strassen, 3.5 m zu Wegen und Plätzen, Art. 28 |
+| Gebäudelänge | kein Höchstmass | 20 bis 60 m | 25 bis 45 m |
+| Nichtbauzone | 3.5 m ab Zonengrenze, Art. 57 | 3.5 m, Ziff. 11.12 | nicht geregelt |
+| unterirdisch | nicht geregelt | 2.5 m zur Strasse, Ziff. 11.10 | 1 m zur Grenze, 2 m zur Strasse, Art. 31, 28 |
+| Abstellplätze | Parkplatzreglement, nicht eingelesen | nicht ausgewertet | 1 je 80 m², mindestens 1 je Wohnung, Art. 41 |
+
+## Stufe 2: Volumen
+
+### Baufeld
+
+Jede Strecke der Grenze bekommt ihren eigenen Abstand. Ob sie an einer
+Strasse liegt, sagt die Bodenbedeckung einen halben Meter davor: die
+Liegenschaft selbst trägt keine Art. Je Nachbarparzelle entscheidet die
+Mehrheit ihrer Länge: eine Strassenparzelle ist als Ganzes Strasse, auch wo
+vor der Grenze Rabatte liegt (sonst zerfiel die Front in Strasse und
+Nachbar im Wechsel). Fehlt die Bodenbedeckung, rechnet die Studie kein
+Haus. Der Abstand ist ein Streifen mit runden
+Enden um die Strecke (die kürzeste Entfernung); das Baufeld ist das
+Grundstück ohne diese Streifen. Ein Versatz der Kanten nach innen wäre an
+einspringenden Ecken falsch.
+
+Eine Verkehrsbaulinie gilt für eine Strassenstrecke, wenn sie neben ihr
+herläuft (höchstens 60° dazu) und auf dem Grundstück oder davor im
+Strassenraum liegt. Wo sie endet, gelten wieder die 6 m zur Strasse; die
+Baulinie der Hauptstrasse gilt nicht für die Querstrasse. Linien, die an
+der Strassenecke aneinanderstossen, werden zu einer, damit das Eckstück
+vor beiden gesperrt ist. Die Baulinie der anderen
+Strassenseite läuft auch nebenher und gilt nicht: am 18. Dezember sperrte
+sie an der Dietlikerstrasse 50 drei Viertel der Parzelle, bis das Bild es
+zeigte. Die Strassenseite einer Baulinie wird an der Bodenbedeckung
+gemessen; die Angabe «Wirkseite» des Kantons nennt dieselbe Seite (an 18
+von 18 messbaren Linien).
+
+Abgezogen wird der Reihe nach, mit Nachweis in m²: vor der Baulinie,
+Strassenabstand, Gewässerraum, Wald und Gewässer, Wald- und
+Gewässerabstandslinie, Grenzabstand.
+
+- Ist kein Gewässerraum festgelegt, geht der Uferstreifen der
+  Übergangsbestimmungen zur Gewässerschutzverordnung ab (8 m plus Breite der
+  Gerinnesohle, über 12 m Breite 20 m), als Annahme: die Breite ist aus der
+  Bodenbedeckung geschätzt.
+- Auf welcher Seite einer Wald- oder Gewässerabstandslinie nicht gebaut
+  wird, misst die Studie am Abstand zum Wald oder Gewässer; gesperrt ist nur
+  der Raum bis dorthin (die Linie des anderen Ufers reicht nicht über den
+  Bach).
+- Über 12 m Höhe wächst der kantonale Mindestabstand rückwärtig immer,
+  seitlich erst hinter 20 m ab der Bauflucht (§ 270 Abs. 2 PBG).
+- Der Umriss wird für die Rechnung auf 2 cm ausgedünnt (der Kanton liefert
+  Bögen als Sehnen von rund einem Meter), und der Schnitt wird je Satz von
+  Abständen einmal gerechnet: grosse Fälle brauchen 3 statt 20 Sekunden.
+
+### Häuser setzen
+
+Gesetzt werden Rechtecke, längs oder quer zu den Grundstücksgrenzen. Für
+jede Richtung, Länge und Tiefe wird das Baufeld neu gerechnet (längere
+Fassaden brauchen wegen des Mehrlängenzuschlags mehr Abstand) und das
+grösste Rechteck darin gesucht. Reicht ein Haus für die Ziffer nicht, wird
+sie auch auf zwei und drei Häuser verteilt versucht, im Abstand der Summe
+beider Grenzabstände (vor einer Hauptwohnseite mit dem grossen
+Grundabstand, über 12 m Höhe mit der Mehrhöhe).
+
+Über die Ziffer hinaus wird nie gebaut: braucht schon das kleinste Haus
+(rund 10 × 9 m) mit allen Geschossen mehr, als die Ziffer hergibt, baut die
+Studie ein Geschoss weniger und sagt es. Erreicht sie die Ziffer nicht,
+heisst der Satz «mehr bringt die Studie mit (höchstens drei) rechteckigen
+Häusern zwischen den Abständen nicht unter», nicht «mehr hat keinen
+Platz»: ein Entwurf findet mehr. Bei mehreren Häusern zeigt die Studie das
+Baufeld mit den Grundabständen, in dem alle liegen.
+
+| Variante | Tiefe der Häuser | Geschosse |
+|---|---|---|
+| realistisch | bis 15 m (Modell des Kantons: 12 m, Spanne 10 bis 15 m) | Vollgeschosse, Attika |
+| maximal | bis 22 m | dazu ein Untergeschoss mit Wohnräumen, wo die Zone eines zulässt |
+
+Ein gemeinsames Projekt mit Nachbarn ist dieselbe Rechnung auf dem
+zusammengelegten Grundstück.
+
+### Annahmen (jede steht in der Studie als Annahme)
+
+| Annahme | Wert | Quelle |
+|---|---|---|
+| Geschosshöhe | 3.0 m | Modell des Kantons: Wohnen 2.70 bis 3.30 m |
+| Aussenwand | 0.4 m | Modell des Kantons, Kap. 6.3 |
+| Hauptnutzfläche | 77 % der Fläche innerhalb der Aussenwand | Julian, wie in CALC; die vier Studienaufträge nennen 74 bis 77 % der Geschossfläche |
+| Hauptwohnseite | die Längsseite, die mehr nach Süden schaut | Annahme zur Regel der Bauordnung |
+| Vollgeschosse, wo die Bauordnung keine Zahl nennt | so viele in die Höhe passen | Annahme (Bülach) |
+
+Quelle: «Modell zur Berechnung der maximal zulässigen Geschossfläche»,
+Amt für Raumentwicklung des Kantons Zürich, 22. Dezember 2021. Es prüft
+selbst keine Abstände, Längen oder Baulinien.
+
+Julians Praxisformel rechnet CALC weiter. Die Studie ersetzt sie nicht; sie
+zeigt daneben, was zwischen den Abständen Platz hat.
+
+## Prüffälle
+
+Lage vom 18. Dezember 2026, als Testdateien in
+`src/lib/architekt/__tests__/faelle/` (nur amtliche Geometrie, keine Namen).
+Das Baufeld ist das des gesetzten Hauses (mit seinem Mehrlängenzuschlag);
+die letzte Zahl je Variante ist die Hauptnutzfläche.
+
+| Fall | Grundstück | Baufeld | realistisch | maximal | Vergleich |
+|---|---|---|---|---|---|
+| Neubrunnenstrasse 15, Kloten, W4 | 1'888 m² | 857 m² | ein Haus 37.4 × 15 m, 4 Vollgeschosse und Attika, Ausnützung ausgeschöpft, 1'830 m² Hauptnutzfläche | 2'230 m² | Tim 2'100 m²; Formel 1'695 m² |
+| Dietlikerstrasse 50, Kloten, W4 | 834 m² | 312 m² | 13.1 × 9.2 m, 45 % der Ausnützung, 316 m² | 395 m² | allein zu klein |
+| Dietlikerstrasse 52, Kloten, W4 | 739 m² | 285 m² | 12.6 × 10.5 m, 57 %, 389 m² | 478 m² | allein zu klein |
+| Dietlikerstrasse 50 und 52 zusammen | 1'573 m² | 613 m² | 24 × 15 m, 76 %, 1'161 m² | 23.8 × 17.8 m, 90 %, 1'700 m² | vier Studienaufträge: 1'895 bis 2'058 m², 107 bis 110 % |
+| Alte Winterthurerstrasse 5, Bülach, WG 3.0A | 538 m² | 123 m² | 10.9 × 9.6 m, 3 Geschosse, 58 % der Baumasse, 205 m² | wie realistisch | Baumasse ohne Vollgeschosse |
+| Kehlhofstrasse 22, Maur, WG2/45 | 1'127 m² | 451 m² | 18.6 × 14.9 m, 2 Vollgeschosse und Attika, Ausnützung ausgeschöpft, 537 m² | 740 m² | neue Fassung, Gewässerraum 5 m² |
+
+Die amtlichen Flächen weichen von den im Auftrag genannten um 1 m² ab:
+Dietlikerstrasse 50 hat 834 m² (genannt 833), Neubrunnenstrasse 15 hat
+1'888 m² (genannt 1'889).
+
+### Wo die Studie heute zu wenig findet
+
+An der Dietlikerstrasse 50 und 52 erreichen die vier Studienaufträge die
+volle Ausnützung; die Studie findet realistisch 76 % und im Höchstfall
+90 %. Gründe, soweit gesehen:
+
+- Sie setzt Rechtecke. Architekten gliedern den Baukörper (Mehrlänge wird
+  je Fassadenteil gerechnet, § 24 ABV) und folgen der gebogenen Baulinie.
+- Der Mehrlängenzuschlag ist radial gerechnet und für jede Grenze, der die
+  Fassade zugewandt ist; er fällt über die Gebäudeecken aber ausser Ansatz
+  (§ 23 Abs. 2 ABV). Das Baufeld ist damit auf der sicheren Seite.
+- Die Studienaufträge haben zwei Untergeschosse; das Gelände fällt dort um
+  5 m.
+
+Der Test `volumen.test.ts` hält diese Zahlen fest, damit eine bessere Suche
+messbar wird.
+
+### Gegenprüfung vom 18. Dezember 2026
+
+Vier Leser haben die Rechnung in vier Richtungen angegriffen (Recht,
+Geometrie, Volumen, Abruf), jeden Befund an einem erfundenen oder echten
+Grundstück nachgestellt und erst dann gezählt. Rund vierzig Befunde, unter
+anderem: die Baulinie wurde entlang der ganzen Strassenfront vererbt; die
+Waldabstandslinie (30 m vor dem Wald) wurde nie eingerechnet; das kleinste
+Haus wurde über die Ziffer hinaus gebaut (110 bis 126 %); zwischen zwei
+Häusern fehlte der grosse Grundabstand; die Zone wurde an einem Punkt
+gelesen (Maur, Parzelle 2982: ganz Kernzone, gelesen «Zone für öffentliche
+Bauten»). Je Fehler steht ein Test in `gegenpruefung.test.ts`, mit Zahlen,
+die von Hand nachgerechnet sind.
+
+Offen geblieben und in der Studie nicht gerechnet:
+
+- Baulinien in Revision (Ebene `…baulinie_proj_l`, 152 Linien im Kanton,
+  82 neue und 70 Aufhebungen) nennt die Studie, wenn eine im Umkreis
+  liegt; gerechnet wird mit den geltenden.
+- Eingedolte Gewässer (Einzelobjekte) werden nicht genannt.
+- Liegt die Parzelle in mehreren Zonen, ist das Baufeld an der Zonengrenze
+  nicht geschnitten; die Zone dazugenommener Nachbarn ist nicht geprüft.
+- Unter einer Gesamthöhe baut die Studie kein Attika, statt ein
+  Vollgeschoss weniger und ein Attika zu versuchen.
+
+## Stufe 3: Grundriss (nicht gebaut)
+
+Gelesen und bereit:
+
+- **SIA 416** aus freien Quellen: Geschossfläche, Nutzfläche, Verkehrsfläche,
+  Konstruktionsfläche. Hauptnutzfläche zu Geschossfläche über Boden: rund
+  0.75, Spanne 0.70 bis 0.80 (Wüest Partner 2024); Gegenprobe für jeden
+  Grundriss.
+- **Wohnungsgrössen je Gemeinde und Zimmerzahl** aus dem Gebäuderegister
+  (Neubauten ab 2010, Median): Kloten 2 Zimmer 63, 3 Zimmer 90, 4 Zimmer
+  112, 5 Zimmer 141 m²; Bülach 63, 92, 117, 132; Maur 66, 94, 120, 153. Das
+  Register zählt keine halben Zimmer. Für alle 160 Gemeinden rechenbar,
+  noch nicht als Datei im Repository.
+- **Abstellplätze**: Wegleitung der Baudirektion (Oktober 1997): 1 Platz je
+  80 m² oder je Wohnung, Besucher 10 %, Reduktion nach ÖV-Güteklasse A bis D
+  auf 40, 55, 70, 85 %. Güteklasse beim Bund abfragbar (Kloten B, Bülach B,
+  Maur C an den Prüfpunkten). Tiefgarage: 26 bis 30 m² je Platz mit
+  Erschliessung und Rampe (BWO/Metron 2019). Zuerst gilt die Regel der
+  Gemeinde: Maur ist gelesen, Kloten hat ein eigenes Reglement.
+- **Hindernisfrei, Lift, Raumhöhe, Belichtung**: §§ 239 a ff., 301 bis 305
+  PBG, § 40 BBV I.
+
+## Stufe 4: Darstellung (nicht gebaut, Werkzeuge geprüft)
+
+- **Karte und PDF entstehen im Browser aus den Daten der Studie**, ohne
+  Ablage und ohne Runner. Cesium zeichnet die Geschosse als Körper mit
+  festen Höhen über Meer (im Modell des Bundes ohne Umrechnung). Umriss und
+  Volumen müssen durch dieselbe Umrechnung: die Näherung in
+  `koordinaten.ts` liegt in Zürich 0.3 bis 0.5 m neben der des Bundes.
+- **IFC mit IfcOpenShell in Python** (0.9.0, LGPL-3.0-or-later; es wird nur
+  ausgeführt, nicht weitergegeben). Geprüft: gültiges IFC4 mit
+  Georeferenz in LV95 in 0.6 Sekunden, 37 kB; GLB mit dem eingebauten
+  Serializer in 0.06 Sekunden. IfcConvert, Blender und Bonsai braucht es
+  dafür nicht.
+- **Wo der Lauf läuft: zuerst als Vercel-Funktion in Python prüfen.** Die
+  Grenze für Python ist dort 500 MB, gemessen sind 264 MB. Dann käme das IFC
+  in rund einer Sekunde, ohne Schlüssel für GitHub, ohne Ablage. Geht das
+  nicht: Runner von GitHub, ausgelöst über eine Funktion bei Vercel mit
+  `workflow_dispatch` (20 bis 60 Sekunden, gemessen an «CALC anlegen»),
+  Ablage in einem privaten Bucket von Supabase Storage. Nicht per Push
+  auslösen, nicht als Artefakt ablegen: das Repository ist öffentlich.
+- **Ein GLB in Cesium** braucht `forwardAxis: Axis.X` und die
+  Meridiankonvergenz (0.80°), sonst steht das Haus quer oder 15 cm bis 1.4 m
+  daneben.
+- **Bilder im PDF** nur aus Daten des Bundes («© swisstopo») und des
+  Kantons; die Fotokacheln von Google dürfen nicht in ein PDF.
+
+### Das Häuserverzeichnis
+
+Die Nachbarhäuser kommen aus swissBUILDINGS3D. Der Ablauf «3D-Gebäude» war
+seit dem 30. November rot: der Bund hat auf die Fassung 20261116 mit zwei
+Unterverzeichnissen umgestellt. Das Werkzeug ist angepasst, das Zürcher
+Verzeichnis neu gebaut (66'707 Hauskacheln). Im Prüfbrowser mit Cesium
+gemessen: in Kloten tragen jetzt 606 von 638 Gebäudeteilen eine
+Gebäudenummer und 621 eine Höhe (vorher keine).
+
+## Lizenzen und Nutzungsbedingungen
+
+| Was | Lizenz | Folge |
+|---|---|---|
+| polygon-clipping 0.15.7 | MIT | im Programmteil der Studie |
+| IfcOpenShell | LGPL-3.0-or-later | nur ausführen; das eigene Skript bleibt eigen |
+| web-ifc | MPL-2.0 | nur Ausweichweg; bräuchte einen Hinweis im Browser |
+| CesiumJS | Apache-2.0 | schon ausgeliefert |
+| swisstopo (Gelände, Häuser, Luftbild) | offene Daten seit 1. März 2021 | Quellenangabe «© swisstopo» ist Pflicht |
+| Kanton Zürich (WFS «OGD ZH») | `Fees: none`, `AccessConstraints: none` | Quelle nennen |
+| Google Photorealistic 3D Tiles | eigene Körper darüber erlaubt | kein Bild davon ins PDF |
+
+## Was als Nächstes kommt
+
+1. Die Studie in der 3D-Karte zeigen (Stufe 4, erster Teil) und ein eigenes
+   PDF statt des Drucks.
+2. Die Suche verbessern, gemessen an der Dietlikerstrasse: gegliederte
+   Baukörper, Mehrlänge nur rechtwinklig zur Fassade.
+3. Stufe 3: Erschliessung, Wohnungsmix, Tiefgarage; die Flächen gehen als
+   Projektzahlen an CALC (`hand.projektHnf`), ohne Julians Formel zu ändern.
+4. Gemeinde um Gemeinde die Abstände einlesen. Dafür braucht es
+   Aurora-Wissen (`public/gemeinde-wissen-zh.json` mit den Dokumenten aller
+   160 Gemeinden): am 18. Dezember lag es in keinem Zweig auf GitHub.
+5. IFC: zuerst die Vercel-Funktion prüfen.
+
+## Nicht nachgesehen
+
+- Rechtsprechung zur Abgrenzung von Strasse und Weg (§ 265 PBG) und zum
+  Attika im alten Recht; die Sicherheitszonen des Flughafens in Kloten;
+  Parkplatzreglemente von Kloten und Bülach; SIA 500, VSS-Normen.
+- Ob der Dienst des Kantons einem Runner von GitHub antwortet (am
+  15. November nicht).
+- Wald, Wald- und Gewässerabstandslinien kommen in keinem der fünf
+  Prüffälle vor: dieser Teil ist nur an erfundenen Grundstücken geprüft.
+- Abstand zur Grenze einer Nichtbauzone: die Zonengrenzen der Nachbarn
+  holt die Studie noch nicht; sie sagt es.

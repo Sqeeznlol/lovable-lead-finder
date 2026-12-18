@@ -59,7 +59,7 @@ describe('Bauordnungen', () => {
       expect(b.gelesen, schluessel).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       // Zürcher Bauordnungen kommen aus dem ÖREB-Kataster: dort steht, welche Fassung gilt.
       if (b.kanton === 'ZH') expect(b.url, schluessel).toMatch(/^https:\/\/oerebdocs\.zh\.ch\/getDoc\?docid=\d+$/);
-      expect(b.artikel.grundmasse, schluessel).toMatch(/^Art\. \d+/);
+      expect(b.artikel.grundmasse, schluessel).toMatch(/^(Art|Ziff)\. \d+/);
       for (const z of Object.values(b.zonen)) {
         if (z.familie > 0) expect(b.artikel.familie && b.familieBedingung, schluessel).toBeTruthy();
         if (z.areal > 0) expect(b.artikel.areal && bzoArealMin(b, z), schluessel).toBeTruthy();
@@ -113,14 +113,15 @@ describe('Bauordnungen', () => {
     expect(o.boni).toEqual([expect.objectContaining({ titel: 'Arealüberbauung', stand: 'nicht', bedingung: "ab 5'000 m² Arealfläche" })]);
     expect(o.abweichungen).toEqual([]);
     // Beides steht da (Julian, 10. Dezember: «beides machen»): CALC mit 3.2 m Geschosshöhe, gerechnet, und das Modell
-    // des Kantons. 538 × 3 = 1 614 m³: Grundfläche 1 614 ÷ (3.3 × 3 + 0.29 × 3.3) = 148.4 m², davon 85 % je
-    // Vollgeschoss und 15 % Attika = 400.6 m²; mit 2.7 m und 65 % Attika 581.1 m² Geschossfläche.
+    // des Kantons. 538 × 3 = 1 614 m³. Kleinste Grundfläche: 1 614 ÷ (3.3 × 3 + 0.71 × 3.3) = 131.8 m², davon 85 % je
+    // Vollgeschoss und 65 % im Attika = 421.9 m². Grösste: 1 614 ÷ (2.7 × 3 + 0.29 × 2.7) = 181.7 m², davon 85 % je
+    // Vollgeschoss und 15 % im Attika = 490.6 m². So paart das Dokument (Kap. 9.1), nicht 0.29 mit beiden Attika-Anteilen.
     const k = bmzNachKanton(1614, 10.5);
     expect(k.vollgeschosse).toBe(3);
-    expect(k.von).toBeCloseTo(1614 / (3.3 * 3.29) * (0.85 * 3 + 0.15), 6);
-    expect(k.bis).toBeCloseTo(1614 / (2.7 * 3.29) * (0.85 * 3 + 0.65), 6);
-    expect(Math.round(k.von)).toBe(401);
-    expect(Math.round(k.bis)).toBe(581);
+    expect(k.von).toBeCloseTo(1614 / (3.3 * 3 + 0.71 * 3.3) * (0.85 * 3 + 0.65), 6);
+    expect(k.bis).toBeCloseTo(1614 / (2.7 * 3 + 0.29 * 2.7) * (0.85 * 3 + 0.15), 6);
+    expect(Math.round(k.von)).toBe(422);
+    expect(Math.round(k.bis)).toBe(491);
     expect(o.stufen.map(x => [x.titel, Math.round(x.hnf), x.bis != null ? Math.round(x.bis) : null, !!x.gerechnet])).toEqual([
       ['Baumasse ÷ Geschosshöhe', 388, null, true], ['Modell des Kantons', Math.round(k.von * 0.77), Math.round(k.bis * 0.77), false],
     ]);

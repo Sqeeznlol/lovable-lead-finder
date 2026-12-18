@@ -1,0 +1,408 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, ChevronDown, ExternalLink, Loader2, Printer } from 'lucide-react';
+import { Abschnitt, KNOPF, Leer, Reiter, Seite } from '@/components/rahmen';
+import { Lageplan } from '@/components/architekt/Lageplan';
+import { Schnitt } from '@/components/architekt/Schnitt';
+import { studieRechnen } from '@/components/architekt/rechnen';
+import { useUrlWert } from '@/hooks/use-url-wert';
+import { seiten } from '@/lib/architekt/baufeld';
+import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
+import { grundlageLaden, umkreisFuer, zielAus } from '@/lib/architekt/studie-daten';
+import type { Herkunft, Variante } from '@/lib/architekt/typen';
+import { drucken } from '@/lib/drucken';
+import { FENSTER } from '@/lib/fenster';
+import { BILD } from '@/lib/luftbild';
+import { m2, type Art } from '@/lib/machbarkeit';
+
+/**
+ * Die Studie zu einer Parzelle (Volumenstudie des Smart-Architekten): was
+ * zwischen Baulinien und Abständen Platz hat, als Lageplan, in zwei
+ * Varianten, mit der Fundstelle jedes Masses.
+ *
+ * Sie steht allein, wie eine offene Kalkulation: geöffnet über `?studie=`
+ * (EGRID oder Punkt), «Zurück» schliesst sie. Dazugenommene Nachbarn stehen
+ * in `?dazu=`, damit sich der Link mit dem gemeinsamen Projekt weitergeben
+ * lässt.
+ *
+ * Die Seite zeigt nur, was studie.ts rechnet; sie rechnet selbst nichts.
+ */
+const ART: Record<Art, string> = { amtlich: 'amtlich', berechnet: 'berechnet', annahme: 'Annahme' };
+const ETIKETT = 'text-[11px] uppercase tracking-wide text-muted-foreground';
+const TAFEL = 'rounded-[3px] border bg-card';
+const AUFKLAPPEN = 'flex min-h-11 cursor-pointer select-none list-none items-center justify-between gap-3 px-4 text-sm font-medium [&::-webkit-details-marker]:hidden';
+const PFEIL = <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />;
+
+const de = (n: number, stellen = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: stellen });
+const meter = (n: number) => `${de(n, 1)} m`;
+/** Die Art steht als Wort davor; nennt die Quelle sie schon selbst («Annahme: …»), nicht zweimal. */
+const herkunftText = (h: Herkunft) => (h.art === 'annahme' && /^Annahme\b/.test(h.quelle) ? h.quelle : `${ART[h.art]} · ${h.quelle}`);
+const aufzaehlen = (teile: string[]) => (teile.length <= 1 ? teile.join('') : `${teile.slice(0, -1).join(', ')} und ${teile[teile.length - 1]}`);
+const istVariante = (v: Volumenstudie['varianten'][number] | undefined): v is Variante => !!v && !('grund' in v);
+
+/** Eine Zahl mit ihrer Herkunft: Titel, Wert rechts, darunter grau, woher sie kommt. Ein langer Wert bricht unter den Titel. */
+function Zeile({ titel, wert, herkunft, children }: { titel: ReactNode; wert: ReactNode; herkunft?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-3 py-2 text-sm">
+      <dt className="min-w-0">{titel}</dt>
+      <dd className="ml-auto min-w-0 text-right font-medium tabular-nums">{wert}</dd>
+      {children && <dd className="basis-full py-0.5">{children}</dd>}
+      {herkunft && <dd className="basis-full text-xs text-muted-foreground">{herkunft}</dd>}
+    </div>
+  );
+}
+
+/** Ein dünner Balken für einen Anteil: er stützt die Zahl und ersetzt sie nicht (DESIGN.md, Auflistungen). */
+function Balken({ anteil }: { anteil: number }) {
+  return (
+    <span className="relative block h-1.5 w-full overflow-hidden rounded-[1px] bg-foreground/10" aria-hidden>
+      <span className="absolute inset-y-0 left-0 bg-foreground" style={{ width: `${Math.max(0, Math.min(1, anteil)) * 100}%` }} />
+    </span>
+  );
+}
+
+function Aufklappbar({ titel, zahl, children }: { titel: string; zahl?: number; children: ReactNode }) {
+  return (
+    <details className={`group ${TAFEL}`}>
+      <summary className={AUFKLAPPEN}>
+        <span>{titel}{zahl != null && <span className="ml-2 font-normal text-muted-foreground">{zahl}</span>}</span>
+        {PFEIL}
+      </summary>
+      <div className="border-t p-4">{children}</div>
+    </details>
+  );
+}
+
+/** Steht nach fünf Sekunden neben «Rechnet …»: bei einem grossen Grundstück ist die Seite nicht hängen geblieben. */
+const DAUERT = 'Ein grosses Grundstück braucht länger, bis eine halbe Minute.';
+
+type Stand = { schluessel: string; studie: Volumenstudie | null; fehler: string | null };
+
+export function Studie({ wert, onZurueck }: {
+  /** Der Wert aus der Adresse: eine EGRID oder ein Punkt «E,N» im Landesnetz. */
+  wert: string;
+  onZurueck: () => void;
+}) {
+  const ziel = useMemo(() => zielAus(wert), [wert]);
+  const [dazuWert, setDazuWert] = useUrlWert('dazu', '');
+  const dazu = useMemo(() => (dazuWert ?? '').split(',').map(x => x.trim()).filter(Boolean), [dazuWert]);
+  const [wahl, setWahl] = useState<Variante['art'] | null>(null);
+
+  const grundlage = useQuery({
+    queryKey: ['studie-grundlage', wert],
+    queryFn: ({ signal }) => grundlageLaden(ziel!, signal),
+    enabled: !!ziel, staleTime: 10 * 60 * 1000, retry: false,
+  });
+  const g = grundlage.data ?? null;
+  const zone = g?.zone ?? null;
+  const rechenbar = !!g && !!zone && zone.bauzone !== false;
+  // Reicht ein dazugenommener Nachbar über den geholten Umkreis hinaus, wird die Umgebung für das gemeinsame
+  // Grundstück weiter geholt: sonst fehlten an seinem fernen Ende Strassen und Baulinien.
+  const weit = useMemo(() => (g ? umkreisFuer(g.lage, dazu) : null), [g, dazu]);
+  const weiter = useQuery({
+    queryKey: ['studie-grundlage', wert, weit],
+    queryFn: ({ signal }) => grundlageLaden(ziel!, signal, weit!),
+    enabled: !!ziel && rechenbar && weit != null, staleTime: 10 * 60 * 1000, retry: false,
+  });
+  // Lässt sich die weitere Umgebung nicht holen, rechnet die Studie mit der engen und sagt, was fehlt (baufeld.ts).
+  const lageFuer = weit == null || weiter.isError ? g?.lage ?? null : weiter.data?.lage ?? null;
+
+  // Das Ergebnis liegt im Zustand, nicht in useMemo: so steht die Seite, bevor gerechnet wird. Gerechnet wird neben
+  // der Seite (rechnen.ts); wer inzwischen einen anderen Nachbarn ankreuzt oder die Studie verlässt, bricht ab.
+  const schluessel = `${wert}|${dazu.join(',')}|${grundlage.dataUpdatedAt}|${weit ?? ''}`;
+  const [stand, setStand] = useState<Stand | null>(null);
+  const [lange, setLange] = useState(false);
+  useEffect(() => {
+    if (!g || !zone || zone.bauzone === false || !lageFuer) return;
+    setLange(false);
+    const uhr = setTimeout(() => setLange(true), 5000);
+    const name = (z: NonNullable<typeof zone>) => z.abkuerzung ?? z.bezeichnung ?? 'ohne Namen';
+    const zonen = g.zonen?.map(z => ({ name: name(z.regeln), anteil: z.anteil, gerechnet: z.regeln === zone }));
+    const abbrechen = studieRechnen({ lage: lageFuer, zone, dazu, zonen }, e => { clearTimeout(uhr); setStand({ schluessel, ...e }); });
+    return () => { clearTimeout(uhr); abbrechen(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- der Schlüssel fasst Ziel, Nachbarn und Stand der Daten zusammen
+  }, [schluessel, rechenbar, lageFuer]);
+  // Eine Studie zu einer anderen Parzelle zeigt die Seite nie; die zur selben mit anderen Nachbarn bleibt stehen, bis die neue da ist.
+  const meine = stand && stand.schluessel.startsWith(`${wert}|`) ? stand : null;
+  const studie = rechenbar ? meine?.studie ?? null : null;
+  const rechnet = rechenbar && meine?.schluessel !== schluessel;
+
+  // Gedruckt wird alles (DESIGN.md): was zugeklappt ist, geht für den Druck auf und danach wieder zu.
+  const blatt = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const auf = () => blatt.current?.querySelectorAll('details:not([open])').forEach(d => { d.setAttribute('open', ''); d.setAttribute('data-fuer-druck', ''); });
+    const zu = () => blatt.current?.querySelectorAll('details[data-fuer-druck]').forEach(d => { d.removeAttribute('open'); d.removeAttribute('data-fuer-druck'); });
+    window.addEventListener('beforeprint', auf);
+    window.addEventListener('afterprint', zu);
+    return () => { window.removeEventListener('beforeprint', auf); window.removeEventListener('afterprint', zu); };
+  }, []);
+
+  const zurueck = (
+    <div className="mx-auto max-w-[1400px] print:hidden">
+      <button type="button" className={KNOPF} onClick={onZurueck}><ArrowLeft className="h-4 w-4" aria-hidden /> Zurück</button>
+    </div>
+  );
+  const nochmals = () => { void grundlage.refetch(); };
+  const rahmen = (ueber: string, titel: string, unter: ReactNode, inhalt: ReactNode) => (
+    <div ref={blatt} className="bericht-druck space-y-3">
+      {zurueck}
+      <Seite bild={BILD.calc} ueber={ueber} titel={titel} unter={unter}>{inhalt}</Seite>
+    </div>
+  );
+
+  // ---- was vor der Studie steht: kein Ort, laden, Fehler, keine Zone
+  if (!ziel || (grundlage.isSuccess && !g)) {
+    return rahmen('Volumenstudie', 'Hier gibt es keine Studie', undefined,
+      <Leer titel="Keine Parzelle gefunden" aktion={{ text: 'Zurück', onClick: onZurueck }}>
+        Für diesen Ort führt der Kanton Zürich keine Parzelle. Die Studie gibt es vorerst nur im Kanton Zürich.
+      </Leer>);
+  }
+  if (grundlage.isFetching && !studie) {
+    return rahmen('Volumenstudie', 'Die Grundlagen werden geholt', undefined,
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Holt Vermessung, Zonenplan und Baulinien beim Kanton …</p>);
+  }
+  if (grundlage.isError || !g) {
+    return rahmen('Volumenstudie', 'Die Grundlagen fehlen', undefined,
+      <div className="space-y-3 rounded border bg-card p-6">
+        <p className="text-sm text-destructive">Die Grundlagen liessen sich nicht laden. {grundlage.error instanceof Error ? grundlage.error.message : ''}</p>
+        <button type="button" className={KNOPF} onClick={nochmals}>Nochmals versuchen</button>
+      </div>);
+  }
+  const parzelle = g.lage.parzelle;
+  const ort = (nummern: string[]) => ['Volumenstudie', `${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${aufzaehlen(nummern)}`, zone?.gemeinde].filter(Boolean).join(' · ');
+  if (!zone) {
+    return rahmen(ort([parzelle.nummer]), 'Ohne Zone keine Studie', undefined,
+      <Leer titel={g.ohneZone === 'keine' ? 'An diesem Ort führt der Zonenplan des Kantons keine Zone: ohne Zone lässt sich nichts rechnen.' : 'Der Zonenplan des Kantons antwortet nicht: ohne Zone lässt sich nichts rechnen.'}
+        aktion={{ text: 'Nochmals versuchen', onClick: nochmals }} />);
+  }
+  if (zone.bauzone === false) {
+    return rahmen(ort([parzelle.nummer]), 'Hier wird nicht gebaut', undefined,
+      <Leer titel="Die Parzelle liegt in keiner Bauzone.">
+        {zone.bezeichnung ? `Der Zonenplan des Kantons führt sie als «${zone.bezeichnung}».` : 'So führt sie der Zonenplan des Kantons.'} Eine Volumenstudie gibt es nur für Bauzonen.
+      </Leer>);
+  }
+  if (meine?.fehler && !rechnet) {
+    return rahmen(ort([parzelle.nummer]), 'Die Studie liess sich nicht rechnen', undefined,
+      <div className="space-y-3 rounded border bg-card p-6">
+        <p className="text-sm text-destructive">Beim Rechnen ist ein Fehler aufgetreten. Technische Meldung: {meine.fehler}</p>
+        <button type="button" className={KNOPF} onClick={nochmals}>Nochmals versuchen</button>
+      </div>);
+  }
+  if (!studie) {
+    return rahmen(ort([parzelle.nummer]), 'Die Studie wird gerechnet', undefined,
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Rechnet …{lange ? ` ${DAUERT}` : ''}</p>);
+  }
+
+  // ---- die Studie
+  const { recht, lage } = studie;
+  const haupt = hauptvariante(studie);
+  const gewaehlt = studie.varianten.find(x => x.art === (wahl ?? haupt?.art ?? 'realistisch')) ?? studie.varianten[0];
+  const v = istVariante(gewaehlt) ? gewaehlt : null;
+  const nummern = [parzelle.nummer, ...studie.dazu];
+  const grundstueckM2 = v?.grundstueckM2 ?? parzelle.flaeche + lage.nachbarn.filter(n => studie.dazu.includes(n.nummer)).reduce((s, n) => s + n.flaeche, 0);
+  const feld = v?.baufeld ?? studie.feld;
+  const az = recht.ziffer?.art !== 'BMZ';
+  const haeuser = (anzahl: number) => (anzahl === 1 ? 'einem Haus' : `${anzahl === 2 ? 'zwei' : anzahl === 3 ? 'drei' : anzahl} Häusern`);
+  // «und Attika» nur, wenn jedes Haus eine hat: ein schmales Haus hat keine.
+  const attiken = (x: Variante) => x.koerper.filter(k => k.geschosse.some(s => s.art === 'attika')).length;
+  const geschossText = (x: Variante) => `${x.vollgeschosse} ${x.vollgeschosse === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${attiken(x) === x.koerper.length ? ' und Attika' : ''}`;
+  const titel = haupt ? `${m2(haupt.hnf)} Hauptnutzfläche in ${haeuser(haupt.koerper.length)} mit ${geschossText(haupt)}` : 'Kein Haus lässt sich rechnen';
+  const grund = (x: Volumenstudie['varianten'][number]) => ('grund' in x ? x.grund : null);
+  const unter = haupt ? haupt.satz : grund(studie.varianten[0]);
+  const name = `Volumenstudie ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${nummern.join(' ')} ${recht.gemeinde}`.trim();
+
+  const mitAttika = !!v && attiken(v) > 0;
+  const attikaText = !v || !mitAttika ? '' : attiken(v) === v.koerper.length ? ' und Attika' : `, Attika auf ${attiken(v)} von ${v.koerper.length} Häusern`;
+  const mitUnter = !!v?.koerper.some(k => k.geschosse.some(s => s.art === 'unter'));
+  const annahme = (t: string) => v?.annahmen.find(a => a.titel === t) ?? null;
+  const nichtGelesen = recht.abstaendeGelesen ? null : studie.offen.find(s => /nicht eingelesen/.test(s)) ?? null;
+  const pruefen = [...new Set([...(v?.pruefen ?? []), ...studie.offen, ...recht.hinweise])].filter(s => s !== nichtGelesen);
+  const erlasse = [...new Set(studie.zeilen.map(z => z.herkunft.url).filter((u): u is string => !!u))];
+  const gruppen = [...new Set(studie.zeilen.map(z => z.gruppe))];
+  const grenze = v ? seiten(v.baufeld.grenze) : studie.grenze;
+  const laeuft = <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Rechnet …{lange ? ` ${DAUERT}` : ''}</p>;
+  const umschalten = (nr: string, an: boolean) => setDazuWert((an ? [...dazu.filter(x => x !== nr), nr] : dazu.filter(x => x !== nr)).join(','));
+
+  return (
+    <div ref={blatt} className="bericht-druck space-y-3">
+      {zurueck}
+      <Seite bild={BILD.calc} ueber={ort(nummern)} titel={titel} unter={unter}
+        kennzahlen={[
+          { titel: 'Grundstück', wert: m2(grundstueckM2) },
+          { titel: `Baufeld · ${de((feld.m2 / grundstueckM2) * 100)} % des Grundstücks`, wert: m2(feld.m2) },
+          { titel: 'Geschossfläche über Boden (SIA 416)', wert: v ? m2(v.gf) : '–' },
+          // Die Hauptnutzfläche steht im Satz darüber und in der Liste der Variante: hier, wie weit die Ziffer genutzt ist.
+          { titel: `${az ? 'Ausnützung' : 'Baumasse'} genutzt`, wert: v && v.ziffer.zulaessig > 0 ? `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} %` : '–' },
+        ]}
+        aktionen={<button type="button" className={`${KNOPF} print:hidden`} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Als PDF</button>}>
+        {rechnet && laeuft}
+
+        {/* Während neu gerechnet wird, bleibt die bisherige Studie stehen, damit die Kästchen der Nachbarn nicht
+            verschwinden. Dass sie überholt ist, sagt «Rechnet …» oben und bei den Kästchen. */}
+        <div className="space-y-6" aria-busy={rechnet}>
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            {/* Am Computer bleibt der Plan stehen, während rechts die Zahlen durchlaufen: wer die Variante wechselt, sieht
+                beides. Nur wo der Schirm hoch genug ist: auf einem niedrigen stünde die Legende sonst unter dem Rand. */}
+            <div className="min-w-0 xl:self-start print:static [@media(min-height:860px)]:xl:sticky [@media(min-height:860px)]:xl:top-24">
+            <Abschnitt titel="Lageplan">
+              <div className={`${TAFEL} p-3 sm:p-4`}>
+                <Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu}
+                  titel={`Lageplan der ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${aufzaehlen(nummern)} mit Baufeld${v ? ` und den Häusern der Variante «${v.titel}»` : ''}`} />
+              </div>
+              {lage.luecken.length > 0 && (
+                <div className="space-y-2 text-sm text-muted-foreground">
+                  <p>{lage.luecken.join(' ')}</p>
+                  <button type="button" className={`${KNOPF} print:hidden`} onClick={nochmals}>Nochmals laden</button>
+                </div>
+              )}
+            </Abschnitt>
+            </div>
+
+            <div className="min-w-0">
+            <Abschnitt titel="Varianten">
+              <div className="print:hidden"><Reiter<Variante['art']> wahl={gewaehlt.art} setWahl={setWahl} optionen={studie.varianten.map(x => ({ wert: x.art, titel: x.titel }))} /></div>
+              {/* Im Druck steht nur die gewählte Variante da: der dunkle Reiter druckt ohne Hintergrund als weisse Schrift. */}
+              <p className={`hidden print:block ${ETIKETT}`}>Variante «{gewaehlt.titel}»</p>
+              {!v && <p className={`${TAFEL} p-4 text-sm text-muted-foreground`}>Nicht rechenbar: {grund(gewaehlt)}</p>}
+              {v && (
+                <>
+                  <p className="text-[15px]">{v.satz}</p>
+                  <dl className={`divide-y ${TAFEL}`}>
+                    <Zeile titel={v.koerper.length === 1 ? 'Haus' : `${v.koerper.length} Häuser`} wert={aufzaehlen(v.koerper.map(k => `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`))}
+                      herkunft={`berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${v.koerper.length > 1 ? ', je Haus' : ''}` : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
+                    <Zeile titel="Vollgeschosse" wert={`${v.vollgeschosse}${attikaText}${mitUnter ? ', dazu ein Untergeschoss' : ''}`}
+                      herkunft={recht.vollgeschosse ? herkunftText(recht.vollgeschosse.herkunft)
+                        // Die Zahl steht schon rechts: hier nur, warum es so viele sind.
+                        : annahme('Vollgeschosse') ? `${herkunftText(annahme('Vollgeschosse')!.herkunft)}; ${annahme('Vollgeschosse')!.wert.replace(/^\d+,\s*/, '')}` : undefined} />
+                    <Zeile titel="Überbaute Fläche" wert={m2(v.grundflaeche)}
+                      herkunft={`berechnet · Grundfläche ${v.koerper.length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
+                    <Zeile titel="Geschossfläche über Boden nach SIA 416" wert={m2(v.gf)} herkunft={`berechnet · Vollgeschosse${mitAttika ? ' und Attika' : ''} mit Aussenwand`} />
+                    <Zeile titel="Fläche innerhalb der Aussenwand" wert={m2(v.innen)}
+                      herkunft={`berechnet · alle bewohnten Geschosse ohne Aussenwand${az && v.innenFrei >= 0.5 ? `; davon ${m2(v.innenFrei)} frei von der Ausnützung im Attika- und Untergeschoss (§ 255 PBG)` : ''}`} />
+                    <Zeile titel={`Anrechenbar an die ${az ? 'Ausnützung' : 'Baumasse'}`} wert={`${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${az ? 'm²' : 'm³'}`}
+                      herkunft={`berechnet · ${az ? `Ausnützungsziffer ${de((recht.ziffer?.wert ?? 0) * 100)} %` : `Baumassenziffer ${de(recht.ziffer?.wert ?? 0, 2)} m³/m²`} mal ${m2(v.ziffer.flaeche)} Grundstück${v.ziffer.flaeche < v.grundstueckM2 - 0.5 ? ' in dieser Zone' : ''}${v.ziffer.bonusText ? `, ${v.ziffer.bonusText}` : ''}`}>
+                      <Balken anteil={v.ziffer.zulaessig > 0 ? v.ziffer.erreicht / v.ziffer.zulaessig : 0} />
+                    </Zeile>
+                    <Zeile titel="Hauptnutzfläche" wert={m2(v.hnf)} herkunft={annahme('Hauptnutzfläche') ? `Annahme · ${annahme('Hauptnutzfläche')!.wert}` : 'Annahme'} />
+                    <Zeile titel="Gebäudevolumen über Boden" wert={`${de(v.volumen)} m³`}
+                      herkunft={`berechnet · Geschossfläche mal Geschosshöhe${annahme('Geschosshöhe') ? ` (Annahme: ${annahme('Geschosshöhe')!.wert})` : ''}`} />
+                  </dl>
+                  <div className={`${TAFEL} p-3 sm:p-4`}>
+                    <p className={ETIKETT}>Schnitt{v.koerper.length > 1 ? ' · erstes Haus' : ''}</p>
+                    <div className="mt-2"><Schnitt koerper={v.koerper[0]} hoehe={recht.hoehe} /></div>
+                  </div>
+                </>
+              )}
+            </Abschnitt>
+            </div>
+          </div>
+
+          {studie.nachbarn.length > 0 && (
+            // Gedruckt nur, wenn Nachbarn dazugehören: die Kästchen selbst sind nichts für das Papier.
+            <div className={studie.dazu.length ? undefined : 'print:hidden'}>
+            <Abschnitt titel={studie.dazu.length ? `Gemeinsames Projekt mit ${studie.dazu.length > 1 ? 'den Parzellen' : 'Parzelle'} ${aufzaehlen(studie.dazu)}` : 'Nachbarn dazunehmen'}>
+              <p className="text-sm text-muted-foreground">Rechnet, als gehörten die Parzellen zusammen: die Grenze dazwischen fällt weg.</p>
+              <ul className={`divide-y ${TAFEL} print:hidden`}>
+                {studie.nachbarn.map(n => (
+                  <li key={n.nummer}>
+                    <label className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 text-[15px]">
+                      <input type="checkbox" className="h-5 w-5 shrink-0 accent-foreground" checked={dazu.includes(n.nummer)} onChange={e => umschalten(n.nummer, e.target.checked)} />
+                      <span className="min-w-0">Parzelle {n.nummer} · {m2(n.flaeche)} · {de(n.grenze)} m gemeinsame Grenze</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              {/* Die Meldung steht auch hier, wo man ankreuzt: oben auf der Seite sieht sie niemand, der hier unten tippt. */}
+              {rechnet && laeuft}
+            </Abschnitt>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+            <div className="min-w-0">
+            <Abschnitt titel="Baurecht" unter={[recht.zone && `${recht.zone}${recht.kuerzel ? ` (${recht.kuerzel})` : ''}`, recht.gemeinde].filter(Boolean).join(' · ')}>
+              {nichtGelesen && <p className="text-sm text-muted-foreground">{nichtGelesen}</p>}
+              {gruppen.map(gr => (
+                <div key={gr} className="space-y-1.5">
+                  <p className={ETIKETT}>{gr}</p>
+                  <dl className={`divide-y ${TAFEL}`}>
+                    {studie.zeilen.filter(z => z.gruppe === gr).map(z => <Zeile key={z.titel} titel={z.titel} wert={z.wert} herkunft={herkunftText(z.herkunft)} />)}
+                  </dl>
+                </div>
+              ))}
+              {/* Ein Verweis je Erlass, gesammelt am Schluss: in jeder Zeile wiederholt, stünde derselbe Link zwanzigmal da. */}
+              {erlasse.map(u => (
+                <p key={u} className="text-sm text-muted-foreground">
+                  <a href={u} target={FENSTER.extern} className="inline-flex min-h-11 items-center gap-1.5 text-accent underline-offset-2 hover:underline print:hidden">
+                    <ExternalLink className="h-4 w-4 shrink-0" aria-hidden /> Erlass öffnen
+                  </a>
+                  {recht.erlass?.url === u && <span className="block">{recht.erlass.titel}, Stand {recht.erlass.stand}.</span>}
+                </p>
+              ))}
+            </Abschnitt>
+            </div>
+
+            <div className="min-w-0">
+            <Abschnitt titel="Grenzen und Abstände" unter={v ? `Für die Variante «${v.titel}»` : 'Mit den Grundabständen, bevor ein Haus gewählt ist'}>
+              <div className="space-y-1.5">
+                <p className={ETIKETT}>Was vom Grundstück abgeht</p>
+                <dl className={`divide-y ${TAFEL}`}>
+                  {feld.abzuege.map(a => <Zeile key={a.titel} titel={a.titel} wert={`− ${m2(a.m2)}`} herkunft={herkunftText(a.herkunft)} />)}
+                  <Zeile titel={<span className="font-medium">Bleibt als Baufeld</span>} wert={m2(feld.m2)} />
+                </dl>
+              </div>
+              <div className="space-y-1.5">
+                <p className={ETIKETT}>Die Grenze, Stück um Stück</p>
+                <ul className={`divide-y ${TAFEL} text-sm`}>
+                  {grenze.map((s, i) => (
+                    <li key={i} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-3 py-2">
+                      <span className="min-w-0">
+                        {s.art === 'nachbar' ? `Nachbar${s.nachbar ? ` ${s.nachbar}` : ''}` : `${s.art === 'strasse' ? 'Strasse' : 'Weg'}${s.nachbar ? ` (Parzelle ${s.nachbar})` : ''}`}
+                        <span className="text-muted-foreground"> · {meter(s.laenge)} lang</span>
+                      </span>
+                      <span className="ml-auto text-right font-medium tabular-nums">{s.baulinie ? 'Verkehrsbaulinie' : meter(s.abstand)}</span>
+                      <span className="basis-full text-xs text-muted-foreground">
+                        {!s.baulinie && <span className="block">{s.grund}</span>}
+                        <span className="block">{herkunftText(s.herkunft)}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Abschnitt>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {v && v.annahmen.length > 0 && (
+              <Aufklappbar titel="Annahmen" zahl={v.annahmen.length}>
+                <dl className="divide-y rounded-[3px] border">
+                  {v.annahmen.map(a => <Zeile key={a.titel} titel={a.titel} wert={a.wert} herkunft={herkunftText(a.herkunft)} />)}
+                </dl>
+              </Aufklappbar>
+            )}
+            {pruefen.length > 0 && (
+              <Aufklappbar titel="Noch zu prüfen" zahl={pruefen.length}>
+                <ul className="list-disc space-y-1.5 pl-5 text-sm">{pruefen.map(s => <li key={s}>{s}</li>)}</ul>
+              </Aufklappbar>
+            )}
+            {lage.festlegungen.length > 0 && (
+              <Aufklappbar titel="Was sonst auf dem Grundstück liegt" zahl={lage.festlegungen.length}>
+                <ul className="divide-y rounded-[3px] border text-sm">
+                  {lage.festlegungen.map((f, i) => (
+                    <li key={`${f.text}${i}`} className="flex flex-wrap items-baseline gap-x-4 px-3 py-2">
+                      <span className="min-w-0">{f.text}{f.rechtsstatus && f.rechtsstatus !== 'inKraft' && <span className="text-muted-foreground"> · in Revision</span>}</span>
+                      {f.anteil != null && <span className="ml-auto tabular-nums text-muted-foreground">{de(f.anteil * 100)} % der Parzelle</span>}
+                    </li>
+                  ))}
+                </ul>
+              </Aufklappbar>
+            )}
+          </div>
+        </div>
+
+        <p className="text-xs text-muted-foreground">{HINWEIS} Grundlagen: {studie.grundlagen.join('; ')}.</p>
+      </Seite>
+    </div>
+  );
+}

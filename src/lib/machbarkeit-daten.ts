@@ -104,6 +104,25 @@ export function regelnAusZh(p: Record<string, unknown>): ZonenRegeln {
   };
 }
 
+/**
+ * Liegt der Punkt in der Fläche (GeoJSON, Polygon oder MultiPolygon)? Hier selbst gerechnet, ohne die Geometrie der
+ * Studie: die brächte ihre Schnittrechnung in jeden Programmteil, der nur eine Zone lesen will.
+ */
+export function punktInGeoJson(g: { type: string; coordinates: unknown } | null | undefined, x: number, y: number): boolean {
+  if (!g || !Array.isArray(g.coordinates)) return false;
+  const vielecke = (g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []) as number[][][][];
+  const imRing = (r: number[][]) => {
+    let drin = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) drin = !drin;
+    }
+    return drin;
+  };
+  // Im Aussenring und in keinem Loch.
+  return vielecke.some(v => Array.isArray(v) && v.length > 0 && imRing(v[0]) && !v.slice(1).some(imRing));
+}
+
 export const ZONEN_FRIST_MS = 8000;
 
 /** Die Zone am Punkt (LV95), aus dem Zonenplan des Kantons Zürich. Null: keine gefunden. */
@@ -117,7 +136,7 @@ export async function zoneZh(e: number, n: number, signal?: AbortSignal, fristMs
   const frist = new AbortController();
   const uhr = setTimeout(() => frist.abort(), fristMs);
   signal?.addEventListener('abort', () => frist.abort());
-  let j: { features?: { properties: Record<string, unknown> }[] };
+  let j: { features?: { properties: Record<string, unknown>; geometry?: { type: string; coordinates: unknown } | null }[] };
   try {
     const r = await fetch(`${ZONEN_WFS}?${q}`, { signal: frist.signal });
     if (!r.ok) throw new Error(`Zonenplan des Kantons antwortet mit ${r.status}.`);
@@ -125,7 +144,11 @@ export async function zoneZh(e: number, n: number, signal?: AbortSignal, fristMs
   } finally {
     clearTimeout(uhr);
   }
-  const alle = (j?.features ?? []).map(f => f.properties);
+  // Der Rahmen von einem Meter trifft an einer Zonengrenze zwei Zonen: es gilt die, in der der Punkt liegt
+  // (Maur, Parzelle 6443: zurück kam «Wald», gemessen am 18. Dezember 2026).
+  const treffer = j?.features ?? [];
+  const drin = treffer.filter(f => punktInGeoJson(f.geometry, e, n));
+  const alle = (drin.length ? drin : treffer).map(f => f.properties);
   // Eine Zone in Revision kann neben der geltenden liegen: die geltende zählt.
   const gilt = alle.find(p => text(p.rechtsstatus) === 'inKraft') ?? alle[0];
   return gilt ? regelnAusZh(gilt) : null;
