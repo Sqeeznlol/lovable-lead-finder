@@ -36,7 +36,7 @@ const STUDIE = process.env.STUDIE_EGRID || 'CH707705790812';
 const CALC_ADRESSE = process.env.CALC_ADRESSE || 'Dufourstrasse 90, Zürich';
 // Die Suche mit Julians Beispiel: so läuft auch die Abfrage dahinter einmal echt.
 // «Nachbarschaft» steht seit dem 22. November oben in «Arrondierung».
-const REITER = ['', 'suche?q=Alle%20W2%20in%20Dietikon', 'leads', 'calc', 'zentrale', 'karte', 'gelegenheiten', 'baugesuche', 'leadlisten', 'wunsch', 'auswertung',
+const REITER = ['', 'suche?q=Alle%20W2%20in%20Dietikon', 'leads', 'calc', 'auitekt', 'zentrale', 'karte', 'gelegenheiten', 'baugesuche', 'leadlisten', 'wunsch', 'auswertung',
   'arrondierung', 'kalender', 'karte3d', 'admin', 'fonds'];
 const GERAETE = [
   { name: 'iPhone', einstellung: devices['iPhone 13'] },

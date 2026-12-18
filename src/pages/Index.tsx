@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { nachladen } from '@/lib/neue-fassung';
-import { Building2, X, Shield, Share, Plus, Map, Target, BarChart3, Gauge, HardHat, MoreHorizontal, Briefcase, LogOut, Orbit, CalendarDays, Inbox, Combine, Flame, Search, Calculator, FolderOpen } from 'lucide-react';
+import { Building2, X, Shield, Share, Plus, Map, Target, BarChart3, Gauge, HardHat, MoreHorizontal, Briefcase, LogOut, Orbit, CalendarDays, Inbox, Combine, Flame, Search, Calculator, FolderOpen, DraftingCompass } from 'lucide-react';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { KontoMenu } from '@/components/KontoMenu';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -38,6 +38,7 @@ const AdminSettings = nachladen(() => import('@/components/AdminSettings'), 'Adm
 const AblaufPersonen = nachladen(() => import('@/components/calc/AblaufPersonen'), 'AblaufPersonen');
 // Die Studie (Volumenstudie) rechnet mit Flächen und bringt dafür eine eigene Bibliothek mit: erst, wenn jemand sie öffnet.
 const Studie = nachladen(() => import('@/components/architekt/Studie'), 'Studie');
+const AuitektStart = nachladen(() => import('@/components/architekt/AuitektStart'), 'AuitektStart');
 import { Parzellensuche } from '@/components/Parzellensuche';
 import { useCanton } from '@/hooks/use-canton';
 import { AdminZugang } from '@/components/AdminZugang';
@@ -47,7 +48,7 @@ import { usePlatform } from '@/hooks/use-platform';
 
 // Jeder Bereich ist eine Adresse: /zentrale, /baugesuche ... ("/" ist
 // das Cockpit). So führt "Zurück" im Browser in den vorigen Bereich.
-const TABS = ['cockpit', 'suche', 'leads', 'calc', 'zentrale', 'baugesuche', 'leadlisten', 'wunsch', 'karte', 'arrondierung', 'gelegenheiten', 'auswertung', 'kalender', 'karte3d', 'admin'] as const;
+const TABS = ['cockpit', 'suche', 'leads', 'calc', 'auitekt', 'zentrale', 'baugesuche', 'leadlisten', 'wunsch', 'karte', 'arrondierung', 'gelegenheiten', 'auswertung', 'kalender', 'karte3d', 'admin'] as const;
 // Frühere Reiter, deren Links weiter gelten: «Nachbarschaft» steht seit dem
 // 22. November oben in «Arrondierung» (Julian: «mach Nachbarschaft und
 // Arrondierung zusammen»).
@@ -72,6 +73,8 @@ const gruppen: { titel: string; eintraege: Eintrag[] }[] = [
     { id: 'leads', label: 'Leads', icon: Inbox },
     // Vom Lead zur Kaufpreisempfehlung und in einem Tag zum Angebot (16. November).
     { id: 'calc', label: 'Calc You Later', icon: Calculator },
+    // Die Volumenstudie je Parzelle (18. Dezember, Julian: «wo finde ich auitekt»): vorher nur ein Knopf in CALC.
+    { id: 'auitekt', label: 'Auitekt', icon: DraftingCompass },
   ] },
   { titel: 'Grundstücke finden', eintraege: [
     // Ein Satz, eine Liste: «Alle W2 in Dietikon» (Julian, 16. November).
@@ -319,6 +322,7 @@ export default function Index() {
             {active === 'suche' && <Suche />}
             {active === 'leads' && <Leads />}
             {active === 'calc' && <CalcYouLater />}
+            {active === 'auitekt' && <AuitektStart />}
             {active === 'zentrale' && <Zentrale />}
             {active === 'baugesuche' && <Baugesuche />}
             {active === 'leadlisten' && <LeadListen />}

@@ -597,8 +597,10 @@ Julian, 18. Dezember: für jede Parzelle im Kanton Zürich eine
 Machbarkeitsstudie, «wie sie ein ganzes Architektenteam macht», in vier
 Stufen (Baurecht, Volumen, Grundriss, Darstellung). Plan, Quellen und
 Prüffälle in `docs/smart-architekt.md`. Gebaut sind Stufe 1 und 2: die
-Seite `?studie=<EGRID oder E,N>` (Knopf «Auitekt» in CALC und in der
-Objektansicht), Code in `src/lib/architekt/` und
+Seite `?studie=<EGRID oder E,N>`: eigener Reiter «Auitekt» unter «Der Weg»
+mit Adresse oder EGRID (18. Dezember, Julian: «wo finde ich auitekt»; vorher
+nur ein Knopf), dazu der Knopf «Auitekt» in CALC und in der
+Objektansicht. Code in `src/lib/architekt/` und
 `src/components/architekt/`. Im Code heisst es «Architekt»: `Studie` ist
 seit dem 15. November der Typ der Machbarkeit.
 
