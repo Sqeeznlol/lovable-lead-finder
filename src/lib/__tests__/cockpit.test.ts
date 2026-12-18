@@ -30,3 +30,9 @@ describe('Cockpit', () => {
     expect((k.match(/titel:/g) ?? []).length).toBe(3);
   });
 });
+
+describe('Cockpit, Gegenprüfung', () => {
+  it('die Zahl der Anrufe steht nur in der Kennzahl, nicht nochmals beim Abschnitt', () => {
+    expect(quelle).not.toMatch(/titel="Anrufen" zahl=/);
+  });
+});

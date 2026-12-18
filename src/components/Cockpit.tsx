@@ -201,7 +201,7 @@ export function Cockpit({ onGehe }: { onGehe: (z: Ziel) => void }) {
       {data && (
         <div className="space-y-6">
           {zuRufen.length > 0 && (
-            <div id="cockpit-anrufen" className="scroll-mt-4"><Abschnitt titel="Anrufen" zahl={zuRufen.length} unter="Marge gerechnet, Eigentümer eingetragen, noch kein Gespräch"
+            <div id="cockpit-anrufen" className="scroll-mt-4"><Abschnitt titel="Anrufen" unter="Marge gerechnet, Eigentümer eingetragen, noch kein Gespräch"
                        hinweis="Ein Tipp auf den Namen öffnet das Objekt; dort unter «Gespräche» erfassen, wie es lief. Dann verschwindet es von hier.">
               <ul className={LISTE}>
                 {zuRufen.slice(0, 8).map(o => (
