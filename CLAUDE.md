@@ -78,9 +78,12 @@ in der Datenbank (nachgesehen mit «CALC lesen», das seither auch die Leads
 der letzten 30 Tage verschlüsselt mitliest). Seither: `api/meta-leads.js`
 bei Vercel nimmt die Meldung «leadgen» von Meta an, prüft die Unterschrift
 und trägt den Lead mit dem öffentlichen Schlüssel in `anfrage` ein
-(Facebook-Formular, Kampagne und Anzeige in `angaben.herkunft`); es braucht
-bei Vercel META_VERIFY_TOKEN, META_APP_SECRET und META_PAGE_TOKEN, die nur
-Julian anlegen kann. Verpasste trägt im Reiter «Leads» «Facebook-Leads
+(Facebook-Formular, Kampagne und Anzeige in `angaben.herkunft`). Seit dem
+18. Dezember verbunden und geprüft (Probelead kam an): App «Aurora Leads»
+(App-ID 29851976784433588, Konfiguration 2249487618988551), Seite HausChecker
+(1421103921091578); bei Vercel steht nur META_APP_SECRET. Die Liste zeigt
+jede Antwort aus dem Formular (`formularAntworten`); welche Formulare und
+Fragen es gibt, zeigt `api/meta-formulare.js`. Verpasste trägt im Reiter «Leads» «Facebook-Leads
 nachtragen» aus der CSV des Leads-Centers nach. Jede Kennung von Meta steht
 nur einmal (`anfrage_meta_lead_einmal`); Probeleads von Meta («Sample
 Lead») zählen als Test (`meta-lead.test.ts`).

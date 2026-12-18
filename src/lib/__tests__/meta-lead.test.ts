@@ -3,6 +3,7 @@ import { readFileSync } from 'fs';
 import { createHmac } from 'node:crypto';
 import { anfrageAusMeta, dateiText, eingang, leadsAusCsv, nameUndAdresse, nummer } from '../../../api/_lib/meta-lead.js';
 import { naechsterSchritt } from '@/lib/nachfass';
+import { formularAntworten } from '@/lib/lead-auswertung';
 import handler, { leadIds, vonMeta } from '../../../api/meta-leads.js';
 
 /**
@@ -129,6 +130,15 @@ describe('Leads aus dem Sofortformular von Meta', () => {
     expect(s).toMatchObject({ titel: 'Anrufen, Adresse der Liegenschaft erfragen', kurz: 'Sofort', jetzt: true });
     expect(s.text).toContain('Um welche Liegenschaft geht es');
     expect(naechsterSchritt({ name: 'TEST', adresse: 'TEST-Weg 1', erstellt_am: '2026-12-17T10:37:00.000Z', bearbeitet: false, angaben: { domain: 'hauschecker.ch' } }, new Date('2026-12-18T08:00:00Z'))!.titel).toBe('Bericht senden');
+  });
+
+  it('die Liste zeigt jede Antwort aus dem Formular, lesbar, ohne Name, E-Mail und Telefon doppelt', () => {
+    // So kam der Probelead aus dem Formular «HausChecker v2 kurz» an (18. Dezember), mit erfundenen Antworten.
+    const a = { domain: 'Facebook-Formular', formular: { full_name: 'TEST', email: 'test@example.ch', phone_number: '+41790000000',
+      'um_welche_liegenschaft_geht_es?': 'einfamilienhaus', 'wann_wäre_ein_verkauf_denkbar?': 'in_12_monaten', 'adresse_der_liegenschaft_(strasse,_plz,_ort)': 'TEST-Weg 1, 8000 Zürich', Kanal: 'Telefonnummer' } };
+    expect(formularAntworten(a)).toEqual([
+      ['Um welche liegenschaft geht es?', 'Einfamilienhaus'], ['Wann wäre ein verkauf denkbar?', 'In 12 monaten'], ['Adresse der liegenschaft (strasse, plz, ort)', 'TEST-Weg 1, 8000 Zürich']]);
+    expect(formularAntworten({ domain: 'hauschecker.ch', formular: a.formular })).toEqual([]);
   });
 
   it('jeder Lead nur einmal: die Datenbank hält die Kennung von Meta eindeutig', () => {

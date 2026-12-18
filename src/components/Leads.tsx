@@ -10,7 +10,7 @@ import { LeadDetail, type Lead } from '@/components/LeadDetail';
 import { WerbungTafel } from '@/components/WerbungTafel';
 import { naechsterSchritt } from '@/lib/nachfass';
 import { useUrlWert } from '@/hooks/use-url-wert';
-import { ANTWORT_TEXT, bodenText, bodenWert, gesamt, istTest, leerGrund, nachWert, wohnungText, prozent, quellen, SCHRITT_TEXT, SCHRITTE, trichterJeSeite, type TrichterZeile } from '@/lib/lead-auswertung';
+import { ANTWORT_TEXT, formularAntworten, bodenText, bodenWert, gesamt, istTest, leerGrund, nachWert, wohnungText, prozent, quellen, SCHRITT_TEXT, SCHRITTE, trichterJeSeite, type TrichterZeile } from '@/lib/lead-auswertung';
 
 /**
  * Alle Leads der Check-Seiten in einer Liste, dazu die Zahlen je Webseite
@@ -179,6 +179,7 @@ export function Leads() {
                       {(() => { const s = naechsterSchritt(l); return s ? <div className={`text-sm ${s.jetzt ? 'font-medium' : 'text-muted-foreground'}`}>{s.kurz}: {s.titel}{s.jetzt ? ' – fällig' : ` ab ${s.faellig.toLocaleDateString('de-CH')}`}</div> : null; })()}
                       {antwort && <div className="text-sm text-muted-foreground">{antwort}</div>}
                       {/* Das Formular in Facebook fragt nur den bevorzugten Weg (18. Dezember): so steht er da. */}
+                      {formularAntworten(a).map(([frage, antwort]) => <div key={frage} className="text-sm"><span className="text-muted-foreground">{frage}</span> {antwort}</div>)}
                       {a.kanal && <div className="text-sm text-muted-foreground">Möchte per {String(a.kanal)} kontaktiert werden{a.adresse_aus_name ? ' · Adresse aus dem Namensfeld, ohne Ort' : ''}</div>}
                       <div className="flex flex-wrap items-center gap-x-4 text-sm">
                         {/* Angerufen wird mit dem Knopf «Anrufen»; die Nummer steht nur zum Lesen da, nicht als zweiter Weg zum selben. */}

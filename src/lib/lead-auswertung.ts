@@ -104,3 +104,19 @@ export function leerGrund(domain: string, gezaehlt: number, tests: number): stri
   if (tests) return `${tests === 1 ? 'Ein Lead ist' : `${tests} Leads sind`} als Test ausgeblendet (Name mit «Test»). Oben «Testdaten zeigen».`;
   return `Gezählt ${gezaehlt === 1 ? 'ist ein Lead' : `sind ${gezaehlt} Leads`}, in der Liste steht keiner mehr: gelöscht.`;
 }
+
+/**
+ * Die Antworten aus dem Formular in Facebook, als Frage und Antwort (18. Dezember: die Formulare fragen nach
+ * Liegenschaft, Zeitpunkt und Adresse; die Liste zeigte davon nichts). Name, E-Mail, Telefon und der bevorzugte Kanal
+ * stehen schon in der Zeile. Meta schreibt Fragen und Antworten als Schlüssel («wann_wäre_ein_verkauf_denkbar?»,
+ * «in_12_monaten»): lesbar gemacht, nicht übersetzt.
+ */
+export function formularAntworten(a: Record<string, unknown> | null | undefined): [string, string][] {
+  const f = a?.formular;
+  if (!f || typeof f !== 'object' || a?.domain !== 'Facebook-Formular') return [];
+  const lesbar = (s: string) => { const t = s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+  const schon = /^(full_?name|name|vorname|nachname|first_?name|last_?name|e[-_ ]?mail.*|email|phone.*|telefon.*|kanal|channel)$/i;
+  return Object.entries(f as Record<string, unknown>)
+    .filter(([k, v]) => !schon.test(k.trim()) && v != null && String(v).trim())
+    .map(([k, v]) => [lesbar(k), lesbar(String(v))]);
+}
