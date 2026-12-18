@@ -83,7 +83,15 @@ und trägt den Lead mit dem öffentlichen Schlüssel in `anfrage` ein
 (App-ID 29851976784433588, Konfiguration 2249487618988551), Seite HausChecker
 (1421103921091578); bei Vercel steht nur META_APP_SECRET. Die Liste zeigt
 jede Antwort aus dem Formular (`formularAntworten`); welche Formulare und
-Fragen es gibt, zeigt `api/meta-formulare.js`. Verpasste trägt im Reiter «Leads» «Facebook-Leads
+Fragen es gibt, zeigt `api/meta-formulare.js`.
+Formular «HausChecker v3» (18. Dezember, Julian: «da sollte die Adresse und
+Kanton von der Liegenschaft sein», «mache v3»; ID 1072664232515232): Deutsch,
+höheres Interesse, Liegenschaft, Kanton, Adresse der Liegenschaft als eigene
+Frage (nie die vorausgefüllte Adresse von Facebook, das wäre die Wohnadresse),
+Zeitpunkt, dann Name, E-Mail, Telefon; Datenschutz hauschecker.ch/#datenschutz.
+Angelegt über `api/meta-formular-anlegen.js` (nur mit Schlüssel, im Repository
+nur sein Prüfwert; legt nur Formulare an, ändert keine Anzeigen). «v2 kurz»
+fragte nur die Art der Liegenschaft; die Anzeige stellt ein Mensch um. Verpasste trägt im Reiter «Leads» «Facebook-Leads
 nachtragen» aus der CSV des Leads-Centers nach. Jede Kennung von Meta steht
 nur einmal (`anfrage_meta_lead_einmal`); Probeleads von Meta («Sample
 Lead») zählen als Test (`meta-lead.test.ts`).
