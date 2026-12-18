@@ -152,16 +152,23 @@ export function Leads() {
         <span className="mt-4 block"><Reiter<Zeitraum> wahl={tage} setWahl={setTage} optionen={[{ wert: '7' as Zeitraum, titel: '7 Tage' }, { wert: '30' as Zeitraum, titel: '30 Tage' }, { wert: '90' as Zeitraum, titel: '90 Tage' }]} /></span>
       </>}
       kennzahlen={[
-        { titel: `Leads ${tage} Tage`, wert: String(alle.length), marke: heiss ? <Marke art="heiss">{heiss} heiss offen</Marke> : undefined },
-        { titel: 'Nachfassen fällig', wert: String(faellig) },
-        { titel: 'Besucher', wert: trichter.data ? String(summe.aufruf) : '–' },
-        { titel: 'Abschluss', wert: trichter.data ? prozent(summe.aufruf ? summe.lead / summe.aufruf : null) : '–' },
+        // Höchstens drei Kennzahlen (roter Faden, Paket 4); Besucher und
+        // Abschluss stehen einmal, in der Zeile der eingeklappten «Auswertung».
+        { titel: 'Fällig', wert: String(faellig) },
+        { titel: 'Heiss offen', wert: String(heiss) },
+        { titel: `Leads ${tage} Tage`, wert: String(alle.length) },
       ]}
     >
       <Abschnitt titel="Leads"
         rechts={<div className="flex flex-wrap gap-2">
           {mitWert > 0 && <button type="button" className={KNOPF} onClick={() => setNachWertSortiert(!nachWertSortiert)}>{nachWertSortiert ? 'Neueste zuerst' : 'Grösste zuerst'}</button>}
           {tests > 0 && <button type="button" className={KNOPF} onClick={() => setMitTest(!mitTest)}>{mitTest ? 'Testdaten ausblenden' : `Testdaten zeigen (${tests})`}</button>}
+          {/* Facebook-Leads kommen von selbst über api/meta-leads.js; ältere und verpasste trägt man aus der Datei des
+              Leads-Centers nach (18. Dezember). Selten gebraucht: darum unter «Mehr» (roter Faden, Paket 4). */}
+          <details className="group" data-pruefung="leads-mehr">
+            <summary className={`${KNOPF} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>Mehr <span aria-hidden className="transition-transform group-open:rotate-90">›</span></summary>
+            <div className="mt-2"><FacebookNachtragen onFertig={() => void qc.invalidateQueries({ queryKey: ['check-leads'] })} /></div>
+          </details>
         </div>}>
         <Reiter<LeadFilter> wahl={filter} setWahl={setFilter} optionen={LEAD_FILTER} />
         {leads.isLoading ? <Leer titel="Lädt …" />
@@ -170,7 +177,7 @@ export function Leads() {
             ? <Leer titel={filter === 'erledigt' ? 'Kein erledigter Lead in diesem Zeitraum.' : 'Alle Leads in diesem Zeitraum sind erledigt.'}
                     aktion={{ text: 'Alle zeigen', onClick: () => setFilter('alle') }} />
             : <Leer titel="Noch keine Leads in diesem Zeitraum." aktion={tage !== '90' ? { text: 'Letzte 90 Tage zeigen', onClick: () => setTage('90') } : undefined}>
-                Leads kommen von den Check-Seiten und aus der Werbung (Tafel «Google Ads» weiter unten).
+                Leads kommen von den Check-Seiten und aus der Werbung (Tafel «Google Ads» unter «Auswertung»).
               </Leer>)
           : (
             <ul className={LISTE} data-pruefung="lead-liste">
@@ -205,13 +212,20 @@ export function Leads() {
           )}
       </Abschnitt>
 
-      {/* Leads aus dem Formular in Facebook kommen von selbst über api/meta-leads.js, sobald Meta verbunden ist; ältere
-          und verpasste trägt man hier aus der Datei des Leads-Centers nach (18. Dezember). */}
-      <FacebookNachtragen onFertig={() => void qc.invalidateQueries({ queryKey: ['check-leads'] })} />
+      <LeadDetail lead={offen} onClose={() => setOffenId(null)} onErledigt={l => void erledigt(l)} onNotiz={notiz} onNachfass={nachfass}
+                  onGeloescht={() => void qc.invalidateQueries({ queryKey: ['check-leads'] })} />
 
+      {/* Auswertung eingeklappt (roter Faden, Paket 4): Google Ads, Webseiten
+          und Quellen an einem Ort; die Arbeit an den Leads steht oben. */}
+      <details className="group" data-pruefung="leads-auswertung">
+        <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 [&::-webkit-details-marker]:hidden">
+          <span className="text-xl">Auswertung <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span></span>
+          {trichter.data && <span className="text-sm text-muted-foreground" data-pruefung="leads-besucher">{summe.aufruf.toLocaleString('de-CH')} Besucher · Abschluss {prozent(summe.aufruf ? summe.lead / summe.aufruf : null)}</span>}
+        </summary>
+      <div className="mt-6 space-y-6">
       <WerbungTafel tage={Number(tage)} />
 
-      <Abschnitt titel="Je Webseite" hinweis="Sitzungen, die den Schritt erreicht haben. Abschluss = Leads je Besucher. Ein Klick auf eine Webseite zeigt ihre Leads.">
+      <Abschnitt titel="Webseiten" hinweis="Sitzungen, die den Schritt erreicht haben. Abschluss = Leads je Besucher. Ein Klick auf eine Webseite zeigt ihre Leads.">
         {trichter.data === null ? <Leer titel="Die Zählung ist noch nicht eingerichtet.">In GitHub den Ablauf «Migrationen» mit «einspielen» starten (Repository der Webseite).</Leer>
           : !t.length ? <Leer titel="Noch keine Besucher in diesem Zeitraum." />
           : (
@@ -219,7 +233,7 @@ export function Leads() {
             {/* Auf dem Handy eine Zeile je Webseite: Abschluss, Besucher und
                 Leads; die Schritte dazwischen stehen am Computer (DESIGN.md,
                 «Der rote Faden»: Listen statt breiter Tabellen). */}
-            <ul className="divide-y rounded border bg-card sm:hidden">
+            <ul className="divide-y rounded border bg-card lg:hidden">
               {t.map(m => {
                 const auf = seiteAuf === m.domain;
                 const ihre = leadsVon(m.domain);
@@ -241,7 +255,7 @@ export function Leads() {
                 );
               })}
             </ul>
-            <div className="hidden overflow-x-auto rounded border bg-card sm:block">
+            <div className="hidden overflow-x-auto rounded border bg-card lg:block">
               <table className="w-full min-w-[720px] text-sm">
                 <thead><tr className="border-b text-left text-muted-foreground">
                   <th className="p-3 font-medium">Webseite</th>
@@ -280,11 +294,8 @@ export function Leads() {
           )}
       </Abschnitt>
 
-      <LeadDetail lead={offen} onClose={() => setOffenId(null)} onErledigt={l => void erledigt(l)} onNotiz={notiz} onNachfass={nachfass}
-                  onGeloescht={() => void qc.invalidateQueries({ queryKey: ['check-leads'] })} />
-
       {q.length > 0 && (
-        <Abschnitt titel="Woher die Besucher kommen">
+        <Abschnitt titel="Quellen" unter="Woher die Besucher kommen">
           <ul className={LISTE}>
             {q.map(x => (
               <li key={x.quelle} className="flex items-center justify-between gap-4 p-3 text-sm">
@@ -295,6 +306,8 @@ export function Leads() {
           </ul>
         </Abschnitt>
       )}
+      </div>
+      </details>
     </Seite>
   );
 }

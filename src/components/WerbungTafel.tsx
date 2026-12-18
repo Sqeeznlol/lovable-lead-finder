@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Abschnitt, FELD, KNOPF, KNOPF_HAUPT, LISTE } from '@/components/rahmen';
 import { FENSTER } from '@/lib/fenster';
-import { KAMPAGNEN, MONATSGRENZE, monat, zusammen, type WerbungTag } from '@/lib/werbung';
+import { KAMPAGNEN, MONATSGRENZE, monat, zusammen, type WerbungSumme, type WerbungTag } from '@/lib/werbung';
 
 /**
  * Google Ads je Kampagne (Julian, 21. November: «einen Tracker, der
@@ -16,6 +16,24 @@ import { KAMPAGNEN, MONATSGRENZE, monat, zusammen, type WerbungTag } from '@/lib
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 const ch = (n: number) => n.toLocaleString('de-CH', { maximumFractionDigits: 0 });
+// Kosten in ganzen Franken (roter Faden): die Rappen änderten keinen Rat.
+const kostenText = (s: WerbungSumme) => s.jeLead != null ? `CHF ${ch(s.jeLead)} je gutem Lead` : s.kosten != null ? `CHF ${ch(s.kosten)} Kosten` : 'Kosten offen';
+
+/** Die Zahlen einer Kampagne, die erst aufgeklappt stehen. */
+function Einzelheiten({ s, domain }: { s: WerbungSumme; domain: string }) {
+  const zeilen: [string, string][] = [
+    ['Besuche', ch(s.besuche)], ['Ergebnis', ch(s.ergebnisse)], ['Kontakt', ch(s.kontakte)],
+    ['Leads', s.gute < s.leads ? `${ch(s.leads)} (${ch(s.leads - s.gute)} nicht gut)` : ch(s.leads)],
+  ];
+  return (
+    <div className="border-t bg-secondary/30 px-4 py-2 text-sm">
+      <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4">
+        {zeilen.map(([t, w]) => <Fragment key={t}><dt className="py-1 text-muted-foreground">{t}</dt><dd className="py-1 text-right tabular-nums">{w}</dd></Fragment>)}
+      </dl>
+      <a href={`https://www.${domain}/`} target={FENSTER.extern} className="inline-flex min-h-11 items-center break-words underline underline-offset-2">{domain}</a>
+    </div>
+  );
+}
 
 export function WerbungTafel({ tage }: { tage: number }) {
   const qc = useQueryClient();
@@ -44,6 +62,7 @@ export function WerbungTafel({ tage }: { tage: number }) {
   const [klicks, setKlicks] = useState('');
   const [meldung, setMeldung] = useState<string | null>(null);
   const [eintragAuf, setEintragAuf] = useState(false);
+  const [auf, setAuf] = useState<string | null>(null);
 
   if (q.data === null) return null;
   const z = zusammen(q.data ?? []);
@@ -61,56 +80,66 @@ export function WerbungTafel({ tage }: { tage: number }) {
   };
 
   return (
-    <Abschnitt titel="Google Ads" zahl={alleBesuche ? `${ch(alleBesuche)} Besuche` : undefined}
-               unter={`Je Kampagne, letzte ${tage} Tage`}
-               hinweis={`Besuche aus Anzeigen, Leads ohne Testdaten. «je Lead» zählt nur gute Leads (in der Lead-Ansicht markiert; ohne Urteil gilt er als gut). Was tun: Regeln des Werbeplans, unter CHF 150 je Lead verdoppeln, über CHF 400 stoppen.`}>
+    <Abschnitt titel="Google Ads"
+               unter={`Je Kampagne, letzte ${tage} Tage${alleBesuche ? `, ${ch(alleBesuche)} Besuche aus Anzeigen` : ''}`}
+               hinweis={`Besuche aus Anzeigen, Leads ohne Testdaten. «je gutem Lead» zählt nur gute Leads (in der Lead-Ansicht markiert; ohne Urteil gilt er als gut). Was tun: Regeln des Werbeplans, unter CHF 150 je Lead verdoppeln, über CHF 400 stoppen.`}>
       {mo && (
         <p className={`text-sm ${mo.ueber ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
           Diesen Monat CHF {ch(mo.bisher)} an {mo.tage} {mo.tage === 1 ? 'Tag' : 'Tagen'} eingetragen, hochgerechnet CHF {ch(mo.hochgerechnet)} von höchstens CHF {MONATSGRENZE}.
           {mo.ueber ? ' Über der Grenze: Tagesbudgets in Google Ads senken.' : ''}
         </p>
       )}
-      {/* Auf dem Handy eine Zeile je Kampagne statt einer Tabelle zum Wischen:
-          was zählt, ist Leads, Preis je Lead und was zu tun ist. */}
-      <ul className={`${LISTE} sm:hidden`}>
+      {/* Eine Zeile je Kampagne (roter Faden, Paket 4): gute Leads, Kosten,
+          je gutem Lead und was zu tun ist. Besuche, Ergebnis, Kontakt, alle
+          Leads und die Webseite stehen aufgeklappt darunter. Auf dem Handy
+          eine Liste, ab sm eine Tabelle ohne Mindestbreite. */}
+      <ul className={`${LISTE} sm:hidden`} data-pruefung="werbung-liste">
         {z.map(s => {
           const k = KAMPAGNEN.find(x => x.id === s.kampagne)!;
+          const zu = auf === s.kampagne;
           return (
-            <li key={s.kampagne} className="flex items-start justify-between gap-4 px-4 py-3">
-              <span className="min-w-0">
-                <span className="block font-medium">{k.titel}</span>
-                <span className="block text-sm text-muted-foreground">{s.rat}</span>
-              </span>
-              <span className="shrink-0 text-right tabular-nums">
-                <span className="block font-medium">{ch(s.leads)} {s.leads === 1 ? 'Lead' : 'Leads'}</span>
-                <span className="block text-sm text-muted-foreground">{s.jeLead == null ? `${ch(s.besuche)} Besuche` : `CHF ${ch(s.jeLead)} je Lead`}</span>
-              </span>
+            <li key={s.kampagne}>
+              <button type="button" aria-expanded={zu} onClick={() => setAuf(zu ? null : s.kampagne)}
+                      className="flex min-h-11 w-full items-start justify-between gap-4 px-4 py-3 text-left">
+                <span className="min-w-0">
+                  <span className="block font-medium">{k.titel}</span>
+                  <span className="block text-sm text-muted-foreground">{s.rat}</span>
+                </span>
+                <span className="shrink-0 text-right tabular-nums">
+                  <span className="block font-medium">{ch(s.gute)} {s.gute === 1 ? 'guter Lead' : 'gute Leads'}</span>
+                  <span className="block text-sm text-muted-foreground">{kostenText(s)}</span>
+                </span>
+              </button>
+              {zu && <Einzelheiten s={s} domain={k.domain} />}
             </li>
           );
         })}
       </ul>
-      <div className="hidden overflow-x-auto rounded border bg-card sm:block">
-        <table className="w-full min-w-[720px] text-sm">
+      <div className="hidden rounded border bg-card sm:block">
+        <table className="w-full text-sm">
           <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <tr>{['Kampagne', 'Besuche', 'Ergebnis', 'Kontakt', 'Leads', 'Kosten', 'je Lead', 'Was tun'].map(t => <th key={t} className="px-3 py-2 font-medium">{t}</th>)}</tr>
+            <tr>{['Kampagne', 'Gute Leads', 'Kosten', 'je gutem Lead', 'Was tun'].map(t => <th key={t} className="px-3 py-2 font-medium">{t}</th>)}</tr>
           </thead>
           <tbody className="divide-y">
             {z.map(s => {
               const k = KAMPAGNEN.find(x => x.id === s.kampagne)!;
+              const zu = auf === s.kampagne;
               return (
-                <tr key={s.kampagne}>
-                  <td className="px-3 py-2">
-                    <span className="block font-medium">{k.titel}</span>
-                    <a href={`https://www.${k.domain}/`} target={FENSTER.extern} className="text-xs underline underline-offset-2">{k.domain}</a>
-                  </td>
-                  <td className="px-3 py-2 tabular-nums">{ch(s.besuche)}</td>
-                  <td className="px-3 py-2 tabular-nums">{ch(s.ergebnisse)}</td>
-                  <td className="px-3 py-2 tabular-nums">{ch(s.kontakte)}</td>
-                  <td className="px-3 py-2 tabular-nums font-medium">{ch(s.leads)}{s.gute < s.leads ? <span className="block text-xs font-normal text-muted-foreground">{ch(s.leads - s.gute)} nicht gut</span> : null}</td>
-                  <td className="px-3 py-2 tabular-nums">{s.kosten == null ? '–' : `CHF ${s.kosten.toFixed(2)}`}</td>
-                  <td className="px-3 py-2 tabular-nums">{s.jeLead == null ? '–' : `CHF ${ch(s.jeLead)}`}</td>
-                  <td className="px-3 py-2">{s.rat}</td>
-                </tr>
+                <Fragment key={s.kampagne}>
+                  <tr>
+                    <td className="px-3 py-1">
+                      <button type="button" aria-expanded={zu} onClick={() => setAuf(zu ? null : s.kampagne)}
+                              className="inline-flex min-h-11 items-center gap-2 text-left font-medium">
+                        <span aria-hidden className={`inline-block transition-transform ${zu ? 'rotate-90' : ''}`}>›</span>{k.titel}
+                      </button>
+                    </td>
+                    <td className="px-3 py-2 tabular-nums font-medium">{ch(s.gute)}</td>
+                    <td className="px-3 py-2 tabular-nums">{s.kosten == null ? '–' : `CHF ${ch(s.kosten)}`}</td>
+                    <td className="px-3 py-2 tabular-nums">{s.jeLead == null ? '–' : `CHF ${ch(s.jeLead)}`}</td>
+                    <td className="px-3 py-2 break-words">{s.rat}</td>
+                  </tr>
+                  {zu && <tr><td colSpan={5} className="p-0"><Einzelheiten s={s} domain={k.domain} /></td></tr>}
+                </Fragment>
               );
             })}
           </tbody>
@@ -122,7 +151,7 @@ export function WerbungTafel({ tage }: { tage: number }) {
           <ul className="divide-y rounded border bg-card text-sm">
             {begriffe.data!.slice(0, 15).map(b => (
               <li key={`${b.kampagne}:${b.begriff}`} className="flex items-center justify-between gap-4 px-3 py-2">
-                <span>«{b.begriff}» <span className="text-muted-foreground">· {KAMPAGNEN.find(k => k.id === b.kampagne)?.titel ?? b.kampagne}</span></span>
+                <span className="min-w-0 break-words">«{b.begriff}» <span className="text-muted-foreground">· {KAMPAGNEN.find(k => k.id === b.kampagne)?.titel ?? b.kampagne}</span></span>
                 <span className="tabular-nums">{ch(Number(b.leads))}{Number(b.schlechte) ? <span className="text-muted-foreground"> ({ch(Number(b.schlechte))} nicht gut)</span> : null}</span>
               </li>
             ))}
@@ -132,7 +161,6 @@ export function WerbungTafel({ tage }: { tage: number }) {
       {!eintragAuf ? (
         <div className="flex flex-wrap gap-2">
           <button type="button" className={KNOPF} onClick={() => setEintragAuf(true)}>Kosten eintragen</button>
-          <button type="button" className={KNOPF} onClick={() => KAMPAGNEN.slice(0, 5).forEach(k => window.open(`https://www.${k.domain}/`, FENSTER.extern))}>Seiten öffnen</button>
           {meldung && <span className="self-center text-sm text-muted-foreground">{meldung}</span>}
         </div>
       ) : (
