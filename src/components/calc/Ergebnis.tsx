@@ -614,7 +614,7 @@ function ErloesBegruendung({ q, erloes }: { q: ErloesQuelle; erloes: number }) {
                   <th className={`${ETIKETT} px-3 py-2 text-right font-normal`}>{sp.m2}</th>
                   <th className={`${ETIKETT} px-3 py-2 text-right font-normal`}>{sp.wohnung}</th>
                   <th className={`${ETIKETT} px-3 py-2 text-right font-normal`}>{sp.land}</th>
-                  {mitHaus && <th className={`${ETIKETT} px-3 py-2 text-right font-normal `}>{sp.haus}</th>}
+                  {mitHaus && <th className={`${ETIKETT} px-3 py-2 text-right font-normal`}>{sp.haus}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y">
