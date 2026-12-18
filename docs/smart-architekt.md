@@ -495,3 +495,120 @@ Gemessen am 19. Dezember (realistisch): Neubrunnenstrasse 15 20 Wohnungen,
 1'579 m² HNF, HNF/innen 0.65; Dietlikerstrasse 50 4 / 317 (0.77); 52 5 / 298
 (0.57); Bülach 3 / 197 (0.74); Maur 6 / 479 (0.69). Gesunken sind Neubrunnen
 (−38 m²) und Maur (−9 m²): Ankleiden und WC sind Nebennutzfläche.
+
+## Stufe 3 vollständig: Vorprojekt für Architekt und Statiker (Plan, nicht gebaut)
+
+Julian, 18. Dezember: am Schluss sollen nur noch Architekt und Statiker
+drüberschauen. Heute liefert `bauprojekt()` (`projekt/index.ts`) je Haus
+Regelgeschosse mit Kern (`kern.ts`), Wohnungen (`raeume.ts`, `belegung.ts`),
+weiche und harte Befunde (`regeln.ts`), eine Tiefgarage als Zahl (`garage.ts`,
+Feld 2.50 × 5.00, Gasse 6.50, Rampe 15 %) und ein .glb (`gltf.ts`). Es fehlen
+Erdgeschoss, Untergeschoss, Prüfungen ausserhalb der Wohnung, Ansichten,
+Formfindung und die Übergabe an den Statiker. Regeln: `docs/architekt-wissen.md`
+(Abschnitt «Nachtrag 18. Dezember 2026»), Werkzeuge:
+`docs/architekt-werkzeuge.md`. Jeder Schritt ein Push, je Schritt Bild
+ansehen (hell, dunkel, 390 px), bevor man der Zahl glaubt.
+
+### (a) Erdgeschoss, Untergeschoss, Tiefgarage, Lastabtragung
+
+Dateien: neu `projekt/erdgeschoss.ts`, `projekt/untergeschoss.ts`; `kern.ts`
+(Zugang von aussen), `garage.ts` (Geometrie statt Zahl), `typen.ts`
+(Geschossart `eg`, `ug`; Typ `Wand {achse, dicke, tragend}`), `Grundriss.tsx`,
+`planset.ts`.
+
+  1. EG des Kerns: Hauseingang an der Strassenseite (Lage aus `lage.ts`),
+     Vorplatz 1.40 × 1.70, 0.60 m neben dem Flügel, Briefkästen 0.70 m von
+     der Ecke, Velo- und Kinderwagenraum daneben, Kehricht nahe der Ausfahrt.
+     Regeln: WHA Kap. 1; BZO Kloten Art. 63/64, Maur Art. 46; PWG S. 35.
+  2. UG: Kellerabteile 8 / 5 m² je Wohnung (BBV I § 39) an Gängen 1.20 m,
+     ein Viertel hindernisfrei; Technikraum (Wärmepumpe, § 47 c BBV I);
+     Waschküche ≥ 9 m², 1 Gerät je 6 Wohnungen; Schutzraum ab 38 Zimmern
+     der ganzen Überbauung (Art. 70 ZSV), sonst Ersatzbeitrag als Annahme;
+     UG-Bauteile R/EI 60 (VKF 15-15).
+  3. Tiefgarage nach VSS 40 291: Felder, Gasse, Wandabstand 1.20, Stützen
+     im Raster ≤ 6.5 m ausserhalb der Felder, Rampe 15/18 % mit flachen
+     ersten 5 m (VErV Anhang 2), Vorplatz 5.5 m (§ 266 PBG), rollstuhlgerecht
+     ceil(Wohnungen/25) Felder 3.50 m am Lift; Brandabschnitt, Schleuse ab
+     1'200 m², Entrauchung ab 600 m² als Posten.
+  4. Schächte und tragende Wände übereinander, auch im Attika und im UG
+     (PWG S. 6/43).
+
+Test: `projekt.test.ts` «Erdgeschoss» (Eingang hat Aussentür, Vorplatz passt),
+«Untergeschoss» (Abteile je Wohnung, Summe ≤ UG-Fläche), «Garage» (kein Feld
+schneidet eine Stütze, Rampe in den ersten 5 m ≤ 8 %), «übereinander» (jede
+tragende Wand und jeder Schacht hat in jedem Geschoss darunter eine Auflage
+oder einen gezeichneten Unterzug). Fertig, wenn der rote Befund «kein
+Hauseingang» aus der Neubrunnenstrasse 15 verschwunden ist und das Planset
+EG und UG zeigt.
+
+### (b) Prüfungen: Brandschutz, hindernisfrei, Parkplätze, Spielfläche
+
+Dateien: neu `projekt/pruefen/brandschutz.ts`, `hindernisfrei.ts`,
+`parkieren.ts`, `freiraum.ts`; Ausgabe als `Befund` wie in `regeln.ts`;
+Gemeindezahlen in `bzo.ts` neben `huelle` (nur Gelesenes: Maur Art. 41/42/44,
+Kloten Art. 24/48, Bülach 12.5; sonst «nicht eingelesen»).
+
+  * Brandschutz: Höhenklasse aus Gesamthöhe (VKF 10-15), Feuerwiderstand je
+    Klasse in die Legende, Abstand zu Nachbarhäusern 4/5/6 bzw. 5/7.5/10 m
+    gegen Bodenbedeckung, Fluchtweg 35 m, Rauchabzug 0.5 m², Feuerwehr
+    (Schlauch 80/60 m, Stellfläche ab 11 m).
+  * Hindernisfrei: Weg Strasse–Eingang ≤ 6 % aus dem Gelände, sonst Rampe;
+    Bad 2.50 × 1.80, Zimmer 14 m² mit 3 × 4, Loggia 1.40 × 1.70.
+  * Parkplätze: Pflichtzahl je Gemeinde; Fehlbetrag als «Ersatzabgabe nötig»;
+    Zufahrtsart nach Wohnungen (VErV § 10), Sichtdreiecke (Anhang 3).
+  * Spielfläche: Freifläche gegen die Regel der Gemeinde.
+
+Test: je Datei ein Test mit Zahlen von Hand gerechnet (z. B. Maur 6
+Wohnungen, 480 m² GNF → 6 + 2 = 8 Plätze, in Güteklasse B 6.4 → 6).
+Fertig, wenn die Studie eine Tafel «Prüfungen» mit Ampel je Gebiet und
+Artikel zeigt und die vier Prüffälle grün oder mit begründetem Befund sind.
+
+### (c) Fassaden, Ansichten, 3D mit Fenstern auf dem Gelände
+
+Dateien: neu `projekt/fassade.ts` (Ansicht je Seite aus `Raum.fenster`,
+Brüstung ≥ 1.00 m, Geländer 1.00 bzw. 1.10 m über 12 m, Storenkasten,
+Brandriegel bei Holz über 11 m), `src/components/architekt/Ansicht.tsx`;
+`gltf.ts` mit Öffnungen (manifold-3d oder Rechteckzerlegung der Wand) und
+earcut; Anschluss an die 3D-Karte über `src/lib/karte3d-*` mit Koten aus
+`gelaendeBei`.
+
+Test: `ausgabe.test.ts` «Fenster im Modell» (Fensterfläche im glTF = Summe
+aus dem Grundriss), «Ansicht» (jede Öffnung liegt in einer Wand, keine über
+der zulässigen Höhe). Fertig, wenn vier Ansichten im Planset stehen und das
+Haus in der 3D-Karte auf dem Gelände zwischen den Nachbarn steht, auch nach
+«Zurück» ohne Fehler.
+
+### (d) Formfindung: Winkel, Zeilen, Hof, viele Varianten
+
+Dateien: `volumen.ts` (heute Rechtecke) um Formen `winkel`, `zeile`,
+`hof` erweitern; neu `architekt/formen.ts` und `architekt/bewertung.ts`;
+Offset mit runden Ecken (clipper2) als Gegenprobe zu `baufeld.ts`.
+
+  * Tiefe, Länge, Drehung, Geschosse rastern; harte Grenzen: Baufeld,
+    Ziffer nie überschreiten, Gebäudetiefe mit Laube < 16 m.
+  * Bewertung: HNF, Besonnung je Wohnung (SunCalc), Schatten auf Nachbarn,
+    Kompaktheit (Hülle/Volumen), Parkplätze und Freifläche aus (b).
+  * Die besten drei mit Kennzahlen; Winkelhaus braucht einen Eckkern
+    (zwei Kerne oder Dreispänner in der Ecke, PWG S. 35).
+
+Test: `volumen.test.ts` hält heute Neubrunnenstrasse 1'830 / 2'230 m² und
+Dietlikerstrasse 50+52 76 / 90 %; fertig, wenn die Dietlikerstrasse 50+52
+näher an die 100 % der Studienaufträge kommt, ohne dass ein Prüffall die
+Ziffer überschreitet.
+
+### (e) Übergabe an den Statiker
+
+Dateien: neu `projekt/tragwerk.ts` (Raster, Deckenfelder, Spannweiten,
+Deckenstärke nach Schulz, Unterzüge, Stützen, Bodenplatte, Lasten
+10 kN/m² + 1.25 Trennwand, Geländerlast 0.8 kN/m, Stellfläche Feuerwehr
+144 kN über der Garage), `src/components/architekt/Tragwerk.tsx`
+(Plan je Geschoss: tragend schwarz, Feldmasse, Lastpfeile), Ausgabe als IFC
+(web-ifc unverändert) neben dem .glb.
+
+Test: `tragwerk.test.ts` (jedes Deckenfeld kleinere Seite ≤ 7 m oder als
+Sonderfall gemeldet; Lastsumme je Fundament = Summe der Geschosse; Stütze
+≥ 20 cm); auf dem Runner öffnet IfcOpenShell die Datei und zählt Geschosse,
+Wände, Räume. Fertig, wenn das Planset einen Tragwerksplan je Geschoss und
+eine Liste «für den Statiker» (Annahmen, Lasten, offene Nachweise) hat. Alle
+Zahlen hier sind Vordimensionierung (Praxis); den Nachweis nach SIA 262 macht
+der Ingenieur, das steht auf dem Plan.

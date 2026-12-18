@@ -257,3 +257,159 @@ Bezahlschranke (SIA 416, SIA 500, VSS) stehen nur, soweit öffentlich zitiert.
 - Abstellplätze für Abfuhrgut ausserhalb des Strassengebiets; bei grösseren Gebäuden können Räume für Kehrichtbehälter verlangt werden (Gesetz; PBG ZH § 249 Abs. 1-2, <https://www.notes.zh.ch/appl/zhlex_r.nsf/WebView/3B9E9F2232301FF3C1258D2A00290112/$File/700.1_7.9.75_131.pdf>)
 - Zweispänner ca. 20 % Erschliessung und Nebenflächen, kompakter Dreispänner ca. 13 % (Regelgeschoss 500 m2, Richtwerte) **20 % / 13 %** (Praxis; raumwertplus.ch, Machbarkeitsstudie Mehrfamilienhaus, <https://www.raumwertplus.ch/post/machbarkeitsstudie-mehrfamilienhaus>)
 - Einachsige Platte wirtschaftlich bis ideelle Stützweite rund 6 m; wegen Schallschutz d mind. 16 cm; Vorbemessung d ≈ l/35 + 0.03 m (bei l < 4.29 m); Nachweis nach SIA 262 durch den Ingenieur **6 m, 16 cm** (Praxis; Hochschule Bochum, Skriptum zur Vordimensionierung (Deutschland), <https://www.hochschule-bochum.de/fileadmin/public/Die-BO_Fachbereiche/fb_a/Maas/Konstruktives_Projekt/Skriptum_zur_Vordimensionierung.pdf>)
+
+## Nachtrag 18. Dezember 2026: Vorprojekt für Architekt und Statiker
+
+Gesammelt für Stufe 3 vollständig (`docs/smart-architekt.md`). Jede Regel von
+einem zweiten Leser gegen die Quelle geprüft; was oben schon steht, ist hier
+weggelassen. «Umsetzung» sagt, wie der Code die Regel prüft oder zeichnet.
+VKF = Brandschutzrichtlinien 2015 (Lexfind), BFU 2.003 =
+<https://www.bfu.ch/api/publications/bfu_2.003.01_Gel%C3%A4nder%20und%20Br%C3%BCstungen.pdf>,
+WHA = <https://hindernisfreie-architektur.ch/wp-content/uploads/2026/01/Richtlinie_WHA_interaktiv.pdf>,
+Schulz = <https://www.hochschule-bochum.de/fileadmin/public/Die-BO_Fachbereiche/fb_a/Maas/Konstruktives_Projekt/Skriptum_zur_Vordimensionierung.pdf>,
+VErV = <https://www.notes.zh.ch/sk/VNL/vnl.nsf/vw-alldocuments/71BB97B28C80A9ABC12583EE004161D6/$File/RRB_393_2019_Erlass_VErV.pdf>,
+PWG = <https://www.pwg.ch/fileadmin/user_upload/Sch%C3%BCrgistrasse_60__62_Jurybericht_Ersatzneubau_web.pdf> (nur zitieren, nicht kopieren).
+
+### Brandschutz
+
+- Gebäude geringer Höhe bis 11 m Gesamthöhe, mittlerer Höhe bis 30 m, Hochhaus darüber **11 / 30 m** (Gesetz; VKF 10-15 Begriffe, Gebäudegeometrie a–c, <https://www.lexfind.ch/tol/24616/de>). Umsetzung: Höhenklasse aus der Gesamthöhe ableiten, alle Brandschutzprüfungen danach wählen.
+- Gesamthöhe = grösster Unterschied zwischen höchstem Punkt der Dachkonstruktion und dem lotrecht darunter liegenden massgebenden Terrain (Gesetz; VKF 10-15, Begriff Gesamthöhe, <https://www.lexfind.ch/tol/24616/de>). Umsetzung: höchster Dachpunkt (Attika) minus tiefstes Gelände des Bundes unter dem Umriss, nicht ab Mittel.
+- Gebäude geringer Abmessungen: geringe Höhe, höchstens 2 Geschosse über und 1 unter Terrain, Geschossflächen zusammen bis 600 m², ausser einer Wohnung keine schlafenden Personen **600 m²** (Gesetz; VKF 10-15, Gebäudegeometrie d, <https://www.lexfind.ch/tol/24616/de>). Umsetzung: kleine Projekte automatisch einstufen.
+- Nebenbauten: eingeschossig, kein dauernder Aufenthalt, Grundfläche bis 150 m² **150 m²** (Gesetz; VKF 10-15, Gebäudegeometrie e, <https://www.lexfind.ch/tol/24616/de>). Umsetzung: Garagen und Unterstände über 150 m² nicht als Nebenbau führen.
+- Hochhaus nach PBG: Fassadenhöhe über 25 m (alte Fassung: Höhe über 25 m), nur wo die BZO es zulässt **25 m** (Gesetz; PBG ZH § 282, <https://www.notes.zh.ch/appl/zhlex_r.nsf/WebView/BDFE23FD4AE7E6E6C1258E3D001CBB62/$File/700.1_7.9.75_134.pdf>). Umsetzung: ohne Hochhausbestimmung der BZO deckelt die Studie bei 25 m.
+- Hochhaus: Ausnützung nicht grösser als bei gewöhnlicher Überbauung (vorbehalten Arealüberbauung, Sonderbauvorschriften, Gestaltungsplan); Nachbarschaft nicht wesentlich beeinträchtigen, besonders durch Schatten (Gesetz; PBG ZH § 284 Abs. 3–4, gleiche URL). Umsetzung: Ausnützung auf Regelbau begrenzen, Schattendiagramm als offenen Nachweis.
+- Brandschutzabstand zwischen Bauten 5 m (beide äussersten Schichten RF1), 7.5 m (eine brennbar), 10 m (beide brennbar) **5 / 7.5 / 10 m** (Gesetz; VKF 15-15 Ziff. 2.2 Abs. 2, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: kürzester Abstand Fassade zu Nachbargebäude (Bodenbedeckung) je Fassadenmaterial prüfen.
+- Reduziert zwischen EFH, Gebäuden geringer Höhe und mittlerer Höhe mit Aussenwänden mind. 30 Min.: 4 / 5 / 6 m; Balkone, Dachvorsprünge, Wintergärten zählen mit **4 / 5 / 6 m** (Gesetz; VKF 15-15 Ziff. 2.2 Abs. 3–4, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: bei EI30-Aussenwand 4 m ab Balkonkante prüfen.
+- Wohnungen sind eigene Brandabschnitte; EFH (mit UG und Einliegerwohnung) ohne Anforderung an den Feuerwiderstand (Gesetz; VKF 15-15 Ziff. 3.7.3 Abs. 1–2, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: Wohnungstrennwände und Decken als brandabschnittsbildend kennzeichnen.
+- Abzutrennen u. a. Geschosse über und unter Terrain, vertikale und horizontale Fluchtwege, Schächte, Technikräume, Räume anderer Nutzung (Gesetz; VKF 15-15 Ziff. 3.1.2 Abs. 2, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: Treppenhaus, Schächte, Technik und UG-Decke als Abschnittsgrenzen zeichnen.
+- Wohnen MFH geringe Höhe: Tragwerk R 30, Decken REI 30, brandabschnittsbildende Wände EI 30, vertikaler Fluchtweg REI 30 (Gesetz; VKF 15-15 Ziff. 3.7.1 Tabelle, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: Bauteilklassen je Höhenklasse ins Projekt und in die Legende.
+- Wohnen MFH mittlere Höhe: R 60, Decken REI 60, Wände EI 30, vertikaler Fluchtweg REI 60 (Gesetz; VKF 15-15 Ziff. 3.7.1, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: über 11 m Treppenhaus und Decken REI 60; Holzbau als Hinweis an den Statiker.
+- Hochhaus Wohnen: R 90, Decken REI 90, Wände EI 60, vertikaler Fluchtweg REI 90 (Gesetz; VKF 15-15 Ziff. 3.7.1, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: Varianten über 30 m automatisch R 90.
+- Keine Anforderung an das Tragwerk im obersten Geschoss bei geringer und mittlerer Höhe (Gesetz; VKF 15-15 Ziff. 3.2.3 Abs. 2 b, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: Attika ohne R-Anforderung ausweisen (Holz-Attika möglich).
+- Untergeschoss: Tragwerk mind. R 60, brandabschnittsbildende Bauteile mind. EI 60 **R 60 / EI 60** (Gesetz; VKF 15-15 Ziff. 3.2.3 Abs. 3 und 3.3.1 Abs. 2, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: UG-Decke und -Wände unabhängig von der Höhe R/EI 60.
+- Zweigeschossige Bauten über 11 m mit EG-Höhe höchstens 8 m: Bauteile wie geringe Höhe **8 m** (Gesetz; VKF 15-15 Ziff. 3.7.1 Fussnote 7, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: Sonderfall in der Höhenklassen-Funktion.
+- Parkings sind Brandabschnitte: unter Terrain 4'800 m² je Abschnitt, 2'400 m² bei offen verbundenen Geschossen, mit Löschanlage doppelt **4'800 / 2'400 m²** (Gesetz; VKF 15-15 Ziff. 3.7.11 Abs. 1–2, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: Garagenfläche je Geschoss prüfen, sonst Abschnittsgrenze zeichnen.
+- Parking über 1'200 m²: vor Ausgängen in Fluchtwege Schleusen oder Vorplätze mind. EI 30, Türen selbstschliessend **1'200 m²** (Gesetz; VKF 16-15 Ziff. 3.7, <https://www.lexfind.ch/tol/24622/de>). Umsetzung: Schleuse vor jedem Treppenhauszugang der Garage.
+- Parking unter Terrain ohne Löschanlage ab 600 m² Rauch- und Wärmeabzug, mit Löschanlage ab 3'600 m² **600 / 3'600 m²** (Gesetz; VKF 21-15 Ziff. 3.1 Tabelle, <https://www.lexfind.ch/tol/24626/de>). Umsetzung: Entrauchung als Flächen- und Kostenposten.
+- Mehr als 100 Personen in einem Raum: zwei Fluchtwege; bis 50 Personen ein Ausgang 0.9 m **100 Personen** (Gesetz; VKF 16-15 Ziff. 2.4.2 Abs. 2 und 2.4.6, <https://www.lexfind.ch/tol/24622/de>). Umsetzung: Belegung von Gemeinschafts- und Gewerberäumen prüfen.
+- Aussentreppe 1.2 m oder mehr vor der Fassade: Anforderungen an die Aussenwand reduzierbar **1.2 m** (Gesetz; VKF 16-15 Ziff. 2.5.2, <https://www.lexfind.ch/tol/24622/de>). Umsetzung: bei Laubengang Abstand Treppe–Fassade messen.
+- Treppenhaus: Abströmöffnung zuoberst mind. 0.5 m², sofern nicht in jedem Geschoss Flügel mind. 0.3 m² ins Freie **0.5 / 0.3 m²** (Gesetz; VKF 21-15 Ziff. 3.3.1 Abs. 2–3, <https://www.lexfind.ch/tol/24626/de>). Umsetzung: Öffnung über dem Treppenhaus zeichnen oder Fenster je Geschoss prüfen.
+- Ab drei Untergeschossen Spüllüftung der vertikalen Fluchtwege **3 UG** (Gesetz; VKF 21-15 Ziff. 3.3.2, <https://www.lexfind.ch/tol/24626/de>). Umsetzung: als Technikposten ausweisen.
+- Hochhaus: Dach vom Sicherheitstreppenhaus zugänglich; innenliegend Schleuse je Geschoss mind. 1.2 × 2.4 m, Türen selbstschliessend **1.2 × 2.4 m** (Gesetz; VKF 16-15 Ziff. 3.9 Abs. 3–5, <https://www.lexfind.ch/tol/24622/de>). Umsetzung: Hochhausvariante bekommt die Schleuse je Geschoss.
+- Brennbare Aussenwandbekleidung bei mittlerer Höhe: Brand höchstens zwei Geschosse über das Brandgeschoss **2 Geschosse** (Gesetz; VKF 14-15 Ziff. 3.1.1, <https://www.lexfind.ch/tol/24620/de>). Umsetzung: bei Holzfassade über 11 m Brandriegel in der Ansicht.
+- Brennbares Dach bei mittlerer Höhe: Feuerwehrzugang, Ausstieg mind. 0.7 × 1.2 m **0.7 × 1.2 m** (Gesetz; VKF 14-15 Ziff. 3.1.1 Abs. 3, <https://www.lexfind.ch/tol/24620/de>). Umsetzung: bei begrüntem Dach Ausstieg im Treppenhaus zeichnen.
+- Hochhäuser: Massnahmen gegen Brandausbreitung über die Fassade in jedem Geschoss (Gesetz; VKF 15-15 Ziff. 3.7.13 mit Anhang, <https://www.lexfind.ch/tol/24621/de>). Umsetzung: Brandriegel je Decke im Fassadenschnitt; Wortlaut vor dem Bau nachlesen.
+- Feuerwehrzufahrt mind. 3.50 m breit, Durchfahrtshöhe 4 m, Kurvenradius 10.50 m, Steigung höchstens 20 %, Fahrzeuge bis 18 t **3.50 / 4 / 10.50 m; 20 %** (Norm; FKS-Richtlinie Feuerwehrzufahrten, <https://www.walenstadt.ch/_doc/5841922>). Umsetzung: Zufahrt im Lageplan auf Breite, Höhe und Radien prüfen.
+- Bis 11 m: Bewegungsfläche mind. 6 × 11 m, Schlauchlänge bis Eingang höchstens 80 m **6 × 11 m; 80 m** (Norm; FKS-Richtlinie, Gebäude bis 11 m, gleiche URL). Umsetzung: Weg Bewegungsfläche–Hauseingang messen.
+- Mittlere Höhe: Schlauchlänge höchstens 60 m, Stellfläche Hubrettung 6 × 11 m, 5 bis 6.50 m vor der Fassade; unterkellert 144 kN Punktlast **60 m; 5–6.50 m; 144 kN** (Norm; FKS-Richtlinie, Gebäude mittlerer Höhe, gleiche URL). Umsetzung: Stellfläche zeichnen; über der Tiefgarage Lastfall an den Statiker.
+
+### Energie und Schall
+
+- Gewichteter Energiebedarf für Heizung, Warmwasser, Lüftung, Klima in Neubauten: Wohnen 35 kWh/m² EBF (Verwaltung 40, Verkauf 40, Restaurant 45) **35 kWh/m²** (Gesetz; BBV I ZH § 47 a Abs. 1, S. 16–17, <https://www.notes.zh.ch/appl/zhlex_r.nsf/WebView/31755374B90390C7C1258DFF004BA742/$File/700.21_6.5.81_133.pdf>). Umsetzung: Grenzwert in der Tafel «Energie», Nachweis als Arbeit des Fachplaners.
+- Grenzwert gilt nicht bei Erweiterungen unter 50 m² oder höchstens 20 % der bestehenden EBF und nicht über 1'000 m² **50 m²; 20 %; 1'000 m²** (Gesetz; BBV I § 47 a Abs. 3, gleiche URL). Umsetzung: bei Anbau neue gegen bestehende EBF, «gilt» oder «entfällt».
+- Eigenstrom bei Neubauten mind. 10 W je m² EBF; bei PV höchstens 70 % Belegung verlangt **10 W/m²** (Gesetz; BBV I § 47 b Abs. 1–2, gleiche URL). Umsetzung: kWp = EBF × 0.010, nötige Modulfläche aufs Dach (Leistung je m² Modul als Annahme).
+- Verzicht auf Eigenstrom, wenn der Grenzwert um 20 % unterschritten wird **20 %** (Gesetz; BBV I § 47 b Abs. 3 und 5, gleiche URL). Umsetzung: Hinweis «PV entfällt bei höchstens 28 kWh/m²».
+- Fossile Brennstoffe nur für Spitzenlast bis 10 % des Wärmebedarfs oder wärmegeführte WKK **10 %** (Gesetz; BBV I § 47 c, gleiche URL). Umsetzung: Wärmepumpe, Holz oder Fernwärme, Technikraum im UG reservieren.
+- Wärmeschutz nach SIA 380/1:2016, Einzelanforderungen oder Systemnachweis mit PH,li höchstens 20 W/m² (Kat. I, IV) bzw. 25 W/m² (II, III) **20 / 25 W/m²** (Gesetz; WDV ZH § 2, <https://www.notes.zh.ch/appl/zhlex_r.nsf/WebView/D55F0BEE83A6419BC12588A6002450A0/$File/700.211_8.6.22_118.pdf>). Umsetzung: Standardlösung als Vorgabe, Systemnachweis als Arbeit des Bauphysikers.
+- Standardlösungen Wohnen: SL 1 opak 0.17 / Fenster 1.00 W/(m²K) mit KWL; SL 2 0.17/1.00 mit Solarwärme; SL 3 0.15/1.00 (Erdsonde, Holz, Fernwärme); SL 4 0.15/0.80 (auch Aussenluft-WP) (Gesetz; WDV ZH § 9 Abs. 1, gleiche URL, S. 5–6). Umsetzung: SL nach Wärmeerzeugung wählen, Dämmstärke und Wanddicke daraus, SL in den Plankopf.
+- Bei SL mit KWL Wärmerückgewinnung mind. 80 %, mind. 90 % der EBF versorgt; SL 2 Kollektorfläche mind. 2 % der EBF **80 %; 90 %; 2 %** (Gesetz; WDV ZH § 9 Abs. 2–3, gleiche URL). Umsetzung: Schacht und Lüftungsgerät je Wohnung bzw. Kollektorfläche aufs Dach.
+- Fernwärme anrechenbar, wenn mind. 70 % ohne fossiles CO2 erzeugt **70 %** (Gesetz; WDV ZH § 9 Abs. 4, gleiche URL). Umsetzung: im Fernwärmegebiet Fernwärme vorschlagen, kein Platz für Erdsonden.
+- Sommerlicher Wärmeschutz: g-Wert des Sonnenschutzes einhalten (Gesetz; WDV ZH § 3, gleiche URL). Umsetzung: jedes Fenster mit aussenliegendem Sonnenschutz, Storenkasten in der Fassade.
+- Leitungsdämmung 30 bis 60 mm je Nennweite und λ **30–60 mm** (Gesetz; WDV ZH § 6 Abs. 2, gleiche URL). Umsetzung: Schachtmass = Rohr + 2 × Dämmung, als Annahme gekennzeichnet.
+- Verglaste Vorbauten gelten als energiesparend, wenn der Heizwärmebedarf ohne sie mind. 10 % unter der Anforderung liegt **10 %** (Gesetz; WDV ZH § 12, gleiche URL). Umsetzung: Wintergarten nur mit dieser Bedingung; Ausnützung prüft der Architekt.
+- Schalldämmung der Fassade nach Art. 32 LSV mit Verweis auf SIA 181, bei geschlossener Fassade (Gesetz; Baukultur Lärm, «Schalldämmanforderungen nach SIA 181», S. 1, <https://baukultur-laerm.ch/wp-content/uploads/2021/12/sia181.pdf>). Umsetzung: «Schallschutznachweis durch Akustiker» als offener Punkt.
+- Erhöhte Anforderungen 3 dB besser; neue MFH meist Mindestanforderung (Fluglärm erhöht), EFH, Reihenhäuser und Stockwerkeigentum erhöht **+3 dB** (Norm; gleiche Quelle, S. 1). Umsetzung: Stufe je Projekttyp (Miete / STWE) in den Bericht.
+- Kleinste Mindestanforderung Räume mittlerer Empfindlichkeit De ≥ 27 dB (Kleinstwert 60 dB Tag / 52 dB Nacht) **27 dB** (Norm; SIA 181:2020 Ziff. 3.1.1 nach gleicher Quelle, S. 1). Umsetzung: Wohnräume mind. De 27 dB, höhere Belastung als «Nachweis Akustiker».
+- Fenster ist das schwächste Bauteil; grosse Fenster nicht zur Lärmquelle; Ctr bei Fenstern oft −4 bis −6 dB (Praxis; gleiche Quelle, S. 2). Umsetzung: Schlafzimmer lärmabgewandt, kleinerer Fensteranteil zur Strasse.
+
+### Hindernisfrei (Ergänzung)
+
+- Wege höchstens 6 % Neigung, Quergefälle 2 %; Hauptweg 1.80 m, Nebenweg 1.20 m; Rampen bis 12 % (ab 10 % Handlauf beidseits) **6 %; 1.80 / 1.20 m; 12 %** (Norm; WHA Kap. 1 Zugang). Umsetzung: Neigung Strasse–Eingang aus Geländekoten, über 6 % Rampe mit Länge = Höhe / 0.06.
+- Richtungsänderung mit Aussenradius mind. 1.90 m **1.90 m** (Norm; WHA Kap. 1). Umsetzung: Wegknicke im Lageplan mit diesem Radius.
+- Hauseingang: neben dem Türflügel 0.60 m frei; Türschliesser höchstens 30 N **0.60 m; 30 N** (Norm; WHA Kap. 1 Hauseingang). Umsetzung: 0.60 m Wandstück auf der Drückerseite prüfen.
+- Beidseits von Sonnerie und Briefkasten 0.70 m; unterste Briefkastenreihe Oberkante höchstens 1.10 m; Nischen höchstens 0.25 m **0.70 / 1.10 / 0.25 m** (Norm; WHA Kap. 1). Umsetzung: Briefkastenanlage 0.70 m von Raumecken.
+- Besuchsgeeigneter zweiter Sanitärraum empfohlen 1.80 × 1.80 m, vor dem WC 1.20 m frei; im Wohngeschoss ein rollstuhlzugängliches WC **1.80 × 1.80 m** (Norm; WHA Kap. 3.3, Abb. 29/30). Umsetzung: Zusatz-WC mit freier Fläche 1.20 m.
+- Reduit mit Waschmaschine und Tumbler 2.00 m breit **2.00 m** (Norm; WHA Kap. 3.6, Abb. 40). Umsetzung: mit WM/TU in der Wohnung 2.00 m setzen.
+- Auf Balkon und Loggia freie Fläche 1.40 × 1.70 m; Tür nicht durch Storenschienen eingeschränkt **1.40 × 1.70 m** (Norm; WHA Kap. 3.5). Umsetzung: passt das Rechteck nicht in die Loggia, wird sie vertieft.
+- Mind. ein Viertel der Kellerabteile je Treppenhaus hindernisfrei (Richtwert) **1/4** (Norm; WHA Kap. 4.2). Umsetzung: UG-Abteile an Gängen von 1.20 m, über den Lift erreichbar.
+- Je 25 Wohnungen ein rollstuhlgerechtes Parkfeld mit direktem Zugang zum Lift; Längsfeld 8.00 m; keine Stütze im Feld; höchstens 100 m zum Eingang **1 je 25; 8.00 m; 100 m** (Norm; WHA Kap. 5). Umsetzung: ceil(Wohnungen/25) Felder à 3.50 m nächst dem Lift, ohne Stütze.
+
+### Parkieren, Zufahrt, Freiraum
+
+- Pflichtplätze bei Neubau, erheblichem Umbau, wesentlicher Nutzungsänderung; tiefere Zahl nur auf Antrag (Gesetz; PBG ZH § 243, <https://www.notes.zh.ch/appl/zhlex_r.nsf/WebView/3B9E9F2232301FF3C1258D2A00290112/$File/700.1_7.9.75_131.pdf>). Umsetzung: Unterschreiten nur als «Antrag nach § 243».
+- Pflichtplätze im Strassenabstandsbereich nur, wenn spätere Verlegung gesichert ist (Gesetz; PBG ZH § 244, gleiche URL). Umsetzung: Felder im Abstands- oder Baulinienband als Risiko.
+- Weniger eigene Plätze: Abgabe an die Gemeinde (Gesetz; PBG ZH §§ 246–247, gleiche URL). Umsetzung: Fehlbetrag als «Ersatzabgabe nötig», Betrag nur mit Satz der Gemeinde.
+- Garagenvorplätze ohne Rücksicht auf Verkehrsbaulinien mind. 5.5 m lang **5.5 m** (Gesetz; PBG ZH § 266, gleiche URL). Umsetzung: Garagentor–Strassengrenze messen.
+- Ausfahrtstyp A/B/C nach Zufahrtsart und Strassenklasse; B und C nur vorwärts (Gesetz; VErV ZH Anhang 2, S. 11). Umsetzung: Typ bestimmen, bei B/C Wendemöglichkeit zeichnen.
+- Neigung in den ersten 5 m ab Strassengrenze: Typ A ±8 %, B/C ±5 %; Gefällsbruch an der Grenze höchstens 6 % **8 / 5 / 6 %** (Gesetz; VErV Anhang 2, S. 11). Umsetzung: erste 5 m der Rampe flach, steil erst danach.
+- Breite mit Gegenverkehr A 3 m, B 4–5 m, C 5–6 m; Einbahn 3 m; Einlenkradius A 3, B 5, C 6–12 m; Beobachtungsdistanz 2.5 m (Gesetz; VErV Anhang 2, S. 11). Umsetzung: Zufahrt mit Breite und Radien an der Strassengrenze.
+- Sichtbereiche zwischen 0.8 und 2.65 m Höhe frei; Typ A innerorts 50 m (Gesetz; VErV Anhang 3 und Begründung). Umsetzung: Sichtdreiecke zeichnen, Hindernisse darin als Konflikt.
+- Sicht auf Velowege nach Längsneigung 30 bis 50 m **30–50 m** (Gesetz; VErV Anhang 4, S. 12). Umsetzung: Sichtdreieck nach Gefälle aus dem Gelände.
+- Bei Verzweigungen und ÖV-Haltestellen Ausfahrten in der Regel unzulässig (Gesetz; VErV § 16). Umsetzung: Ausfahrt an die Grenzstrecke fern davon legen.
+- Lichtraum 4.5 m über Fahrbahn, 2.65 m über Trottoir und Veloweg **4.5 / 2.65 m** (Gesetz; VErV § 20). Umsetzung: tiefere Auskragungen über Strassengebiet als Konflikt.
+- Vorplätze baulich von der Strasse abgrenzen; kein Wasser auf die Strasse (Gesetz; VErV §§ 21–22). Umsetzung: Rinne an der Strassengrenze, Gefälle zum Grundstück.
+- Zufahrtsstrasse 1 bis 150 Wohneinheiten (4.00–5.70 m), Zufahrtsstrasse 2 bis 300 (4.80–7.20 m), R 10 m; Stichstrassen mit Wendeplatz **150 / 300 WE** (Gesetz; VErV § 10 und Anhang 1, S. 10). Umsetzung: Wohnungen an der Zufahrt summieren, darüber «Erschliessung genügt nicht».
+- Kloten: Abstellplätze regelt das Parkplatzreglement, nicht die BZO (Gesetz; BZO Kloten Art. 62, <https://oerebdocs.zh.ch/getDoc?docid=5484>). Umsetzung: «Parkplatzreglement nicht eingelesen», keine Zahl.
+- Maur: Wohnen 1 Platz je 80 m² GNF, Besucher 1 je 4 Wohnungen; Güteklasse B und C mind. 80 % **80 m²; 1 je 4; 80 %** (Gesetz; BZO Maur Art. 41, <https://oerebdocs.zh.ch/getDoc?docid=7860>). Umsetzung: GNF/80 + WE/4, in B/C × 0.8.
+- Maur: GNF ohne Aussenwand, Flächen unter 1.20 m lichter Höhe nicht gezählt **1.20 m** (Gesetz; BZO Maur Art. 42, gleiche URL). Umsetzung: GNF je Geschoss, Dachschrägen abziehen.
+- Maur: ab sechs Wohnungen mit Mobilitätskonzept teilweise befreit **6 WE** (Gesetz; BZO Maur Art. 41). Umsetzung: bei Reduktion volle Zahl als Reservefläche.
+- Bülach: Kernzone KW rechnet mit Güteklasse 3 der Parkplatzverordnung (Gesetz; BZO Bülach, Dok. 6576, S. 17, <https://oerebdocs.zh.ch/getDoc?docid=6576>). Umsetzung: «Parkplatzverordnung nicht eingelesen».
+- Bülach: oberirdische Plätze können untersagt werden, wenn Vorgärten, Höfe oder Bäume geopfert würden (Gesetz; Merkblatt Vorgartenbereiche, <https://buelach.ch/_doc/5190931>). Umsetzung: Besucherplätze nicht in den Vorgarten.
+- Beispiel Embrach: 1 Platz je 80 m² mGF, Besucher 1 je 4 Wohnungen, Güteklassen 55/70/85/100 % (Besucher 40/50/70/90 %), nie unter 1 je Wohnung **55–100 %** (Praxis; Fahrzeugabstellplatzverordnung Embrach, <https://oerebdocs.zh.ch/getDoc?docid=6721>). Umsetzung: Muster der Datenstruktur je Gemeinde.
+- Kloten: ab acht Wohnungen Spiel- und Erholungsflächen mind. 20 % der Wohn- und Arbeitsflächen **20 %** (Gesetz; BZO Kloten Art. 24). Umsetzung: Freifläche gegen 0.2 × Nutzfläche.
+- Bülach: ab vier Wohnungen zusammenhängend, mind. 20 m² je 300 m³ Wohnbauvolumen **20 m² je 300 m³** (Gesetz; BZO Bülach Ziff. 12.5, S. 36). Umsetzung: Volumen/300 × 20.
+- Maur: ab fünf Wohnungen gemeinschaftliche Freifläche mind. 20 % der GNF, zusammenhängend **20 %** (Gesetz; BZO Maur Art. 44). Umsetzung: grösstes Freiflächen-Polygon gegen 0.2 × GNF.
+- Kloten: begrünte Parkplätze (Schotterrasen, Rasengitter) an die Freifläche anrechenbar, begrünte Flachdächer zu 25 % **25 %** (Gesetz; BZO Kloten Art. 48). Umsetzung: Flachdach × 0.25.
+- Kloten und Bülach: Plätze für Kinderwagen und Velos, in Bülach witterungsgeschützt (Gesetz; BZO Kloten Art. 63, Bülach Ziff. 12.3). Umsetzung: Veloraum im EG beim Eingang.
+- Kloten und Maur: Plätze für Kehrichtbehälter (Gesetz; BZO Kloten Art. 64, Maur Art. 46). Umsetzung: Bereitstellplatz nahe Ausfahrt, ausserhalb der Sichtdreiecke.
+
+### Wettbewerb PWG Schürgistrasse (Programm und Jury)
+
+- Studio höchstens 30 m² HNF, 2 Zimmer 60 m², 4 Zimmer 100 m² mit Bad und separatem WC **30 / 60 / 100 m²** (Praxis; PWG, Programm, Tabelle S. 6). Umsetzung: Obergrenzen im Modus «preisgünstig».
+- Personen = Zimmer; Wohnfläche je Person so klein wie möglich (Praxis; PWG S. 6). Umsetzung: Kennzahl m² HNF je Person.
+- Hunziker-Areal: unter 32 m² je Person, rund 1'300 Bewohnende **< 32 m²** (Praxis; BWO Handout Haller, S. 2, <https://www.bwo.admin.ch/dam/de/sd-web/YmrD3NxlCbYv/04_Handout-Haller.pdf>). Umsetzung: Vergleichswert im genossenschaftlichen Modus.
+- Reduit 3 bis 5 m² je Wohnung, zählt nicht zur HNF, aber zur vermietbaren Fläche **3–5 m²** (Praxis; PWG S. 7). Umsetzung: Reduit in VMF, nicht in HNF.
+- Küche möglichst abgetrennt, damit das Wohnzimmer Rückzugsort sein kann (Praxis; PWG S. 7). Umsetzung: Grundrisstyp «Küche getrennt» anbieten.
+- Waschküche mind. 9 m², eine Maschine und ein Tumbler je 6 Wohnungen **9 m²; 1 je 6** (Praxis; PWG S. 7). Umsetzung: Geräte = ceil(Wohnungen/6).
+- Stadt Zürich: Schutzraumpflicht ab 38 Zimmern, 2 Plätze je 3 Zimmer (halbe Zimmer nicht gezählt) **38 Zimmer** (Gesetz; PWG S. 8 mit Verweis auf die Zivilschutzverordnung). Umsetzung: siehe Konstruktion.
+- 16 m Gebäudetiefe inklusive Laube reichen nicht für genug Tageslicht **16 m** (Praxis; PWG Jurybericht S. 43). Umsetzung: Tiefe mit Laube rechnen, ab 16 m Warnung.
+- Zimmerachsen von 1.85 m schränken die Möblierung massiv ein **1.85 m** (Praxis; PWG S. 42). Umsetzung: Zimmerachse ≤ 1.85 m verwerfen.
+- Bad und WC nicht direkt vom Raum Küche/Essen erschlossen (Praxis; PWG S. 43). Umsetzung: Nasszellen über einen Vorraum.
+- Dreispänner: grössere Wohnungen zweiseitig orientiert; Missverhältnis Erschliessung und Nebenflächen zu Wohnräumen getadelt (Praxis; PWG S. 35). Umsetzung: Eckwohnungen zweiseitig, Verhältnis ausweisen.
+- EG: keine Nebenräume an der Sonnenseite; gelobt hohe Eingänge mit Kinderwagen- und Waschraum, EG-Wohnungen mit Garten und Vorzone (Praxis; PWG S. 35). Umsetzung: Kinderwagenraum neben dem Hauseingang.
+- Wohnung aus der Gebäudemitte betreten, Loggia ohne Erschliessung (Praxis; PWG S. 40). Umsetzung: Wohnungseingang nie über die Loggia.
+- Durchgehende, zugängliche Haustechnikschächte über alle Geschosse; statisch unbewältigtes Attika getadelt (Praxis; PWG S. 6 und 43). Umsetzung: Steigzonen auch im Attika an gleicher Lage, Attikawände über tragenden Wänden.
+- Kompakte Volumen mit wenig Vor- und Rücksprüngen; keine doppelgeschossigen Räume, Maisonetten kaum preisgünstig (Praxis; PWG S. 6–7). Umsetzung: Hüllfläche/Volumen als Kennzahl.
+
+### Konstruktion, Untergeschoss, Fassade
+
+- Schutzraumpflicht für Wohnbauten ab 38 Zimmern; 2/3-Regel ergibt mind. 25 Plätze; bei Überbauungen zählt die Summe aller Häuser **38 Zimmer** (Gesetz; Art. 70 ZSV nach Kanton Freiburg, <https://www.fr.ch/de/raum-planung-und-bau/baubewilligung-und-bewilligungen/schutzbauten-schutzraeume>). Umsetzung: Zimmer der ganzen Überbauung zählen, ab 38 Schutzraum im UG, sonst Ersatzbeitrag.
+- Kanton Zürich: Zahl der Plätze nach Art. 70 ZSV und §§ 22/22a KZV, entscheidet die Baubewilligung; Befreiung nur gegen Ersatzbeitrag (Gesetz; <https://www.zh.ch/de/sicherheit-justiz/zivilschutz/schutzbauten.html>). Umsetzung: Verweis auf die Gemeinde, Ersatzbeitrag als Variante; KZV nicht gelesen.
+- Schutzraum: Kellerraum mit verstärkter Stahlbetonhülle und Abschlüssen, belüftet (Gesetz; gleiche Seite). Umsetzung: dicke Betonhülle schwarz, nie an einer Aussenwand mit Fenstern.
+- Ersatzbeitrag ab 2026 CHF 1'400 je Schutzplatz **1'400** (Gesetz; Tabelle SG, <https://www.sg.ch/content/dam/sgch/sicherheit/militaer-zivilschutz/infra/Ersatzbeitraege%20ab%2020260101.pdf>; gleich in FR). Umsetzung: Plätze × 1'400, für Zürich als «Annahme (SG/FR)».
+- Ab mehr als 12 m Absturzhöhe Schutzelement 10 cm höher, Hochhaus mind. 20 cm **+10 / +20 cm** (Praxis; BFU 2.003 Kap. 1, S. 7). Umsetzung: Balkon oder Attika über 12 m bekommt 1.10 m.
+- Öffenbare Fenster: Schutzhöhe bis OK fester unterer Rahmen mind. 100 cm, sonst Geländer **100 cm** (Norm; BFU 2.003 Kap. 5.1 und 6). Umsetzung: Brüstung ≥ 1.00 m oder Absturzschutz am raumhohen Fenster ab 1. OG.
+- Flächen unter 65 cm hoch und über 12 cm tief gelten als begehbar **65 / 12 cm** (Norm; BFU 2.003 Kap. 6.1). Umsetzung: Brüstungshöhe ab Oberkante solcher Bänke messen.
+- Wanne an der Brüstung: 75 cm ab Wannenrand **75 cm** (Praxis; BFU 2.003 Kap. 5.1). Umsetzung: Brüstung ≥ Wannenrand + 0.75 m.
+- Pflanztrog als Absturzsicherung mind. 75 cm, mit Traverse auf 100 cm; Möbel unter 65 cm mind. 100 cm von der Kante **75 / 100 cm** (Praxis; BFU 2.003 S. 9 und 14). Umsetzung: Attikaterrasse mit Pflanzrand so zeichnen.
+- Horizontale Nutzlast auf Abschrankungen im Wohnen 0.8 kN/m auf höchstens 120 cm Höhe **0.8 kN/m** (Norm; BFU 2.003 Kap. 4.1). Umsetzung: Lastannahme in die Übergabe an den Statiker.
+- Abweichungen von SIA 358 in den Bauwerksakten begründen (Norm; BFU 2.003 Kap. 4.2). Umsetzung: jede Brüstung unter 1.00 m als Befund.
+- Zweiachsig gespannte Platte bis 7 m, wirtschaftlich bei lmax/lmin < 1.4 **7 m; 1.4** (Praxis; Schulz 13.5.2, S. 15). Umsetzung: kleinere Feldseite ≤ 7 m, sonst «Feld zu gross».
+- Ab l ≥ 4.29 m mit rissgefährdeten Trennwänden d ≈ l²/150 + 0.03 m; ideelle Spannweite Endfeld 0.8–0.9 l, Mittelfeld 0.6 l, Kragarm 2.4 l (Praxis; Schulz 13.5.2, S. 14). Umsetzung: Deckenstärke je Feld für Schnitt und Geschosshöhe.
+- Flachdecke wirtschaftlich bis 6.5 m, d ≥ 20 cm; Rand- und Eckstützen um den Stützendurchmesser einrücken, keine Durchbrüche neben Stützen **6.5 m; 20 cm** (Praxis; Schulz 13.5.3, S. 15). Umsetzung: Raster der Tiefgarage ≤ 6.5 m, Schacht nie an einer Stütze.
+- Rippendecke 6 bis 12 m (Höhe l/15 bis l/20), Kassettendecke bis 9 m (Praxis; Schulz 13.5.5 und 13.5.7). Umsetzung: Spannweiten über 7 m als Sonderfall.
+- Trennwandzuschlag 1.25 kN/m² immer; Deckengesamtlast 5 (Holz) bis 10 (Stahlbeton) kN/m² **1.25; 10 kN/m²** (Praxis; Schulz 13.5.1). Umsetzung: Last je Wand/Stütze = Einzugsfläche × 10 × Geschosse.
+- Unterzug Höhe l/12 bis l/8, Breite d/3 bis d/2, mind. 20 cm (Praxis; Schulz 13.6, S. 19–20). Umsetzung: ohne Wand darunter Unterzug l/10 im Schnitt, lichte Höhe prüfen.
+- Stahlbetonstütze mind. 20 cm, Stockwerkhöhe < 13 × d; C30/37 rund 0.59 cm² je kN **20 cm** (Praxis; Schulz 13.7.3, S. 21). Umsetzung: Seite = max(20, √(0.59 × Last)) cm.
+- Stahlbetonwand mind. 10 cm, für Schall 14 cm, Wohnungstrennwand erhöht ≥ 22 cm (DIN 4109); nichttragend 7–14 cm **14 / 22 cm** (Praxis; Schulz 13.8.3, S. 22). Umsetzung: Trennwände 0.22 m schwarz, leichte 0.10–0.12 m grau.
+- Bodenplatte d ≈ H/30 ≥ 30 cm oder rund 10 cm je Geschoss; Wanne ≥ 30 cm; Fundamentsohle frostfrei 0.80 m (deutsche Faustregel) **30 cm; 0.80 m** (Praxis; Schulz 13.9, S. 23–24). Umsetzung: Bodenplatte max(0.30, 0.10 × Geschosse), UG-Wände 0.30 m, UK koten.
+
+### Werkzeuge und Methode
+
+- Grenzabstand als Offset mit runden Ecken, gerechnet in Ganzzahlen um einen nahen Ursprung (Praxis; clipper2-ts, <https://github.com/IRobot1/clipper2-ts>). Umsetzung: Streifen gegen den bisherigen vergleichen; Test mit Landesnetz-Koordinaten.
+- Dächer aus dem geraden Skelett des Umrisses (Praxis; straight-skeleton). Umsetzung: Firsthöhe gegen zulässige Höhe.
+- Geschoss erst in Erschliessung und Wohnungen, dann Räume auf Achsraster teilen; Räume nach Sollfläche als «squarified treemap» (Praxis; Hypar Elements Grid2d; Bruls/Huizing/van Wijk 2000). Umsetzung: jede Raumkante auf einer Achse (Test).
+- Grundriss gegen einen Soll-Nachbarschaftsgraph der Räume prüfen (Praxis; Methode House-GAN++, Graph2Plan, Code nicht nutzbar). Umsetzung: Nachbarschaft über gemeinsame Kanten.
+- Wände als Mittellinie mit Dicke und «tragend»; Grundriss, Schnitt, 3D und IFC lesen nur diesen Typ (Praxis; Hypar StandardWall). Umsetzung: Typ `Wand {achse, dicke, tragend}`.
+- Vorprojekt als IFC (Geschosse, Wände, Decken, Räume) für Architekt und Statiker (Praxis; web-ifc, IfcOpenShell). Umsetzung: im Browser schreiben, auf dem Runner Elemente zählen.
+- Varianten nach Besonnung je Wohnung und Schatten auf Nachbarn bewerten (Praxis; SunCalc). Umsetzung: Sonnenvektor an Stichtagen, Dachkanten aufs Gelände projizieren.
