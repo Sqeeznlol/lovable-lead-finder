@@ -342,7 +342,7 @@ export function FondsGespraeche({ data, team }: BereichProps) {
           <input className={`${FELD} w-full`} placeholder="Mit wem (z.B. Verwaltung Nachbarhaus)" value={f.mit} onChange={e => setF({ ...f, mit: e.target.value })} />
           <textarea className="min-h-28 w-full rounded-[3px] border bg-card px-3.5 py-3 text-base md:text-[15px]" placeholder="Worum ging es, was ist vereinbart?"
                     value={f.text} onChange={e => setF({ ...f, text: e.target.value })} />
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
             <label className="space-y-1 text-xs text-muted-foreground">Am<input type="date" className={`${FELD} w-full`} value={f.am} onChange={e => setF({ ...f, am: e.target.value })} /></label>
             <label className="space-y-1 text-xs text-muted-foreground">Wiedervorlage<input type="date" className={`${FELD} w-full`} value={f.wiedervorlage} onChange={e => setF({ ...f, wiedervorlage: e.target.value })} /></label>
           </div>
@@ -423,7 +423,7 @@ export function FondsSuchprofile({ team }: BereichProps) {
           <h2 className="text-lg">Neues Suchprofil</h2>
           <input className={`${FELD} w-full`} placeholder="Name, z.B. Wohnen Agglomeration" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
           <input className={`${FELD} w-full`} placeholder="Gemeinden, mit Komma: Uster, Dübendorf" value={f.lagen} onChange={e => setF({ ...f, lagen: e.target.value })} />
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 [&>*]:min-w-0">
             <input className={`${FELD} w-full`} inputMode="numeric" placeholder="Fläche ab m²" value={f.flaeche} onChange={e => setF({ ...f, flaeche: e.target.value })} />
             <input className={`${FELD} w-full`} inputMode="numeric" placeholder="Reserve ab m²" value={f.reserve} onChange={e => setF({ ...f, reserve: e.target.value })} />
             <input className={`${FELD} w-full`} inputMode="decimal" placeholder="Marge ab Mio" value={f.marge} onChange={e => setF({ ...f, marge: e.target.value })} />

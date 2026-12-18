@@ -35,6 +35,13 @@ describe('Überlaufen je Element', () => {
     expect(ueberlauf(document.body, ERLAUBT)).toEqual(['DIV 110 px']);
   });
 
+  it('Text nur für Vorleser (sr-only) ist absichtlich verborgen', () => {
+    document.body.innerHTML = '<span id="a" class="sr-only">Schliessen</span><span id="b" style="clip: rect(0px, 0px, 0px, 0px)"></span>';
+    breite(document.getElementById('a')!, 60, 1);
+    breite(document.getElementById('b')!, 60, 20);
+    expect(ueberlauf(document.body, ERLAUBT)).toEqual([]);
+  });
+
   it('ein Pixel Rundung ist kein Befund', () => {
     document.body.innerHTML = '<div></div>';
     breite(document.querySelector('div')!, 391, 390);

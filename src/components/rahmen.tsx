@@ -108,7 +108,7 @@ export const LISTE = 'divide-y rounded border bg-card';
  * mit feiner Linie ("Add buyer"), leise Handlung grau ("View all"),
  * Akzent blau ("Ask AI"). Beim Drücken gibt der Knopf leicht nach.
  */
-const KNOPF_GRUND = 'inline-flex h-11 items-center justify-center gap-2 rounded-[3px] px-4 text-[15px] font-medium transition-[transform,background-color,opacity] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40';
+const KNOPF_GRUND = 'inline-flex min-h-11 max-w-full items-center justify-center gap-2 rounded-[3px] px-4 py-1 text-center text-[15px] font-medium transition-[transform,background-color,opacity] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40';
 export const KNOPF = `${KNOPF_GRUND} border bg-card text-foreground hover:bg-secondary`;
 export const KNOPF_HAUPT = `${KNOPF_GRUND} bg-primary text-primary-foreground hover:bg-primary/85`;
 export const KNOPF_AKZENT = `${KNOPF_GRUND} bg-accent text-accent-foreground hover:bg-accent/90`;
@@ -118,7 +118,9 @@ export const FELD = 'h-11 min-w-0 rounded-[3px] border border-input bg-card px-3
 /**
  * Reiter wie "All 9 | Hot | Active | New" in der Vorlage: eine Leiste,
  * der gewählte dunkel gefüllt, die Zahl in einem Kästchen daneben.
- * Auf dem Handy waagrecht wischbar statt umbrechend.
+ * Bricht um, statt verdeckt zu rollen (Regel 3.3 in docs/roter-faden.md):
+ * auf 390 px lag sonst die Hälfte der Reiter unsichtbar hinter dem Rand
+ * («Reiter prüfen», 18. Dezember: Auswerten 1038 px zu breit).
  */
 export function Reiter<T extends string>({ wahl, setWahl, optionen }: {
   wahl: T; setWahl: (w: T) => void; optionen: { wert: T; titel: string; zahl?: number }[];
@@ -157,9 +159,9 @@ export function Reiter<T extends string>({ wahl, setWahl, optionen }: {
     ? `linear-gradient(to right, ${rand.links ? 'transparent, #000 40px' : '#000'}, ${rand.rechts ? '#000 calc(100% - 40px), transparent' : '#000'})`
     : undefined;
   return (
-    <div ref={huelle} className="no-scrollbar relative -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+    <div ref={huelle} className="relative max-w-full"
          style={{ maskImage: maske, WebkitMaskImage: maske }}>
-      <div className="inline-flex min-w-max rounded-[3px] border bg-card p-1" role="tablist">
+      <div className="inline-flex max-w-full flex-wrap rounded-[3px] border bg-card p-1" role="tablist">
         {optionen.map(o => {
           const an = o.wert === wahl;
           return (
@@ -188,7 +190,7 @@ const MARKE = {
   violett: 'bg-violett/10 text-violett',
 } as const;
 export function Marke({ art = 'grau', children }: { art?: keyof typeof MARKE; children: ReactNode }) {
-  return <span className={`inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-[2px] px-2 text-xs font-medium ${MARKE[art]}`}>{children}</span>;
+  return <span className={`inline-flex min-h-6 max-w-full items-center gap-1 rounded-[2px] px-2 py-0.5 text-xs font-medium ${MARKE[art]}`}>{children}</span>;
 }
 
 /**
@@ -344,13 +346,13 @@ export function Seite({ bild, buehne, ueber, titel, unter, kennzahlen, aktionen,
 }
 
 /**
- * Karten, die auf dem Handy waagrecht durchgewischt werden (einrastend,
- * die nächste ragt hinein, damit man sieht, dass es weitergeht); ab
- * Tablet untereinander.
+ * Karten untereinander. Bis zum 18. Dezember wurden sie auf dem Handy
+ * waagrecht durchgewischt; «Reiter prüfen» fand im Cockpit 497 px hinter
+ * dem Rand. Auf dem Handy gilt die Liste (Regel 3.2), nicht das Wischen.
  */
 export function Karussell({ children }: { children: ReactNode }) {
   return (
-    <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:flex-col sm:overflow-visible sm:px-0 [&>*]:w-[82%] [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-auto">
+    <div className="flex flex-col gap-3 [&>*]:min-w-0">
       {children}
     </div>
   );

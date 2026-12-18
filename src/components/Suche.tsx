@@ -89,7 +89,7 @@ export function Suche() {
       {erste && hatOrt && erste.zonen.length > 0 && (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">Zonen in {orte}</p>
-          <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+          <div className="flex flex-wrap gap-2">
             {erste.zonen.slice(0, 10).map(z => {
               const an = filter?.zone === z.kurz;
               return (

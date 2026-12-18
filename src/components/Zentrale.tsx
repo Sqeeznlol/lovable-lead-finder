@@ -458,7 +458,7 @@ function Kachel({ titel, wert, zeile }: { titel: string; wert: string; zeile?: s
   return (
     <div className="rounded border bg-card p-5">
       <p className="text-sm font-semibold text-muted-foreground">{titel}</p>
-      <p className="mt-2 whitespace-nowrap text-2xl font-bold tracking-tight sm:text-3xl">{wert}</p>
+      <p className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{wert}</p>
       {zeile && <p className="mt-1 text-sm text-muted-foreground">{zeile}</p>}
     </div>
   );

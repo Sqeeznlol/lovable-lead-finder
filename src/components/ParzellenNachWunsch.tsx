@@ -184,10 +184,10 @@ export function ParzellenNachWunsch() {
         <>
           <ul className={LISTE}>
             {gezeigt.map(p => (
-              <li key={p.egrid} className="flex items-center gap-4 p-3 sm:p-4">
+              <li key={p.egrid} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3 sm:flex-nowrap sm:p-4">
                 <img src={luftbildWgs(p.lat, p.lon, Math.max(120, Math.sqrt(p.flaeche) * 2.2), 320)} alt="" loading="lazy"
                      className="h-14 w-24 shrink-0 rounded-[3px] bg-secondary object-cover sm:h-[72px] sm:w-32" />
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <span className="block font-medium">Parzelle {p.nummer} · {p.gemeinde}</span>
                   <span className="block text-sm text-muted-foreground">
                     {ch(p.flaeche)}{'\u00a0'}m² · {ZONE_KURZ[p.zone] ?? p.zone}{p.bauzone_anteil < 0.95 ? ` (${Math.round(p.bauzone_anteil * 100)}\u00a0% in der Bauzone)` : ''}{p.bebaut != null ? ` · ${p.bebaut ? 'bebaut' : 'unbebaut'}` : ''}
@@ -195,7 +195,7 @@ export function ParzellenNachWunsch() {
                   {p.nachweis && <span className="block text-xs text-muted-foreground">{p.nachweis}</span>}
                   <span className="block truncate text-xs text-muted-foreground">{p.egrid}</span>
                 </span>
-                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+                <span className="flex w-full shrink-0 items-center justify-end gap-3 sm:w-auto">
                   <button type="button" className={KNOPF} disabled={legtAn === p.egrid} onClick={() => void ausfindig(p)}>
                     {legtAn === p.egrid ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Ausfindig machen
                   </button>

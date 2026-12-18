@@ -90,6 +90,8 @@ const messen = ([handy, attrappe]) => {
     for (const el of document.querySelectorAll('button, a[href], [role="button"], [role="tab"], [role="radio"], select, summary, input:not([type="hidden"]), textarea')) {
       const r = el.getBoundingClientRect(), st = getComputedStyle(el);
       if (!r.width || !r.height || st.visibility === 'hidden' || el.disabled || el.closest('[aria-hidden="true"], .leaflet-container, .cesium-viewer')) continue;
+      // Ein Dateifeld nur für Vorleser (`sr-only`, 1 px) tippt man über seine Beschriftung.
+      if (el.closest('.sr-only') || (r.width <= 1 && r.height <= 1)) continue;
       // Ein Link mitten im Text ist keine eigene Tippfläche; ein Kästchen
       // in einer Beschriftung tippt man über die ganze Zeile.
       if (el.tagName === 'A' && st.display === 'inline') continue;

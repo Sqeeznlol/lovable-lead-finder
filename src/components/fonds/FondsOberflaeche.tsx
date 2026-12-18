@@ -251,7 +251,7 @@ export function FondsOberflaeche() {
             {import_ ? (
               <section className="space-y-3">
                 <div className="flex items-center justify-between"><h2 className="text-lg">Datensätze einspielen</h2>
-                  <button type="button" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setImport(null)}>Schliessen</button></div>
+                  <button type="button" className="inline-flex min-h-11 items-center text-sm text-muted-foreground hover:text-foreground" onClick={() => setImport(null)}>Schliessen</button></div>
                 {data.mandant ? <FondsImport mandant={data.mandant} fonds={data.fonds} onFertig={() => setImport(null)} /> : <p className="text-sm text-muted-foreground">Keine Fondsleitung zugeordnet.</p>}
               </section>
             ) : (

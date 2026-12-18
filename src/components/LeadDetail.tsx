@@ -399,7 +399,7 @@ function Loeschen({ id, onGeloescht }: { id: string; onGeloescht: () => void }) 
     if (error) { setFehler(error.message || 'Nicht gelöscht.'); return; }
     onGeloescht();
   };
-  if (!auf) return <button type="button" className="text-sm text-muted-foreground underline underline-offset-2" onClick={() => setAuf(true)}>Lead löschen</button>;
+  if (!auf) return <button type="button" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline underline-offset-2" onClick={() => setAuf(true)}>Lead löschen</button>;
   return (
     <section className="space-y-2 rounded-[3px] border border-destructive/40 p-3">
       <p className="text-sm">Der Lead wird ganz gelöscht und lässt sich nicht zurückholen.</p>

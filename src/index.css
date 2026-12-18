@@ -193,6 +193,11 @@ input, textarea, select {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    /* Lange Wörter (Adressen, EGRID, E-Mail, Links) brechen um, statt über
+       den Rand zu ragen (Regel 3.5 in docs/roter-faden.md); «anywhere» zählt
+       auch beim Bemessen von Flex- und Rasterspalten. Gefunden mit «Reiter
+       prüfen» am 18. Dezember (Element zu breit auf 390 px). */
+    overflow-wrap: anywhere;
   }
 
   /* Zahlen in Tabellen müssen untereinander stehen, sonst springt die

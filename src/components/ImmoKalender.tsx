@@ -101,7 +101,7 @@ export function ImmoKalender({ kurz }: { kurz?: number }) {
       ] as [Sicht, string][]).map(([w, t]) => ({ wert: w, titel: t, zahl: zahl(w) }))} />
 
       {/* Die Monatsleiste: ein Blick aufs ganze Jahr, ein Tipp springt hin. */}
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-scrollbar sm:mx-0 sm:px-0">
+      <div className="grid grid-cols-4 gap-2 sm:flex sm:flex-wrap">
         {[...alle.monate.keys()].map(m => {
           const n = gefiltert.monate.get(m)?.length ?? 0;
           return (

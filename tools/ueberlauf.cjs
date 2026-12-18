@@ -28,8 +28,20 @@ function ueberlauf(wurzel, erlaubt) {
     if (zuviel <= 1 || !el.clientWidth) continue;
     const st = doc.defaultView.getComputedStyle(el);
     if (st.display === 'none' || st.visibility === 'hidden') continue;
+    // Nur für Vorleser (`sr-only`: 1 px breit, abgeschnitten) ist absichtlich
+    // unsichtbar: sein Text ist immer breiter als der eine Pixel.
+    if (el.clientWidth <= 1 || el.closest('.sr-only') || (st.clip && st.clip !== 'auto') || (st.clipPath && st.clipPath !== 'none')) continue;
     // Gekürzt mit «…» (Regel 3.5, voller Text im title) ist gewollt.
     if (st.textOverflow === 'ellipsis') continue;
+    // Ragt nur Erlaubtes hinaus (das Luftbild der Bühne liegt mit -right-4
+    // bis an den Bildschirmrand, aria-hidden), ist das Element nicht zu breit.
+    // Nur im Browser: jsdom kennt keine Lage.
+    const rechts = el.getBoundingClientRect().right;
+    if (rechts) {
+      const raus = d => d.getBoundingClientRect().right > rechts + 1;
+      const frei = [...el.querySelectorAll(erlaubt)].filter(raus);
+      if (frei.length && ![...el.querySelectorAll('*')].some(d => !frei.some(f => f.contains(d)) && raus(d))) continue;
+    }
     // Ein Kind, das schon über den Rand ragt, macht auch jeden Vorfahren
     // zu breit: gezählt wird nur das innerste, das den Fehler trägt.
     if (funde.some(f => el.contains(f.el))) continue;
