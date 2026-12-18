@@ -360,7 +360,13 @@ const TRAEGE_MS = 4000;
       process.exit(1);
     }
   }
-  const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+  // Der Runner hat keine Grafikkarte. Seit dem neuen Rechnerbild von GitHub (18. Dezember, Chrome 159) ging die
+  // 3D-Karte im Prüfbrowser nicht mehr auf («Error constructing CesiumWidget»): Chrome bildet WebGL ohne Grafikkarte
+  // nur noch nach, wenn man es ausdrücklich erlaubt. Echte Geräte haben eine Grafikkarte; das gilt nur hier.
+  const browser = await chromium.launch({
+    ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {}),
+    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'],
+  });
   const zeilen = [];
   for (const g of GERAETE) await pruefen(browser, g, zeilen);
   await browser.close();

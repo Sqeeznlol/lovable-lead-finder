@@ -613,7 +613,11 @@ ohne neu zu laden. «Reiter prüfen» lädt jeden Reiter frisch und sah den
 Fehler in keinem Lauf; seither geht er einmal von der Karte in die
 3D-Karte und mit «Zurück» wieder hinaus.
 
-Der Browser der Prüfung hat keine Grafikkarte. Zeiten der 3D-Karte lassen
+Der Browser der Prüfung hat keine Grafikkarte. Seit dem neuen Rechnerbild
+von GitHub (18. Dezember, Chrome 159) baut er WebGL nur noch mit
+`--enable-unsafe-swiftshader` nach; ohne den Schalter war «Reiter prüfen»
+an der 3D-Karte rot («Error constructing CesiumWidget»), ohne dass die Seite
+kaputt war. Zeiten der 3D-Karte lassen
 sich dort nur untereinander vergleichen, nicht als Tempo auf einem echten
 Gerät angeben.
 
