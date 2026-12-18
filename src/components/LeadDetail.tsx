@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -6,13 +6,13 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { KNOPF, KNOPF_HAUPT, Marke } from '@/components/rahmen';
 import { luftbildLv95 } from '@/lib/luftbild';
 import { FENSTER } from '@/lib/fenster';
-import { ANTWORT_TEXT, bodenText, wohnungText } from '@/lib/lead-auswertung';
+import { bodenText, formularAntworten, wohnungText } from '@/lib/lead-auswertung';
 import { zusatzAbfragen } from '@/lib/parzelle-zusatz';
 import { mailLink, naechsterSchritt, STUFEN } from '@/lib/nachfass';
 import { useParzelleZuEgrid } from '@/lib/egrid';
 import { useUrlSetzen } from '@/hooks/use-url-wert';
 import { BaugesucheParzelle } from '@/components/BaugesucheParzelle';
-import { kantonName } from '@/lib/lead-vorbereitung';
+import { kantonName, registerZurParzelle, vorbereitung } from '@/lib/lead-vorbereitung';
 
 /**
  * Ein Lead ganz: wer, welche Liegenschaft, was er will, woher er kam
@@ -46,8 +46,7 @@ function ParzelleZusatz({ egrid, lv95 }: { egrid: string; lv95: number[] }) {
   });
   return (
     <section>
-      <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Weitere amtliche Angaben</h3>
-      {isLoading ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p> : !data ? null : (
+            {isLoading ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p> : !data ? null : (
         <>
           {data.oereb && (
             <a href={data.oereb.pdf} target={FENSTER.extern}
@@ -127,12 +126,11 @@ function FondsInDerNaehe({ lv95 }: { lv95: number[] }) {
   const renditen = nah.map(f => Number(f.brutto_rendite)).filter(x => x > 0).sort((a, b) => a - b);
   return (
     <section>
-      <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Fonds in der Nähe (2 km)</h3>
-      {!data ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p>
+            {!data ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p>
         : !nah.length ? <p className="py-2 text-sm text-muted-foreground">Kein reguliertes Gefäss hält im Umkreis von 2 km eine Liegenschaft (laut den eingelesenen Jahresberichten).</p>
         : (
           <>
-            <p className="py-2 text-sm">{nah.length} Liegenschaften von {gefaesse} {gefaesse === 1 ? 'Gefäss' : 'Gefässen'}
+            <p className="py-2 text-sm">Im Umkreis von 2 km {nah.length} Liegenschaften von {gefaesse} {gefaesse === 1 ? 'Gefäss' : 'Gefässen'}
               {renditen.length ? `, Bruttorendite ${renditen[0].toFixed(1)} bis ${renditen[renditen.length - 1].toFixed(1)} %` : ''}.</p>
             {nah.slice(0, 8).map(f => (
               <div key={`${f.gefaess}-${f.ort_adresse}`} className="border-b py-2 text-sm last:border-0">
@@ -165,7 +163,7 @@ function Nachfassen({ lead, onWeiter }: { lead: Lead; onWeiter: (l: Lead) => Pro
       {s ? (
         <div className="grid grid-cols-2 gap-2">
           {lead.email ? <a className={s.jetzt ? KNOPF_HAUPT : KNOPF} href={mailLink(lead.email, s)}>Mail öffnen</a> : <span className="text-sm text-muted-foreground">Keine E-Mail, bitte anrufen.</span>}
-          <button type="button" className={KNOPF} disabled={laeuft} onClick={async () => { setLaeuft(true); await onWeiter(lead); setLaeuft(false); }}>
+          <button type="button" className={`${KNOPF} col-span-2`} disabled={laeuft} onClick={async () => { setLaeuft(true); await onWeiter(lead); setLaeuft(false); }}>
             {laeuft ? 'Speichert …' : 'Schritt erledigt'}
           </button>
         </div>
@@ -174,17 +172,109 @@ function Nachfassen({ lead, onWeiter }: { lead: Lead; onWeiter: (l: Lead) => Pro
   );
 }
 
+/** Eingeklappt mit Titel als Tippfläche (roter Faden: Nachweise am Schluss eingeklappt). */
+function Klappe({ titel, children }: { titel: string; children: ReactNode }) {
+  return (
+    <details className="group border-t">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 text-sm font-semibold uppercase tracking-wider text-muted-foreground [&::-webkit-details-marker]:hidden">
+        {titel}<span aria-hidden className="transition-transform group-open:rotate-90">›</span>
+      </summary>
+      <div className="space-y-4 pb-3">{children}</div>
+    </details>
+  );
+}
+
+/**
+ * Oben, was vor dem Anruf zählt: dieselbe Kurzfassung wie im PDF
+ * (`vorbereitung()`), ohne Name und Liegenschaft, die als Titel darüber
+ * stehen. Das Register lädt der Browser beim Bund; ohne Antwort fehlt nur
+ * die Art des Objekts aus dem Register.
+ */
+function Kurzfassung({ lead }: { lead: Lead }) {
+  const { data: bauten } = useQuery({
+    queryKey: ['lead-register', lead.egrid],
+    queryFn: () => registerZurParzelle(lead.egrid),
+    staleTime: 60 * 60 * 1000,
+  });
+  const v = vorbereitung(lead, bauten ?? []);
+  const kurz = v.kurz.filter(([t]) => t !== 'Name' && t !== 'Liegenschaft');
+  return (
+    <section data-pruefung="lead-kurzfassung" aria-label="Kurzfassung" className="space-y-2">
+      <div>{kurz.map(([t, w]) => <div key={t}>{zeile(t, t === 'Objekt' && !bauten && lead.egrid ? 'lädt …' : w)}</div>)}</div>
+      {v.fragen.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Fragen fürs Gespräch</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm">{v.fragen.map(f => <li key={f}>{f}</li>)}</ul>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Die Notiz speichert von selbst, kurz nach dem letzten Tippen und beim
+ * Schliessen; ein eigener Knopf dafür war ein Klick zu viel.
+ */
+function Notiz({ lead, onNotiz }: { lead: Lead; onNotiz: (l: Lead, text: string) => Promise<void> }) {
+  const [notiz, setNotiz] = useState(lead.bemerkung ?? '');
+  const [stand, setStand] = useState<'' | 'speichert' | 'gespeichert'>('');
+  const gespeichert = useRef(lead.bemerkung ?? '');
+  const aktuell = useRef(notiz);
+  aktuell.current = notiz;
+  const speichern = useRef(async () => {
+    const t = aktuell.current;
+    if (t === gespeichert.current) return;
+    gespeichert.current = t;
+    setStand('speichert');
+    await onNotiz(lead, t);
+    setStand('gespeichert');
+  });
+  useEffect(() => {
+    if (notiz === gespeichert.current) return;
+    const z = setTimeout(() => void speichern.current(), 800);
+    return () => clearTimeout(z);
+  }, [notiz]);
+  // Beim Schliessen der Ansicht nichts verlieren.
+  useEffect(() => () => { void speichern.current(); }, []);
+  return (
+    <div className="space-y-1">
+      <label htmlFor={`notiz-${lead.id}`} className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Notiz</label>
+      <textarea id={`notiz-${lead.id}`} value={notiz} onChange={e => setNotiz(e.target.value)} onBlur={() => void speichern.current()} rows={3} maxLength={2000}
+                placeholder="Was wurde besprochen, was ist der nächste Schritt?"
+                className="w-full rounded-[3px] border border-input bg-card p-3 text-base md:text-[15px] focus:border-foreground focus:outline-none" />
+      <p className="min-h-5 text-xs text-muted-foreground" aria-live="polite">{stand === 'speichert' ? 'Speichert …' : stand === 'gespeichert' ? 'Gespeichert' : 'Speichert von selbst'}</p>
+    </div>
+  );
+}
+
+/** Erledigt mit einem Tipp, und gleich daneben der Weg zurück. */
+function Erledigt({ lead, onErledigt }: { lead: Lead; onErledigt: (l: Lead) => void }) {
+  const [eben, setEben] = useState(false);
+  if (eben && lead.bearbeitet) {
+    return (
+      <div className="flex flex-wrap items-center gap-2" role="status">
+        <span className="text-sm">Als erledigt markiert.</span>
+        <button type="button" className={KNOPF} onClick={() => { setEben(false); onErledigt(lead); }}>Rückgängig</button>
+      </div>
+    );
+  }
+  return (
+    <button type="button" className={KNOPF} data-pruefung="lead-erledigt"
+            onClick={() => { setEben(!lead.bearbeitet); onErledigt(lead); }}>
+      {lead.bearbeitet ? 'Wieder offen' : 'Erledigt'}
+    </button>
+  );
+}
+
 export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onGeloescht }: {
   lead: Lead | null; onClose: () => void; onErledigt: (l: Lead) => void; onNotiz: (l: Lead, text: string) => Promise<void>;
   onNachfass: (l: Lead) => Promise<void>; onGeloescht?: () => void;
 }) {
   const navigate = useNavigate();
-  const [notiz, setNotiz] = useState('');
-  const [speichert, setSpeichert] = useState(false);
-  useEffect(() => { setNotiz(lead?.bemerkung ?? ''); }, [lead]);
   const a = lead?.angaben ?? {};
   const lv95 = Array.isArray(a.lv95) && a.lv95.length === 2 ? (a.lv95 as number[]) : null;
   const geoAdmin = lv95 ? `https://map.geo.admin.ch/?lang=de&E=${lv95[0]}&N=${lv95[1]}&zoom=12&bgLayer=ch.swisstopo.swissimage` : null;
+  const antworten = formularAntworten(a);
 
   return (
     <Sheet open={!!lead} onOpenChange={o => { if (!o) onClose(); }}>
@@ -192,107 +282,96 @@ export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onG
         {lead && (
           <div className="space-y-6">
             <SheetHeader className="space-y-2 text-left">
-              <div className="flex flex-wrap gap-2">
-                {a.prioritaet === 'heiss' && <Marke art="heiss">heiss</Marke>}
-                {a.prioritaet === 'warm' && <Marke art="violett">warm</Marke>}
-                {a.domain ? <Marke>{String(a.domain)}</Marke> : null}
-                {lead.bearbeitet && <Marke art="gruen">erledigt</Marke>}
-              </div>
-              <SheetTitle className="text-2xl">{lead.name}</SheetTitle>
-              <SheetDescription>{lead.adresse ?? 'Ohne Adresse'}</SheetDescription>
+              {/* Höchstens ein Zustand; Webseite und Quelle stehen unter «Herkunft». */}
+              {(a.prioritaet === 'heiss' || a.prioritaet === 'warm' || lead.bearbeitet) && (
+                <div className="flex flex-wrap gap-2">
+                  {lead.bearbeitet ? <Marke art="gruen">erledigt</Marke> : a.prioritaet === 'heiss' ? <Marke art="heiss">heiss</Marke> : <Marke art="violett">warm</Marke>}
+                </div>
+              )}
+              <SheetTitle className="break-words text-2xl">{lead.name}</SheetTitle>
+              <SheetDescription className="break-words">{lead.adresse ?? 'Ohne Adresse'}</SheetDescription>
             </SheetHeader>
+
+            <Kurzfassung lead={lead} />
 
             <div className="grid grid-cols-2 gap-2">
               {lead.telefon && <a className={KNOPF_HAUPT} href={`tel:${lead.telefon.replace(/\s/g, '')}`}>Anrufen</a>}
-              {lead.email && <a className={KNOPF} href={`mailto:${lead.email}`}>E-Mail</a>}
-              {/* CALC YOU LATER rechnet zur Adresse des Leads den Kaufpreis. */}
-              {lead.adresse && <button type="button" className={`${KNOPF} col-span-2`} onClick={() => navigate(`/calc?anfrage=${lead.id}`)}>Kaufpreis kalkulieren</button>}
+              {/* CALC YOU LATER übernimmt Adresse und Lead-Kennung (?anfrage=), nichts wird neu eingetippt. */}
+              {lead.adresse && <button type="button" className={KNOPF} onClick={() => navigate(`/calc?anfrage=${lead.id}`)}>Kalkulieren</button>}
               {/* Für den Anruf (1. Dezember, Julian: «Vorbereitung PDF für David»): Kurzfassung, Fragen, alle Angaben. */}
               <VorbereitungKnopf lead={lead} />
             </div>
 
-            {lv95 && (
-              <a href={geoAdmin!} target={FENSTER.karte} className="block overflow-hidden rounded border">
-                <img src={luftbildLv95(lv95[0], lv95[1], 160, 1000)} alt={`Luftbild ${lead.adresse ?? ''}`} className="aspect-video w-full object-cover" />
-                <span className="block px-3 py-2 text-xs text-muted-foreground">Luftbild © swisstopo · in map.geo.admin.ch öffnen</span>
-              </a>
+            {(lead.email || typeof a.wohnadresse === 'string' || a.kanal || antworten.length > 0) && (
+              <section>
+                {lead.email && (
+                  <div className="flex justify-between gap-4 border-b py-2 text-sm">
+                    <span className="text-muted-foreground">E-Mail</span>
+                    <a className="inline-flex min-h-11 min-w-0 items-center break-all text-right font-medium underline underline-offset-2" href={`mailto:${lead.email}`}>{lead.email}</a>
+                  </div>
+                )}
+                {/* Wo die Person wohnt (Check-Seiten seit 19. November); die Liegenschaft steht oben. */}
+                {zeile('Wohnadresse', typeof a.wohnadresse === 'string' ? a.wohnadresse : null)}
+                {zeile('Kontakt gewünscht per', a.kanal ? `${String(a.kanal)}${a.adresse_aus_name ? ' · Adresse aus dem Namensfeld, ohne Ort' : ''}` : null)}
+                {/* Jede Antwort aus dem Formular in Facebook (18. Dezember). */}
+                {antworten.map(([frage, antwort]) => <div key={frage}>{zeile(frage, antwort)}</div>)}
+              </section>
             )}
+
+            <section className="space-y-3">
+              <Notiz key={lead.id} lead={lead} onNotiz={onNotiz} />
+              {(a.utm_source === 'google' || !!a.gclid) && <Guete key={lead.id} id={lead.id} />}
+              <Erledigt key={lead.id} lead={lead} onErledigt={onErledigt} />
+            </section>
+
+            {lead.art === 'investor' && !lead.bearbeitet && <AlsInvestor lead={lead} onFertig={() => onErledigt(lead)} />}
 
             <Nachfassen lead={lead} onWeiter={onNachfass} />
 
-            <section>
-              <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Kontakt</h3>
-              {zeile('Name', lead.name)}
-              {zeile('Telefon', lead.telefon)}
-              {zeile('E-Mail', lead.email)}
-              {/* Wo die Person wohnt (Check-Seiten seit 19. November); die Liegenschaft steht unten. */}
-              {zeile('Wohnadresse', typeof a.wohnadresse === 'string' ? a.wohnadresse : null)}
-              {zeile('Eingegangen', new Date(lead.erstellt_am).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' }))}
-            </section>
+            <div>
+              <Klappe titel="Liegenschaft im Detail">
+                {lv95 && (
+                  <a href={geoAdmin!} target={FENSTER.karte} className="block overflow-hidden rounded border">
+                    <img src={luftbildLv95(lv95[0], lv95[1], 160, 1000)} alt={`Luftbild ${lead.adresse ?? ''}`} loading="lazy" className="aspect-video w-full object-cover" />
+                    <span className="block px-3 py-2 text-xs text-muted-foreground">Luftbild © swisstopo · in map.geo.admin.ch öffnen</span>
+                  </a>
+                )}
+                <section>
+                  {zeile('Gemeinde', a.gemeinde && a.kanton ? `${a.gemeinde} (${kantonName(a.kanton)})` : a.gemeinde)}
+                  {zeile('Parzelle', a.parzelle)}
+                  {zeile('EGRID', lead.egrid)}
+                  <ObjektImBestand egrid={lead.egrid} />
+                  {zeile('Grundstück', a.flaeche ? `${Number(a.flaeche).toLocaleString('de-CH')} m²` : null)}
+                  {/* Fläche mal Baulandpreis der Gemeinde (amtliche Statistik ZH, BL); keine Schätzung. */}
+                  {zeile('Boden-Richtwert', bodenText(a) ? `${bodenText(a)!.replace('Boden rund ', 'rund ')} (${Number(a.landpreis_m2).toLocaleString('de-CH')} CHF/m²)` : null)}
+                  {zeile('Zone', a.zone)}
+                  {zeile('Gebäude', a.gebaeude)}
+                  {zeile('Wohnungen', a.wohnungen)}
+                  {zeile('Gewählte Wohnung', wohnungText(a.wohnung))}
+                  {zeile('Heizung', a.heizung)}
+                  {zeile('Bauperiode', a.bauperiode)}
+                  {zeile('Ältestes Baujahr', a.baujahr)}
+                  {zeile('Bauprojekt im Register', a.projekt ? 'ja' : null)}
+                </section>
+              </Klappe>
+              {lv95 && lead.egrid && <Klappe titel="ÖREB und amtliche Angaben"><ParzelleZusatz egrid={lead.egrid} lv95={lv95} /></Klappe>}
+              {/* Baut hier jemand, oder nebenan? Derselbe Baustein wie in der Objektansicht. */}
+              {lead.egrid && <Klappe titel="Baugesuche"><BaugesucheLead egrid={lead.egrid} /></Klappe>}
+              {lv95 && <Klappe titel="Fonds in der Nähe"><FondsInDerNaehe lv95={lv95} /></Klappe>}
+              <Klappe titel="Herkunft">
+                <section>
+                  {zeile('Webseite', a.domain)}
+                  {zeile('Quelle', a.utm_source ?? (a.fbclid ? 'facebook' : a.gclid ? 'google' : null))}
+                  {zeile('Kampagne', a.utm_campaign)}
+                  {zeile('Anzeige', a.utm_content)}
+                  {zeile('Suchbegriff', a.utm_term)}
+                  {zeile('Verweis', a.referrer)}
+                  {zeile('Einstieg', a.thema === 'heizung' ? 'Heizungs-Check' : null)}
+                  {zeile('Priorität', a.prioritaet)}
+                </section>
+              </Klappe>
+            </div>
 
-            <section>
-              <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Was die Person will</h3>
-              {zeile('Eigentümer', ANTWORT_TEXT.eigentuemer[String(a.eigentuemer)])}
-              {zeile('Einstieg', a.thema === 'heizung' ? 'Heizungs-Check' : null)}
-              {zeile('Absicht', ANTWORT_TEXT.absicht[String(a.absicht)])}
-              {zeile('Zeitraum', ANTWORT_TEXT.zeitraum[String(a.zeitraum)])}
-              {/* Seit 19. November fragen die Check-Seiten, wer verkaufen oder den Wert kennen will, nach einem Kaufangebot. */}
-              {zeile('Kaufangebot', a.kaufangebot === true ? 'gewünscht: in CALC YOU LATER rechnen und anbieten' : null)}
-              {zeile('Priorität', a.prioritaet)}
-            </section>
-
-            <section>
-              <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Liegenschaft</h3>
-              {zeile('Adresse', lead.adresse)}
-              {zeile('Gemeinde', a.gemeinde && a.kanton ? `${a.gemeinde} (${kantonName(a.kanton)})` : a.gemeinde)}
-              {zeile('Parzelle', a.parzelle)}
-              {zeile('EGRID', lead.egrid)}
-              <ObjektImBestand egrid={lead.egrid} />
-              {zeile('Grundstück', a.flaeche ? `${Number(a.flaeche).toLocaleString('de-CH')} m²` : null)}
-              {/* Fläche mal Baulandpreis der Gemeinde (amtliche Statistik ZH, BL); keine Schätzung. */}
-              {zeile('Boden-Richtwert', bodenText(a) ? `${bodenText(a)!.replace('Boden rund ', 'rund ')} (${Number(a.landpreis_m2).toLocaleString('de-CH')} CHF/m²)` : null)}
-              {zeile('Zone', a.zone)}
-              {zeile('Gebäude', a.gebaeude)}
-              {zeile('Wohnungen', a.wohnungen)}
-              {zeile('Gewählte Wohnung', wohnungText(a.wohnung))}
-              {zeile('Heizung', a.heizung)}
-              {zeile('Bauperiode', a.bauperiode)}
-              {zeile('Ältestes Baujahr', a.baujahr)}
-              {zeile('Bauprojekt im Register', a.projekt ? 'ja' : null)}
-            </section>
-
-            {lv95 && lead.egrid && <ParzelleZusatz egrid={lead.egrid} lv95={lv95} />}
-
-            {/* Baut hier jemand, oder nebenan? Derselbe Baustein wie in der Objektansicht. */}
-            {lead.egrid && <BaugesucheLead egrid={lead.egrid} />}
-
-            {lv95 && <FondsInDerNaehe lv95={lv95} />}
-
-            <section>
-              <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Herkunft</h3>
-              {zeile('Webseite', a.domain)}
-              {zeile('Quelle', a.utm_source ?? (a.fbclid ? 'facebook' : a.gclid ? 'google' : null))}
-              {zeile('Kampagne', a.utm_campaign)}
-              {zeile('Anzeige', a.utm_content)}
-              {zeile('Suchbegriff', a.utm_term)}
-              {zeile('Verweis', a.referrer)}
-              {(a.utm_source === 'google' || !!a.gclid) && <Guete key={lead.id} id={lead.id} />}
-            </section>
-
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Notiz</h3>
-              <textarea value={notiz} onChange={e => setNotiz(e.target.value)} rows={4} maxLength={2000}
-                        placeholder="Was wurde besprochen, was ist der nächste Schritt?"
-                        className="w-full rounded-[3px] border border-input bg-card p-3 text-base md:text-[15px] focus:border-foreground focus:outline-none" />
-              <div className="flex gap-2">
-                <button type="button" className={KNOPF} disabled={speichert || notiz === (lead.bemerkung ?? '')}
-                        onClick={async () => { setSpeichert(true); await onNotiz(lead, notiz); setSpeichert(false); }}>
-                  {speichert ? 'Speichert …' : 'Notiz speichern'}
-                </button>
-                <button type="button" className={KNOPF} onClick={() => onErledigt(lead)}>{lead.bearbeitet ? 'Wieder offen' : 'Erledigt'}</button>
-              </div>
-            </section>
-            {lead.art === 'investor' && !lead.bearbeitet && <AlsInvestor lead={lead} onFertig={() => onErledigt(lead)} />}
             <Loeschen key={lead.id} id={lead.id} onGeloescht={() => { onClose(); onGeloescht?.(); }} />
           </div>
         )}

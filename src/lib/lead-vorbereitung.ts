@@ -71,6 +71,18 @@ export function gespraechsfragen(a: Record<string, unknown>, bauten: RegisterBau
   return f;
 }
 
+/** Die Gebäude der Parzelle beim Bund; ohne Antwort bleibt die Vorbereitung trotzdem vollständig, nur ohne Register. */
+export async function registerZurParzelle(egrid: string | null): Promise<RegisterBau[]> {
+  if (!egrid || !/^CH[0-9A-Z]{12}$/.test(egrid)) return [];
+  const q = new URLSearchParams({ layer: 'ch.bfs.gebaeude_wohnungs_register', searchField: 'egrid', searchText: egrid, contains: 'false', returnGeometry: 'false' });
+  try {
+    const r = await fetch(`https://api3.geo.admin.ch/rest/services/all/MapServer/find?${q}`);
+    if (!r.ok) return [];
+    const j = await r.json() as { results?: { attributes?: Record<string, unknown> }[] };
+    return (j.results ?? []).map(x => registerBau(x.attributes ?? {}));
+  } catch { return []; }
+}
+
 export type Zeile = [string, string];
 export interface Vorbereitung { titel: string; untertitel: string; kurz: Zeile[]; fragen: string[]; abschnitte: { titel: string; zeilen: Zeile[] }[]; quellen: string }
 

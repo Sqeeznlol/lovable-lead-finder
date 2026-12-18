@@ -10,7 +10,7 @@ import { LeadDetail, type Lead } from '@/components/LeadDetail';
 import { WerbungTafel } from '@/components/WerbungTafel';
 import { naechsterSchritt } from '@/lib/nachfass';
 import { useUrlWert } from '@/hooks/use-url-wert';
-import { ANTWORT_TEXT, formularAntworten, bodenText, bodenWert, gesamt, istTest, leerGrund, nachWert, wohnungText, prozent, quellen, SCHRITT_TEXT, SCHRITTE, trichterJeSeite, type TrichterZeile } from '@/lib/lead-auswertung';
+import { bodenText, bodenWert, gesamt, istTest, leerGrund, nachWert, wohnungText, prozent, quellen, SCHRITT_TEXT, SCHRITTE, trichterJeSeite, type TrichterZeile } from '@/lib/lead-auswertung';
 
 /**
  * Alle Leads der Check-Seiten in einer Liste, dazu die Zahlen je Webseite
@@ -21,6 +21,24 @@ import { ANTWORT_TEXT, formularAntworten, bodenText, bodenWert, gesamt, istTest,
  * Schritte der Besucher stehen in check_ereignis.
  */
 type Zeitraum = '7' | '30' | '90';
+export type LeadFilter = 'offen' | 'erledigt' | 'alle';
+const LEAD_FILTER: { wert: LeadFilter; titel: string }[] = [{ wert: 'offen', titel: 'Offen' }, { wert: 'erledigt', titel: 'Erledigt' }, { wert: 'alle', titel: 'Alle' }];
+/** Das Cockpit führt mit ?filter=offen hierher; ohne Angabe gelten die offenen. */
+export const filterAus = (v: string | null): LeadFilter => v === 'alle' || v === 'erledigt' ? v : 'offen';
+
+/**
+ * Höchstens ein Zustand je Zeile (roter Faden): erledigt vor heiss vor
+ * Kaufangebot vor warm. Webseite, Quelle und Einstieg stehen in der
+ * Lead-Ansicht unter «Herkunft».
+ */
+export function leadZustand(l: Pick<Lead, 'bearbeitet' | 'angaben'>): { art: 'gruen' | 'heiss' | 'violett'; text: string } | null {
+  const a = l.angaben ?? {};
+  if (l.bearbeitet) return { art: 'gruen', text: 'erledigt' };
+  if (a.prioritaet === 'heiss') return { art: 'heiss', text: 'heiss' };
+  if (a.kaufangebot === true) return { art: 'violett', text: 'Kaufangebot' };
+  if (a.prioritaet === 'warm') return { art: 'violett', text: 'warm' };
+  return null;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -31,7 +49,7 @@ export function Leads() {
   const navigate = useNavigate();
   const [tage, setTage] = useState<Zeitraum>('30');
   // Das Cockpit führt mit ?filter=offen hierher; ?filter=alle zeigt auch Erledigte.
-  const [nurOffen, setNurOffen] = useState(() => new URLSearchParams(window.location.search).get('filter') !== 'alle');
+  const [filter, setFilter] = useState<LeadFilter>(() => filterAus(new URLSearchParams(window.location.search).get('filter')));
   // Nach Wert: die grössten Böden zuerst (Boden-Richtwert der Check-Seiten).
   const [nachWertSortiert, setNachWertSortiert] = useState(false);
   const [mitTest, setMitTest] = useState(false);
@@ -82,7 +100,7 @@ export function Leads() {
     },
   });
   const offen = (leads.data ?? []).find(l => l.id === offenId) ?? einzeln.data ?? null;
-  const gefiltert = alle.filter(l => !nurOffen || !l.bearbeitet);
+  const gefiltert = alle.filter(l => filter === 'alle' || (filter === 'offen') !== l.bearbeitet);
   const liste = nachWertSortiert ? nachWert(gefiltert) : gefiltert;
   const offeneLeads = alle.filter(l => !l.bearbeitet).length;
   const mitWert = alle.filter(l => bodenWert(l.angaben)).length;
@@ -140,60 +158,45 @@ export function Leads() {
         { titel: 'Abschluss', wert: trichter.data ? prozent(summe.aufruf ? summe.lead / summe.aufruf : null) : '–' },
       ]}
     >
-      <Abschnitt titel="Leads" zahl={liste.length}
+      <Abschnitt titel="Leads"
         rechts={<div className="flex flex-wrap gap-2">
-          <button type="button" className={KNOPF} onClick={() => setNurOffen(!nurOffen)}>{nurOffen ? 'Auch erledigte zeigen' : 'Nur offene'}</button>
           {mitWert > 0 && <button type="button" className={KNOPF} onClick={() => setNachWertSortiert(!nachWertSortiert)}>{nachWertSortiert ? 'Neueste zuerst' : 'Grösste zuerst'}</button>}
           {tests > 0 && <button type="button" className={KNOPF} onClick={() => setMitTest(!mitTest)}>{mitTest ? 'Testdaten ausblenden' : `Testdaten zeigen (${tests})`}</button>}
         </div>}>
+        <Reiter<LeadFilter> wahl={filter} setWahl={setFilter} optionen={LEAD_FILTER} />
         {leads.isLoading ? <Leer titel="Lädt …" />
           : leads.error ? <Leer titel="Leads konnten nicht geladen werden." />
           : !liste.length ? (alle.length
-            ? <Leer titel="Alle Leads in diesem Zeitraum sind erledigt." aktion={{ text: 'Erledigte zeigen', onClick: () => setNurOffen(false) }} />
+            ? <Leer titel={filter === 'erledigt' ? 'Kein erledigter Lead in diesem Zeitraum.' : 'Alle Leads in diesem Zeitraum sind erledigt.'}
+                    aktion={{ text: 'Alle zeigen', onClick: () => setFilter('alle') }} />
             : <Leer titel="Noch keine Leads in diesem Zeitraum." aktion={tage !== '90' ? { text: 'Letzte 90 Tage zeigen', onClick: () => setTage('90') } : undefined}>
                 Leads kommen von den Check-Seiten und aus der Werbung (Tafel «Google Ads» weiter unten).
               </Leer>)
           : (
-            <ul className={LISTE}>
+            <ul className={LISTE} data-pruefung="lead-liste">
               {liste.map(l => {
                 const a = l.angaben ?? {};
-                const antwort = [
-                  ANTWORT_TEXT.eigentuemer[String(a.eigentuemer)],
-                  ANTWORT_TEXT.absicht[String(a.absicht)],
-                  ANTWORT_TEXT.zeitraum[String(a.zeitraum)],
-                ].filter(Boolean).join(' · ');
+                const z = leadZustand(l);
+                const s = naechsterSchritt(l);
                 return (
-                  <li key={l.id} className={`grid cursor-pointer gap-2 p-4 transition-colors hover:bg-secondary/60 sm:grid-cols-[minmax(0,1fr)_auto] ${l.bearbeitet ? 'opacity-55' : ''}`}
+                  // Drei Teile (roter Faden): wer mit höchstens einem Zustand, welches Objekt, was als Nächstes.
+                  <li key={l.id} className={`grid cursor-pointer gap-2 p-4 transition-colors hover:bg-secondary/60 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-center sm:gap-4 ${l.bearbeitet ? 'opacity-55' : ''}`}
                       onClick={e => { if (!(e.target as HTMLElement).closest('a, button')) setOffenId(l.id); }}>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {/* 44 px hoch: seit echte Leads in der Liste stehen, mass «Reiter prüfen» hier auf dem iPhone zu kleine Tippflächen (2. Dezember). */}
-                        <button type="button" data-pruefung="lead-oeffnen" className="inline-flex min-h-11 items-center text-left font-medium underline-offset-4 hover:underline" onClick={() => setOffenId(l.id)}>{l.name}</button>
-                        {a.prioritaet === 'heiss' && <Marke art="heiss">heiss</Marke>}
-                        {a.kaufangebot === true && <Marke art="violett">Kaufangebot</Marke>}
-                        {a.prioritaet === 'warm' && <Marke art="violett">warm</Marke>}
-                        <Marke>{String(a.domain ?? a.marke ?? 'Anfrage')}</Marke>
-                        {a.thema === 'heizung' && <Marke>Heizungs-Check</Marke>}
-                        {(a.utm_source || a.fbclid || a.gclid) && <Marke>{String(a.utm_source ?? (a.fbclid ? 'facebook' : 'google'))}</Marke>}
-                      </div>
-                      <div className="text-sm">{l.adresse ?? '–'}{a.flaeche ? ` · ${a.flaeche} m²` : ''}{a.zone ? ` · ${a.zone}` : ''}{wohnungText(a.wohnung) ? ` · Wohnung ${wohnungText(a.wohnung)}` : ''}{bodenText(a) ? <span className="font-medium"> · {bodenText(a)}</span> : null}</div>
-                      {(() => { const s = naechsterSchritt(l); return s ? <div className={`text-sm ${s.jetzt ? 'font-medium' : 'text-muted-foreground'}`}>{s.kurz}: {s.titel}{s.jetzt ? ' – fällig' : ` ab ${s.faellig.toLocaleDateString('de-CH')}`}</div> : null; })()}
-                      {antwort && <div className="text-sm text-muted-foreground">{antwort}</div>}
-                      {/* Das Formular in Facebook fragt nur den bevorzugten Weg (18. Dezember): so steht er da. */}
-                      {formularAntworten(a).map(([frage, antwort]) => <div key={frage} className="text-sm"><span className="text-muted-foreground">{frage}</span> {antwort}</div>)}
-                      {a.kanal && <div className="text-sm text-muted-foreground">Möchte per {String(a.kanal)} kontaktiert werden{a.adresse_aus_name ? ' · Adresse aus dem Namensfeld, ohne Ort' : ''}</div>}
-                      <div className="flex flex-wrap items-center gap-x-4 text-sm">
-                        {/* Angerufen wird mit dem Knopf «Anrufen»; die Nummer steht nur zum Lesen da, nicht als zweiter Weg zum selben. */}
-                        {l.telefon && <span className="tabular-nums">{l.telefon}</span>}
-                        {l.email && <a className="inline-flex min-h-11 items-center break-all underline underline-offset-2" href={`mailto:${l.email}`}>{l.email}</a>}
-                        <span className="text-muted-foreground">{new Date(l.erstellt_am).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}</span>
-                      </div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                      {/* 44 px hoch: seit echte Leads in der Liste stehen, mass «Reiter prüfen» hier auf dem iPhone zu kleine Tippflächen (2. Dezember). */}
+                      <button type="button" data-pruefung="lead-oeffnen" className="inline-flex min-h-11 min-w-0 items-center break-words text-left font-medium underline-offset-4 hover:underline" onClick={() => setOffenId(l.id)}>{l.name}</button>
+                      {z && <Marke art={z.art}>{z.text}</Marke>}
+                      <span className="w-full text-xs text-muted-foreground">{new Date(l.erstellt_am).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}</span>
                     </div>
-                    {/* Gleich aus der Liste handeln (22. November): anrufen und den Preis rechnen, ohne die Ansicht zu öffnen. */}
-                    <div className="flex shrink-0 flex-wrap gap-2 self-start">
-                      {l.telefon && <a className={KNOPF} href={`tel:${l.telefon.replace(/\s/g, '')}`}><Phone className="h-4 w-4" /> Anrufen</a>}
-                      {l.adresse && <button type="button" className={KNOPF_HAUPT} onClick={() => navigate(`/calc?anfrage=${l.id}`)}><Calculator className="h-4 w-4" /> Kalkulieren</button>}
-                      <button type="button" className={KNOPF} onClick={() => void erledigt(l)}>{l.bearbeitet ? 'Wieder offen' : 'Erledigt'}</button>
+                    <div className="min-w-0 break-words text-sm">{l.adresse ?? '–'}{a.flaeche ? ` · ${a.flaeche} m²` : ''}{a.zone ? ` · ${a.zone}` : ''}{wohnungText(a.wohnung) ? ` · Wohnung ${wohnungText(a.wohnung)}` : ''}{bodenText(a) ? <span className="font-medium"> · {bodenText(a)}</span> : null}</div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">
+                      {s && <span className={`w-full text-sm sm:text-right ${s.jetzt ? 'font-medium' : 'text-muted-foreground'}`}>{s.kurz}: {s.titel}{s.jetzt ? ' – fällig' : ` ab ${s.faellig.toLocaleDateString('de-CH')}`}</span>}
+                      {/* Auf dem Handy nur «Anrufen»; Kalkulieren und Erledigt stehen dort in der Lead-Ansicht. */}
+                      {l.telefon
+                        ? <a className={KNOPF} href={`tel:${l.telefon.replace(/\s/g, '')}`}><Phone className="h-4 w-4" /> Anrufen</a>
+                        : l.email && <a className={KNOPF} href={`mailto:${l.email}`}>E-Mail</a>}
+                      {l.adresse && <button type="button" className={`${KNOPF_HAUPT} max-sm:hidden`} onClick={() => navigate(`/calc?anfrage=${l.id}`)}><Calculator className="h-4 w-4" /> Kalkulieren</button>}
+                      <button type="button" className={`${KNOPF} max-sm:hidden`} onClick={() => void erledigt(l)}>{l.bearbeitet ? 'Wieder offen' : 'Erledigt'}</button>
                     </div>
                   </li>
                 );

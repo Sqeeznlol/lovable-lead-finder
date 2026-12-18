@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { registerBau, vorbereitung, type RegisterBau, type Vorbereitung } from '@/lib/lead-vorbereitung';
+import { registerZurParzelle, vorbereitung, type Vorbereitung } from '@/lib/lead-vorbereitung';
 
 /**
  * Die Gesprächsvorbereitung als PDF, eine bis zwei A4-Seiten: oben die
@@ -62,17 +62,8 @@ export function vorbereitungPdf(v: Vorbereitung): jsPDF {
   return doc;
 }
 
-/** Die Gebäude der Parzelle beim Bund; ohne Antwort bleibt die Vorbereitung trotzdem vollständig, nur ohne Register. */
-export async function registerZurParzelle(egrid: string | null): Promise<RegisterBau[]> {
-  if (!egrid || !/^CH[0-9A-Z]{12}$/.test(egrid)) return [];
-  const q = new URLSearchParams({ layer: 'ch.bfs.gebaeude_wohnungs_register', searchField: 'egrid', searchText: egrid, contains: 'false', returnGeometry: 'false' });
-  try {
-    const r = await fetch(`https://api3.geo.admin.ch/rest/services/all/MapServer/find?${q}`);
-    if (!r.ok) return [];
-    const j = await r.json() as { results?: { attributes?: Record<string, unknown> }[] };
-    return (j.results ?? []).map(x => registerBau(x.attributes ?? {}));
-  } catch { return []; }
-}
+// Die Kurzfassung steht auch in der Lead-Ansicht; dafür liegt die Abfrage ohne jsPDF in lead-vorbereitung.ts.
+export { registerZurParzelle };
 
 type LeadDaten = Parameters<typeof vorbereitung>[0];
 
