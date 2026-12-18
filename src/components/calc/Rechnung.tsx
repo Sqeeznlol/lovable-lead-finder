@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, Loader2, Plus, Search, X } from 'lucide-react';
 import { FELD, KNOPF, KNOPF_HAUPT, KNOPF_LEISE, LISTE } from '@/components/rahmen';
@@ -88,6 +89,20 @@ function Klappe({ titel, kurz, offen, children }: { titel: string; kurz: string;
       <div className="space-y-3 pb-4 pt-2">{children}</div>
     </details>
   );
+}
+
+/** Auf dem Handy (unter sm) in den Körper der Seite gehängt, sonst an Ort und Stelle. */
+function Fusszeile({ children }: { children: ReactNode }) {
+  const schmal = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 639px)').matches;
+  const [handy, setHandy] = useState(schmal);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(max-width: 639px)');
+    if (!mq) return;
+    const neu = () => setHandy(mq.matches);
+    mq.addEventListener?.('change', neu);
+    return () => mq.removeEventListener?.('change', neu);
+  }, []);
+  return handy && typeof document !== 'undefined' ? createPortal(children, document.body) : <>{children}</>;
 }
 
 export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen }: {
@@ -454,11 +469,15 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
           <input type="checkbox" checked={test} onChange={e => setTest(e.target.checked)} className="h-5 w-5 accent-foreground" /> Testdaten
         </label>
         {fehler && <p className="text-sm text-destructive">{fehler}</p>}
-        {/* Auf dem Handy eine feste Fusszeile: der Knopf ist von jeder Tafel aus erreichbar, mit dem Grund, wenn er gesperrt ist. */}
+        {/* Auf dem Handy eine feste Fusszeile: der Knopf ist von jeder Tafel aus erreichbar, mit dem Grund, wenn er gesperrt ist.
+            Sie hängt am Körper der Seite, weil <Seite> ihren Inhalt mit transform einblendet und «fixed» darin nur
+            am Inhalt klebte statt am Bildschirm (Gegenprüfung Paket 5). */}
+        <Fusszeile>
         <div data-einreichen className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-background px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 print:hidden">
           <button type="button" className={`${KNOPF_HAUPT} shrink-0`} disabled={gesperrt != null} aria-describedby={gesperrt ? 'calc-einreichen-grund' : undefined} onClick={() => void speichern(true)}>Zur Prüfung einreichen</button>
           {gesperrt && <p id="calc-einreichen-grund" className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">{gesperrt.endsWith('…') && <Loader2 className="h-4 w-4 shrink-0 animate-spin" />}{gesperrt}</p>}
         </div>
+        </Fusszeile>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={KNOPF} disabled={laeuft || umfeld.isLoading || nachbarnOffen} onClick={() => void speichern(false)}>Als Entwurf speichern</button>
           {entwurf && <button type="button" className={KNOPF} disabled={laeuft} onClick={() => void verwerfen()}>Entwurf löschen</button>}

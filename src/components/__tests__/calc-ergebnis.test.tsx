@@ -210,6 +210,9 @@ describe('CALC: der Entwurf', async () => {
     // Der Knopf ist einmal da, auf dem Handy als feste Fusszeile, und gesperrt nur mit Grund.
     expect(rechnung.split('Zur Prüfung einreichen</button>').length - 1).toBe(1);
     expect(rechnung).toMatch(/fixed inset-x-0 bottom-0[^"]*sm:static/);
+    // <Seite> blendet mit transform ein: ohne Portal klebte «fixed» am Inhalt statt am Bildschirm.
+    expect(rechnung).toMatch(/<Fusszeile>\s*<div data-einreichen/);
+    expect(rechnung).toContain('createPortal(children, document.body)');
     expect(rechnung).toContain('disabled={gesperrt != null}');
     expect(rechnung).toContain('{gesperrt && <p id="calc-einreichen-grund"');
   });
