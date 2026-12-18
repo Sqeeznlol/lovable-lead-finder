@@ -99,7 +99,7 @@ export function Leads() {
       <ul className="divide-y">
         {ihre.map(l => (
           <li key={l.id}>
-            <button type="button" onClick={() => setOffenId(l.id)}
+            <button type="button" data-pruefung="lead-oeffnen" onClick={() => setOffenId(l.id)}
                     className="flex min-h-11 w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-card">
               <span className="font-medium">{l.name}</span>
               {l.angaben?.prioritaet === 'heiss' && <Marke art="heiss">heiss</Marke>}
@@ -167,7 +167,7 @@ export function Leads() {
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {/* 44 px hoch: seit echte Leads in der Liste stehen, mass «Reiter prüfen» hier auf dem iPhone zu kleine Tippflächen (2. Dezember). */}
-                        <button type="button" className="inline-flex min-h-11 items-center text-left font-medium underline-offset-4 hover:underline" onClick={() => setOffenId(l.id)}>{l.name}</button>
+                        <button type="button" data-pruefung="lead-oeffnen" className="inline-flex min-h-11 items-center text-left font-medium underline-offset-4 hover:underline" onClick={() => setOffenId(l.id)}>{l.name}</button>
                         {a.prioritaet === 'heiss' && <Marke art="heiss">heiss</Marke>}
                         {a.kaufangebot === true && <Marke art="violett">Kaufangebot</Marke>}
                         {a.prioritaet === 'warm' && <Marke art="violett">warm</Marke>}

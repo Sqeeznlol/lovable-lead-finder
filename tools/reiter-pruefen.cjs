@@ -25,6 +25,7 @@
 let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); }
 const { chromium, devices } = pw;
 const fs = require('fs');
+const { imBrowser } = require('./ueberlauf.cjs');
 
 const ADRESSE = (process.env.ADRESSE || 'https://www.wohntraums.life').replace(/\/$/, '');
 const ATTRAPPE = process.env.ATTRAPPE === '1';
@@ -99,6 +100,8 @@ const messen = ([handy, attrappe]) => {
   }
   return {
     breite: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+    // Regel 3.1 (docs/roter-faden.md): jedes Element, nicht nur die Seite; auf 390 px.
+    elemente: handy && window.__ueberlauf ? window.__ueberlauf() : [],
     text,
     // Eine Seite ohne Überschrift und fast ohne Text ist nicht geladen.
     leer: text.trim().length < 40,
@@ -108,6 +111,7 @@ const messen = ([handy, attrappe]) => {
 
 async function pruefen(browser, geraet, zeilen) {
   const ctx = await browser.newContext(geraet.einstellung);
+  await ctx.addInitScript({ content: imBrowser });
   await ctx.addInitScript(() => { try { sessionStorage.setItem('bauraum-install-hint-dismissed', '1'); } catch { /* gleichgültig */ } });
   const seite = await ctx.newPage();
   let fehler = [], abgelehnt = [], langsam = [], spaetFertig = [];
@@ -186,8 +190,45 @@ async function pruefen(browser, geraet, zeilen) {
     zeilen.push({
       geraet: geraet.name, reiter: r || 'cockpit', ms, fehler: [...new Set(fehler)], abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(),
       breite: stand.breite, merkmale: MERKMALE.filter(m => m.test(stand.text)).map(m => m.source.replace(/\\b/g, '')), leer: stand.leer,
-      klein: stand.klein, zoom: stand.zoom,
+      klein: stand.klein, zoom: stand.zoom, elemente: stand.elemente,
     });
+  }
+
+  // Auf dem iPhone auch, was erst hinter einem Tipp steht (Paket 0 in
+  // docs/roter-faden.md): die offene Lead-Ansicht und die offene
+  // Kalkulation. Die Schleife oben sah beide nie, und gerade dort ragten
+  // Tafeln und Tabellen auf 390 px über den Rand.
+  if (geraet.name === 'iPhone') {
+    fehler = []; abgelehnt = [];
+    let start = Date.now();
+    await seite.goto(`${ADRESSE}/leads`, { waitUntil: 'domcontentloaded' });
+    await seite.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+    const zeile = seite.locator('[data-pruefung="lead-oeffnen"]').first();
+    let notiz = 'keine Lead-Zeile da, nichts zu öffnen';
+    if (await zeile.count()) {
+      await zeile.click();
+      const offen = await seite.waitForSelector('[role=dialog]', { timeout: 15000 }).then(() => true).catch(() => false);
+      notiz = offen ? 'geöffnet' : 'Lead-Ansicht öffnet nicht';
+      if (offen) await seite.waitForTimeout(1500);
+    }
+    let stand = await seite.evaluate(messen, [true, !!ATTRAPPE]);
+    zeilen.push({ geraet: geraet.name, reiter: 'lead offen', ms: Date.now() - start, fehler: [...new Set(fehler)].concat(/öffnet nicht/.test(notiz) ? [notiz] : []),
+      abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(), breite: stand.breite, merkmale: MERKMALE.filter(m => m.test(stand.text)).map(m => m.source.replace(/\\b/g, '')),
+      leer: false, klein: stand.klein, zoom: stand.zoom, elemente: stand.elemente, notiz });
+
+    if (!ATTRAPPE) {
+      fehler = []; abgelehnt = [];
+      start = Date.now();
+      // Nur rechnen, nicht speichern: der Durchgang am Computer legt den Entwurf an und löscht ihn.
+      await seite.goto(`${ADRESSE}/calc?neu=${encodeURIComponent(CALC_ADRESSE)}`, { waitUntil: 'domcontentloaded' });
+      const da = await seite.waitForFunction(() => /Kaufpreisempfehlung CHF|Noch keine Empfehlung/.test(document.body.innerText), null, { timeout: 30000 }).then(() => true).catch(() => false);
+      await seite.waitForTimeout(800);
+      stand = await seite.evaluate(messen, [true, false]);
+      notiz = da ? 'gerechnet' : 'Adresse wird nicht gerechnet';
+      zeilen.push({ geraet: geraet.name, reiter: 'kalkulation offen', ms: Date.now() - start, fehler: [...new Set(fehler)].concat(da ? [] : [notiz]),
+        abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(), breite: stand.breite, merkmale: MERKMALE.filter(m => m.test(stand.text)).map(m => m.source.replace(/\\b/g, '')),
+        leer: false, klein: stand.klein, zoom: stand.zoom, elemente: stand.elemente, notiz });
+    }
   }
   // Die Studie (Volumenstudie, seit dem 18. Dezember) an einer Klotener Parzelle, auf beiden Geräten: sie steht
   // hinter einem Knopf und käme in der Schleife oben nie vor. Sie holt Vermessung, Zonenplan und Baulinien beim
@@ -208,7 +249,7 @@ async function pruefen(browser, geraet, zeilen) {
     const merkmale = MERKMALE.filter(m => m.test(stand.text)).map(m => m.source.replace(/\\b/g, ''));
     const gut = /^(gerechnet|der Kanton antwortet nicht)/.test(ergebnis);
     zeilen.push({ geraet: geraet.name, reiter: 'studie', ms: Date.now() - start, fehler: [...new Set(fehler)].concat(gut ? [] : [ergebnis]),
-      abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(), breite: stand.breite, merkmale, leer: false, klein: stand.klein, zoom: stand.zoom, notiz: ergebnis });
+      abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(), breite: stand.breite, merkmale, leer: false, klein: stand.klein, zoom: stand.zoom, elemente: stand.elemente, notiz: ergebnis });
   }
 
   // Ein Objekt öffnen und die Machbarkeit rechnen lassen: der Weg, auf
@@ -404,19 +445,19 @@ const TRAEGE_MS = 4000;
   // -- Karten laden nach, solange sie offen sind.
   const zuLangsam = z => (z.langsam || []).some(l => l.ms >= ZU_LANGSAM_MS);
   const schlecht = z => z.fehler.length || z.abgelehnt.length || z.breite > 1 || z.merkmale.length || z.leer || zuLangsam(z)
-    || (z.klein || []).length || (z.zoom || []).length;
+    || (z.klein || []).length || (z.zoom || []).length || (z.elemente || []).length;
   const dauer = l => `${l.name} ${(l.ms / 1000).toFixed(1)} s${l.offen ? ' (nicht fertig)' : ''}`;
   const aus = [`### Reiter von Aurora (${ATTRAPPE ? 'leere Attrappe' : 'echte Daten'}, ${ADRESSE})`, '',
-    '| Gerät | Reiter | geladen in | Fehler | abgelehnte Abfragen | langsame Abfragen (Antwort ab 3 s) | über den Rand | auffälliger Text | Tippfläche unter 44 px | Schrift unter 16 px |', '|---|---|---:|---|---|---|---:|---|---|---|'];
+    '| Gerät | Reiter | geladen in | Fehler | abgelehnte Abfragen | langsame Abfragen (Antwort ab 3 s) | über den Rand | Element zu breit | auffälliger Text | Tippfläche unter 44 px | Schrift unter 16 px |', '|---|---|---:|---|---|---|---:|---|---|---|---|'];
   // Mit der Attrappe stehen die Beschriftungen da, mit echten Daten nur
   // die Art der Elemente (siehe oben): das Protokoll ist öffentlich.
   const liste = l => (l || []).length ? `${l.length}: ${l.slice(0, 8).join(', ')}` : '–';
   for (const z of zeilen) {
-    aus.push(`| ${z.geraet} | ${z.reiter} | ${(z.ms / 1000).toFixed(1)} s | ${z.fehler.join('<br>') || '–'}${z.leer ? ' Seite leer' : ''} | ${z.abgelehnt.join(', ') || '–'} | ${(z.langsam || []).map(dauer).join(', ') || '–'} | ${z.breite > 1 ? z.breite + ' px' : '–'} | ${z.merkmale.join(', ') || '–'} | ${liste(z.klein)} | ${liste(z.zoom)} |`);
+    aus.push(`| ${z.geraet} | ${z.reiter} | ${(z.ms / 1000).toFixed(1)} s | ${z.fehler.join('<br>') || '–'}${z.leer ? ' Seite leer' : ''} | ${z.abgelehnt.join(', ') || '–'} | ${(z.langsam || []).map(dauer).join(', ') || '–'} | ${z.breite > 1 ? z.breite + ' px' : '–'} | ${liste(z.elemente)} | ${z.merkmale.join(', ') || '–'} | ${liste(z.klein)} | ${liste(z.zoom)} |`);
   }
   // Jeder Durchgang unter seinem Namen: am 16. November stand das Ergebnis
   // von CALC YOU LATER unter «Machbarkeit an einer Zürcher Parzelle».
-  const DURCHGANG = { studie: 'Auitekt an einer Klotener Parzelle', 'objekt und machbarkeit': 'Machbarkeit an einer Zürcher Parzelle', kalkulation: 'CALC YOU LATER an einer Zürcher Adresse', '3d verlassen': 'Von der Karte in die 3D-Karte und zurück', 'neue fassung': 'Ein Reiter, dessen Programmteil mitten in einer Auslieferung fehlt' };
+  const DURCHGANG = { studie: 'Auitekt an einer Klotener Parzelle', 'objekt und machbarkeit': 'Machbarkeit an einer Zürcher Parzelle', kalkulation: 'CALC YOU LATER an einer Zürcher Adresse', '3d verlassen': 'Von der Karte in die 3D-Karte und zurück', 'lead offen': 'Offene Lead-Ansicht auf dem iPhone', 'kalkulation offen': 'Offene Kalkulation auf dem iPhone', 'neue fassung': 'Ein Reiter, dessen Programmteil mitten in einer Auslieferung fehlt' };
   for (const z of zeilen.filter(z => z.notiz)) aus.push('', `${DURCHGANG[z.reiter] ?? z.reiter}: ${z.notiz}.`);
   // Der Browser war beschäftigt, die Datenbank nicht: zur Einordnung.
   for (const z of zeilen.filter(z => (z.spaet || []).length)) {
