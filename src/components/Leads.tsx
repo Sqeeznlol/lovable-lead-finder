@@ -30,7 +30,8 @@ const MARKEN_NAME = (id: string) => id;
 export function Leads() {
   const navigate = useNavigate();
   const [tage, setTage] = useState<Zeitraum>('30');
-  const [nurOffen, setNurOffen] = useState(true);
+  // Das Cockpit führt mit ?filter=offen hierher; ?filter=alle zeigt auch Erledigte.
+  const [nurOffen, setNurOffen] = useState(() => new URLSearchParams(window.location.search).get('filter') !== 'alle');
   // Nach Wert: die grössten Böden zuerst (Boden-Richtwert der Check-Seiten).
   const [nachWertSortiert, setNachWertSortiert] = useState(false);
   const [mitTest, setMitTest] = useState(false);

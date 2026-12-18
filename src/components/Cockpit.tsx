@@ -1,12 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useUrlSetzen } from '@/hooks/use-url-wert';
-import { Calculator, Flame, Inbox, Loader2, MapPin, Phone, Sparkles } from 'lucide-react';
-import { AuitektSymbol } from '@/components/architekt/AuitektSymbol';
+import { Calculator, Flame, Loader2, MapPin, Phone, Sparkles } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useCanton } from '@/hooks/use-canton';
-import { Abschnitt, Karussell, KNOPF, KNOPF_HAUPT, KNOPF_LEISE, Leer, LISTE, Marke, Seite, Strichbalken, Weg } from '@/components/rahmen';
+import { Abschnitt, Karussell, KNOPF, KNOPF_HAUPT, KNOPF_LEISE, Leer, LISTE, Marke, Seite, Weg } from '@/components/rahmen';
 import { LuftbildKarte } from '@/components/LuftbildKarte';
 import { KOPFBILD } from '@/lib/luftbild';
 import { kalkulationenLaden, uhr, UNTERWEGS } from '@/lib/calc-ablauf';
@@ -66,6 +65,21 @@ export function satzDesTages(z: { gelNeu: number | null; faellig: number | null;
   if (z.bgBestand) return `${s(z.bgBestand, 'Baugesuch trifft', 'Baugesuche treffen')} den Bestand`;
   if (z.vorhaben) return `${s(z.vorhaben, 'Vorhaben läuft', 'Vorhaben laufen')} für Kunden`;
   return 'Heute ist alles erledigt';
+}
+
+/**
+ * Wohin die Zahlen des Cockpits führen (roter Faden, Paket 2): jede in die
+ * gefilterte Liste, in der genau das steht, was sie zählt -- nicht in die
+ * ganze. Wartet genau eine Kalkulation auf den Preis, öffnet der Tipp sie
+ * direkt (Cockpit bis «Preis festlegen» höchstens zwei Klicks).
+ */
+export function cockpitZiele(wartendIds: string[]) {
+  return {
+    leads: '/leads?filter=offen',
+    entwuerfe: '/calc?liste=entwuerfe',
+    preise: wartendIds.length === 1 ? `/calc?calc=${encodeURIComponent(wartendIds[0])}` : '/calc?liste=pruefen',
+    gesendet: '/calc?liste=gesendet',
+  };
 }
 
 const gruss = (h = new Date().getHours()) => (h < 11 ? 'Guten Morgen' : h < 17 ? 'Guten Tag' : 'Guten Abend');
@@ -148,46 +162,46 @@ export function Cockpit({ onGehe }: { onGehe: (z: Ziel) => void }) {
   const fuerMich = entscheider.data ? wartend.filter(k => k.zustand === 'pruefung' || k.zustand === 'angebot').length : 0;
   const zuSpaet = wartend.filter(k => uhr(k)?.ueberfaellig).length;
 
-  const maxPrio = Math.max(1, ...(data?.heisse ?? []).map(h => Number(h.prioritaet) || 0));
-  const FARBEN = ['heiss', 'akzent', 'gruen', 'heiss'] as const;
 
   const entwuerfe = (calc.data ?? []).filter(k => !k.test && k.zustand === 'entwurf').length;
   const gesendet = (calc.data ?? []).filter(k => !k.test && k.zustand === 'gesendet' && k.gesendet_am && Date.parse(k.gesendet_am) > Date.now() - 30 * 864e5).length;
 
-  // Drei Handlungen, die den Weg beginnen: Leads ansehen, eine Adresse rechnen, eine Parzelle studieren (18. Dezember,
-  // Julian im Cockpit: «schau wo finde ich hier» den Auitekt).
+  // Ein Hauptknopf (roter Faden): «Neue Kalkulation». Leads und Auitekt
+  // erreicht man über den Weg und die Navigation; doppelt standen sie hier.
   const aktionen = (
-    <>
-      <button type="button" className={`${KNOPF} px-2 text-sm`} onClick={() => onGehe('leads')}><Inbox className="h-4 w-4 shrink-0" /> Leads</button>
-      <button type="button" className={`${KNOPF_HAUPT} px-2 text-sm`} onClick={() => navigate('/calc')}><Calculator className="h-4 w-4 shrink-0" /> Neue Kalkulation</button>
-      <button type="button" className={`${KNOPF} px-2 text-sm`} onClick={() => onGehe('auitekt')}><AuitektSymbol className="h-4 w-4 shrink-0" /> Auitekt</button>
-    </>
+    <button type="button" className={`${KNOPF_HAUPT} px-2 text-sm`} onClick={() => navigate('/calc')}><Calculator className="h-4 w-4 shrink-0" /> Neue Kalkulation</button>
   );
+  const preisWartend = wartend.filter(k => k.zustand === 'pruefung' || k.zustand === 'angebot');
+  const ziele = cockpitZiele(preisWartend.length === 1 ? [preisWartend[0].id] : preisWartend.map(k => k.id));
+  const zuAnrufen = () => document.getElementById('cockpit-anrufen')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // Der Satz verlinkt auf das, was er nennt.
+  const satzZiel = fuerMich ? () => navigate(ziele.preise)
+    : entscheider.data && zuRufen.length ? zuAnrufen
+    : zuSpaet || wartend.length ? () => navigate(ziele.preise)
+    : data?.anfragen ? () => navigate(ziele.leads) : null;
 
   return (
     <Seite bild={KOPFBILD} buehne ueber={`${gruss()}${name ? `, ${name}` : ''}`} titel={fuerMich ? `${fuerMich} ${fuerMich === 1 ? 'Preis wartet' : 'Preise warten'} auf deine Entscheidung`
       : entscheider.data && zuRufen.length ? `${zuRufen.length} ${zuRufen.length === 1 ? 'Eigentümer wartet' : 'Eigentümer warten'} auf deinen Anruf`
       : data ? satzDesTages({ ...data, kalkSpaet: zuSpaet, kalkWartend: wartend.length }) : ' '}
-      aktionen={aktionen}
-      seite={
-        <Abschnitt titel="Grösstes Potenzial" unter={`Kanton ${current}, Eigentümer noch offen`} symbol={Sparkles} kachel="akzent">
-          {data && data.objekte.length === 0 && <Leer titel="Keine Objekte gefunden." />}
-          <Karussell>
-            {(data?.objekte ?? []).map(o => <ObjektKarte key={o.id} o={o} onClick={() => setzen({ parzelle: o.id })} />)}
-          </Karussell>
-        </Abschnitt>
-      }>
+      unter={satzZiel ? <button type="button" className={`${KNOPF_LEISE} mt-3`} onClick={satzZiel}>Ansehen</button> : undefined}
+      kennzahlen={[
+        { titel: 'Offene Leads', wert: n(data?.anfragen), onClick: () => navigate(ziele.leads) },
+        { titel: 'Wartende Preise', wert: calc.data ? String(preisWartend.length) : '–', onClick: () => navigate(ziele.preise) },
+        { titel: 'Anrufe', wert: anrufen.data ? String(zuRufen.length) : '–', onClick: zuAnrufen },
+      ]}
+      aktionen={aktionen}>
       {isLoading && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> wird gezählt …</p>}
       <Weg schritte={[
-        { titel: 'Leads', unter: 'Anrufen und erfassen', zahl: data?.anfragen ?? null, onClick: () => onGehe('leads') },
-        { titel: 'Kalkulieren', unter: 'Entwürfe fertig rechnen', zahl: calc.data ? entwuerfe : null, onClick: () => navigate('/calc?liste=entwuerfe') },
-        { titel: 'Tim entscheidet', unter: zuSpaet ? `${zuSpaet} überfällig` : 'Preis festlegen, verschicken', zahl: calc.data ? wartend.length : null, dringend: zuSpaet > 0, onClick: () => navigate('/calc') },
-        { titel: 'Gesendet', unter: 'Angebote, 30 Tage', zahl: calc.data ? gesendet : null, onClick: () => navigate('/calc?liste=gesendet') },
+        { titel: 'Leads', unter: 'Anrufen und erfassen', zahl: data?.anfragen ?? null, onClick: () => navigate(ziele.leads) },
+        { titel: 'Kalkulieren', unter: 'Entwürfe fertig rechnen', zahl: calc.data ? entwuerfe : null, onClick: () => navigate(ziele.entwuerfe) },
+        { titel: 'Tim entscheidet', unter: zuSpaet ? `${zuSpaet} überfällig` : 'Preis festlegen, verschicken', zahl: calc.data ? wartend.length : null, dringend: zuSpaet > 0, onClick: () => navigate(ziele.preise) },
+        { titel: 'Gesendet', unter: 'Angebote, 30 Tage', zahl: calc.data ? gesendet : null, onClick: () => navigate(ziele.gesendet) },
       ]} />
       {data && (
         <div className="space-y-6">
           {zuRufen.length > 0 && (
-            <Abschnitt titel="Anrufen" zahl={zuRufen.length} unter="Marge gerechnet, Eigentümer eingetragen, noch kein Gespräch"
+            <div id="cockpit-anrufen" className="scroll-mt-4"><Abschnitt titel="Anrufen" zahl={zuRufen.length} unter="Marge gerechnet, Eigentümer eingetragen, noch kein Gespräch"
                        hinweis="Ein Tipp auf den Namen öffnet das Objekt; dort unter «Gespräche» erfassen, wie es lief. Dann verschwindet es von hier.">
               <ul className={LISTE}>
                 {zuRufen.slice(0, 8).map(o => (
@@ -203,26 +217,38 @@ export function Cockpit({ onGehe }: { onGehe: (z: Ziel) => void }) {
                   </li>
                 ))}
               </ul>
-            </Abschnitt>
+            </Abschnitt></div>
           )}
+          {/* Ideen eingeklappt (roter Faden): sie sind nicht die Arbeit des Tages. */}
+          <details className="group space-y-6 rounded border bg-card p-4" aria-label="Ideen">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+              <span className="text-xl">Ideen</span>
+              <span className="min-w-0 truncate text-sm text-muted-foreground">Grösstes Potenzial, Heisse Gelegenheiten <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span></span>
+            </summary>
+            <div className="mt-4 space-y-6">
+          <Abschnitt titel="Grösstes Potenzial" unter={`Kanton ${current}, Eigentümer noch offen`} symbol={Sparkles} kachel="akzent">
+            {data.objekte.length === 0 && <Leer titel="Keine Objekte gefunden." />}
+            <Karussell>
+              {data.objekte.map(o => <ObjektKarte key={o.id} o={o} onClick={() => setzen({ parzelle: o.id })} />)}
+            </Karussell>
+          </Abschnitt>
           <Abschnitt titel="Heisse Gelegenheiten" unter="Höchste Priorität, noch offen" symbol={Flame} kachel="heiss"
                      rechts={<button type="button" className={KNOPF_LEISE} onClick={() => onGehe('gelegenheiten')}>Alle zeigen</button>}>
             {data.heisse.length === 0 ? <Leer titel="Keine offene Gelegenheit." /> : (
               <ul className={LISTE}>
-                {data.heisse.map((h, i) => (
+                {data.heisse.map(h => (
                   <li key={h.id}>
-                    <button type="button" onClick={() => navigate(`/gelegenheiten?gelegenheit=${h.id}`)} className="grid w-full grid-cols-[minmax(0,1fr)_minmax(110px,40%)] items-center gap-4 px-4 py-3.5 text-left hover:bg-secondary/50">
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{h.titel}</span>
-                        <span className="block truncate text-sm text-muted-foreground">{[h.gemeinde, h.begruendung].filter(Boolean).join(' · ')}</span>
-                      </span>
-                      <Strichbalken titel="Priorität" anteil={(Number(h.prioritaet) || 0) / maxPrio} farbe={FARBEN[i]} />
+                    <button type="button" onClick={() => navigate(`/gelegenheiten?gelegenheit=${h.id}`)} className="block min-h-11 w-full px-4 py-3.5 text-left hover:bg-secondary/50">
+                      <span className="block truncate font-medium">{h.titel}</span>
+                      <span className="block truncate text-sm text-muted-foreground">{[h.gemeinde, h.begruendung].filter(Boolean).join(' · ')}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
           </Abschnitt>
+            </div>
+          </details>
         </div>
       )}
     </Seite>
