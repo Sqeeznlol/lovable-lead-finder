@@ -70,6 +70,20 @@ seither oben «Haus verkaufen?» (`einstiegFuer`, Zweig `akquise`); kurz
 genug, dass das Adressfeld auf dem iPhone über dem Cookie-Hinweis steht.
 Facebook hat seit dem 7. Dezember wieder ein Pixel (nur nach Zustimmung);
 es lädt erst, wenn die Pixel-ID bei Vercel steht.
+Leads aus dem Sofortformular von Facebook (18. Dezember, Julian mit einem
+Bild aus dem Leads-Center von Meta: «wieso sind diese Leads nicht in Aurora?
+sofort prüfen ... und nachtragen»): die Werbung sammelt Leads in einem
+Formular in Facebook selbst, nicht auf hauschecker.ch; keiner davon stand
+in der Datenbank (nachgesehen mit «CALC lesen», das seither auch die Leads
+der letzten 30 Tage verschlüsselt mitliest). Seither: `api/meta-leads.js`
+bei Vercel nimmt die Meldung «leadgen» von Meta an, prüft die Unterschrift
+und trägt den Lead mit dem öffentlichen Schlüssel in `anfrage` ein
+(Facebook-Formular, Kampagne und Anzeige in `angaben.herkunft`); es braucht
+bei Vercel META_VERIFY_TOKEN, META_APP_SECRET und META_PAGE_TOKEN, die nur
+Julian anlegen kann. Verpasste trägt im Reiter «Leads» «Facebook-Leads
+nachtragen» aus der CSV des Leads-Centers nach. Jede Kennung von Meta steht
+nur einmal (`anfrage_meta_lead_einmal`); Probeleads von Meta («Sample
+Lead») zählen als Test (`meta-lead.test.ts`).
 Die Anzeigen werben ohne Telefonnummer (25. November, Julian: «korrekt ohne
 Nummer»): Leads kommen nur über das Formular; Bauraum hat keine eigene
 Nummer, die von Studer gehört nicht in diese Anzeigen.

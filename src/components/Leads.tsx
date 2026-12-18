@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { FacebookNachtragen } from '@/components/FacebookNachtragen';
 import { supabase } from '@/integrations/supabase/client';
 import { Abschnitt, KNOPF, KNOPF_HAUPT, Leer, LISTE, Marke, Reiter, Seite } from '@/components/rahmen';
 import { useNavigate } from 'react-router-dom';
@@ -196,6 +197,10 @@ export function Leads() {
             </ul>
           )}
       </Abschnitt>
+
+      {/* Leads aus dem Formular in Facebook kommen von selbst über api/meta-leads.js, sobald Meta verbunden ist; ältere
+          und verpasste trägt man hier aus der Datei des Leads-Centers nach (18. Dezember). */}
+      <FacebookNachtragen onFertig={() => void qc.invalidateQueries({ queryKey: ['check-leads'] })} />
 
       <WerbungTafel tage={Number(tage)} />
 
