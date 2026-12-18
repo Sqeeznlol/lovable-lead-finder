@@ -39,7 +39,9 @@ function ueberlauf(wurzel, erlaubt) {
     const rechts = el.getBoundingClientRect().right;
     if (rechts) {
       const raus = d => d.getBoundingClientRect().right > rechts + 1;
-      const frei = [...el.querySelectorAll(erlaubt)].filter(raus);
+      // Nur Verborgenes oder ausdrücklich Erlaubtes: ein zu breites Feld oder
+      // eine zu breite Grafik macht die Seite trotzdem waagrecht rollbar.
+      const frei = [...el.querySelectorAll('[aria-hidden="true"], [data-ueberlauf="erlaubt"]')].filter(raus);
       if (frei.length && ![...el.querySelectorAll('*')].some(d => !frei.some(f => f.contains(d)) && raus(d))) continue;
     }
     // Ein Kind, das schon über den Rand ragt, macht auch jeden Vorfahren
