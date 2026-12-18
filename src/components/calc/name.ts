@@ -5,8 +5,11 @@ import { useEffect, useState } from 'react';
  * und mehrere Hände (use-auth.tsx): darum steht im Verlauf der Name, den
  * man angibt. Das Gerät merkt ihn sich, damit man ihn einmal tippt.
  */
+/** Der gemerkte Name, ohne Zustand: für Stellen, die ihn nur lesen. */
+export function nameLesen(): string { try { return localStorage.getItem('calc-name') ?? ''; } catch { return ''; } }
+
 export function useName(): [string, (n: string) => void] {
-  const [name, setName] = useState(() => { try { return localStorage.getItem('calc-name') ?? ''; } catch { return ''; } });
+  const [name, setName] = useState(nameLesen);
   const setze = (n: string) => {
     setName(n);
     try { localStorage.setItem('calc-name', n); } catch { /* privates Fenster: dann eben ohne Merken */ }

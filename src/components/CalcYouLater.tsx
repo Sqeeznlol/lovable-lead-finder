@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, Loader2 } from 'lucide-react';
 import { Abschnitt, KNOPF, Leer, LISTE, Marke, Seite, Strichbalken } from '@/components/rahmen';
 import { Rechnung } from '@/components/calc/Rechnung';
 import { Ablauf } from '@/components/calc/Ablauf';
-import { useJetzt, useName } from '@/components/calc/name';
+import { nameLesen, useJetzt } from '@/components/calc/name';
 import { useUrlSetzen, useUrlWert } from '@/hooks/use-url-wert';
 import { BILD, luftbildLv95 } from '@/lib/luftbild';
 import { ablaufPersonenLaden, beiMir, betrag, inWahl, kalkulationenLaden, kalkulationLaden, phase, phaseText, PHASEN, startWahl, uhr, UNTERWEGS, type Kalkulation, type KalkulationKurz, type ListenWahl } from '@/lib/calc-ablauf';
@@ -33,7 +33,8 @@ export function CalcYouLater() {
   const qc = useQueryClient();
   const jetzt = useJetzt();
   // Wer hier arbeitet: derselbe Name wie im Verlauf (das Gerät merkt ihn sich).
-  const [ich] = useName();
+  // Neu gelesen, wenn eine Kalkulation zugeht: dort lässt sich der Name eintragen.
+  const ich = useMemo(nameLesen, [offenId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Das Cockpit führt mit ?liste= direkt in die passende Liste (Der Weg);
   // sonst steht zuerst, was bei dir liegt (roter Faden, Paket 7).
   const [wahl, setWahl] = useState<ListenWahl>(() => startWahl(new URLSearchParams(window.location.search).get('liste'), ich));
