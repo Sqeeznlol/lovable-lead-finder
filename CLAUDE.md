@@ -612,6 +612,18 @@ seit dem 15. November der Typ der Machbarkeit.
   * Unter jeder Studie steht «Volumenstudie, ersetzt kein Baugesuch.
     Grundlagen: …». Keine Namen von Eigentümern, in keinem Typ ein Feld
     dafür.
+  * Zeichnungen wie ein Architekt (18. Dezember, Julian zum ersten Schnitt:
+    «würde ein Architekt so eine billige Zeichnung machen»). Der Schnitt A–A
+    geht quer durch das ganze Grundstück: geschnittene Decken und Wände
+    schwarz, Gelände des Bundes entlang der Linie mit Erdreich, unter dem Haus
+    gestrichelt, Koten der Böden mit Meereshöhe, Grenzen mit dem, was dahinter
+    liegt, Baulinie und Gewässerraum, zwei Massketten (gebaut und verlangt),
+    Massstab, Häuser dahinter in Ansicht; im Lageplan die Linie A–A mit
+    Pfeilen. Die zulässige Höhe steht an jeder Fassade ab dem Gelände dort,
+    nie als Deckel über dem Attika; nach altem Recht das Profil unter 45°,
+    nach neuem die zurückversetzte Flucht. Ein Architekt und ein Prüfer
+    haben ihn gegengelesen; jede Zeichnung wird vor dem Push angesehen,
+    hell, dunkel und auf 390 px.
   * Die Studie fragt die Datenbank nicht. Parzelle, Nachbarn,
     Bodenbedeckung, Baulinien, Gewässerraum und Zone kommen direkt vom
     Kanton in den Browser (`maps.zh.ch/wfs/OGDZHWFS`, 0.7 bis 2.7 Sekunden),

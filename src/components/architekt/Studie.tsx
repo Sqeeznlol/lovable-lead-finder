@@ -4,6 +4,8 @@ import { ArrowLeft, ChevronDown, ExternalLink, Loader2, Printer } from 'lucide-r
 import { Abschnitt, KNOPF, Leer, Reiter, Seite } from '@/components/rahmen';
 import { Lageplan } from '@/components/architekt/Lageplan';
 import { Schnitt } from '@/components/architekt/Schnitt';
+import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
+import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
 import { studieRechnen } from '@/components/architekt/rechnen';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
@@ -228,6 +230,13 @@ export function Studie({ wert, onZurueck }: {
   const erlasse = [...new Set(studie.zeilen.map(z => z.herkunft.url).filter((u): u is string => !!u))];
   const gruppen = [...new Set(studie.zeilen.map(z => z.gruppe))];
   const grenze = v ? seiten(v.baufeld.grenze) : studie.grenze;
+  // Die Linie des Schnitts A–A: quer durch das erste Haus, über das Grundstück hinaus bis kurz vor den Rand des Plans.
+  const schnittLinie = (() => {
+    if (!v?.koerper[0]) return null;
+    const a = achseDurch(v.koerper[0]), g = grundstueckAufAchse(a, v.baufeld.grundstueck);
+    if (!g) return null;
+    return { a: aufAchse(a, g[0] - 4), b: aufAchse(a, g[1] + 4), blick: a.blick };
+  })();
   const laeuft = <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Rechnet …{lange ? ` ${DAUERT}` : ''}</p>;
   const umschalten = (nr: string, an: boolean) => setDazuWert((an ? [...dazu.filter(x => x !== nr), nr] : dazu.filter(x => x !== nr)).join(','));
 
@@ -254,7 +263,7 @@ export function Studie({ wert, onZurueck }: {
             <div className="min-w-0 xl:self-start print:static [@media(min-height:860px)]:xl:sticky [@media(min-height:860px)]:xl:top-24">
             <Abschnitt titel="Lageplan">
               <div className={`${TAFEL} p-3 sm:p-4`}>
-                <Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu}
+                <Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu} schnitt={schnittLinie}
                   titel={`Lageplan der ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${aufzaehlen(nummern)} mit Baufeld${v ? ` und den Häusern der Variante «${v.titel}»` : ''}`} />
               </div>
               {lage.luecken.length > 0 && (
@@ -296,8 +305,8 @@ export function Studie({ wert, onZurueck }: {
                       herkunft={`berechnet · Geschossfläche mal Geschosshöhe${annahme('Geschosshöhe') ? ` (Annahme: ${annahme('Geschosshöhe')!.wert})` : ''}`} />
                   </dl>
                   <div className={`${TAFEL} p-3 sm:p-4`}>
-                    <p className={ETIKETT}>Schnitt{v.koerper.length > 1 ? ' · erstes Haus' : ''}</p>
-                    <div className="mt-2"><Schnitt koerper={v.koerper[0]} hoehe={recht.hoehe} /></div>
+                    <p className={ETIKETT}>Schnitt A–A</p>
+                    <div className="mt-2"><Schnitt koerper={v.koerper} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={studie.dazu} /></div>
                   </div>
                 </>
               )}

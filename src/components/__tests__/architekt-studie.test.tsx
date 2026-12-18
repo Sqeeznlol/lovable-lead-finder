@@ -7,12 +7,15 @@ import { studieWert, useStudieInAdresse } from '@/components/architekt/adresse';
 import { useUrlSetzen, useUrlWert } from '@/hooks/use-url-wert';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: async () => ({ data: [], error: null }) } }));
 // Geholt wird in der Studie nur an einer Stelle: sie ist hier nachgestellt, alles andere (auch der Wert der Adresse) bleibt echt.
+// Das Profil des Bundes wird im Test nicht abgerufen: der Schnitt nimmt dann die Höhen an den Ecken, und sagt es.
+vi.mock('@/components/architekt/schnitt-daten', async echt => ({ ...(await echt<typeof import('@/components/architekt/schnitt-daten')>()), profilHolen: vi.fn(() => Promise.reject(new Error('Im Test kein Netz.'))) }));
 vi.mock('@/lib/architekt/studie-daten', async echt => ({ ...(await echt<typeof import('@/lib/architekt/studie-daten')>()), grundlageLaden: vi.fn() }));
 import { Studie } from '@/components/architekt/Studie';
 import { Lageplan } from '@/components/architekt/Lageplan';
 import { auftragRechnen, LAGEPLAN_RAND, lageplanAusschnitt, lageZumRechnen } from '@/components/architekt/plan';
 import { studieRechnen } from '@/components/architekt/rechnen';
 import { Schnitt } from '@/components/architekt/Schnitt';
+import { achseDurch, blickText, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { rahmen } from '@/lib/architekt/geometrie';
 import { hauptvariante } from '@/lib/architekt/studie';
 import { grundlageLaden, umkreisFuer, zielAus, zielText, type StudieGrundlage } from '@/lib/architekt/studie-daten';
@@ -298,38 +301,82 @@ describe('Studie: Lageplan und Schnitt', () => {
     for (const zeichen of ['Grundstück', 'Baufeld', 'Verkehrsbaulinie']) expect(document.body.textContent).toContain(zeichen);
   });
 
-  it('der Schnitt stapelt die Geschosse, nennt die Koten und zeigt die zulässige Höhe', () => {
-    const { unmount } = render(<Schnitt koerper={v.koerper[0]} hoehe={studie.recht.hoehe} />);
+  it('der Schnitt A–A geht quer durch Haus und Grundstück: Geschosse, Koten, Grenzen, Masskette, zulässige Höhe', () => {
+    const { unmount } = render(<Schnitt koerper={v.koerper} lage={studie.lage} grundstueck={v.baufeld.grundstueck} recht={studie.recht} wand={0.4} />);
     const haus = v.koerper[0];
     const zahl = (art: string) => haus.geschosse.filter(x => x.art === art).length;
     expect(zahl('voll')).toBe(v.vollgeschosse);
-    expect(document.querySelectorAll('[data-teil="voll"]')).toHaveLength(zahl('voll'));
-    expect(document.querySelectorAll('[data-teil="attika"]')).toHaveLength(zahl('attika'));
+    expect(document.querySelectorAll('rect[data-teil="voll"]')).toHaveLength(zahl('voll'));
+    expect(document.querySelectorAll('rect[data-teil="attika"]')).toHaveLength(zahl('attika'));
     expect(document.querySelector('[data-teil="boden"]')).not.toBeNull();
-    // Je Geschossdecke eine Kote ab Erdgeschossboden, von unten nach oben.
+    expect(document.querySelector('[data-teil="erdreich"]')).not.toBeNull();
+    // Geschnitten ist schwarz: je Geschoss Decke unten, Decke oben und zwei Aussenwände.
+    expect(document.querySelectorAll('[data-teil="geschnitten"] rect')).toHaveLength(4 * haus.geschosse.length);
+    // Koten von unten nach oben, ±0.00 ist der Erdgeschossboden, zuoberst die Decke des Attikas.
     const koten = [...document.querySelectorAll('[data-teil="kote"] text')].map(t => t.textContent);
     expect(koten[0]).toBe('±0.00');
-    expect(koten).toHaveLength(haus.geschosse.length + 1);
     expect(koten[koten.length - 1]).toBe(`+${Math.max(...haus.geschosse.map(x => x.bis)).toFixed(2)}`);
-    // Die zulässige Höhe der Zone, mit ihrem Namen.
+    // Die zulässige Höhe der Zone an beiden Fassaden, je ab dem Gelände dort, und der Rücksprung des Attikas.
     const hoehe = studie.recht.hoehe!;
-    expect(document.querySelector('[data-teil="hoehe"] line')!.getAttribute('stroke-dasharray')).toBeTruthy();
-    expect(document.querySelector('[data-teil="hoehe"]')!.textContent!.replace(/\s/g, '')).toBe(`${hoehe.name}${hoehe.wert.toLocaleString('de-CH', { maximumFractionDigits: 1 })}m`);
+    const hoehen = [...document.querySelectorAll('[data-teil="hoehe"]')];
+    expect(hoehen).toHaveLength(2);
+    for (const h of hoehen) expect(h.textContent).toMatch(new RegExp(`^(${hoehe.name} )?${hoehe.wert.toFixed(2).replace('.', '\\.')}$`));
+    if (zahl('attika')) expect(document.querySelectorAll('[data-teil="dachprofil"] line')).toHaveLength(2);
     // Das Attika ist schmaler als das Haus: es springt zurück.
-    const breite = (teil: string) => Number(document.querySelector(`[data-teil="${teil}"] rect`)!.getAttribute('width'));
+    const breite = (teil: string) => Number(document.querySelector(`rect[data-teil="${teil}"]`)!.getAttribute('width'));
     if (zahl('attika')) expect(breite('attika')).toBeLessThan(breite('voll'));
+    // Beide Grenzen, und die Masskette von Grenze zu Grenze misst das Grundstück auf der Linie. Darunter der verlangte Abstand.
+    expect(document.querySelectorAll('[data-teil="grenze"]')).toHaveLength(2);
+    const a = achseDurch(haus), g = grundstueckAufAchse(a, v.baufeld.grundstueck)!;
+    const masse = [...document.querySelectorAll('[data-teil="masskette"] text')].map(t => Number(t.textContent));
+    expect(masse.reduce((x, y) => x + y, 0)).toBeCloseTo(g[1] - g[0], 1);
+    expect(masse).toContain(Number(haus.tiefe.toFixed(2)));
+    // Ohne das Profil des Bundes sagt die Legende, woher das Gelände kommt.
+    expect(document.body.textContent).toContain('aus den Höhen an den Ecken der Parzelle gemittelt');
+    expect(document.body.textContent).toContain(`Schnitt A–A quer durch das Haus, ${blickText(a.blick)}`);
+    expect(document.body.textContent).toContain('Decken 30 cm, Aussenwände 40 cm: Annahmen');
+    expect([...document.querySelectorAll('[data-teil="verlangt"] text')].map(t => t.textContent).every(t => /^mind\. \d+\.\d\d$/.test(t!))).toBe(true);
+    expect(document.querySelectorAll('[data-teil="massstab"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-teil="gelaendekote"]')).toHaveLength(2);
     unmount();
 
     // Ein Untergeschoss liegt unter der Bodenlinie, mit einer Kote unter null.
     const max = variante(studie, 'maximal');
     const unter = max.koerper[0].geschosse.filter(x => x.art === 'unter');
-    render(<Schnitt koerper={max.koerper[0]} hoehe={studie.recht.hoehe} />);
-    expect(document.querySelectorAll('[data-teil="unter"]')).toHaveLength(unter.length);
-    if (unter.length) {
-      expect([...document.querySelectorAll('[data-teil="kote"] text')][0].textContent).toBe(`−${Math.abs(unter[0].von).toFixed(2)}`);
-      const y = (wahl: string) => Number(document.querySelector(wahl)!.getAttribute(wahl.includes('rect') ? 'y' : 'y1'));
-      expect(y('[data-teil="unter"] rect')).toBeGreaterThanOrEqual(y('[data-teil="boden"]') - 0.01);
+    render(<Schnitt koerper={max.koerper} lage={studie.lage} grundstueck={max.baufeld.grundstueck} recht={studie.recht} wand={0.4} />);
+    expect(document.querySelectorAll('rect[data-teil="unter"]')).toHaveLength(unter.length);
+    if (unter.length) expect([...document.querySelectorAll('[data-teil="kote"] text')][0].textContent).toBe(`−${Math.abs(unter[0].von).toFixed(2)}`);
+  });
+
+  it('am Hang steht die zulässige Höhe an jeder Fassade ab dem Gelände dort: talseitig tiefer als bergseitig', async () => {
+    const haus = v.koerper[0], a = achseDurch(haus);
+    // Ein Gelände, das über die Linie gleichmässig um 10 % fällt, um die Kote des Hauses.
+    const profilLaden = async (_: unknown, von: number, bis: number) => ({ quelle: 'bund' as const, punkte: Array.from({ length: 41 }, (_x, i) => { const t = von + ((bis - von) * i) / 40; return { t, z: 450 - 0.1 * t }; }) });
+    render(<Schnitt koerper={v.koerper} lage={studie.lage} grundstueck={v.baufeld.grundstueck} recht={studie.recht} wand={0.4} grenze={v.baufeld.grenze} profilLaden={profilLaden} />);
+    await screen.findByText(/swissALTI3D entlang der Linie/);
+    // ±0.00 ist das Mittel unter dem Haus: 450.00 bei der Mitte der Achse.
+    expect(document.querySelector('[data-teil="meereshoehe"]')!.textContent).toBe('= 450.00');
+    const koten = [...document.querySelectorAll('[data-teil="gelaendekote"] text')].map(t => t.textContent);
+    const halb = (haus.tiefe / 2) * 0.1;
+    expect(koten).toEqual([`+${halb.toFixed(2)}`, `−${halb.toFixed(2)}`]);
+    // Die Masse der Höhe stehen je an ihrer Fassade: das bergseitige endet höher (kleineres y im Bild).
+    const oben = [...document.querySelectorAll('[data-teil="hoehe"]')].map(g => Math.min(...[...g.querySelectorAll('line')].map(l => Number(l.getAttribute('y2')))));
+    expect(oben[0]).toBeLessThan(oben[1]);
+    expect(document.body.textContent).toContain(`Das Gelände fällt über die Tiefe des Hauses um ${(haus.tiefe * 0.1).toFixed(2)} m`);
+    expect(blickText(a.blick)).toMatch(/^Blick nach /);
+  });
+
+  it('A liegt links im Schnitt und im Lageplan am Ende, von dem aus die Linie zu B läuft; der Blick geht nach Norden oder Osten', () => {
+    for (const richtung of [0, 0.4, Math.PI / 2, 2, Math.PI, 4, 5.5]) {
+      const a = achseDurch({ mitte: [0, 0], richtung });
+      // Quer zum Haus: die Linie steht senkrecht auf der Längsseite.
+      expect(Math.abs(a.u[0] * Math.cos(richtung) + a.u[1] * Math.sin(richtung))).toBeLessThan(1e-9);
+      // Wer in Blickrichtung schaut, hat B (Richtung u) rechts.
+      expect(a.blick[0] * a.u[1] - a.blick[1] * a.u[0]).toBeCloseTo(-1, 9);
+      expect(a.blick[1] > 1e-9 || (Math.abs(a.blick[1]) <= 1e-9 && a.blick[0] > 0)).toBe(true);
     }
+    expect(blickText([0, 1])).toBe('Blick nach Norden');
+    expect(blickText([1, 1])).toBe('Blick nach Nordosten');
   });
 });
 

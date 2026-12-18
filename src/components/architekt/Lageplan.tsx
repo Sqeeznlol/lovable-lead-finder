@@ -23,12 +23,14 @@ const BREITE_VORAB = 326;
 const WASSER = 'rgb(47 128 237 / 0.16)';
 const WASSER_LINIE = 'rgb(47 128 237 / 0.7)';
 const WALD = 'rgb(36 161 90 / 0.14)';
+/** Strichpunkt der Schnittlinie, im Plan und in der Legende gleich. */
+const SCHNITTLINIE = '10 3 2 3';
 const STRASSENRAUM = new Set(['strasse', 'trottoir', 'verkehrsinsel', 'weg']);
 
 const zahl = (n: number) => (Math.round(n * 100) / 100).toString();
 const masse = (k: Baukoerper) => `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`;
 
-export function Lageplan({ lage, feld, koerper, dazu, titel }: {
+export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt }: {
   lage: Lage;
   /** Das Baufeld der gewählten Variante; ohne Variante das Feld mit den Grundabständen. */
   feld: Baufeld;
@@ -37,6 +39,8 @@ export function Lageplan({ lage, feld, koerper, dazu, titel }: {
   dazu?: string[];
   /** Für Bildschirmleser: was der Plan zeigt. */
   titel: string;
+  /** Die Linie des Schnitts A–A und wohin er schaut: wie im Plan eines Architekten, mit Pfeilen an beiden Enden. */
+  schnitt?: { a: Punkt; b: Punkt; blick: Punkt } | null;
 }) {
   const [x0, y0, x1, y1] = useMemo(() => lageplanAusschnitt(feld.grundstueck), [feld.grundstueck]);
   const W = x1 - x0, H = y1 - y0;
@@ -143,6 +147,8 @@ export function Lageplan({ lage, feld, koerper, dazu, titel }: {
         {teile.baulinien && <path data-teil="baulinie" d={teile.baulinien} fill="none" className="stroke-destructive" strokeWidth={1} strokeDasharray="6 4" {...linie} />}
         {teile.neubau.map((n, i) => (
           <g key={i}>
+            {/* Deckend: was abgebrochen wird, scheint nicht durch das neue Haus. */}
+            {n.voll && <path d={n.voll} className="fill-card" />}
             {n.voll && <path data-teil="haus" d={n.voll} className="fill-foreground/70 stroke-foreground" strokeWidth={1} {...linie} />}
             {n.attika && <path data-teil="attika" d={n.attika} className="fill-foreground stroke-foreground" strokeWidth={1} {...linie} />}
             {/* Die Masse nur, wo sie ins Haus passen: sonst stehen sie in der Liste daneben. */}
@@ -152,6 +158,24 @@ export function Lageplan({ lage, feld, koerper, dazu, titel }: {
             )}
           </g>
         ))}
+        {schnitt && (() => {
+          const A = [schnitt.a[0] - x0, y1 - schnitt.a[1]], B = [schnitt.b[0] - x0, y1 - schnitt.b[1]];
+          // Im Bild zeigt y nach unten: der Blick nach Norden zeigt nach oben.
+          const v = [schnitt.blick[0], -schnitt.blick[1]];
+          const pfeil = (p: number[]) => `M${zahl(p[0])},${zahl(p[1])}l${zahl(v[0] * px(12))},${zahl(v[1] * px(12))}`
+            + `M${zahl(p[0] + v[0] * px(12) - (v[0] * 4 - v[1] * 3) * px(1))},${zahl(p[1] + v[1] * px(12) - (v[1] * 4 + v[0] * 3) * px(1))}L${zahl(p[0] + v[0] * px(12))},${zahl(p[1] + v[1] * px(12))}`
+            + `L${zahl(p[0] + v[0] * px(12) - (v[0] * 4 + v[1] * 3) * px(1))},${zahl(p[1] + v[1] * px(12) - (v[1] * 4 - v[0] * 3) * px(1))}`;
+          // Die Buchstaben stehen hinter den Enden, in Richtung der Linie nach aussen.
+          const l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, e = [(B[0] - A[0]) / l, (B[1] - A[1]) / l];
+          return (
+            <g data-teil="schnittlinie">
+              <path d={`M${zahl(A[0])},${zahl(A[1])}L${zahl(B[0])},${zahl(B[1])}`} fill="none" className="stroke-foreground" strokeWidth={1} strokeDasharray={SCHNITTLINIE} {...linie} />
+              <path d={`${pfeil(A)}${pfeil(B)}`} fill="none" className="stroke-foreground" strokeWidth={1.5} {...linie} strokeLinecap="round" />
+              <text x={A[0] - e[0] * px(9)} y={A[1] - e[1] * px(9)} fontSize={px(11)} textAnchor="middle" dominantBaseline="central" className="fill-foreground stroke-secondary font-medium" {...saum}>A</text>
+              <text x={B[0] + e[0] * px(9)} y={B[1] + e[1] * px(9)} fontSize={px(11)} textAnchor="middle" dominantBaseline="central" className="fill-foreground stroke-secondary font-medium" {...saum}>A</text>
+            </g>
+          );
+        })()}
         <path data-teil="grundstueck" d={teile.grundstueck} fillRule="evenodd" fill="none" className="stroke-foreground" strokeWidth={2.25} {...linie} />
         {teile.nachbarn.filter(n => n.innen && n.zurGrenze * k >= 14 && imBild(n.x, n.y, px(14)) && n.breite * k >= n.nummer.length * 6.5 + 14 && n.hoehe * k >= 22).map(n => (
           <text key={n.nummer} data-teil="nummer" x={n.x} y={n.y} fontSize={px(10)} textAnchor="middle" dominantBaseline="central"
@@ -172,11 +196,12 @@ export function Lageplan({ lage, feld, koerper, dazu, titel }: {
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           <Zeichen was="Grundstück"><rect x={1.5} y={1.5} width={15} height={9} className="fill-card stroke-foreground" strokeWidth={2} /></Zeichen>
           <Zeichen was="Baufeld"><rect x={1} y={1} width={16} height={10} className="fill-accent/10 stroke-accent" strokeWidth={1.25} /></Zeichen>
-          {teile.neubau.length > 0 && <Zeichen was={mitAttika ? 'Neubau, dunkler das Attika' : 'Neubau'}>
+          {teile.neubau.length > 0 && <Zeichen was={mitAttika ? 'Neubau, in der Mitte das Attika' : 'Neubau'}>
             <rect x={1} y={1} width={16} height={10} className="fill-foreground/70 stroke-foreground" strokeWidth={1} />
             {mitAttika && <rect x={1} y={3.5} width={16} height={5} className="fill-foreground" />}
           </Zeichen>}
           {mitBestand && <Zeichen was="Bestand, würde abgebrochen"><rect x={1} y={1} width={16} height={10} className="fill-foreground/[0.12] stroke-foreground/60" strokeWidth={1} strokeDasharray="4 3" /></Zeichen>}
+          {schnitt && <Zeichen was="Schnitt A–A"><path d="M0,6H18" className="stroke-foreground" strokeWidth={1} strokeDasharray={SCHNITTLINIE} /></Zeichen>}
           {teile.zeigt.baulinien && <Zeichen was="Verkehrsbaulinie"><path d="M0,6H18" className="stroke-destructive" strokeWidth={1.25} strokeDasharray="6 4" /></Zeichen>}
           {teile.zeigt.gewaesserraum && <Zeichen was="Gewässerraum"><rect x={1} y={1} width={16} height={10} fill={WASSER} stroke={WASSER_LINIE} strokeWidth={1} strokeDasharray="2 3" /></Zeichen>}
           {teile.zeigt.wald && <Zeichen was="Wald"><rect x={0} y={1} width={18} height={10} fill={WALD} /></Zeichen>}
