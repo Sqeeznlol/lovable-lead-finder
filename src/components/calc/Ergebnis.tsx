@@ -92,6 +92,7 @@ const AUFKLAPPEN = 'flex min-h-11 cursor-pointer select-none list-none items-cen
 const PFEIL = <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />;
 const WEG_TITEL = { neubau: 'Neubau zum Verkaufen', miete: 'Neubau zum Vermieten', bestand: 'Bestand' } as const;
 type Weg = keyof typeof WEG_TITEL;
+const WEG_KURZ: Record<Weg, string> = { neubau: 'Verkaufen', miete: 'Vermieten', bestand: 'Bestand' };
 
 /**
  * onErloes, onAngebot: nur in der laufenden Rechnung. Dann lässt sich ein am
@@ -162,15 +163,24 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort, unterSatz }: {
     s.flaeche > 0 ? `CHF ${de(Math.round(landwert / s.flaeche / 10) * 10)} je m² Grundstück` : null,
     hnf > 0 ? `CHF ${de(Math.round(landwert / hnf / 10) * 10)} je m² Nutzfläche` : null,
   ].filter(Boolean).join(' · '));
+  // Roter Faden, Paket 6: nur der Weg, der den Preis bestimmt, steht offen. Die anderen stehen in einer Zeile mit
+  // ihrem Wert und lassen sich aufklappen; aufgeklappt steht ihr Wert nicht noch einmal (er steht in der Zeile).
+  const offen: Weg = g.massgebend && wert[g.massgebend] != null ? g.massgebend : wege[0];
   const kopf = (w: Weg, etikett: string, unter: string | null) => (
     <>
       <p className="flex items-center justify-between gap-2 font-medium">{WEG_TITEL[w]} {g.massgebend === w && <Marke art="lila">massgebend</Marke>}</p>
       {wert[w] != null && (
         <div className="mt-3 space-y-1.5">
           <p className={ETIKETT}>{etikett}</p>
-          <p className="text-[26px] leading-none tracking-tight tabular-nums">{mitZeichen(wert[w]!)}</p>
+          {w === offen && <p className="text-[26px] leading-none tracking-tight tabular-nums">{mitZeichen(wert[w]!)}</p>}
           <Balken anteil={hoechster > 0 ? Math.max(0, wert[w]!) / hoechster : 0} stark={g.massgebend === w} />
-          {unter && <p className="text-xs text-muted-foreground">{unter}</p>}
+          {/* Werte je m² nur aufgeklappt: offen stünden sie neben jeder Zahl und lenkten vom Preis ab. */}
+          {unter && (w === offen ? (
+            <details className="group">
+              <summary className="flex min-h-11 cursor-pointer select-none list-none items-center gap-2 text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">Je m² {PFEIL}</summary>
+              <p className="text-xs text-muted-foreground">{unter}</p>
+            </details>
+          ) : <p className="text-xs text-muted-foreground">{unter}</p>)}
         </div>
       )}
     </>
@@ -348,7 +358,16 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort, unterSatz }: {
           <h3 className="text-lg">Drei Wege, der höchste zählt</h3>
           {markt != null && <p className="text-sm text-muted-foreground">Bezahlt wird für Bauland in der Gemeinde CHF {de(markt)} je m² (Median, amtlich).</p>}
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">{wege.map(w => tafel[w])}</div>
+        {tafel[offen]}
+        {wege.length > 1 && (
+          <details className="group rounded-[3px] border bg-card">
+            <summary className={AUFKLAPPEN}>
+              <span className="min-w-0">{wege.filter(w => w !== offen).map(w => `${WEG_KURZ[w]} ${wert[w] != null ? mitZeichen(wert[w]!) : 'nicht rechenbar'}`).join(' · ')}</span>
+              {PFEIL}
+            </summary>
+            <div className="grid grid-cols-1 gap-3 border-t p-3 sm:grid-cols-2">{wege.filter(w => w !== offen).map(w => tafel[w])}</div>
+          </details>
+        )}
       </section>
 
       {/* Welche Parzelle zu welchem Preis (2. Dezember, Julian: «damit Tim auch sieht, von wo was»). */}
@@ -419,22 +438,8 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort, unterSatz }: {
                 ))}.{bo.fassung === 'anders' ? ' Eingelesen ist eine andere Fassung: neu einlesen.' : ''}
               </p>
             )}
-            {!!bo.ausserdem?.length && <p className="text-sm text-muted-foreground">Ausserdem laut ÖREB-Kataster: {bo.ausserdem.join(', ')}.</p>}
-          </div>
-          {bo.masse.length > 0 && (
-            <div className={TAFEL}>
-              <p className={ETIKETT}>Zone {bo.kuerzel ?? ''} · {bo.masseQuelle}</p>
-              <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
-                {bo.masse.map(x => (
-                  <div key={x.titel} className="min-w-0">
-                    <dt className="text-xs text-muted-foreground">{x.titel}</dt>
-                    <dd className="text-[17px] tabular-nums">{x.wert}</dd>
-                  </div>
-                ))}
-              </dl>
-              {bo.abweichungen.length > 0 && <p className="mt-2 text-sm text-destructive">Der Zonenplan des Kantons sagt anderes: {bo.abweichungen.join('; ')}.</p>}
             </div>
-          )}
+          {bo.abweichungen.length > 0 && <p className="text-sm text-destructive">Der Zonenplan des Kantons sagt anderes: {bo.abweichungen.join('; ')}.</p>}
           {bo.boni.length > 0 && (
             <ul className={`${LISTE} text-sm`}>
               {bo.boni.map(x => (
@@ -449,6 +454,33 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort, unterSatz }: {
                 </li>
               ))}
             </ul>
+          )}
+          {/* Offen nur Erlass, Stand und Bonus (roter Faden, Paket 6); Masse, Stufen und Hinweise eingeklappt. */}
+          {(bo.masse.length > 0 || bo.stufen.length > 1 || !!bo.ausserdem?.length || (bo.eingelesen && bo.hinweise.length > 0)) && (
+          <details className="group rounded-[3px] border bg-card">
+            <summary className={AUFKLAPPEN}>
+              <span className="min-w-0">Was die Bauordnung zulässt: {[
+                bo.masse.length > 0 ? `Masse der Zone ${bo.kuerzel ?? ''}`.trim() : null,
+                bo.stufen.length > 1 ? 'Nutzfläche Stufe um Stufe' : null,
+                bo.eingelesen && bo.hinweise.length > 0 ? `${bo.hinweise.length} ${bo.hinweise.length === 1 ? 'Hinweis' : 'Hinweise'}` : null,
+                bo.ausserdem?.length ? 'ÖREB-Kataster' : null,
+              ].filter(Boolean).join(' · ')}</span>
+              {PFEIL}
+            </summary>
+            <div className="space-y-3 border-t p-3">
+          {!!bo.ausserdem?.length && <p className="text-sm text-muted-foreground">Ausserdem laut ÖREB-Kataster: {bo.ausserdem.join(', ')}.</p>}
+          {bo.masse.length > 0 && (
+            <div className={TAFEL}>
+              <p className={ETIKETT}>Zone {bo.kuerzel ?? ''} · {bo.masseQuelle}</p>
+              <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3 lg:grid-cols-6">
+                {bo.masse.map(x => (
+                  <div key={x.titel} className="min-w-0">
+                    <dt className="text-xs text-muted-foreground">{x.titel}</dt>
+                    <dd className="text-[17px] tabular-nums">{x.wert}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           )}
           {bo.stufen.length > 1 && (
             <div className={TAFEL}>
@@ -470,10 +502,13 @@ export function Ergebnis({ b, annahmen, onErloes, onAngebot, ort, unterSatz }: {
             </div>
           )}
           {bo.eingelesen && bo.hinweise.length > 0 && (
-            <details className="group rounded-[3px] border bg-card">
-              <summary className={AUFKLAPPEN}>Was die Bauordnung sonst sagt {PFEIL}</summary>
-              <ul className="list-disc space-y-1.5 border-t p-4 pl-9 text-sm">{bo.hinweise.map(x => <li key={x}>{x}</li>)}</ul>
-            </details>
+            <div className="space-y-1.5">
+              <p className={ETIKETT}>Was die Bauordnung sonst sagt</p>
+              <ul className="list-disc space-y-1.5 pl-5 text-sm">{bo.hinweise.map(x => <li key={x}>{x}</li>)}</ul>
+            </div>
+          )}
+            </div>
+          </details>
           )}
         </section>
       )}
@@ -560,7 +595,18 @@ function ErloesBegruendung({ q, erloes }: { q: ErloesQuelle; erloes: number }) {
       {v.length > 0 && sp && (
         <div className="rounded-[3px] border">
           <p className={`${ETIKETT} px-3 py-2`}>Preise der letzten {v.length} Jahre</p>
-          <div className="overflow-x-auto border-t">
+          {/* Auf dem Handy keine Tabelle (roter Faden, Regel 2): je Jahr eine Zeile, Titel links, Wert rechts. */}
+          <ul className="divide-y border-t text-sm tabular-nums sm:hidden">
+            {v.map(z => (
+              <li key={z.jahr} className="space-y-0.5 px-3 py-2">
+                <div className="flex justify-between gap-3"><span className="font-medium">{z.jahr}</span><span className="font-medium">{sp.m2}: {z.m2 != null ? de(z.m2) : '–'}</span></div>
+                <div className="flex justify-between gap-3 text-muted-foreground"><span className="min-w-0">{sp.wohnung}{z.wohnungN != null ? ` (${z.wohnungZeit ? `${z.wohnungZeit}, ` : ''}${de(z.wohnungN)} Verkäufe)` : ''}</span><span>{mio(z.wohnung)}</span></div>
+                <div className="flex justify-between gap-3 text-muted-foreground"><span className="min-w-0">{sp.land}{z.landArt ? ` (${z.landArt})` : ''}</span><span>{z.land != null ? de(z.land) : '–'}</span></div>
+                {mitHaus && <div className="flex justify-between gap-3 text-muted-foreground"><span className="min-w-0">{sp.haus}</span><span>{mio(z.haus)}</span></div>}
+              </li>
+            ))}
+          </ul>
+          <div className="overflow-x-auto border-t max-sm:hidden">
             <table className="w-full text-sm tabular-nums">
               <thead>
                 <tr className="text-left">
@@ -568,7 +614,7 @@ function ErloesBegruendung({ q, erloes }: { q: ErloesQuelle; erloes: number }) {
                   <th className={`${ETIKETT} px-3 py-2 text-right font-normal`}>{sp.m2}</th>
                   <th className={`${ETIKETT} px-3 py-2 text-right font-normal`}>{sp.wohnung}</th>
                   <th className={`${ETIKETT} px-3 py-2 text-right font-normal`}>{sp.land}</th>
-                  {mitHaus && <th className={`${ETIKETT} px-3 py-2 text-right font-normal max-sm:hidden`}>{sp.haus}</th>}
+                  {mitHaus && <th className={`${ETIKETT} px-3 py-2 text-right font-normal `}>{sp.haus}</th>}
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -584,7 +630,7 @@ function ErloesBegruendung({ q, erloes }: { q: ErloesQuelle; erloes: number }) {
                       {z.land != null ? de(z.land) : '–'}
                       {z.landArt && <span className="block text-xs text-muted-foreground">{z.landArt}</span>}
                     </td>
-                    {mitHaus && <td className="px-3 py-2 text-right max-sm:hidden">{mio(z.haus)}</td>}
+                    {mitHaus && <td className="px-3 py-2 text-right">{mio(z.haus)}</td>}
                   </tr>
                 ))}
               </tbody>

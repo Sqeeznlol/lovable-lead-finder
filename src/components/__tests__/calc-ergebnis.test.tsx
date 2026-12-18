@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: async () => ({ data: [], error: null }) } }));
@@ -29,11 +30,12 @@ const zeigen = (e: CalcEingabe) => render(<Ergebnis b={bewerten(e)} annahmen={e.
 describe('CALC: das Ergebnis', () => {
   it('der Weg, der den Preis bestimmt, steht zuerst; jede Zahl steht einmal, bei ihrem Weg', () => {
     zeigen(neubrunnen);
-    const wege = within(screen.getByText('Drei Wege, der höchste zählt').closest('section')!).getAllByText(/^(Neubau zum Verkaufen|Neubau zum Vermieten|Bestand)/).map(x => x.textContent!.replace('massgebend', '').trim());
+    const wege = within(screen.getByText('Drei Wege, der höchste zählt').closest('section')!).getAllByText(/^(Neubau zum Verkaufen|Neubau zum Vermieten|Bestand) ?(massgebend)?$/).map(x => x.textContent!.replace('massgebend', '').trim());
     expect(wege).toEqual(['Neubau zum Vermieten', 'Bestand', 'Neubau zum Verkaufen']);
     // Vorher zweimal: als Kachel und in der Tafel des Wegs. (Die aufklappbare Herkunft nennt jede Zahl noch einmal mit ihrer Quelle.)
+    // Seit Paket 6 stehen die anderen Wege eingeklappt; gezählt wird alles ausser der Herkunft jeder Zahl.
     const sichtbar = document.body.cloneNode(true) as HTMLElement;
-    sichtbar.querySelectorAll('details').forEach(d => d.remove());
+    sichtbar.querySelectorAll('details').forEach(d => { if (d.querySelector('summary')!.textContent!.startsWith('Herkunft')) d.remove(); });
     const wie_oft = (text: string) => sichtbar.textContent!.split(text).length - 1;
     for (const zahl of ['CHF 4.47 Mio.', 'CHF 6.95 Mio.', 'CHF 20.97 Mio.', 'CHF 27.06 Mio.']) expect(wie_oft(zahl), zahl).toBe(1);
     // Der Wert, der den Preis bestimmt, steht im Satz oben und bei seinem Weg.
@@ -236,5 +238,50 @@ describe('CALC: der Entwurf', async () => {
     expect(entwurf.einreichenGesperrt({ ...z, umfeldLaedt: true })).toBe('Lage und Gelände werden noch geladen …');
     expect(entwurf.einreichenGesperrt({ ...z, nachbarnLaden: true })).toMatch(/Nachbarparzellen/);
     expect(entwurf.einreichenGesperrt({ ...z, empfehlung: null })).toMatch(/^Noch keine Kaufpreisempfehlung/);
+  });
+});
+
+/**
+ * Roter Faden, Paket 6 (CALC Ergebnis): offen steht nur der Weg, der den
+ * Preis bestimmt; die anderen in einer Zeile mit ihrem Wert, aufklappbar.
+ * Werte je m² nur aufgeklappt, die Bauordnung kurz, die Preise der letzten
+ * Jahre auf dem Handy als Liste statt Tabelle.
+ */
+describe('CALC: das Ergebnis, nur der massgebende Weg offen', () => {
+  const zu = (el: Element | null) => !!el?.closest('details');
+
+  it('nicht massgebende Wege eingeklappt, ihr Wert steht einmal in der Zeile', () => {
+    zeigen(neubrunnen);
+    const abschnitt = screen.getByText('Drei Wege, der höchste zählt').closest('section')!;
+    // Der massgebende Weg (Vermieten) steht offen, die anderen nur in eingeklappten Tafeln.
+    expect(zu(within(abschnitt).getByText('Neubau zum Vermieten'))).toBe(false);
+    expect(zu(within(abschnitt).getByText('Neubau zum Verkaufen'))).toBe(true);
+    expect(zu(within(abschnitt).getByText('Bestand'))).toBe(true);
+    const zeile = [...abschnitt.querySelectorAll('details > summary')].map(x => x.textContent!).find(x => x.includes('·'));
+    expect(zeile).toBe('Bestand CHF 6.95 Mio. · Verkaufen CHF 4.47 Mio.');
+    for (const zahl of ['CHF 4.47 Mio.', 'CHF 6.95 Mio.']) expect(abschnitt.textContent!.split(zahl).length - 1, zahl).toBe(1);
+  });
+
+  it('je m² nur einmal und nur aufgeklappt', () => {
+    zeigen(neubrunnen);
+    const t = document.body.textContent!;
+    expect(t.split("CHF 5'250 je m² Grundstück").length - 1).toBe(1);
+    for (const el of screen.getAllByText(/je m² Grundstück ·/)) expect(zu(el), el.textContent!).toBe(true);
+  });
+
+  it('Bauordnung kurz: Erlass und Boni offen, Masse und Stufen eingeklappt', () => {
+    zeigen(neubrunnen);
+    expect(zu(screen.getByText(/^Eingelesen: Bau- und Zonenordnung/))).toBe(false);
+    for (const el of screen.getAllByText(/^Bonus .*Ausnützung$/)) expect(zu(el)).toBe(false);
+    expect(zu(screen.getByText('Nutzfläche, Stufe um Stufe'))).toBe(true);
+  });
+
+  it('die Preise der letzten Jahre: auf dem Handy eine Liste, die Tabelle erst ab sm', () => {
+    const quelle = readFileSync('src/components/calc/Ergebnis.tsx', 'utf8');
+    const tabelle = quelle.indexOf('<table');
+    expect(tabelle).toBeGreaterThan(0);
+    // Der Behälter der Tabelle ist auf dem Handy verborgen, die Liste davor nur dort sichtbar.
+    expect(quelle.lastIndexOf('overflow-x-auto border-t max-sm:hidden', tabelle)).toBeGreaterThan(0);
+    expect(quelle.lastIndexOf('sm:hidden', tabelle)).toBeGreaterThan(quelle.indexOf('Auf dem Handy keine Tabelle'));
   });
 });
