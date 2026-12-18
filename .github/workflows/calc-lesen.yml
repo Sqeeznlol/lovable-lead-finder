@@ -55,7 +55,7 @@ jobs:
               -- Sofortformular von Facebook standen nicht in Aurora). Verschlüsselt wie alles hier.
               'anfragen', coalesce((select json_agg(json_build_object(
                   'id', id, 'am', erstellt_am, 'art', art, 'name', name, 'email', email is not null, 'telefon', telefon is not null,
-                  'adresse', adresse, 'marke', angaben->>'marke', 'herkunft', angaben->'herkunft', 'quelle', angaben->>'quelle') order by erstellt_am)
+                  'adresse', adresse, 'marke', angaben->>'marke', 'herkunft', angaben->'herkunft', 'quelle', angaben->>'quelle', 'formular', angaben->'formular', 'eingegangen', angaben->>'eingegangen') order by erstellt_am)
                 from public.anfrage where erstellt_am > now() - interval '30 days'), '[]'))" > klar.json
           echo "Gelesen: $(wc -c < klar.json) Bytes."
           openssl rand -out aes.key 32
