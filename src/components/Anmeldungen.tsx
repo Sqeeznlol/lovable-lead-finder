@@ -115,7 +115,7 @@ export function Anmeldungen() {
                   {e.geraet ? `${e.geraet} · ` : ''}<span className="font-mono">{e.ip ?? 'keine Adresse'}</span>
                 </div>
                 {e.geraet_id && !offen && (
-                  <button type="button" className="mt-1 text-xs font-medium text-primary hover:underline"
+                  <button type="button" className="mt-1 min-h-11 text-sm font-medium text-primary hover:underline"
                           onClick={() => { setFehler(null); setBenennen({ id: e.geraet_id!, name: name ?? '' }); }}>
                     {name ? 'Umbenennen' : 'Gerät benennen'}
                   </button>

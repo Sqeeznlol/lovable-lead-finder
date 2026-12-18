@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Shield, Trash2, Users, Activity } from 'lucide-react';
+import { Trash2, Users, Activity } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -85,13 +85,6 @@ export function AdminSettings() {
   return (
     <div className="space-y-6">
       <Neuberechnung />
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight flex items-center gap-3">
-          <Shield className="h-8 w-8 text-primary" />
-          Admin & Einstellungen
-        </h2>
-        <p className="text-muted-foreground mt-1">Benutzer, Rollen und Systemkonfiguration</p>
-      </div>
 
       {/* Die Automatisierung der Akquise (Portal, SMS, Tagesbericht)
           steht seit dem 7. November in Bauraum Akquise. */}
@@ -111,7 +104,7 @@ export function AdminSettings() {
           ) : (
             <div className="space-y-3">
               {users.map(user => (
-                <div key={user.user_id} className="flex items-center gap-4 bg-muted/30 rounded-lg px-4 py-3">
+                <div key={user.user_id} className="flex flex-wrap items-center gap-4 bg-muted/30 rounded-lg px-4 py-3">
                   <div className="flex-1 min-w-0">
                     <p className="font-medium truncate">{user.display_name || user.email}</p>
                     <p className="text-xs text-muted-foreground truncate">{user.email}</p>
@@ -120,7 +113,7 @@ export function AdminSettings() {
                     {user.roles.map(role => (
                       <Badge key={role} className={`${roleColor(role)} text-xs gap-1`}>
                         {role}
-                        <button onClick={() => removeRole(user.user_id, role)} className="ml-1 hover:text-destructive">
+                        <button type="button" aria-label={`Rolle ${role} entfernen`} onClick={() => removeRole(user.user_id, role)} className="-my-3 ml-1 inline-flex min-h-11 min-w-11 items-center justify-center hover:text-destructive">
                           <Trash2 className="h-3 w-3" />
                         </button>
                       </Badge>
@@ -132,7 +125,7 @@ export function AdminSettings() {
                         addRole(user.user_id, v);
                       }}
                     >
-                      <SelectTrigger className="w-36 h-8 text-xs">
+                      <SelectTrigger className="h-11 w-44 text-base md:text-sm">
                         <SelectValue placeholder="Rolle hinzufügen" />
                       </SelectTrigger>
                       <SelectContent>

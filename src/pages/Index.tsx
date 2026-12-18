@@ -32,12 +32,7 @@ const Karte = nachladen(() => import('@/components/Karte'), 'Karte');
 // Was nur ein Reiter braucht, kommt erst mit dem Reiter: das erste
 // Bündel trägt nur den Rahmen und das Cockpit.
 const Zentrale = nachladen(() => import('@/components/Zentrale'), 'Zentrale');
-const Protokoll = nachladen(() => import('@/components/Protokoll'), 'Protokoll');
-const Anmeldungen = nachladen(() => import('@/components/Anmeldungen'), 'Anmeldungen');
-const Teams = nachladen(() => import('@/components/Teams'), 'Teams');
-const AdminSettings = nachladen(() => import('@/components/AdminSettings'), 'AdminSettings');
-// «Wer was tut» trägt nur ein Admin ein: darum hier, nicht auf der CALC-Seite (22. November).
-const AblaufPersonen = nachladen(() => import('@/components/calc/AblaufPersonen'), 'AblaufPersonen');
+const Admin = nachladen(() => import('@/components/Admin'), 'Admin');
 // Die Studie (Volumenstudie) rechnet mit Flächen und bringt dafür eine eigene Bibliothek mit: erst, wenn jemand sie öffnet.
 const Studie = nachladen(() => import('@/components/architekt/Studie'), 'Studie');
 const AuitektStart = nachladen(() => import('@/components/architekt/AuitektStart'), 'AuitektStart');
@@ -320,19 +315,7 @@ export default function Index() {
             {active === 'auswertung' && <Auswertung />}
             {active === 'admin' && (
               <AdminZugang>
-              <div className="space-y-6">
-                {/* Wer war von wo da -- das Erste, was der Admin sieht. */}
-                <Anmeldungen />
-                {/* Wer welchen Kunden sieht -- die Grenze zieht die Datenbank. */}
-                <Teams />
-                {/* Wer in CALC entscheidet, verschickt und unterschreibt. */}
-                <AblaufPersonen />
-
-                <div className="space-y-6">
-                <AdminSettings />
-                <Protokoll />
-              </div>
-              </div>
+                <Admin />
               </AdminZugang>
             )}
           </Suspense>

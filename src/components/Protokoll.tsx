@@ -163,11 +163,11 @@ export function Protokoll() {
         </div>
         <ul className="divide-y">
           {(letzte.data || []).map(e => (
-            <li key={e.id} className="flex items-baseline gap-3 px-5 py-2 text-sm">
+            <li key={e.id} className="flex flex-col gap-0.5 px-5 py-2 text-sm sm:flex-row sm:items-baseline sm:gap-3">
               <span className="w-28 shrink-0 tabular-nums text-muted-foreground">
                 {datum(e.zeit)} {uhr(e.zeit)}
               </span>
-              <span className="w-48 shrink-0 truncate">{e.email || '—'}</span>
+              <span className="truncate sm:w-48 sm:shrink-0" title={e.email || undefined}>{e.email || '—'}</span>
               <span className="min-w-0">
                 {WORT[e.aktion] ?? e.aktion}
                 {e.gegenstand ? ` — ${e.gegenstand}` : ''}

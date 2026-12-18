@@ -695,7 +695,16 @@ function Bericht({ v, a, onZurueck }: { v: Vorhaben; a: Analyse; onZurueck: () =
       </section>
       <section>
         <h2 className="mb-2 text-lg">Grösstes Potenzial</h2>
-        <table className="w-full text-sm">
+        {/* Auf dem Handy eine Liste: fünf Spalten brechen auf 390 px um. */}
+        <ul className="divide-y text-sm sm:hidden print:hidden">
+          {a.top.map((t, i) => (
+            <li key={i} className="flex items-start justify-between gap-4 py-2">
+              <span className="min-w-0 break-words">{t.address}{t.gemeinde ? `, ${t.gemeinde}` : ''}<span className="block text-xs text-slate-500">{t.zone ?? '–'} · {t.nachbarn} Nachbarn</span></span>
+              <span className="shrink-0 text-right tabular-nums">{t.area ? `${n(t.area)} m²` : '–'}<span className="block text-xs text-slate-500">Reserve {t.hnf_delta && t.hnf_delta > 0 ? `${n(t.hnf_delta)} m²` : '–'}</span></span>
+            </li>
+          ))}
+        </ul>
+        <table className="hidden w-full text-sm sm:table print:table">
           <thead className="text-left text-xs text-slate-500"><tr><th className="pb-2 pr-3 font-medium">Adresse</th><th className="pb-2 pr-3 font-medium">Zone</th><th className="pb-2 pr-3 text-right font-medium">Fläche</th><th className="pb-2 pr-3 text-right font-medium">Reserve</th><th className="pb-2 text-right font-medium">Nachbarn</th></tr></thead>
           <tbody className="divide-y">
             {a.top.map((t, i) => (

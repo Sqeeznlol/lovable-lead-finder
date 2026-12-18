@@ -79,7 +79,7 @@ export function Teams() {
                 <li key={t.id} className="rounded-xl border p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium">{t.name}</span>
-                    <button type="button" className="text-xs text-muted-foreground hover:text-destructive"
+                    <button type="button" className="min-h-11 px-2 text-xs text-muted-foreground hover:text-destructive"
                             onClick={() => { if (confirm(`Team "${t.name}" löschen? Seine Kunden werden für alle sichtbar.`)) void lauf(db().from('team').delete().eq('id', t.id)); }}>
                       Löschen
                     </button>
@@ -92,7 +92,7 @@ export function Teams() {
                                 onClick={() => void lauf(drin
                                   ? db().from('team_mitglied').delete().eq('team_id', t.id).eq('user_id', k.id)
                                   : db().from('team_mitglied').insert({ team_id: t.id, user_id: k.id }))}
-                                className={`h-9 rounded-full border px-3 text-sm ${drin ? 'border-slate-900 bg-slate-900 text-white' : ''}`}
+                                className={`h-11 rounded-full border px-3 text-sm ${drin ? 'border-slate-900 bg-slate-900 text-white' : ''}`}
                                 aria-pressed={drin}>
                           {kurz(k.email)}
                         </button>
@@ -111,7 +111,7 @@ export function Teams() {
                 {data.kunden.map(k => (
                   <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm">
                     <span>{k.akteur?.name ?? 'Ohne Namen'}</span>
-                    <Auswahl label={`Team für ${k.akteur?.name ?? 'Kunde'}`} wert={k.team_id ?? ''} klein className="min-w-[200px]"
+                    <Auswahl label={`Team für ${k.akteur?.name ?? 'Kunde'}`} wert={k.team_id ?? ''} className="min-w-[200px]"
                              setWert={w => void lauf(db().from('mandant').update({ team_id: w || null }).eq('id', k.id))}
                              optionen={[{ wert: '', titel: 'Alle sehen ihn' }, ...data.teams.map(t => ({ wert: t.id, titel: `Nur ${t.name}` }))]} />
                   </li>
