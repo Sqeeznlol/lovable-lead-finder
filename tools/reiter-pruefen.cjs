@@ -203,10 +203,12 @@ async function pruefen(browser, geraet, zeilen) {
     let start = Date.now();
     await seite.goto(`${ADRESSE}/leads`, { waitUntil: 'domcontentloaded' });
     await seite.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
-    const zeile = seite.locator('[data-pruefung="lead-oeffnen"]').first();
+    const zeile = seite.locator('[data-pruefung="lead-oeffnen"]:visible').first();
     let notiz = 'keine Lead-Zeile da, nichts zu öffnen';
     if (await zeile.count()) {
-      await zeile.click();
+      // Die Zeilen stehen auch in der Tabelle für den Computer, auf dem Handy versteckt: nur eine sichtbare
+      // antippen, und ein Fehlschlag darf den ganzen Lauf nicht abbrechen.
+      await zeile.click({ timeout: 10000 }).catch(() => {});
       const offen = await seite.waitForSelector('[role=dialog]', { timeout: 15000 }).then(() => true).catch(() => false);
       notiz = offen ? 'geöffnet' : 'Lead-Ansicht öffnet nicht';
       if (offen) await seite.waitForTimeout(1500);
