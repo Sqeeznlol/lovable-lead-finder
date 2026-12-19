@@ -291,6 +291,46 @@ export function wohnseiteAmOrt(sued: number, ort: Pick<Ort, 'laerm'> & Partial<P
 }
 
 /**
+ * Wie der Grundriss dem Ort folgt (Jury 19. Dezember: «Lage und Grundriss sind dieselben Blöcke wie vorher, nur mit
+ * Pfeilen daneben»). Das Treppenhaus liegt im Achssystem immer an der Rückseite; die Rückseite ist darum die Seite,
+ * an der man ankommt, wo immer eine Strasse an einer Längsseite liegt. `vorn` ist die Seite gegenüber.
+ *
+ *   durchgesteckt  Strasse gegenüber der Sonne: Treppenhaus, Eingang und Nebenraumschicht an der Strasse, Wohnen
+ *                  und Zimmer zur Sonne (Jurybericht Felsenrain: «Wohnbereich allenfalls durchgesteckt»).
+ *   abgewandt      Strasse an der Sonnenseite, die andere Längsseite hat genug Sonne: Wohnseite dorthin.
+ *   ueberEck       Strasse an der Sonnenseite, die andere schaut nach Norden (Lindengarten): Treppenhaus und Eingang
+ *                  an die Strasse, Wohnen/Essen über Eck an die Stirnseite zur Sonne, Zimmer zur ruhigen Seite
+ *                  (PWG Schürgistrasse S. 35: Eckwohnungen zweiseitig; Felsenrain: Arbeitsküche zur Lärmseite).
+ *   hang           Liegt talseitig ein Geschoss frei (Sockel), schaut die Wohnseite ins Tal: nur dort liegen die
+ *                  Fenster des Sockels über dem Erdreich (§ 302 Abs. 2 PBG), dort sind Gärten und Aussicht.
+ *   sonne          Strasse an der Stirnseite oder keine: Wohnseite zur Sonne.
+ */
+export type Grundrisstyp = 'durchgesteckt' | 'abgewandt' | 'ueberEck' | 'hang' | 'sonne';
+
+export function grundrissAmOrt(sued: number, ort: Pick<Ort, 'laerm'> & Partial<Pick<Ort, 'sonne'>> | null | undefined, tal: number | null = null): { vorn: number; typ: Grundrisstyp; grund: string } {
+  const hinten = sued + Math.PI;
+  if (tal != null) {
+    const seite = [sued, hinten].find(w => winkelZwischen(w, tal) < Math.PI / 4);
+    if (seite != null && !nachNorden(seite) && !zurStrasse(seite, ort)) {
+      return { vorn: seite, typ: 'hang', grund: `Wohnseite talseitig nach ${himmelsrichtung(seite)}: nur dort liegt der Sockel über dem Erdreich (§ 302 Abs. 2 PBG), dort sind Gartenwohnungen und Aussicht` };
+    }
+  }
+  if (ort?.laerm == null) return { vorn: sued, typ: 'sonne', grund: `Wohnseite zur Sonne nach ${himmelsrichtung(sued)}` };
+  if (zurStrasse(hinten, ort) && !zurStrasse(sued, ort)) {
+    return { vorn: sued, typ: 'durchgesteckt', grund: `Grundriss durchgesteckt: Treppenhaus, Eingang und Nebenräume an der Strasse im ${himmelsrichtung(hinten)}, Wohnen und Zimmer zur Sonne nach ${himmelsrichtung(sued)} (Jurybericht Felsenrain)` };
+  }
+  if (zurStrasse(sued, ort)) {
+    const ws = wohnseiteAmOrt(sued, ort);
+    if (winkelZwischen(ws.vorn, sued) > Math.PI / 2) return { vorn: ws.vorn, typ: 'abgewandt', grund: ws.grund ?? '' };
+    return {
+      vorn: hinten, typ: 'ueberEck',
+      grund: `Sonne und Strasse liegen beide im ${himmelsrichtung(sued)}: Treppenhaus und Eingang an die Strasse, Wohnen/Essen über Eck an die Stirnseite zur Sonne, Zimmer zur ruhigen Seite nach ${himmelsrichtung(hinten)} (PWG Schürgistrasse: Eckwohnungen zweiseitig; Jurybericht Felsenrain)`,
+    };
+  }
+  return { vorn: sued, typ: 'sonne', grund: `Strasse an der Stirnseite im ${himmelsrichtung(ort.laerm)}: Wohnseite zur Sonne nach ${himmelsrichtung(sued)}, Eingang am Treppenhaus mit dem kürzesten Weg` };
+}
+
+/**
  * Höhenunterschied unter einem Haus quer zur Fallrichtung gemessen: wie viel das Gelände über die Ausdehnung des
  * Hauses in Fallrichtung fällt. Ab einer Geschosshöhe lässt sich talseitig ein Geschoss freilegen (Sockel).
  */

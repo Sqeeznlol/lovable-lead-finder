@@ -16,12 +16,12 @@ import type { Annahme, Baukoerper, Baurecht, Geschoss, Variante } from '@/lib/ar
 import { belegen } from './belegung';
 import { tiefgarage } from './garage';
 import { aussenraum } from './aussen';
-import { himmelsrichtung, sonnenAnteil, winkelZwischen, zurStrasse } from './ort';
+import { himmelsrichtung, nachNorden, sonnenAnteil, winkelZwischen, zurStrasse } from './ort';
 import { KERN_BREITE, KERN_BREITE_OHNE_LIFT, LIFT_AB_WOHNUNGEN, MASSE, MASSE_QUELLE, MIX_QUELLE, Q, WEK_QUELLE } from './katalog';
 import { kern, kernRaeume } from './kern';
 import { musterFuer, planeWohnung, type Lage } from './raeume';
 import { ring, raum, rechteckM2, umrisseSetzen } from './raum';
-import { befundeWohnung, FENSTER_QUELLE, fensterSetzen, himmel, nordwaerts } from './regeln';
+import { befundeWohnung, FENSTER_QUELLE, fensterSetzen, himmel, loggiaOffen, nordwaerts } from './regeln';
 import type { Bauprojekt, Befund, Flaechen, Grundriss, Haus, Kern, ProjektErgebnis, Quelle, Raum, Rechteck, Seite, Tuer, Wohnung } from './typen';
 
 export type { Bauprojekt, ProjektErgebnis } from './typen';
@@ -73,8 +73,16 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       // Liegt die Strasse an der Rückseite (Treppenhaus), kommen Bad, Reduit und Küche dorthin und alle Zimmer an die
       // ruhige Wohnseite (Nebenraumschicht; Jurybericht Felsenrain). Gelingt das nicht, das gewohnte Muster.
       const laermHinten = !!v.ort && zurStrasse(vorn + Math.PI, v.ort) && !zurStrasse(vorn, v.ort);
+      // Sonne und Strasse auf derselben Längsseite (grundrissAmOrt «ueberEck»): Wohnungen an der Stirnseite über Eck.
+      const ueberEck = k.grundriss === 'ueberEck';
+      // Wie gut ein Aussenraum zu diesen Fassaden ist: die beste offene Seite nach Sonnenstunden am 20. März, an der
+      // Strasse halb so viel, und offen zur Strasse ein Abzug (Annahme; Felsenrain: Aussenraum abgewandt, LSV Art. 31).
+      const aussenWert = (offen: Seite[]) => !v.ort ? 0
+        : Math.max(0, ...offen.map(sd => sonnenAnteil(winkel(sd), v.ort!) * (zurStrasse(winkel(sd), v.ort) ? 0.5 : 1))) - (offen.some(sd => zurStrasse(winkel(sd), v.ort)) ? 0.05 : 0);
       const kerneMin = regel.gf > 900 ? 2 : 1;
-      const bel = belegen(w, L - w, lageRegel, kerneMin, kb);
+      // Über Eck: beim Einspänner kommt das Treppenhaus an die Stirnseite mit weniger Sonne, die Wohnung an die andere.
+      const spiegeln = ueberEck && !!v.ort && sonnenAnteil(winkel('anfang'), v.ort) > sonnenAnteil(winkel('ende'), v.ort) + 1e-9;
+      const bel = belegen(w, L - w, lageRegel, kerneMin, kb, spiegeln);
       if (!bel) { offenH.push(`${name}: mit ${de(L, 1)} × ${de(T, 1)} m lässt sich neben einem Treppenhaus von ${de(kb, 2)} m keine Wohnung planen, die alle Mindestmasse hält.`); return null; }
       const ueberEingang = k.geschosse.filter(g => g.art !== 'unter').length - 1, unterEingang = k.geschosse.filter(g => g.art === 'unter').length;
       const trage = ueberEingang > 5 || unterEingang > 5;
@@ -85,7 +93,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const ta = attika ? Math.hypot(g.umriss[2][0] - g.umriss[1][0], g.umriss[2][1] - g.umriss[1][1]) : T;
         const r = (T - ta) / 2;
         const band: Rechteck = { x0: w, y0: w + r, x1: L - w, y1: T - w - r };
-        const lage: Lage = { ya: band.y0, yb: band.y1, vorplatz: lageRegel.vorplatz, kernVorn: yKern, muster: musterFuer(band.y1 - band.y0, attika) };
+        const lage: Lage = { ya: band.y0, yb: band.y1, vorplatz: lageRegel.vorplatz, kernVorn: yKern, muster: musterFuer(band.y1 - band.y0, attika), aussenWert };
         const kurz = kurzName(g);
         const kerne: Kern[] = bel.teile.filter(t => t.art === 'kern').map(t => kern(t.x0, w, yKern, gh, trage, mitLift));
         const raeume: Raum[] = kerne.flatMap(c => kernRaeume(c));
@@ -96,42 +104,69 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         let n = 0;
         for (const t of bel.teile) {
           if (t.art !== 'wohnung') continue;
-          const st = { xE: t.s === 1 ? t.x0 : t.x0 + t.breite, s: t.s, B: t.breite, vorKern: t.vorKern };
+          const ecke = t.s === 1 ? Math.abs(t.x0 + t.breite - band.x1) < 0.01 : Math.abs(t.x0 - band.x0) < 0.01;
+          const st = { xE: t.s === 1 ? t.x0 : t.x0 + t.breite, s: t.s, B: t.breite, vorKern: t.vorKern, ecke };
           let angenommen: Wohnung | null = null, grund = '';
           // Ein tiefes Attika plant erst wie das Regelgeschoss (Zimmer hinten, Bad über dem Bad), dann einbündig.
-          const lagen = attika && musterFuer(band.y1 - band.y0, false) !== 'einbuendig' ? [{ ...lage, muster: musterFuer(band.y1 - band.y0, false) }, lage]
-            : laermHinten && !attika ? [{ ...lage, muster: 'laerm' as const }, lage] : [lage];
-          // Mit Lärm an der Rückseite werden beide Muster geplant: die Nebenraumschicht gilt, solange sie nicht weniger
-          // Zimmer und nicht mehr als 10 % weniger Hauptnutzfläche bringt (sonst bleibt der Lärm ein Befund).
-          const beide = lagen[0].muster === 'laerm';
-          const kand: { wg: Wohnung; bef: Befund[]; tueren: Tuer[]; hinweise: string[] }[] = [];
-          for (let li = 0, zm = 4; li < lagen.length && (beide || !kand.length); zm > 0 ? zm-- : (li++, zm = 4)) {
-            if (li >= lagen.length) break;
-            if (beide && kand.length > li) { li++; zm = 4; if (li >= lagen.length) break; }
-            const p = planeWohnung(st, lagen[li], zm);
-            if ('grund' in p) { grund ||= p.grund; continue; }
-            const loggien = p.raeume.filter(x => x.art === 'loggia').flatMap(x => x.teile);
-            for (const x of p.raeume) fensterSetzen(x, band, loggien, sd => nordwaerts(winkel(sd)));
-            const wohnraeume = p.raeume.filter(x => x.art === 'wohnen' || x.art === 'zimmer');
-            const ecken = p.raeume.flatMap(x => x.teile.flatMap(ring));
-            const nr = `${kurzHaus} ${kurz}-${n + 1}`;
-            const wg: Wohnung = {
-              nr, haus: name, geschoss: g.name, zimmer: p.zimmer + 1.5, raeume: p.raeume,
-              hnf: p.raeume.filter(x => x.flaechenart === 'HNF').reduce((s, x) => s + x.m2, 0),
-              nnf: p.raeume.filter(x => x.flaechenart === 'NNF').reduce((s, x) => s + x.m2, 0),
-              vf: p.raeume.filter(x => x.flaechenart === 'VF').reduce((s, x) => s + x.m2, 0),
-              balkon: p.raeume.filter(x => x.art === 'loggia').reduce((s, x) => s + x.m2, 0),
-              ausrichtung: [...new Set(wohnraeume.flatMap(x => x.fassaden.map(s => himmel(winkel(s)))))],
-              fluchtweg: Math.max(...ecken.map(e => Math.hypot(e[0] - p.eingang[0], e[1] - p.eingang[1]))),
-            };
-            const bef = befundeWohnung(wg, winkel, kernzone);
-            const hart = bef.find(b => b.hart && !b.ok);
-            if (hart) { grund ||= `${hart.regel}: ${hart.ist}`; continue; }
-            while (kand.length < li) kand.push(null as never);
-            kand[li] = { wg, bef, tueren: p.tueren, hinweise: p.hinweise };
+          // Die Muster in der Reihenfolge, in der der Ort sie verlangt: über Eck, dann die Nebenraumschicht an der
+          // Strasse, dann das gewohnte. Ein Muster des Orts gilt, solange es nicht weniger Zimmer und nicht mehr als
+          // 10 % weniger Hauptnutzfläche bringt als ein späteres (sonst bleibt der Ort ein Befund).
+          // Im Sockel am Hang liegt nur die Talseite (vorn) über dem Erdreich: Zimmer und Wohnen dorthin, Bad und Reduit
+          // bergseitig (§ 302 Abs. 2 PBG: Fenster von Wohnräumen über dem Erdreich).
+          const imSockel = g.art === 'unter' && !!k.sockel && k.grundriss === 'hang';
+          const lagen: Lage[] = imSockel ? [{ ...lage, muster: 'laerm' as const }, { ...lage, muster: 'einbuendig' as const }]
+            : attika && musterFuer(band.y1 - band.y0, false) !== 'einbuendig' ? [{ ...lage, muster: musterFuer(band.y1 - band.y0, false) }, lage]
+            : attika ? [lage]
+              : [...(ueberEck && ecke ? [{ ...lage, muster: 'eck' as const }] : []), ...(laermHinten ? [{ ...lage, muster: 'laerm' as const }] : []), lage];
+          const ortMuster = lagen.length > 1 && !attika && !imSockel;
+          const kand: ({ wg: Wohnung; bef: Befund[]; tueren: Tuer[]; hinweise: string[] } | null)[] = [];
+          for (const lg of lagen) {
+            let gefunden: (typeof kand)[number] = null;
+            for (let zm = 4; zm >= 0 && !gefunden; zm--) {
+              const p = planeWohnung(st, lg, zm);
+              if ('grund' in p) { grund ||= p.grund; continue; }
+              if (imSockel) sockelTeilen(p, band, st);
+              const loggien = p.raeume.filter(x => x.art === 'loggia').flatMap(x => x.teile);
+              for (const x of p.raeume) fensterSetzen(x, band, loggien, sd => nordwaerts(winkel(sd)));
+              for (const x of p.raeume) if (x.art === 'loggia') x.offen = loggiaOffen(x.teile[0], band);
+              // Bergseitig liegt der Sockel im Erdreich: dort gibt es keine Fenster.
+              if (imSockel) for (const x of p.raeume) { x.fenster = x.fenster.filter(f => f.seite !== 'hinten'); x.fassaden = x.fassaden.filter(sd => sd !== 'hinten'); }
+              const wohnraeume = p.raeume.filter(x => x.art === 'wohnen' || x.art === 'zimmer');
+              const ecken = p.raeume.flatMap(x => x.teile.flatMap(ring));
+              const nr = `${kurzHaus} ${kurz}-${n + 1}`;
+              const wg: Wohnung = {
+                nr, haus: name, geschoss: g.name, zimmer: p.zimmer + 1.5, raeume: p.raeume,
+                hnf: p.raeume.filter(x => x.flaechenart === 'HNF').reduce((s, x) => s + x.m2, 0),
+                nnf: p.raeume.filter(x => x.flaechenart === 'NNF').reduce((s, x) => s + x.m2, 0),
+                vf: p.raeume.filter(x => x.flaechenart === 'VF').reduce((s, x) => s + x.m2, 0),
+                balkon: p.raeume.filter(x => x.art === 'loggia').reduce((s, x) => s + x.m2, 0),
+                ausrichtung: [...new Set(wohnraeume.flatMap(x => x.fassaden.map(s => himmel(winkel(s)))))],
+                fluchtweg: Math.max(...ecken.map(e => Math.hypot(e[0] - p.eingang[0], e[1] - p.eingang[1]))),
+                muster: p.muster,
+              };
+              const bef = befundeWohnung(wg, winkel, kernzone);
+              const hart = bef.find(b => b.hart && !b.ok);
+              if (hart) { grund ||= `${hart.regel}: ${hart.ist}`; continue; }
+              gefunden = { wg, bef, tueren: p.tueren, hinweise: p.hinweise };
+            }
+            kand.push(gefunden);
+            if (gefunden && !ortMuster) break;
           }
-          const [a, b] = [kand[0], kand[1]];
-          const wahl = beide ? (a && (!b || (a.wg.zimmer >= b.wg.zimmer && a.wg.hnf >= 0.9 * b.wg.hnf)) ? a : b) : kand.find(Boolean);
+          // Über Eck und durchgesteckt (Strasse gegenüber der Sonne) darf es ein Zimmer weniger sein, wenn das gewohnte Muster dafür Zimmer an die Strasse legt und die
+          // Wohnung nicht mehr als 15 % Hauptnutzfläche verliert (Annahme; Felsenrain: «keine einseitig zur Lärmseite
+          // orientierten Wohnungen», Schlafzimmer abgewandt). Die Befunde nennen es.
+          const lautZimmer = (c: NonNullable<(typeof kand)[number]>) => c.wg.raeume.filter(r => r.art === 'zimmer' && r.fassaden.some(sd => zurStrasse(winkel(sd), v.ort))).length;
+          let wahl: (typeof kand)[number] = null;
+          for (const c of kand) {
+            if (!c) continue;
+            const ortGilt = !!wahl && (wahl.wg.muster === 'eck' || (wahl.wg.muster === 'laerm' && k.grundriss === 'durchgesteckt'))
+              && lautZimmer(c) > 0 && lautZimmer(wahl) === 0 && wahl.wg.zimmer >= c.wg.zimmer - 1 && wahl.wg.hnf >= 0.85 * c.wg.hnf;
+            if (!wahl || (!ortGilt && (c.wg.zimmer > wahl.wg.zimmer || wahl.wg.hnf < 0.9 * c.wg.hnf))) wahl = c;
+          }
+          if (wahl && (wahl.wg.muster === 'eck' || wahl.wg.muster === 'laerm')) {
+            const andere = kand.filter((c): c is NonNullable<typeof c> => !!c && c !== wahl).sort((a, b) => b.wg.zimmer - a.wg.zimmer)[0];
+            if (andere && andere.wg.zimmer > wahl.wg.zimmer) wahl.hinweise.push(`${wahl.wg.muster === 'eck' ? 'über Eck' : 'mit Nebenraumschicht an der Strasse'} mit ${de(wahl.wg.zimmer, 1)} statt ${de(andere.wg.zimmer, 1)} Zimmern: das gewohnte Muster legte ${lautZimmer(andere)} Zimmer an die Strasse`);
+          }
           if (wahl) {
             angenommen = wahl.wg;
             befundeH.push(...wahl.bef);
@@ -215,6 +250,54 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, aussen, befunde, annahmen, offen };
 }
 
+/** Wie tief Wohnen/Essen im Sockel von der Talseite her reicht (Annahme: was tiefer im Hang liegt, hat kein Licht). */
+export const SOCKEL_TIEFE = 8.0;
+
+/**
+ * Im Sockel am Hang liegt nur die Talseite (vorn) frei. Was von Wohnen/Essen tiefer als `SOCKEL_TIEFE` im Hang liegt,
+ * wird Entrée (1.30 m breit, vom Treppenhaus zum Wohnen) und Keller (§ 302 Abs. 2 PBG: Wohnräume mit Fenstern über
+ * dem Erdreich; Annahme zur Tiefe).
+ */
+function sockelTeilen(p: { raeume: Raum[]; tueren: Tuer[] }, band: Rechteck, st: { xE: number; s: 1 | -1 }): void {
+  const wek = p.raeume.find(r => r.art === 'wohnen');
+  if (!wek) return;
+  const WL = MASSE.wandLeicht, yCut = band.y1 - SOCKEL_TIEFE;
+  if (yCut <= band.y0 + 1.0) return;
+  const bleibt: Rechteck[] = [], tief: Rechteck[] = [];
+  const amEingang = (t: Rechteck) => (st.s === 1 ? Math.abs(t.x0 - st.xE) < 0.01 : Math.abs(t.x1 - st.xE) < 0.01);
+  for (const t of wek.teile) {
+    if (t.y0 >= yCut - 1e-6) bleibt.push(t);
+    else if (t.y1 <= yCut + 1e-6) tief.push(t);
+    else { tief.push({ ...t, y1: yCut }); bleibt.push({ ...t, y0: yCut }); }
+  }
+  if (!tief.length || !bleibt.length) return;
+  const entree: Rechteck[] = [], keller: Rechteck[] = [];
+  for (const t of tief) {
+    if (amEingang(t) && t.x1 - t.x0 >= 1.3 + WL + 1.0) {
+      const e = st.s === 1 ? { ...t, x1: t.x0 + 1.3 } : { ...t, x0: t.x1 - 1.3 };
+      const k = st.s === 1 ? { ...t, x0: t.x0 + 1.3 + WL, y1: t.y1 - (t.y1 >= yCut - 1e-6 ? WL : 0) } : { ...t, x1: t.x1 - 1.3 - WL, y1: t.y1 - (t.y1 >= yCut - 1e-6 ? WL : 0) };
+      entree.push(e); keller.push(k);
+      const xw = st.s === 1 ? e.x1 : e.x0;
+      p.tueren.push({ achse: 'y', bei: Math.round(((k.y0 + k.y1) / 2) * 1000) / 1000, wand: [Math.min(xw, xw + st.s * WL), Math.max(xw, xw + st.s * WL)], breite: 0.8, auf: st.s });
+    } else if (amEingang(t) || (st.s === 1 ? t.x1 <= st.xE + 0.01 : t.x0 >= st.xE - 0.01)) {
+      // Am Eingang und vor dem Treppenhaus: Entrée mit Garderobe, durch die Öffnung in der Wand zusammenhängend.
+      entree.push(t);
+    } else keller.push({ ...t, y1: t.y1 - (t.y1 >= yCut - 1e-6 ? WL : 0) });
+  }
+  wek.teile = bleibt;
+  wek.m2 = bleibt.reduce((s, t) => s + rechteckM2(t), 0);
+  wek.umriss = bleibt.length === 1 ? ring(bleibt[0]) : [];
+  if (wek.kuecheZone && wek.kuecheZone.y0 < yCut) {
+    const t = bleibt.reduce((a, b) => (rechteckM2(b) > rechteckM2(a) ? b : a));
+    const bw = Math.min(2.5, t.x1 - t.x0);
+    wek.kuecheZone = { x0: t.x0, y0: t.y0, x1: t.x0 + bw, y1: t.y0 + Math.min(2.4, t.y1 - t.y0) };
+    wek.kueche = rechteckM2(wek.kuecheZone);
+  }
+  if (entree.length) p.raeume.push(raum('korridor', 'Entrée', entree, 'VF'));
+  const k = keller.filter(t => rechteckM2(t) > 0.5);
+  if (k.length) p.raeume.push(raum('reduit', 'Keller', k, 'NNF'));
+}
+
 /** Flächen nach SIA 416 über alle Geschosse: KF ist, was zwischen den Räumen und in der Aussenwand liegt. */
 export function flaechenVon(haeuser: Haus[]): Flaechen {
   const f: Flaechen = { HNF: 0, NNF: 0, VF: 0, FF: 0, KF: 0, AF: 0, GF: 0, innen: 0 };
@@ -272,7 +355,13 @@ function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage
     b.push({ regel: 'Treppenhaus im Attika', hart: false, ok: !ueber, ist: ueber ? 'reicht über den Rücksprung' : 'im Attika', soll: 'innerhalb des Attikas', quelle: { art: 'Annahme', text: 'Annahme: ein Treppenhausaufbau über dem Rücksprung ist nicht geprüft (Bauordnung und § 292 PBG)' } });
   }
   if (haeuser.some(h => h.grundrisse.some(g => g.geschoss.art === 'unter'))) {
-    b.push({ regel: 'Fenster im Untergeschoss über dem Erdreich', hart: false, ok: false, ist: 'nicht geprüft', soll: 'Wohnräume mit Fenstern über dem Erdreich', quelle: Q.fenster });
+    // Im Sockel am Hang ist es geprüft: bergseitig zählt kein Fenster, jeder Wohnraum hat seine Fenster talseitig.
+    const sockel = haeuser.filter(h => h.koerper.sockel && h.koerper.grundriss === 'hang');
+    const ug = sockel.flatMap(h => h.grundrisse.filter(g => g.geschoss.art === 'unter').flatMap(g => g.wohnungen));
+    const ohne = ug.filter(w => w.raeume.some(r => (r.art === 'zimmer' || r.art === 'wohnen') && !r.fenster.length));
+    b.push(sockel.length === haeuser.length && ug.length
+      ? { regel: 'Fenster im Sockel über dem Erdreich', hart: true, ok: !ohne.length, ist: `${ug.length} Gartenwohnungen talseitig; bergseitig ohne Fenster gerechnet${ohne.length ? `; ohne Fenster: ${ohne.map(w => w.nr).join(', ')}` : ''}`, soll: 'Wohnräume mit Fenstern über dem Erdreich', quelle: Q.fenster }
+      : { regel: 'Fenster im Untergeschoss über dem Erdreich', hart: false, ok: false, ist: 'nicht geprüft', soll: 'Wohnräume mit Fenstern über dem Erdreich', quelle: Q.fenster });
   }
   // Haustür und Vorplatz stehen seit dem Ort (aussen.ts); Velo- und Kinderwagenraum und Briefkästen sind nicht gezeichnet.
   b.push({ regel: 'Velo- und Kinderwagenraum beim Eingang', hart: false, ok: false, ist: 'nicht gezeichnet, Briefkästen auch nicht', soll: 'neben dem Hauseingang, in Bülach witterungsgeschützt', quelle: { art: 'Gesetz', text: 'BZO Kloten Art. 63, Bülach Ziff. 12.3: Plätze für Kinderwagen und Velos (architekt-wissen)' } });
@@ -311,15 +400,59 @@ function ortBefunde(v: Variante, haeuser: Haus[]): Befund[] {
     b.push({
       regel: 'Lärmseite', hart: false, ok: !vornLaut && lautZimmer === 0,
       ist: vornLaut ? `Wohnen und Loggia schauen nach ${himmelsrichtung(h.vorn)} zur Strasse (die andere Seite schaut nach Norden); Zimmer und Treppenhaus auf der ruhigen Seite`
+        : lautZimmer === 0 && h.koerper.grundriss === 'ueberEck' ? `Treppenhaus, Eingang, Bad, Reduit und Arbeitsküche an der Strasse im ${himmelsrichtung(ort.laerm)}; alle Zimmer zur ruhigen Seite, Wohnen/Essen über Eck an der Stirnseite`
         : lautZimmer === 0 ? `Nebenraumschicht an der Strasse im ${himmelsrichtung(ort.laerm)}: Treppenhaus, Eingang, Bad, Reduit und Küche; alle Zimmer, Wohnen und Loggia zur ruhigen Seite`
           : `Treppenhaus und Eingang zur Strasse im ${himmelsrichtung(ort.laerm)}; ${lautZimmer} von ${zimmer.length} Zimmern haben trotzdem Fenster zur Strasse`,
       soll: 'Schlafzimmer und Aussenraum abgewandt', quelle: felsenrain, wo: h.name,
     });
     // Wer die Wohnseite von der Sonne weg dreht, verliert Sonne: das ist ein eigener Konflikt, keine Verbesserung.
+    // Über Eck zählt die Sonne im Wohnen selbst (Stirnseite und Arbeitsküche), nicht die ruhige Seite der Zimmer.
     const sued = hauptseiteFuer(h.koerper.richtung);
-    if (winkelZwischen(sued, h.vorn) > Math.PI / 2) {
+    if (h.koerper.grundriss === 'ueberEck') {
+      const { winkel } = achsen(h.koerper);
+      const wohnungen = h.grundrisse.flatMap(g => g.wohnungen);
+      const sonne = (w: Wohnung) => {
+        const wek = w.raeume.find(r => r.art === 'wohnen');
+        const seiten = new Set<Seite>([...(wek?.fassaden ?? []), ...(wek?.fenster ?? []).filter(f => f.seite === 'loggia').map(f => f.blick ?? 'vorn')]);
+        return Math.max(0, ...[...seiten].map(sd => sonnenAnteil(winkel(sd), ort)));
+      };
+      const eck = wohnungen.filter(w => w.muster === 'eck');
+      const schlecht = eck.filter(w => sonne(w) < 0.5 - 1e-9);
+      b.push({ regel: 'Sonne im Wohnen über Eck', hart: false, ok: eck.length > 0 && !schlecht.length,
+        ist: eck.length ? `${eck.length} von ${wohnungen.length} Wohnungen über Eck; Wohnen/Essen hat an der besten Seite ${[...new Set([Math.min(...eck.map(sonne)), Math.max(...eck.map(sonne))].map(x => de(x * 100)))].join(' bis ')} % der Sonnenstunden am 20. März${schlecht.length ? `; zu wenig: ${schlecht.map(w => w.nr).join(', ')}` : ''}` : 'keine Wohnung über Eck: die Stirnseiten tragen keine Wohnung mit Wohnen/Essen',
+        soll: 'Wohnen/Essen zur Sonne über die Stirnseite, mindestens die Hälfte der Sonnenstunden', quelle: { art: 'Praxis', text: 'PWG Schürgistrasse S. 35: Eckwohnungen zweiseitig; WBS 2015 Besonnung der Wohnräume (architekt-wissen)' }, wo: h.name });
+    } else if (winkelZwischen(sued, h.vorn) > Math.PI / 2) {
       const ist = sonnenAnteil(h.vorn, ort), waere = sonnenAnteil(sued, ort);
       b.push({ regel: 'Sonne auf der Wohnseite', hart: false, ok: ist >= 0.5 - 1e-9, ist: `nach ${himmelsrichtung(h.vorn)} ${de(ist * 100)} % der Sonnenstunden am 20. März (zur Strasse nach ${himmelsrichtung(sued)} wären es ${de(waere * 100)} %)`, soll: 'Wohnseite zur Sonne und weg vom Lärm; geht beides nicht, ist es ein Zielkonflikt', quelle: { art: 'Gesetz', text: 'WBS 2015 (Besonnung der Wohnräume) gegen LSV Art. 31 (lärmempfindliche Räume abgewandt); architekt-wissen' }, wo: h.name });
+    }
+  }
+  for (const h of haeuser) {
+    const { winkel } = achsen(h.koerper);
+    const wohnungen = h.grundrisse.flatMap(g => g.wohnungen);
+    // Die Loggia gehört an Wohnen/Essen (Glas vom Wohnraum, Guggach: «Küche eng am Wohnraum und an der Loggia») und
+    // zur Sonne oder Ruhe: nicht nur zur Strasse, nicht nur nach Norden (WBS 2015, Felsenrain).
+    const mitLoggia = wohnungen.filter(w => w.raeume.some(r => r.art === 'loggia'));
+    if (mitLoggia.length) {
+      const falsch = mitLoggia.filter(w => {
+        const l = w.raeume.find(r => r.art === 'loggia')!;
+        const amWohnen = w.raeume.some(r => r.art === 'wohnen' && r.fenster.some(f => f.seite === 'loggia'));
+        const offen = l.offen ?? ['vorn'];
+        const nurStrasse = offen.every(sd => zurStrasse(winkel(sd), ort));
+        const nurNord = offen.every(sd => nachNorden(winkel(sd)));
+        return !amWohnen || nurStrasse || nurNord;
+      });
+      b.push({ regel: 'Loggia am Wohnen, zur Sonne und Ruhe', hart: false, ok: !falsch.length,
+        ist: `${mitLoggia.length} ${mitLoggia.length === 1 ? 'Loggia' : 'Loggien'} ${MASSE.loggiaTiefe.toFixed(2)} m tief${falsch.length ? `; nicht am Wohnen, nur zur Strasse oder nur nach Norden: ${falsch.map(w => w.nr).join(', ')}` : ', alle am Wohnen/Essen und nicht nur zur Strasse oder nach Norden'}`,
+        soll: '2.00 m tief, am Wohnraum, zur Sonne und weg von der Strasse', quelle: { art: 'Empfehlung', text: 'HFA-Richtlinie WHA: Loggia 2.00 m tief; Jurybericht Felsenrain: Aussenraum abgewandt; WBS 2015: Aussenbereich direkt zugänglich (architekt-wissen)' }, wo: h.name });
+    }
+    if (h.koerper.grundriss && h.koerper.grundriss !== 'sonne') {
+      const soll = h.koerper.grundriss === 'ueberEck' ? 'eck' : h.koerper.grundriss === 'durchgesteckt' ? 'laerm' : null;
+      if (!soll) continue;
+      const regel = wohnungen.filter(w => !/Attika/.test(w.geschoss));
+      const treffen = regel.filter(w => w.muster === soll || (soll === 'eck' && w.muster === 'laerm'));
+      b.push({ regel: 'Grundriss folgt dem Ort', hart: false, ok: treffen.length === regel.length,
+        ist: `${h.koerper.grundriss === 'ueberEck' ? 'über Eck' : 'durchgesteckt mit Nebenraumschicht'}: ${treffen.length} von ${regel.length} Wohnungen der Vollgeschosse${treffen.length < regel.length ? '; die übrigen im gewohnten Muster, weil das Muster des Orts weniger Zimmer oder Fläche brachte' : ''}`,
+        soll: h.koerper.grundriss === 'ueberEck' ? 'Eckwohnungen über Eck, mittlere mit Nebenraumschicht an der Strasse' : 'Nebenräume zur Strasse, Wohnen und Zimmer zur Sonne', quelle: felsenrain, wo: h.name });
     }
   }
   return b;

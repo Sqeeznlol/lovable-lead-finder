@@ -19,8 +19,8 @@
 import { flaecheMass, gemeinsam, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { MINDESTABSTAND } from '@/lib/architekt/baufeld';
 import type { Baurecht, Variante } from '@/lib/architekt/typen';
-import { himmelsrichtung, WEG_NEIGUNG } from './ort';
-import type { Befund, Haus, Quelle, Wohnung } from './typen';
+import { himmelsrichtung, sonnenAnteil, WEG_NEIGUNG, zurStrasse } from './ort';
+import type { Befund, Haus, Quelle, Rechteck, Seite, Wohnung } from './typen';
 
 const HFA = 'https://hindernisfreie-architektur.ch/wp-content/uploads/2026/01/Richtlinie_WHA_interaktiv.pdf';
 const PWG = 'https://www.pwg.ch/fileadmin/user_upload/Sch%C3%BCrgistrasse_60__62_Jurybericht_Ersatzneubau_web.pdf';
@@ -39,6 +39,8 @@ export const AUSSEN_QUELLE = {
   spiel: { art: 'Gesetz', text: '§ 248 PBG ZH: bei Mehrfamilienhäusern Spiel-, Garten- oder Ruheflächen in angemessenem Umfang', url: PBG } as Quelle,
   kloten: { art: 'Gesetz', text: 'BZO Kloten Art. 24: ab acht Wohnungen Spiel- und Erholungsflächen mindestens 20 % der Wohn- und Arbeitsflächen' } as Quelle,
   lage: { art: 'Annahme', text: 'Annahme: Hauseingang am Treppenhaus auf der Rückseite; Weg in gerader Linie zur Mitte der Strassengrenze' } as Quelle,
+  sonne: { art: 'Praxis', text: 'PWG Schürgistrasse, Jurybericht S. 35: im EG keine Nebenräume an der Sonnenseite, EG-Wohnungen mit Garten; Garten vor der sonnigsten Fassade der Wohnung, die nicht an der Strasse liegt (Sonnenstunden am 20. März)', url: PWG } as Quelle,
+  hang: { art: 'Gesetz', text: '§ 302 Abs. 2 PBG: Fenster von Wohnräumen über dem Erdreich; am Hang liegt der Sockel nur talseitig frei, dort die Gärten', url: PBG } as Quelle,
 };
 
 export interface Eingang {
@@ -57,7 +59,13 @@ export interface Eingang {
   umDasHaus: boolean;
 }
 
-export interface Garten { nr: string; haus: string; sitzplatz: Flaeche; garten: Flaeche; m2: number; sitzplatzM2: number }
+export interface Garten {
+  nr: string; haus: string; sitzplatz: Flaeche; garten: Flaeche; m2: number; sitzplatzM2: number;
+  /** Vor welcher Fassade der Wohnung, und wie viel Sonne sie am 20. März hat (Anteil der Sonnenstunden). */
+  seite: Seite; sonne: number | null;
+  /** Im Sockel am Hang (talseitig) statt im Erdgeschoss. */
+  sockel: boolean;
+}
 
 export interface Aussenraum {
   eingaenge: Eingang[];
@@ -75,6 +83,15 @@ function insNetz(h: Haus) {
   const ex: Punkt = [Math.cos(vorn + Math.PI / 2), Math.sin(vorn + Math.PI / 2)], ey: Punkt = [Math.cos(vorn), Math.sin(vorn)];
   return ([x, y]: Punkt): Punkt => [k.mitte[0] + (x - k.laenge / 2) * ex[0] + (y - k.tiefe / 2) * ey[0], k.mitte[1] + (x - k.laenge / 2) * ex[1] + (y - k.tiefe / 2) * ey[1]];
 }
+const winkelVon = (h: Haus, sd: Seite) => (sd === 'vorn' ? h.vorn : sd === 'hinten' ? h.vorn + Math.PI : sd === 'ende' ? h.vorn + Math.PI / 2 : h.vorn - Math.PI / 2);
+
+/** Ein Streifen vor einer Fassade des Hauses (L × T), `von` bis `bis` entlang der Fassade, `tiefe` nach aussen. */
+function vor(sd: Seite, von: number, bis: number, tiefe: number, L: number, T: number): Rechteck {
+  if (sd === 'vorn') return { x0: von, y0: T, x1: bis, y1: T + tiefe };
+  if (sd === 'hinten') return { x0: von, y0: -tiefe, x1: bis, y1: 0 };
+  if (sd === 'ende') return { x0: L, y0: von, x1: L + tiefe, y1: bis };
+  return { x0: -tiefe, y0: von, x1: 0, y1: bis };
+}
 const rechteck = (P: (p: Punkt) => Punkt, x0: number, y0: number, x1: number, y1: number): Flaeche => [[[P([x0, y0]), P([x1, y0]), P([x1, y1]), P([x0, y1])]]];
 
 export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], hnf: number, recht?: Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand'>>): Aussenraum {
@@ -89,9 +106,11 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
     const T = h.koerper.tiefe;
     const eg = h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss') ?? h.grundrisse.find(g => g.geschoss.art === 'voll');
     if (!eg) continue;
-    // Der Hauseingang liegt am Treppenhaus, auf der Rückseite: dort, wo der Kern an die Fassade stösst.
-    const kern = eg.kerne[0]?.rahmen;
-    if (kern) {
+    // Der Hauseingang liegt am Treppenhaus, auf der Rückseite: dort, wo der Kern an die Fassade stösst. Die Rückseite
+    // ist die Zugangsseite, wo eine Strasse an einer Längsseite liegt (ort.ts, grundrissAmOrt). Jedes Treppenhaus hat
+    // seinen eigenen Eingang mit dem kürzesten Weg zur Strasse.
+    for (const [ki, c] of eg.kerne.entries()) {
+      const kern = c.rahmen;
       const xm = (kern.x0 + kern.x1) / 2;
       const tuer = P([xm, 0]);
       const vorplatz = rechteck(P, xm - AUSSEN.vorplatz.breite / 2, -AUSSEN.vorplatz.tiefe, xm + AUSSEN.vorplatz.breite / 2, 0);
@@ -117,17 +136,38 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
           rampe = gefaelle > WEG_NEIGUNG + 1e-9 ? Math.abs(dh) / WEG_NEIGUNG : null;
         }
       }
-      eingaenge.push({ haus: h.name, tuer, vorplatz, weg, laenge, gefaelle, rampe, umDasHaus });
+      eingaenge.push({ haus: eg.kerne.length > 1 ? `${h.name}, Treppenhaus ${ki + 1}` : h.name, tuer, vorplatz, weg, laenge, gefaelle, rampe, umDasHaus });
     }
-    // Gärten der Erdgeschosswohnungen: vor der Wohnseite, so breit wie die Wohnung.
-    for (const w of eg.wohnungen) {
-      const xs = w.raeume.flatMap(r => r.teile.flatMap(t => [t.x0, t.x1]));
-      const x0 = Math.min(...xs), x1 = Math.max(...xs);
-      const rein = (f: Flaeche) => ohne(gemeinsam(f, grund), fuss);
-      const garten = rein(rechteck(P, x0, T, x1, T + tiefeGarten));
-      const sitzplatz = rein(rechteck(P, x0, T, x1, T + AUSSEN.sitzplatz));
-      gaerten.push({ nr: w.nr, haus: h.name, garten, sitzplatz, m2: flaecheMass(garten), sitzplatzM2: flaecheMass(sitzplatz) });
+    // Gärten: an den Erdgeschosswohnungen, am Hang an den Wohnungen im Sockel (talseitig, nur dort über dem
+    // Erdreich). Je Wohnung vor der sonnigsten ihrer Fassaden mit Wohnräumen, die nicht an der Strasse liegt (PWG S. 35);
+    // der Sitzplatz vor dem Wohnen/Essen, wo es an dieser Fassade liegt.
+    const sockelG = h.koerper.sockel && h.koerper.grundriss === 'hang' ? h.grundrisse.find(g => g.geschoss.art === 'unter' && g.wohnungen.length) : undefined;
+    const gg = sockelG ?? eg;
+    const L = h.koerper.laenge;
+    const vorplaetze = eingaenge.filter(e => e.haus.startsWith(h.name)).map(e => e.vorplatz);
+    const liste: NonNullable<typeof gg.garten> = [];
+    for (const w of gg.wohnungen) {
+      const wohn = w.raeume.filter(r => r.art === 'wohnen' || r.art === 'zimmer');
+      // Am Hang liegt die Bergseite (hinten) höher als der Boden: dort kein Garten.
+      const seiten = sockelG ? ['vorn' as Seite] : [...new Set(wohn.flatMap(r => r.fassaden))].filter(sd => h.koerper.grundriss !== 'hang' || sd !== 'hinten');
+      const wert = (sd: Seite) => (ort ? sonnenAnteil(winkelVon(h, sd), ort) : sd === 'vorn' ? 1 : 0);
+      const ruhig = seiten.filter(sd => !zurStrasse(winkelVon(h, sd), ort));
+      const wahl = (ruhig.length ? ruhig : seiten).reduce<Seite | null>((a, sd) => (a == null || wert(sd) > wert(a) + 1e-9 ? sd : a), null) ?? 'vorn';
+      const quer = wahl === 'vorn' || wahl === 'hinten';
+      const an = (r: { teile: Rechteck[] }) => r.teile.filter(t => (wahl === 'vorn' ? Math.abs(t.y1 - gg.band.y1) < 0.01 : wahl === 'hinten' ? Math.abs(t.y0 - gg.band.y0) < 0.01 : wahl === 'ende' ? Math.abs(t.x1 - gg.band.x1) < 0.01 : Math.abs(t.x0 - gg.band.x0) < 0.01));
+      const spanne = (ts: Rechteck[]) => (ts.length ? [Math.min(...ts.map(t => (quer ? t.x0 : t.y0))), Math.max(...ts.map(t => (quer ? t.x1 : t.y1)))] : null);
+      const ganz = spanne(w.raeume.flatMap(an)) ?? spanne(w.raeume.flatMap(r => r.teile))!;
+      // Der Sitzplatz liegt vor Wohnen/Essen und der Loggia, wo sie an dieser Fassade liegen.
+      const wohnen = w.raeume.filter(r => r.art === 'wohnen' || r.art === 'loggia');
+      const sitz = spanne(wohnen.flatMap(an)) ?? ganz;
+      const rein = (f: Flaeche) => ohne(gemeinsam(f, grund), fuss, ...vorplaetze);
+      const flaeche = (r: Rechteck) => rechteck(P, r.x0, r.y0, r.x1, r.y1);
+      const gR = vor(wahl, ganz[0], ganz[1], tiefeGarten, L, T), sR = vor(wahl, sitz[0], sitz[1], AUSSEN.sitzplatz, L, T);
+      const garten = rein(flaeche(gR)), sitzplatz = rein(flaeche(sR));
+      gaerten.push({ nr: w.nr, haus: h.name, garten, sitzplatz, m2: flaecheMass(garten), sitzplatzM2: flaecheMass(sitzplatz), seite: wahl, sonne: ort ? wert(wahl) : null, sockel: !!sockelG });
+      liste.push({ nr: w.nr, seite: wahl, sitzplatz: sR });
     }
+    gg.garten = liste;
   }
 
   const gartenM2 = gaerten.reduce((s, g) => s + g.m2, 0);
@@ -154,8 +194,15 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
     const klein = gaerten.filter(g => g.sitzplatzM2 < 6 - 1e-6);
     befunde.push({
       regel: 'Gärten im Erdgeschoss', hart: false, ok: !klein.length,
-      ist: `${gaerten.length} ${gaerten.length === 1 ? 'Wohnung' : 'Wohnungen'} mit Sitzplatz ${de(AUSSEN.sitzplatz, 2)} m tief und Garten bis ${de(tiefeGarten, 1)} m vor der Wohnseite, zusammen ${de(gartenM2)} m²${klein.length ? `; zu klein: ${klein.map(g => g.nr).join(', ')}` : ''}`,
+      ist: `${gaerten.length} ${gaerten.length === 1 ? 'Wohnung' : 'Wohnungen'}${gaerten.some(g => g.sockel) ? ' im Sockel' : ''} mit Sitzplatz ${de(AUSSEN.sitzplatz, 2)} m tief und Garten bis ${de(tiefeGarten, 1)} m, zusammen ${de(gartenM2)} m²${klein.length ? `; zu klein: ${klein.map(g => g.nr).join(', ')}` : ''}`,
       soll: 'Sitzplatz ≥ 6 m², Garten zur Wohnseite', quelle: AUSSEN_QUELLE.garten,
+    });
+    const schattig = gaerten.filter(g => g.sonne != null && g.sonne < 0.5 - 1e-9);
+    befunde.push({
+      regel: gaerten.some(g => g.sockel) ? 'Gartenwohnungen im Sockel talseitig' : 'Gärten auf der Sonnenseite', hart: false, ok: !schattig.length,
+      ist: gaerten.map(g => `${g.nr} nach ${himmelsrichtung(winkelVon(haeuser.find(h => h.name === g.haus)!, g.seite))}${g.sonne != null ? ` (${de(g.sonne * 100)} %)` : ''}`).join(', ') + (schattig.length ? `; weniger als die Hälfte der Sonnenstunden: ${schattig.map(g => g.nr).join(', ')}` : ''),
+      soll: gaerten.some(g => g.sockel) ? 'Garten vor der Talseite, dort liegt der Sockel frei; mindestens die Hälfte der Sonnenstunden am 20. März' : 'vor der sonnigsten Fassade mit Wohnräumen, nicht an der Strasse; mindestens die Hälfte der Sonnenstunden am 20. März',
+      quelle: gaerten.some(g => g.sockel) ? AUSSEN_QUELLE.hang : AUSSEN_QUELLE.sonne,
     });
   }
   befunde.push(soll != null

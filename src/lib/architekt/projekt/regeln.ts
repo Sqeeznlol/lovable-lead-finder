@@ -34,7 +34,7 @@ export function fensterSetzen(r: Raum, band: Rechteck, loggien: Rechteck[], nord
   const auchSonne = !!nord && (kanten.some(k => !nord(k)) || loggien.length > 0);
   const wohn = r.art === 'wohnen' || r.art === 'zimmer';
   const nass = r.art === 'bad' || r.art === 'dusche';
-  const setzen = (a: [number, number], b: [number, number], seite: Seite | 'loggia') => {
+  const setzen = (a: [number, number], b: [number, number], seite: Seite | 'loggia', zu?: Seite, blick?: Seite) => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (seite !== 'loggia') seiten.add(seite);
     let w = 0, h: number = MASSE.fensterHoehe;
@@ -45,7 +45,7 @@ export function fensterSetzen(r: Raum, band: Rechteck, loggien: Rechteck[], nord
     if (w < 0.6) return;
     const m = 0.5, t = w / len / 2;
     const p = (f: number): [number, number] => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-    fenster.push({ a: p(m - t), b: p(m + t), seite, flaeche: w * h });
+    fenster.push({ a: p(m - t), b: p(m + t), seite, flaeche: w * h, ...(zu ? { zu, blick } : {}) });
   };
   for (const t of r.teile) {
     if (Math.abs(t.y0 - band.y0) < EPS) setzen([t.x0, t.y0], [t.x1, t.y0], 'hinten');
@@ -53,14 +53,30 @@ export function fensterSetzen(r: Raum, band: Rechteck, loggien: Rechteck[], nord
     if (Math.abs(t.x0 - band.x0) < EPS) setzen([t.x0, t.y0], [t.x0, t.y1], 'anfang');
     if (Math.abs(t.x1 - band.x1) < EPS) setzen([t.x1, t.y0], [t.x1, t.y1], 'ende');
     for (const l of loggien) {
-      // Die Glaswand zur Loggia: die Kante des Raums an der Rückwand der Loggia.
-      if (Math.abs(t.y1 - l.y0) < MASSE.wandLeicht + EPS && t.x0 < l.x1 - EPS && t.x1 > l.x0 + EPS && t.y1 <= l.y0 + EPS) {
-        setzen([Math.max(t.x0, l.x0), l.y0], [Math.min(t.x1, l.x1), l.y0], 'loggia');
-      }
+      // Die Glaswand zur Loggia: die Kante des Raums an einer inneren Wand der Loggia (vorn, hinten oder über Eck an
+      // der Seite), je gegenüber einer offenen Seite. `blick`: die Fassade, zu der die Loggia offen ist, die längste zuerst.
+      const offen = loggiaOffen(l, band);
+      const blick = offen[0] ?? 'vorn';
+      const WL = MASSE.wandLeicht + EPS;
+      const quer = t.x0 < l.x1 - EPS && t.x1 > l.x0 + EPS, laengs = t.y0 < l.y1 - EPS && t.y1 > l.y0 + EPS;
+      if (offen.includes('vorn') && quer && l.y0 - t.y1 >= -EPS && l.y0 - t.y1 < WL) setzen([Math.max(t.x0, l.x0), l.y0], [Math.min(t.x1, l.x1), l.y0], 'loggia', 'vorn', blick);
+      if (offen.includes('hinten') && quer && t.y0 - l.y1 >= -EPS && t.y0 - l.y1 < WL) setzen([Math.max(t.x0, l.x0), l.y1], [Math.min(t.x1, l.x1), l.y1], 'loggia', 'hinten', blick);
+      if (offen.includes('ende') && laengs && l.x0 - t.x1 >= -EPS && l.x0 - t.x1 < WL) setzen([l.x0, Math.max(t.y0, l.y0)], [l.x0, Math.min(t.y1, l.y1)], 'loggia', 'ende', blick);
+      if (offen.includes('anfang') && laengs && t.x0 - l.x1 >= -EPS && t.x0 - l.x1 < WL) setzen([l.x1, Math.max(t.y0, l.y0)], [l.x1, Math.min(t.y1, l.y1)], 'loggia', 'anfang', blick);
     }
   }
   r.fenster = fenster;
   r.fassaden = [...seiten];
+}
+
+/** Zu welchen Fassaden eine Loggia offen ist: die Kanten auf dem Rand des Geschosses, die längste zuerst. */
+export function loggiaOffen(l: Rechteck, band: Rechteck): Seite[] {
+  const aus: [Seite, number][] = [];
+  if (Math.abs(l.y0 - band.y0) < EPS) aus.push(['hinten', l.x1 - l.x0]);
+  if (Math.abs(l.y1 - band.y1) < EPS) aus.push(['vorn', l.x1 - l.x0]);
+  if (Math.abs(l.x0 - band.x0) < EPS) aus.push(['anfang', l.y1 - l.y0]);
+  if (Math.abs(l.x1 - band.x1) < EPS) aus.push(['ende', l.y1 - l.y0]);
+  return aus.sort((a, b) => b[1] - a[1]).map(x => x[0]);
 }
 
 /** Himmelsrichtung eines Winkels (0 = Ost, Bogenmass) als Kürzel. */
@@ -77,7 +93,7 @@ export function nordwaerts(winkel: number): boolean {
 /** Welcher Teil der Fensterfläche eines Raums nach Nordost bis Nordwest geht (0 bis 1); ein Raum ohne Fenster: 0. */
 export function nordAnteil(r: Raum, winkel: (s: Seite) => number): number {
   // Die Loggia liegt an der Wohnseite: ihr Glas schaut wie die Wohnseite.
-  const seite = (f: Fenster): Seite => (f.seite === 'loggia' ? 'vorn' : f.seite);
+  const seite = (f: Fenster): Seite => (f.seite === 'loggia' ? f.blick ?? 'vorn' : f.seite);
   const summe = r.fenster.reduce((s, f) => s + f.flaeche, 0);
   if (!summe) return 0;
   return r.fenster.filter(f => nordwaerts(winkel(seite(f)))).reduce((s, f) => s + f.flaeche, 0) / summe;

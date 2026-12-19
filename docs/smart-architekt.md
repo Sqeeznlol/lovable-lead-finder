@@ -638,3 +638,47 @@ Wohnungen über Eck; Grundriss des Sockels am Hang und ein echter steiler
 Prüffall; Sitzplätze je Wohnung abgegrenzt und Spielfläche verortet; Setzung
 nach Vorplatz und Gartentiefe; Bodenhöhe und 3D-Höhe der Nachbarn im Schatten;
 Wohnungsmix bei über 14 m Tiefe.
+
+### Jury zu 65998cc (19. Dezember): der Grundriss folgt dem Ort
+
+Die Jury: «Lage und Grundriss sind dieselben Blöcke wie vorher, nur mit
+Pfeilen daneben». Seither bestimmt der Ort den Grundrisstyp
+(`grundrissAmOrt` in `projekt/ort.ts`, am Baukörper `grundriss`), je Punkt
+ein Test in `projekt/__tests__/ort-grundriss.test.ts`:
+
+  * Eingang: das Treppenhaus liegt immer an der Rückseite, und die Rückseite
+    ist die Zugangsseite, wo eine Strasse an einer Längsseite liegt. Jedes
+    Treppenhaus hat seinen eigenen Eingang. An keinem Prüffall führt der Weg
+    mehr um das Haus (Lindengartenstrasse 6: 18 statt 22.5 m).
+  * Typen: `durchgesteckt` (Strasse gegenüber der Sonne: Nebenraumschicht an
+    der Strasse), `abgewandt` (bisherige Regel, Neubrunnenstrasse),
+    `ueberEck` (Sonne und Strasse auf derselben Seite, die andere schaut nach
+    Norden: Lindengarten), `hang` (Sockel: Wohnseite ins Tal), `sonne`.
+    Über Eck (`eck` in `raeume.ts`): Treppenhaus, Bad, Reduit und
+    Küchenzeile (1.80 m: 0.60 Korpus und 1.20 Bedienfläche, WBS 2015) an der
+    Strasse, Zimmer an der ruhigen Seite, Wohnen/Essen an der sonnigeren
+    Stirnseite; beim Einspänner kommt das Treppenhaus dafür an die andere
+    Stirnseite. Ein Zimmer weniger als das gewohnte Muster gilt, wenn dieses
+    Zimmer an die Strasse legt und höchstens 15 % HNF verloren gehen
+    (Annahme); es steht unter «offen». Lindengarten: 3.5 statt 4.5 Zimmer,
+    alle Zimmer zur ruhigen Seite, Wohnen mit 70 % der Sonnenstunden.
+  * Loggia 2.00 m (HFA), am Wohnen, über Eck zu zwei Seiten möglich (`offen`
+    am Raum, Glas `zu`/`blick` am Fenster); gewählt wird die Ecke mit mehr
+    Sonne, an der Strasse halb gewertet und mit Abzug (Annahme). Befund
+    «Loggia am Wohnen, zur Sonne und Ruhe».
+  * Gärten: je EG-Wohnung vor der sonnigsten Fassade mit Wohnräumen, die
+    nicht an der Strasse liegt (PWG S. 35); Sitzplatz vor Wohnen und Loggia.
+    Der Grundriss zeichnet sie an dieser Seite (`garten` am Geschoss).
+  * Hang: neuer Prüffall Tägernhügel 7, Forch (Maur, Parzelle 3860, W1/25,
+    24 % nach Osten, `faelle/maur-taegernhuegel-7.json`). Im Sockel zählen
+    bergseitig keine Fenster (§ 302 Abs. 2 PBG); Zimmer und Wohnen liegen
+    talseitig, was tiefer als 8 m im Hang liegt, wird Entrée und Keller
+    (`SOCKEL_TIEFE`, Annahme); die Gärten gehören den Sockelwohnungen.
+
+Offen: die Hauptwohnseite für den grossen Grundabstand bleibt die
+Sonnenseite des Volumens; wendet der Grundriss die Wohnseite (über Eck, am
+Hang), sagt die Setzung «mit der Gemeinde klären». Sonne am Sockel des
+Prüffalls nur 39 % (Osthang, roter Befund). Terrain vor dem Sockel ist nicht
+modelliert (Abgrabung für die Gärten). Eckwohnungen in Häusern mit mehreren
+Treppenhäusern nur an den Stirnseiten; mittlere bleiben bei der
+Nebenraumschicht.

@@ -49,17 +49,24 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
     return () => ro.disconnect();
   }, []);
 
-  const L = haus.koerper.laenge, T = haus.koerper.tiefe;
+  const L0 = haus.koerper.laenge, T = haus.koerper.tiefe;
   const quer = b >= QUER_AB;
-  // Vor der Wohnseite liegt im Erdgeschoss der Sitzplatz (2.00 m): so viel Platz braucht das Bild dort mehr.
-  const vornX = sitzplaetze ? 2.4 : 0, TB = T + vornX;
+  // Sitzplätze der Gartenwohnungen (2.00 m) liegen vor der Fassade, die aussen.ts gewählt hat (Sonnenseite, am Hang
+  // talseitig): so viel Platz braucht das Bild dort mehr. Ohne Angabe vor der Wohnseite, wie bisher.
+  const sitze = sitzplaetze ? (geschoss.garten ?? geschoss.wohnungen.map(w => {
+    const xs = w.raeume.flatMap(r => r.teile.flatMap(t => [t.x0, t.x1]));
+    return { nr: w.nr, seite: 'vorn' as const, sitzplatz: { x0: Math.min(...xs), y0: T, x1: Math.max(...xs), y1: T + 2 } };
+  })) : [];
+  const gx0 = Math.min(0, ...sitze.map(g => g.sitzplatz.x0 - 0.4)), gx1 = Math.max(L0, ...sitze.map(g => g.sitzplatz.x1 + 0.4));
+  const gy0 = Math.min(0, ...sitze.map(g => g.sitzplatz.y0 - 0.4)), gy1 = Math.max(T, ...sitze.map(g => g.sitzplatz.y1 + 0.4));
+  const L = gx1 - gx0, TB = gy1 - gy0;
   // Massstab: das Haus füllt die Breite; hochkant ist die Tiefe die Breite.
   // Höchstens 40 Bildpunkte je Meter: ein kleines Haus wird auf dem breiten Schirm nicht zum Poster.
   const k = Math.min(40, quer ? (b - RAND.l - RAND.r) / L : (b - RAND.l - RAND.r) / TB);
   const breiteBild = Math.min(b, (quer ? L : TB) * k + RAND.l + RAND.r);
   const hoeheBild = (quer ? TB : L) * k + RAND.o + RAND.u;
   /** Achssystem → Bild. Quer: x nach rechts, y (zur Wohnseite) nach unten. Hochkant um 90° gedreht: Wohnseite links. */
-  const P = useMemo(() => (p: Punkt): Punkt => (quer ? [RAND.l + p[0] * k, RAND.o + p[1] * k] : [RAND.l + (TB - p[1]) * k, RAND.o + p[0] * k]), [quer, k, TB]);
+  const P = useMemo(() => (p: Punkt): Punkt => (quer ? [RAND.l + (p[0] - gx0) * k, RAND.o + (p[1] - gy0) * k] : [RAND.l + (gy1 - p[1]) * k, RAND.o + (p[0] - gx0) * k]), [quer, k, gx0, gy0, gy1]);
   const pfad = (ringe: Punkt[][]) => ringe.map(r => `M${r.map(p => P(p).map(r2).join(',')).join('L')}Z`).join('');
   const flaechePfad = (f: Flaeche) => pfad(f.flatMap(v => v));
   const rechteckPfad = (r: Rechteck) => pfad([[[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]]]);
@@ -92,12 +99,10 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
         {sitzplaetze && (
           // Sitzplätze der Erdgeschosswohnungen vor der Wohnseite, so breit wie die Wohnung, 2.00 m tief (aussen.ts).
           <g data-teil="sitzplatz">
-            {geschoss.wohnungen.map(w => {
-              const xs = w.raeume.flatMap(r => r.teile.flatMap(t => [t.x0, t.x1]));
-              const r: Rechteck = { x0: Math.min(...xs), y0: T, x1: Math.max(...xs), y1: T + 2 };
-              const m = P([(r.x0 + r.x1) / 2, T + 1.2]);
+            {sitze.map(({ nr, sitzplatz: r }) => {
+              const m = P([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2 + 0.2]);
               return (
-                <g key={w.nr}>
+                <g key={nr}>
                   <path d={rechteckPfad(r)} fill="rgb(36 161 90 / 0.18)" className="stroke-foreground/40" strokeWidth={0.75} strokeDasharray="3 2" />
                   {/* Am Rand des Bildes nie abgeschnitten (Jury 19. Dezember: «Sitzplat»): die Mitte bleibt eine halbe Wortbreite innen. */}
                   <text x={r2(Math.min(breiteBild - 26, Math.max(26, m[0])))} y={r2(m[1])} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>Sitzplatz</text>
@@ -121,14 +126,16 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
         <path data-teil="aussenwand" d={pfad(aussenwand)} className="fill-foreground" fillRule="evenodd" />
         {/* Loggien: offen zur Fassade, mit Brüstung. */}
         {loggien.map((l, i) => {
+          // Offen zu jeder Fassade, an der sie liegt (über Eck zu zweien): dort reicht sie durch die Aussenwand, mit Brüstung.
           const t = l.teile[0];
-          const offen: Rechteck = { ...t, y1: t.y1 + 0.4 };
-          const a = P([t.x0, t.y1 + 0.4]), bb = P([t.x1, t.y1 + 0.4]);
+          const sd = l.offen ?? ['vorn'];
+          const offen: Rechteck = { x0: t.x0 - (sd.includes('anfang') ? 0.4 : 0), y0: t.y0 - (sd.includes('hinten') ? 0.4 : 0), x1: t.x1 + (sd.includes('ende') ? 0.4 : 0), y1: t.y1 + (sd.includes('vorn') ? 0.4 : 0) };
+          const kanten: [Punkt, Punkt][] = sd.map(x => (x === 'vorn' ? [[offen.x0, offen.y1], [offen.x1, offen.y1]] : x === 'hinten' ? [[offen.x0, offen.y0], [offen.x1, offen.y0]] : x === 'ende' ? [[offen.x1, offen.y0], [offen.x1, offen.y1]] : [[offen.x0, offen.y0], [offen.x0, offen.y1]]));
           return (
             <g key={i} data-teil="loggia">
               <path d={rechteckPfad(offen)} fill="hsl(var(--card))" />
               <path d={rechteckPfad(offen)} fill={`url(#${id}-schraffur)`} />
-              <line x1={r2(a[0])} y1={r2(a[1])} x2={r2(bb[0])} y2={r2(bb[1])} className="stroke-foreground" strokeWidth={1.25} />
+              {kanten.map(([p, q], j) => { const a = P(p), bb = P(q); return <line key={j} x1={r2(a[0])} y1={r2(a[1])} x2={r2(bb[0])} y2={r2(bb[1])} className="stroke-foreground" strokeWidth={1.25} />; })}
             </g>
           );
         })}
@@ -178,11 +185,11 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
           })}
         </g>
         {/* Massketten: Länge und Tiefe aussen, die tragenden Achsen. */}
-        <Massketten haus={haus} P={P} k={k} />
+        <Massketten haus={haus} P={P} k={k} weg={{ hinten: -gy0, anfang: -gx0 }} />
         {/* Achsen nummeriert, wie im Werkplan: Kreis mit Ziffer über der Masskette. */}
         <g data-teil="achsen" className="stroke-foreground" strokeWidth={0.6}>
           {haus.achsen.map((x, i) => {
-            const q = P([x, -44 / k]);
+            const q = P([x, -44 / k + gy0]);
             return (
               <g key={i}>
                 <circle cx={r2(q[0])} cy={r2(q[1])} r={7} fill="hsl(var(--card))" />
@@ -250,11 +257,12 @@ function Stempel({ r, P }: { r: Raum; P: (p: Punkt) => Punkt }) {
   );
 }
 
-function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string }; P: (p: Punkt) => Punkt }) {
+function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string }; P: (p: Punkt) => Punkt }) {
   // Die Leibung reicht durch die ganze Wand: aussen 0.40 m, zur Loggia 0.12 m. Nach aussen liegt die Wand auf der
   // Seite weg vom Raum; das zeigt die Seite des Fensters.
   const d = f.seite === 'loggia' ? 0.12 : 0.4;
-  const n: Punkt = f.seite === 'hinten' ? [0, -d] : f.seite === 'vorn' ? [0, d] : f.seite === 'anfang' ? [-d, 0] : f.seite === 'ende' ? [d, 0] : [0, d];
+  const s = f.seite === 'loggia' ? f.zu ?? 'vorn' : f.seite;
+  const n: Punkt = s === 'hinten' ? [0, -d] : s === 'vorn' ? [0, d] : s === 'anfang' ? [-d, 0] : s === 'ende' ? [d, 0] : [0, d];
   const ecken: Punkt[] = [f.a, f.b, [f.b[0] + n[0], f.b[1] + n[1]], [f.a[0] + n[0], f.a[1] + n[1]]];
   const bild = ecken.map(P);
   const glas = (t: number) => { const p = P([f.a[0] + n[0] * t, f.a[1] + n[1] * t]), q = P([f.b[0] + n[0] * t, f.b[1] + n[1] * t]); return `M${r2(p[0])},${r2(p[1])}L${r2(q[0])},${r2(q[1])}`; };
@@ -293,11 +301,12 @@ function Tuere({ t, P }: { t: Tuer; P: (p: Punkt) => Punkt }) {
   );
 }
 
-function Massketten({ haus, P, k }: { haus: Haus; P: (p: Punkt) => Punkt; k: number }) {
+/** `weg`: so viele Meter liegt ein Sitzplatz vor der Rückseite und der Stirnseite am Anfang; die Ketten rücken darüber hinaus. */
+function Massketten({ haus, P, k, weg }: { haus: Haus; P: (p: Punkt) => Punkt; k: number; weg: { hinten: number; anfang: number } }) {
   const L = haus.koerper.laenge, T = haus.koerper.tiefe;
   const kette = (punkte: number[], entlangX: boolean, abstandPx: number, key: string) => {
     // Entlang der Länge vor der Rückseite, entlang der Tiefe vor der Stirnseite am Anfang; Abstand in Bildpunkten.
-    const d = abstandPx / k;
+    const d = abstandPx / k + (entlangX ? weg.hinten : weg.anfang);
     const p = (v: number): Punkt => (entlangX ? P([v, -d]) : P([-d, v]));
     const a = p(punkte[0]), z = p(punkte[punkte.length - 1]);
     const senkrecht = Math.abs(z[0] - a[0]) < Math.abs(z[1] - a[1]);

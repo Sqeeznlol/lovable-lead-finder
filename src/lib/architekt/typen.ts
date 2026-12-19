@@ -280,6 +280,8 @@ export interface Baukoerper {
   vorn?: number;
   /** Wo das Gelände unter dem Haus um mindestens eine Geschosshöhe fällt: talseitig liegt ein Geschoss frei (Sockel). */
   sockel?: { fall: number; unterschied: number } | null;
+  /** Wie der Grundriss dem Ort folgt (projekt/ort.ts, `grundrissAmOrt`): durchgesteckt, über Eck, am Hang …. */
+  grundriss?: 'durchgesteckt' | 'abgewandt' | 'ueberEck' | 'hang' | 'sonne';
 }
 
 export interface Annahme { titel: string; wert: string; herkunft: Herkunft }

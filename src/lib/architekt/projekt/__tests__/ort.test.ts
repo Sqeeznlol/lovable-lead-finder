@@ -109,13 +109,16 @@ describe('Ort an den Prüffällen', () => {
     expect(ort.gelaende!.neigung).toBeLessThan(0.02);
     expect(ort.aussicht).toBeNull();
     expect(ort.nachbarhaeuser.length).toBeGreaterThanOrEqual(9);
-    // Die Wohnseite bleibt an der Sonne und damit an der Strasse: die andere Seite schaut nach Norden. Der Befund sagt es.
-    expect(himmelsrichtung(v.koerper[0].vorn!)).toBe('Südwesten');
-    expect(v.setzung!.join(' ')).toContain('Wohnseite an der Strasse nach Südwesten');
-    expect(p.befunde.find(b => b.regel === 'Lärmseite')).toMatchObject({ ok: false });
-    // Der Eingang liegt am Treppenhaus auf der Rückseite: der Weg führt um das Haus zur Strasse.
-    expect(p.aussen!.eingaenge[0].umDasHaus).toBe(true);
-    // Gleich viel wie vor dem Ort: 61.9 % der Ausnützung, 5 Wohnungen.
+    // Sonne und Strasse liegen beide im Südwesten (die andere Seite schaut nach Norden): seit dem 19. Dezember (Jury:
+    // «dieselben Blöcke wie vorher») kommt das Treppenhaus an die Strasse, die Zimmer zur ruhigen Seite im Nordosten,
+    // und Wohnen/Essen geht über Eck an die Stirnseite zur Sonne (grundrissAmOrt «ueberEck»).
+    expect(v.koerper[0].grundriss).toBe('ueberEck');
+    expect(himmelsrichtung(v.koerper[0].vorn!)).toBe('Nordosten');
+    expect(v.setzung!.join(' ')).toContain('Wohnen/Essen über Eck');
+    expect(p.befunde.find(b => b.regel === 'Lärmseite')).toMatchObject({ ok: true });
+    // Der Eingang liegt am Treppenhaus an der Strasse: kein Weg um das Haus.
+    expect(p.aussen!.eingaenge[0].umDasHaus).toBe(false);
+    // Gleich viel Volumen wie vor dem Ort: 61.9 % der Ausnützung, 5 Wohnungen (über Eck je 3.5 statt 4.5 Zimmer).
     expect(v.ziffer.erreicht / v.ziffer.zulaessig).toBeCloseTo(0.619, 3);
     expect(p.wohnungen).toHaveLength(5);
   });

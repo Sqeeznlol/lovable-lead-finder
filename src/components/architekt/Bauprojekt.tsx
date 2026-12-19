@@ -125,7 +125,7 @@ export function Bauprojekt({ projekt, variante, name }: { projekt: ProjektErgebn
           <p className={ETIKETT}>{haus.name} · {geschoss.geschoss.name} · Grundriss</p>
           <p className="text-sm text-muted-foreground">{haus.typText}. Achsen der tragenden Wände {haus.achsen.slice(1).map((x, i) => de(x - haus.achsen[i], 2)).join(' · ')} m.</p>
         </div>
-        <Grundriss haus={haus} geschoss={geschoss} sitzplaetze={geschoss.geschoss.name === 'Erdgeschoss' && !!p.aussen?.gaerten.length} titel={`Grundriss ${geschoss.geschoss.name}, ${haus.name}: ${geschoss.wohnungen.length} Wohnungen`} />
+        <Grundriss haus={haus} geschoss={geschoss} sitzplaetze={!!geschoss.garten?.length} titel={`Grundriss ${geschoss.geschoss.name}, ${haus.name}: ${geschoss.wohnungen.length} Wohnungen`} />
         {geschoss.hinweise.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{geschoss.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
       </div>
 

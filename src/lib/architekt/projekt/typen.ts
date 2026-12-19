@@ -28,8 +28,11 @@ export interface Rechteck { x0: number; y0: number; x1: number; y1: number }
 /** Eine Seite des Hauses: Rückseite, Wohnseite, Stirnseite am Anfang (x = 0) oder am Ende. */
 export type Seite = 'hinten' | 'vorn' | 'anfang' | 'ende';
 
-/** Ein Fenster in der Aussenwand (oder zur Loggia): von a nach b auf der Fassadenlinie. */
-export interface Fenster { a: Punkt; b: Punkt; seite: Seite | 'loggia'; flaeche: number }
+/**
+ * Ein Fenster in der Aussenwand (oder zur Loggia): von a nach b auf der Fassadenlinie. Zur Loggia: `zu` ist die
+ * Richtung vom Raum zur Loggia, `blick` die Fassade, zu der die Loggia offen ist.
+ */
+export interface Fenster { a: Punkt; b: Punkt; seite: Seite | 'loggia'; flaeche: number; zu?: Seite; blick?: Seite }
 
 /**
  * Eine Tür in einer Wand. `achse` ist die Richtung der Wand ('x': waagrecht im Plan), `bei` die Mitte der
@@ -52,6 +55,8 @@ export interface Raum {
   kueche?: number;
   /** Nur Wohnen/Essen/Küche: wo die Küche liegt (Zeile an ihrer Rückwand). */
   kuecheZone?: Rechteck;
+  /** Nur Loggia: zu welchen Fassaden sie offen ist (über Eck zwei). */
+  offen?: Seite[];
 }
 
 export interface Wohnung {
@@ -72,6 +77,8 @@ export interface Wohnung {
   ausrichtung: string[];
   /** Weitester Weg in der Wohnung bis zur Wohnungstür, Luftlinie, Meter (VKF 16-15 Ziff. 2.4.4). */
   fluchtweg: number;
+  /** Grundrissmuster (raeume.ts): `laerm` Nebenraumschicht an der Strasse, `eck` Wohnen über Eck. */
+  muster?: 'korridor' | 'ohne' | 'einbuendig' | 'laerm' | 'eck';
 }
 
 export interface Kern {
@@ -120,6 +127,8 @@ export interface Grundriss {
   tueren: Tuer[];
   /** Was dieses Geschoss nicht unterbringt, je ein Satz. */
   hinweise: string[];
+  /** Sitzplätze der Gartenwohnungen dieses Geschosses (aussen.ts), im Achssystem, mit der Seite, vor der sie liegen. */
+  garten?: { nr: string; seite: Seite; sitzplatz: Rechteck }[];
 }
 
 export type Gebaeudetyp = 'zweispaenner' | 'einspaenner';

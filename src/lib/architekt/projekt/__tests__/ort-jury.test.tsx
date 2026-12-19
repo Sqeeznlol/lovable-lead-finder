@@ -19,11 +19,11 @@ const real = (name: Parameters<typeof fall>[0]) => {
 };
 
 describe('Jury zu 51fe119', () => {
-  it('1. Lindengarten: ein Eingang, zu dem man um das Haus geht, ist rot, nicht «gut»', () => {
+  it('1. Lindengarten: der Eingang liegt seit dem 19. Dezember an der Strasse (vorher um das Haus, rot)', () => {
     const { p } = real('lindengarten');
-    expect(p.aussen!.eingaenge[0].umDasHaus).toBe(true);
+    expect(p.aussen!.eingaenge[0].umDasHaus).toBe(false);
     const b = p.befunde.find(x => x.regel === 'Hauseingang mit Vorplatz')!;
-    expect(b.ok).toBe(false);
+    expect(b.ok).toBe(true);
     expect(b.soll).toContain('Zugangsseite');
   });
 

@@ -698,6 +698,12 @@ seit dem 15. November der Typ der Machbarkeit.
     über 10 % weniger Fläche bringt; sonst stehen Zimmer an der Strasse, ein
     Eingang um das Haus und weggedrehte Sonne als rote Befunde da, nie als
     «gut» (`ort-jury.test.tsx`).
+  * Der Grundriss folgt dem Ort (19. Dezember, Jury: «dieselben Blöcke wie
+    vorher, nur mit Pfeilen daneben»): Treppenhaus und Eingang an der Strasse,
+    über Eck, wo Sonne und Strasse auf derselben Seite liegen (Lindengarten),
+    Loggia am Wohnen zur Sonne und Ruhe, Gärten vor der sonnigsten Fassade,
+    am Hang Sockel mit Wohnräumen nur talseitig (Prüffall Tägernhügel 7,
+    Maur). `grundrissAmOrt` in `projekt/ort.ts`, `ort-grundriss.test.ts`.
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.

@@ -40,14 +40,15 @@ export function wohnungsKosten(p: WohnungsPlan | { grund: string }): number {
 }
 
 /** Die Muster, die für diese Länge in Frage kommen: Zweispänner mit 1 bis 6 Kernen, dann der Einspänner. */
-function muster(kerneMin: number, kb: number): Teil[][] {
+function muster(kerneMin: number, kb: number, spiegeln: boolean): Teil[][] {
   const aus: Teil[][] = [];
   for (let nk = Math.max(1, kerneMin); nk <= 6; nk++) {
     const t: Teil[] = [];
     for (let i = 0; i < nk; i++) t.push({ art: 'wohnung', vorKern: kb, s: -1 }, { art: 'kern' }, { art: 'wohnung', vorKern: 0, s: 1 });
     aus.push(t);
   }
-  if (kerneMin <= 1) aus.push([{ art: 'kern' }, { art: 'wohnung', vorKern: kb, s: 1 }]);
+  // Der Einspänner gespiegelt: das Treppenhaus am Ende, die Wohnung läuft zum Anfang (über Eck zur sonnigeren Stirnseite).
+  if (kerneMin <= 1) aus.push(spiegeln ? [{ art: 'wohnung', vorKern: kb, s: -1 }, { art: 'kern' }] : [{ art: 'kern' }, { art: 'wohnung', vorKern: kb, s: 1 }]);
   return aus;
 }
 
@@ -55,7 +56,7 @@ function muster(kerneMin: number, kb: number): Teil[][] {
  * Die beste Belegung für ein Geschoss von `x0` bis `x1` (innen). `lage` ist das Regelgeschoss, an dem geplant
  * wird. `kerneMin`: so viele Treppenhäuser mindestens (VKF, 900 m²).
  */
-export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE): Belegung | null {
+export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false): Belegung | null {
   const Li = x1 - x0;
   const merk = new Map<string, number>();
   const kosten = (B: number, vk: number) => {
@@ -69,7 +70,7 @@ export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: nu
   };
   const MIN = 3.0, MAX = 14.0;
   let beste: Belegung | null = null;
-  for (const t of muster(kerneMin, kb)) {
+  for (const t of muster(kerneMin, kb, spiegeln)) {
     const nk = t.filter(x => x.art === 'kern').length;
     const wohnungen = t.filter((x): x is Extract<Teil, { art: 'wohnung' }> => x.art === 'wohnung');
     const R = Li - nk * kb - (t.length - 1) * WT;
@@ -102,7 +103,7 @@ export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: nu
       x += breite + WT;
       return r;
     });
-    beste = { muster: t[0].art === 'kern' ? 'einspaenner' : 'zweispaenner', kerne: nk, teile, kosten: total };
+    beste = { muster: nk === 1 && t.length === 2 ? 'einspaenner' : 'zweispaenner', kerne: nk, teile, kosten: total };
   }
   return beste;
 }

@@ -192,8 +192,10 @@ describe('Flächen und Geometrie (Schritt 3 und 4)', () => {
         const lagen = h.grundrisse.map(g => JSON.stringify(g.kerne.map(c => c.rahmen)));
         expect(new Set(lagen).size).toBe(1);
         const anzahl = h.grundrisse.reduce((s, g) => s + g.wohnungen.length, 0);
-        // Lift ab fünf Wohnungen (§ 239b PBG), darunter keiner.
-        for (const g of h.grundrisse) { expect(g.kerne.every(c => (anzahl >= 5 ? (c.lift?.m2 ?? 0) > 3 : c.lift === null)), `${name} ${anzahl} Wohnungen`).toBe(true); for (const w of g.wohnungen) expect(w.fluchtweg).toBeLessThanOrEqual(35); }
+        // Lift ab fünf Wohnungen (§ 239b PBG). Darunter keiner, ausser das Haus hätte ohne Lift fünf und mehr
+        // (Tägernhügel 7 maximal: ohne Lift sechs Wohnungen als Zweispänner, mit Lift drei als Einspänner).
+        const ohneLiftWaeren = h.typText.startsWith('Einspänner') && h.grundrisse.every(g => g.kerne.every(c => c.lift));
+        for (const g of h.grundrisse) { expect(g.kerne.every(c => (anzahl >= 5 ? (c.lift?.m2 ?? 0) > 3 : c.lift === null || ohneLiftWaeren)), `${name} ${anzahl} Wohnungen`).toBe(true); for (const w of g.wohnungen) expect(w.fluchtweg).toBeLessThanOrEqual(35); }
       }
     }
   });

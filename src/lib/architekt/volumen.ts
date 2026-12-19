@@ -36,7 +36,7 @@ import {
   type Punkt, type Rechteck,
 } from '@/lib/architekt/geometrie';
 import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, Variante } from '@/lib/architekt/typen';
-import { besonnung, hangUnterHaus, himmelsrichtung, ortsanalyse, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
+import { besonnung, grundrissAmOrt, hangUnterHaus, himmelsrichtung, ortsanalyse, winkelZwischen, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
 
 export interface VolumenAnnahmen {
   /** Höhe eines Geschosses von Boden zu Boden, Meter. */
@@ -334,7 +334,9 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       const hang = hangUnterHaus(ort.gelaende, h.ring);
       const sockel = hang && hang.unterschied >= gh - 1e-9 ? hang : null;
       if (sockel) for (const g of geschosse) if (g.art === 'unter') g.name = 'Sockelgeschoss mit Gartenwohnungen';
-      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe, kote: ecken.length ? ecken.reduce((s, x) => s + x, 0) / ecken.length : null, geschosse, vorn: wohnseite(h.richtung), sockel };
+      // Die Wohnseite des Grundrisses folgt dem Ort (Zugang, Sonne, Lärm, Hang); gesetzt wird das Volumen wie bisher.
+      const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, sockel ? sockel.fall : null);
+      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe, kote: ecken.length ? ecken.reduce((s, x) => s + x, 0) / ecken.length : null, geschosse, vorn: gr.vorn, sockel, grundriss: gr.typ };
     });
     const alle = koerper.flatMap(k => k.geschosse);
     const summe = (f: (g: Geschoss) => number, nur?: Geschoss['art']) => alle.filter(g => !nur || g.art === nur).reduce((s, g) => s + f(g), 0);
@@ -408,7 +410,9 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const w = plan.wahl[i];
     const name = haeuser.length > 1 ? `Haus ${'ABCDE'[i]}` : 'Das Haus';
     const ws = wohnseiteAmOrt(hauptseiteFuer(h.richtung), ort);
-    setzung.push(`${name}: ${ws.grund ?? `Wohnseite nach ${himmelsrichtung(ws.vorn)}`}; dort am 20. März ${de(w.sonne * 100)} % der Sonnenstunden${ort.nachbarhaeuser.length ? ` (ohne die Nachbarhäuser ${de(w.ohne * 100)} %)` : ''}.`);
+    const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, koerper[i]?.sockel ? koerper[i].sockel!.fall : null);
+    setzung.push(`${name}: ${gr.grund}.`);
+    setzung.push(`${name}: Hauptwohnseite für den Grundabstand nach ${himmelsrichtung(ws.vorn)}${winkelZwischen(ws.vorn, gr.vorn) > 0.1 ? ` (der Grundriss wendet die Wohnseite nach ${himmelsrichtung(gr.vorn)}: welche Seite als Hauptwohnseite gilt, mit der Gemeinde klären)` : ''}; dort am 20. März ${de(w.sonne * 100)} % der Sonnenstunden${ort.nachbarhaeuser.length ? ` (ohne die Nachbarhäuser ${de(w.ohne * 100)} %)` : ''}.`);
     if (w.sonneBest > w.sonne + 0.05) setzung.push(`${name}: eine Lage mit ${de(w.sonneBest * 100)} statt ${de(w.sonne * 100)} % der Sonnenstunden auf der Wohnseite brächte ${de(w.verlust)} ${az ? 'm²' : 'm³'} weniger; gewählt ist die Ausnützung.`);
   });
   return {
