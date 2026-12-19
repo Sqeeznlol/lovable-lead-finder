@@ -30,7 +30,11 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei' };
 
-export function Grundriss({ haus, geschoss, titel }: { haus: Haus; geschoss: GrundrissDaten; titel: string }) {
+export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
+  haus: Haus; geschoss: GrundrissDaten; titel: string;
+  /** Im Erdgeschoss: Sitzplätze vor der Wohnseite und der Hauseingang am Treppenhaus (projekt/aussen.ts). */
+  sitzplaetze?: boolean;
+}) {
   const id = useId().replace(/:/g, '');
   const huelle = useRef<HTMLDivElement>(null);
   const [b, setB] = useState(340);
@@ -47,13 +51,15 @@ export function Grundriss({ haus, geschoss, titel }: { haus: Haus; geschoss: Gru
 
   const L = haus.koerper.laenge, T = haus.koerper.tiefe;
   const quer = b >= QUER_AB;
+  // Vor der Wohnseite liegt im Erdgeschoss der Sitzplatz (2.00 m): so viel Platz braucht das Bild dort mehr.
+  const vornX = sitzplaetze ? 2.4 : 0, TB = T + vornX;
   // Massstab: das Haus füllt die Breite; hochkant ist die Tiefe die Breite.
   // Höchstens 40 Bildpunkte je Meter: ein kleines Haus wird auf dem breiten Schirm nicht zum Poster.
-  const k = Math.min(40, quer ? (b - RAND.l - RAND.r) / L : (b - RAND.l - RAND.r) / T);
-  const breiteBild = Math.min(b, (quer ? L : T) * k + RAND.l + RAND.r);
-  const hoeheBild = (quer ? T : L) * k + RAND.o + RAND.u;
+  const k = Math.min(40, quer ? (b - RAND.l - RAND.r) / L : (b - RAND.l - RAND.r) / TB);
+  const breiteBild = Math.min(b, (quer ? L : TB) * k + RAND.l + RAND.r);
+  const hoeheBild = (quer ? TB : L) * k + RAND.o + RAND.u;
   /** Achssystem → Bild. Quer: x nach rechts, y (zur Wohnseite) nach unten. Hochkant um 90° gedreht: Wohnseite links. */
-  const P = useMemo(() => (p: Punkt): Punkt => (quer ? [RAND.l + p[0] * k, RAND.o + p[1] * k] : [RAND.l + (T - p[1]) * k, RAND.o + p[0] * k]), [quer, k, T]);
+  const P = useMemo(() => (p: Punkt): Punkt => (quer ? [RAND.l + p[0] * k, RAND.o + p[1] * k] : [RAND.l + (TB - p[1]) * k, RAND.o + p[0] * k]), [quer, k, TB]);
   const pfad = (ringe: Punkt[][]) => ringe.map(r => `M${r.map(p => P(p).map(r2).join(',')).join('L')}Z`).join('');
   const flaechePfad = (f: Flaeche) => pfad(f.flatMap(v => v));
   const rechteckPfad = (r: Rechteck) => pfad([[[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]]]);
@@ -83,6 +89,27 @@ export function Grundriss({ haus, geschoss, titel }: { haus: Haus; geschoss: Gru
             <line x1="0" y1="0" x2="0" y2="6" stroke="hsl(var(--foreground) / 0.22)" strokeWidth="1" />
           </pattern>
         </defs>
+        {sitzplaetze && (
+          // Sitzplätze der Erdgeschosswohnungen vor der Wohnseite, so breit wie die Wohnung, 2.00 m tief (aussen.ts).
+          <g data-teil="sitzplatz">
+            {geschoss.wohnungen.map(w => {
+              const xs = w.raeume.flatMap(r => r.teile.flatMap(t => [t.x0, t.x1]));
+              const r: Rechteck = { x0: Math.min(...xs), y0: T, x1: Math.max(...xs), y1: T + 2 };
+              const m = P([(r.x0 + r.x1) / 2, T + 1.2]);
+              return (
+                <g key={w.nr}>
+                  <path d={rechteckPfad(r)} fill="rgb(36 161 90 / 0.18)" className="stroke-foreground/40" strokeWidth={0.75} strokeDasharray="3 2" />
+                  <text x={r2(m[0])} y={r2(m[1])} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>Sitzplatz</text>
+                </g>
+              );
+            })}
+            {geschoss.kerne.slice(0, 1).map((c, i) => {
+              // Der Hauseingang: Pfeil von aussen auf die Rückwand des Treppenhauses.
+              const xm = (c.rahmen.x0 + c.rahmen.x1) / 2, a = P([xm, -1.1]), z = P([xm, -0.1]);
+              return <line key={i} data-teil="eingang" x1={r2(a[0])} y1={r2(a[1])} x2={r2(z[0])} y2={r2(z[1])} className="stroke-foreground" strokeWidth={1.5} markerEnd={`url(#${id}-pfeil)`} />;
+            })}
+          </g>
+        )}
         {/* Räume. */}
         <g data-teil="raeume">
           {raeume.map((r, i) => <path key={i} d={pfad([r.umriss])} fill={fill(r)} />)}

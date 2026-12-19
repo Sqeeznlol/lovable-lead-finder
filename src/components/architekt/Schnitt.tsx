@@ -52,7 +52,7 @@ const SAUM = { paintOrder: 'stroke' as const, stroke: 'hsl(var(--card))', stroke
 const de = (n: number, s = 1) => n.toLocaleString('de-CH', { maximumFractionDigits: s });
 const m2s = (n: number) => n.toFixed(2);
 const kote = (n: number) => (Math.abs(n) < 0.005 ? '±0.00' : `${n > 0 ? '+' : '−'}${Math.abs(n).toFixed(2)}`);
-const KURZ = (g: { art: string; name: string }) => (g.art === 'attika' ? 'Attika' : g.art === 'unter' ? 'UG' : g.name === 'Erdgeschoss' ? 'EG' : g.name.replace('Obergeschoss', 'OG'));
+const KURZ = (g: { art: string; name: string }) => (g.art === 'attika' ? 'Attika' : g.art === 'unter' ? (g.name.startsWith('Sockel') ? 'Sockel' : 'UG') : g.name === 'Erdgeschoss' ? 'EG' : g.name.replace('Obergeschoss', 'OG'));
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const breiteVon = (t: string) => t.length * ZEICHEN;
 
@@ -445,6 +445,14 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
             {hoehe.name} der Zone an jeder Fassade ab dem {recht.fassung === 'alt' ? 'gewachsenen Boden' : 'massgebenden Terrain'} gemessen
             {attika && recht.attikaRuecksprung.wert > 0 ? (recht.attikaRuecksprung.wert >= 1 ? ', dazu das Profil unter 45° für das Attika' : ', dazu die Flucht, um die das Attika zurückversetzt sein muss') : ''}.
             {verlangt.length > 0 && ' Unten der verlangte Grenzabstand.'}
+          </p>
+        )}
+        {koerper[0]?.sockel && (
+          // Am Hang (projekt/ort.ts): talseitig liegt ein Geschoss frei. Gezeichnet ist es, wo die Variante ein Untergeschoss hat.
+          <p className="text-foreground" data-teil="sockel">
+            Am Hang: das Gelände fällt unter dem Haus um {m2s(koerper[0].sockel.unterschied)} m. {koerper[0].geschosse.some(g => g.art === 'unter')
+              ? 'Das Untergeschoss liegt talseitig frei: Sockel mit Gartenwohnungen zur Talseite.'
+              : 'Talseitig liesse sich ein Sockelgeschoss mit Gartenwohnungen freilegen; diese Variante rechnet ohne Untergeschoss.'} Die Zufahrt der Tiefgarage gehört auf die Seite, auf der das Gelände die Rampe kurz macht.
           </p>
         )}
         {(zuHoch.length > 0 || (gelaende && hang >= 0.5)) && (

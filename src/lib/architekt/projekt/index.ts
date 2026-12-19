@@ -15,12 +15,14 @@ import { hauptseiteFuer, VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
 import type { Annahme, Baukoerper, Baurecht, Geschoss, Variante } from '@/lib/architekt/typen';
 import { belegen } from './belegung';
 import { tiefgarage } from './garage';
+import { aussenraum } from './aussen';
+import { himmelsrichtung, zurStrasse } from './ort';
 import { KERN_BREITE, KERN_BREITE_OHNE_LIFT, LIFT_AB_WOHNUNGEN, MASSE, MASSE_QUELLE, MIX_QUELLE, Q, WEK_QUELLE } from './katalog';
 import { kern, kernRaeume } from './kern';
 import { musterFuer, planeWohnung, type Lage } from './raeume';
 import { ring, raum, rechteckM2, umrisseSetzen } from './raum';
 import { befundeWohnung, FENSTER_QUELLE, fensterSetzen, himmel, nordwaerts } from './regeln';
-import type { Bauprojekt, Befund, Flaechen, Grundriss, Haus, Kern, ProjektErgebnis, Raum, Rechteck, Seite, Tuer, Wohnung } from './typen';
+import type { Bauprojekt, Befund, Flaechen, Grundriss, Haus, Kern, ProjektErgebnis, Quelle, Raum, Rechteck, Seite, Tuer, Wohnung } from './typen';
 
 export type { Bauprojekt, ProjektErgebnis } from './typen';
 
@@ -33,8 +35,9 @@ export const kurzName = (g: Pick<Geschoss, 'art' | 'name'>) =>
   g.art === 'attika' ? 'Attika' : g.art === 'unter' ? 'UG' : g.name === 'Erdgeschoss' ? 'EG' : g.name.replace('. Obergeschoss', '.OG');
 
 /** Das Achssystem eines Hauses: Wohnseite, Richtung entlang x, und der Weg ins Landesnetz. */
-export function achsen(k: Pick<Baukoerper, 'mitte' | 'laenge' | 'tiefe' | 'richtung'>) {
-  const vorn = hauptseiteFuer(k.richtung);
+export function achsen(k: Pick<Baukoerper, 'mitte' | 'laenge' | 'tiefe' | 'richtung' | 'vorn'>) {
+  // Die Wohnseite, wie der Ort sie bestimmt hat (projekt/ort.ts); ohne Ort die Längsseite, die mehr nach Süden schaut.
+  const vorn = k.vorn ?? hauptseiteFuer(k.richtung);
   const ex: Punkt = [Math.cos(vorn + Math.PI / 2), Math.sin(vorn + Math.PI / 2)];
   const ey: Punkt = [Math.cos(vorn), Math.sin(vorn)];
   const inLandesnetz = ([x, y]: Punkt): Punkt => [k.mitte[0] + (x - k.laenge / 2) * ex[0] + (y - k.tiefe / 2) * ey[0], k.mitte[1] + (x - k.laenge / 2) * ex[1] + (y - k.tiefe / 2) * ey[1]];
@@ -45,7 +48,7 @@ export function achsen(k: Pick<Baukoerper, 'mitte' | 'laenge' | 'tiefe' | 'richt
 const alsFlaeche = (r: Rechteck): Flaeche => [[ring(r)]];
 
 /** Das Bauprojekt zu einer Variante der Studie. */
-export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'>): ProjektErgebnis {
+export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'> & Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand'>>): ProjektErgebnis {
   const kernzone = !!recht && /kern|zentrum/i.test(`${recht.zone} ${recht.kuerzel}`);
   const haeuser: Haus[] = [];
   const offen: string[] = [];
@@ -183,7 +186,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   const flaechen = flaechenVon(haeuser);
   const mix = [...new Set(wohnungen.map(x => x.zimmer))].sort((a, b) => a - b).map(z => ({ zimmer: z, anzahl: wohnungen.filter(x => x.zimmer === z).length }));
   const garage = tiefgarage(v, haeuser, wohnungen);
-  const befunde = [...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage)];
+  const aussen = aussenraum(v, haeuser, wohnungen, flaechen.HNF, recht);
+  const befunde = [...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage), ...aussen.befunde, ...ortBefunde(v, haeuser)];
   for (const h of haeuser) for (const g of h.grundrisse) offen.push(...g.hinweise.map(s => `${h.name}, ${s}`));
   const annahmen: Annahme[] = [
     { titel: 'Wände', wert: 'leicht 0.12 m, tragend 0.25 m, Treppenhaus 0.20 m, aussen 0.40 m', herkunft: { art: 'annahme', quelle: MASSE_QUELLE.text } },
@@ -193,7 +197,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     { titel: 'Fenster', wert: '2.00 m hoch', herkunft: { art: 'annahme', quelle: FENSTER_QUELLE.text } },
     { titel: 'Loggia', wert: '2.00 m tief, im Haus', herkunft: { art: 'annahme', quelle: 'Annahme: Balkone als Loggia innerhalb des Hauses, bis die Regeln für vorspringende Bauteile gelesen sind' } },
   ];
-  return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, befunde, annahmen, offen };
+  return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, aussen, befunde, annahmen, offen };
 }
 
 /** Flächen nach SIA 416 über alle Geschosse: KF ist, was zwischen den Räumen und in der Aussenwand liegt. */
@@ -255,8 +259,8 @@ function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage
   if (haeuser.some(h => h.grundrisse.some(g => g.geschoss.art === 'unter'))) {
     b.push({ regel: 'Fenster im Untergeschoss über dem Erdreich', hart: false, ok: false, ist: 'nicht geprüft', soll: 'Wohnräume mit Fenstern über dem Erdreich', quelle: Q.fenster });
   }
-  // Der Hauseingang ist nicht geplant: der Kern hat im Erdgeschoss keine Tür nach aussen (Befund der Jury, 18. Dezember).
-  b.push({ regel: 'Hauseingang mit Vorplatz', hart: false, ok: false, ist: 'nicht gezeichnet: Haustür, Velo- und Kinderwagenraum, Briefkästen fehlen', soll: 'Haustür 1.00 m, davor 1.40 × 1.70 m', quelle: Q.vorLift });
+  // Haustür und Vorplatz stehen seit dem Ort (aussen.ts); Velo- und Kinderwagenraum und Briefkästen sind nicht gezeichnet.
+  b.push({ regel: 'Velo- und Kinderwagenraum beim Eingang', hart: false, ok: false, ist: 'nicht gezeichnet, Briefkästen auch nicht', soll: 'neben dem Hauseingang, in Bülach witterungsgeschützt', quelle: { art: 'Gesetz', text: 'BZO Kloten Art. 63, Bülach Ziff. 12.3: Plätze für Kinderwagen und Velos (architekt-wissen)' } });
   const versetzt = nasszellenVersetzt(haeuser);
   b.push({ regel: 'Nasszelle über Nasszelle oder an der Steigzone', hart: false, ok: !versetzt.length, ist: versetzt.length ? `${versetzt.length} versetzt, z. B. ${versetzt.slice(0, 3).join(', ')}` : 'alle über der Nasszelle darunter oder am Treppenhaus', soll: 'Bad und WC über Bad und WC, sonst am Schacht', quelle: Q.steigzone });
   const hnfGf = f.GF ? f.HNF / f.GF : 0, vfGf = f.GF ? f.VF / f.GF : 0;
@@ -265,6 +269,32 @@ function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage
   if (garage) {
     b.push({ regel: 'Abstellräume im Untergeschoss', hart: true, ok: garage.keller.platz >= garage.keller.m2 - 1e-6, ist: `${de(garage.keller.m2)} m² nötig, ${de(garage.keller.platz)} m² Platz`, soll: 'je Wohnung 8 m², bis 2 Zimmer 5 m²', quelle: Q.keller });
     b.push({ regel: 'Parkplätze in der Tiefgarage', hart: false, ok: garage.plaetze >= garage.noetig, ist: `${garage.plaetze} von ${garage.noetig}`, soll: '1 je Wohnung und 10 % Besucher (Annahme)', quelle: { art: 'Annahme', text: 'Annahme: Parkplatzverordnung der Gemeinde nicht eingelesen; Felder nach VSS 40 291' } });
+  }
+  return b;
+}
+
+/**
+ * Was der Ort an den Häusern ändert, als Befund: auf welcher Seite die Strasse liegt und was dort liegt. Die
+ * Wohnungen sind durchgesteckt (Zimmer hinten, Wohnen vorn): an einer Strasse ist darum immer eine Seite laut.
+ */
+function ortBefunde(v: Variante, haeuser: Haus[]): Befund[] {
+  const ort = v.ort;
+  if (!ort) return [];
+  const b: Befund[] = [];
+  const felsenrain: Quelle = { art: 'Praxis', text: 'Jurybericht Felsenrain 2024: Erschliessung, Nasszellen und Nebenräume zur Lärmseite, Schlafzimmer und Aussenraum abgewandt', url: 'https://espazium.s3.eu-central-1.amazonaws.com/files/2024-03/zuerich-felsenrain-jurybericht.pdf' };
+  for (const h of haeuser) {
+    if (ort.laerm == null) continue;
+    const vornLaut = zurStrasse(h.vorn, ort), hintenLaut = zurStrasse(h.vorn + Math.PI, ort);
+    if (!vornLaut && !hintenLaut) {
+      b.push({ regel: 'Lärmseite', hart: false, ok: true, ist: `Strasse im ${himmelsrichtung(ort.laerm)} an der Stirnseite: Wohnen und Zimmer schauen nicht zur Strasse`, soll: 'lärmempfindliche Räume abgewandt', quelle: felsenrain, wo: h.name });
+      continue;
+    }
+    b.push({
+      regel: 'Lärmseite', hart: false, ok: false,
+      ist: vornLaut ? `Wohnen und Loggia schauen nach ${himmelsrichtung(h.vorn)} zur Strasse (die andere Seite schaut nach Norden); Zimmer und Treppenhaus auf der ruhigen Seite`
+        : `Treppenhaus und Eingang zur Strasse im ${himmelsrichtung(ort.laerm)}, Wohnen und Loggia abgewandt; die Zimmer liegen an der Rückseite und damit an der Strasse: lärmoptimierter Grundriss nicht gezeichnet`,
+      soll: 'Schlafzimmer und Aussenraum abgewandt', quelle: felsenrain, wo: h.name,
+    });
   }
   return b;
 }

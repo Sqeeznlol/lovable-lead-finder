@@ -36,6 +36,7 @@ import {
   type Punkt, type Rechteck,
 } from '@/lib/architekt/geometrie';
 import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, Variante } from '@/lib/architekt/typen';
+import { besonnung, hangUnterHaus, himmelsrichtung, ortsanalyse, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
 
 export interface VolumenAnnahmen {
   /** Höhe eines Geschosses von Boden zu Boden, Meter. */
@@ -176,7 +177,18 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const vorbereitet = baufeldVorbereiten(lage, recht, dazu);
   const tMax = art === 'maximal' ? a.tiefeMaximal : a.tiefeRealistisch;
   const lMax = recht.gebaeudelaenge?.wert ?? 60;
-  const aussen = groesstesStueck(vorbereitet.fuer().grundstueck);
+  const leer = vorbereitet.fuer();
+  const aussen = groesstesStueck(leer.grundstueck);
+  // Der Ort vor dem ersten Haus: Zugang, Lärm, Sonne, Schatten, Gelände (projekt/ort.ts).
+  const ort: Ort = ortsanalyse(lage, leer.grenze, leer.grundstueck);
+  const wohnseite = (richtung: number) => wohnseiteAmOrt(hauptseiteFuer(richtung), ort).vorn;
+  // Sonne auf der Wohnseite: drei Punkte der Fassade im Erdgeschoss am 20. März, mit dem Schatten der Nachbarn.
+  const sonnig = (h: Rechteck, hs: number) => {
+    const mx = h.mitte[0] + Math.cos(hs) * h.tiefe / 2, my = h.mitte[1] + Math.sin(hs) * h.tiefe / 2;
+    const ex = Math.cos(hs + Math.PI / 2), ey = Math.sin(hs + Math.PI / 2);
+    const b = [-0.25, 0, 0.25].map(f => besonnung([mx + ex * f * h.laenge, my + ey * f * h.laenge], hs, ort.sonne.maerz, ort.nachbarhaeuser));
+    return { anteil: b.reduce((x, y) => x + y.anteil, 0) / 3, ohne: b.reduce((x, y) => x + y.ohneSchatten, 0) / 3 };
+  };
   if (!aussen) return { grund: 'Das Grundstück hat keinen Umriss.' };
   const richtungen: number[] = [];
   for (const h of hauptrichtungen(aussen[0]).slice(0, 3)) for (const w of [h.richtung, h.richtung + Math.PI / 2]) {
@@ -190,16 +202,21 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const streifen = recht.anStrasse;
   const imStreifen = (h: Rechteck): boolean => !!streifen && h.ring.every(p => vorbereitet.hinterFlucht(p) <= streifen.tiefe + 0.3);
   const schaut = (wohin: number, nx: number, ny: number) => Math.cos(wohin) * nx + Math.sin(wohin) * ny > 0.99;
-  const setzen = (anzahl: number): { haeuser: Rechteck[]; rest: number } => {
+  const setzen = (anzahl: number): { haeuser: Rechteck[]; rest: number; wahl: { sonne: number; ohne: number; verlust: number; sonneBest: number }[] } => {
     const haeuser: Rechteck[] = [];
+    const wahl: { sonne: number; ohne: number; verlust: number; sonneBest: number }[] = [];
     let rest = zulaessig;
     while (haeuser.length < anzahl && rest > zulaessig * 0.03) {
       // Jedes Haus nimmt seinen Teil von dem, was noch offen ist.
       const teil = rest / (anzahl - haeuser.length);
-      let best: { r: Rechteck; wert: number; ueber: number } | null = null;
+      let best: { r: Rechteck; wert: number; ueber: number; sonne: number; ohne: number } | null = null;
+      // Wie ein Architekt: was gleich viel bringt, steht mit der Wohnseite an der Sonne. Die Ausnützung kostet das nie:
+      // eine sonnigere Lage, die bis 2 % weniger bringt, steht nur als Satz da (`sonniger`).
+      let sonniger: { wert: number; sonne: number } | null = null;
+      const band = Math.max(0.5, teil * 0.02);
       for (const richtung of richtungen) for (const T of TIEFEN) {
         if (T > tMax + 1e-9) continue;
-        const hs = hauptseiteFuer(richtung);
+        const hs = wohnseite(richtung);
         const fassaden = [
           { n: [-Math.sin(richtung), Math.cos(richtung)], lang: true }, { n: [Math.sin(richtung), -Math.cos(richtung)], lang: true },
           { n: [Math.cos(richtung), Math.sin(richtung)], lang: false }, { n: [-Math.cos(richtung), -Math.sin(richtung)], lang: false },
@@ -216,7 +233,7 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
           const suchen = (vorn: boolean): Rechteck | null => {
             let frei = feld.flaeche;
             for (const g of haeuser) {
-              const gHs = hauptseiteFuer(g.richtung), gVorn = imStreifen(g);
+              const gHs = wohnseite(g.richtung), gVorn = imStreifen(g);
               const kanten = g.ring.map((p, i) => {
                 const q = g.ring[(i + 1) % 4];
                 const mx = (p[0] + q[0]) / 2 - g.mitte[0], my = (p[1] + q[1]) / 2 - g.mitte[1], ml = Math.hypot(mx, my) || 1;
@@ -240,11 +257,20 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
           if (!haus) continue;
           const braucht = r.bedarf(haus.laenge, haus.tiefe);
           const wert = Math.min(braucht, teil), ueber = Math.max(0, braucht - teil);
-          // Mehr von der Ziffer ist besser; bei Gleichstand das Haus, das näher an 13 m Tiefe liegt (gute Grundrisse), dann das knappere.
+          const s = sonnig(haus, hs);
+          if (!sonniger || s.anteil > sonniger.sonne + 1e-9) sonniger = { wert, sonne: s.anteil };
+          // Mehr von der Ziffer ist besser; bei Gleichstand die sonnigere Wohnseite (ab einem Zehntel mehr Sonnenstunden),
+          // sonst das Haus, das näher an 13 m Tiefe liegt (gute Grundrisse), dann das knappere.
+          const gleich = !!best && Math.abs(wert - best.wert) <= 0.5;
+          // Die Sonne entscheidet nur zwischen Häusern, deren Tiefe gute Grundrisse zulässt (13 ± 2 m): ein tieferes Haus
+          // brachte in Maur halb so viele Wohnungen.
+          const tiefeGut = !!best && Math.abs(haus.tiefe - 13) <= 2 && Math.abs(best.r.tiefe - 13) <= 2;
+          const sonneZaehlt = gleich && tiefeGut && Math.abs(s.anteil - best!.sonne) >= 0.1;
           const besser = !best || wert > best.wert + 0.5
-            || (Math.abs(wert - best.wert) <= 0.5 && (Math.abs(haus.tiefe - 13) < Math.abs(best.r.tiefe - 13) - 0.2
+            || (sonneZaehlt && s.anteil > best.sonne)
+            || (gleich && !sonneZaehlt && (Math.abs(haus.tiefe - 13) < Math.abs(best.r.tiefe - 13) - 0.2
               || (Math.abs(Math.abs(haus.tiefe - 13) - Math.abs(best.r.tiefe - 13)) <= 0.2 && ueber < best.ueber - 0.5)));
-          if (besser) best = { r: haus, wert, ueber };
+          if (besser) best = { r: haus, wert, ueber, sonne: s.anteil, ohne: s.ohne };
           if (haus.laenge >= L - 0.5 && haus.tiefe >= T - 0.5) break;
         }
       }
@@ -263,9 +289,12 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       // Braucht auch das kleinste Haus mehr als sein Teil, bleibt es weg: die Ziffer wird nie überschritten.
       if (r.bedarf(haus.laenge, haus.tiefe) > rest + 0.01) break;
       haeuser.push(haus);
+      // Eine sonnigere Lage, die höchstens 2 % weniger bringt, wird genannt, nicht gewählt.
+      const alt = sonniger && sonniger.sonne >= best.sonne + 0.1 && sonniger.wert >= best.wert - band ? sonniger : null;
+      wahl.push({ sonne: best.sonne, ohne: best.ohne, verlust: alt ? Math.max(0, best.wert - alt.wert) : 0, sonneBest: alt?.sonne ?? best.sonne });
       rest -= r.bedarf(haus.laenge, haus.tiefe);
     }
-    return { haeuser, rest };
+    return { haeuser, rest, wahl };
   };
   let plan = setzen(1);
   for (let anzahl = 2; anzahl <= a.haeuser && plan.rest > zulaessig * 0.015; anzahl++) {
@@ -274,14 +303,13 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   }
   const haeuser = plan.haeuser;
   if (!haeuser.length) {
-    const leer = vorbereitet.fuer();
     return { grund: leer.m2 < 1 ? 'Zwischen den Abständen bleibt kein Baufeld.' : `Im Baufeld von ${de(leer.m2)} m² hat kein Haus von rund ${de(a.mindestLaenge)} × ${de(a.mindestTiefe)} m Platz.` };
   }
   // Das Baufeld, das die Studie zeigt. Ein Haus: das Feld für dieses Haus, wie es wirklich dasteht (nicht für die
   // Masse, mit denen gesucht wurde). Mehrere Häuser: jedes hat sein eigenes Feld (andere Fassaden, andere Zuschläge);
   // gezeigt wird das Feld mit den Grundabständen, in dem alle liegen.
   const feld = haeuser.length === 1
-    ? vorbereitet.fuer({ richtung: haeuser[0].richtung, laenge: haeuser[0].laenge, tiefe: haeuser[0].tiefe, hoehe, hauptseite: hauptseiteFuer(haeuser[0].richtung) })
+    ? vorbereitet.fuer({ richtung: haeuser[0].richtung, laenge: haeuser[0].laenge, tiefe: haeuser[0].tiefe, hoehe, hauptseite: wohnseite(haeuser[0].richtung) })
     : vorbereitet.fuer();
 
   // ---- Geschosse als Körper. Attika- und Untergeschoss zählen nur über dem Freibetrag: der Fläche, die sich ergibt,
@@ -301,7 +329,12 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         geschosse.push({ name: 'Attika', art: 'attika', umriss: att.ring, von: n * gh, bis: (n + 1) * gh, gf: h.laenge * ta, innen: (h.laenge - w2) * (ta - w2), anrechenbar: 0 });
       }
       const ecken = [h.mitte, ...h.ring].map(p => gelaendeBei(lage, p)).filter((x): x is number => x != null);
-      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe, kote: ecken.length ? ecken.reduce((s, x) => s + x, 0) / ecken.length : null, geschosse };
+      // Fällt das Gelände unter dem Haus um eine Geschosshöhe, liegt talseitig ein Geschoss frei: das Untergeschoss
+      // wird zum Sockel mit Gartenwohnungen zur Talseite.
+      const hang = hangUnterHaus(ort.gelaende, h.ring);
+      const sockel = hang && hang.unterschied >= gh - 1e-9 ? hang : null;
+      if (sockel) for (const g of geschosse) if (g.art === 'unter') g.name = 'Sockelgeschoss mit Gartenwohnungen';
+      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe, kote: ecken.length ? ecken.reduce((s, x) => s + x, 0) / ecken.length : null, geschosse, vorn: wohnseite(h.richtung), sockel };
     });
     const alle = koerper.flatMap(k => k.geschosse);
     const summe = (f: (g: Geschoss) => number, nur?: Geschoss['art']) => alle.filter(g => !nur || g.art === nur).reduce((s, g) => s + f(g), 0);
@@ -365,11 +398,21 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (hoehe > 12) pruefen.push('Über 12 m Höhe wächst der kantonale Mindestabstand rückwärtig und, hinter den ersten 20 m ab der Bauflucht, auch seitlich um die Mehrhöhe (§ 270 Abs. 2 PBG): eingerechnet für das ganze Haus, auch zwischen den Häusern.');
   if (recht.fassung === 'alt' && feld.grenze.some(g => g.baulinie)) pruefen.push('Vor der Harmonisierung begrenzt der Abstand der Verkehrsbaulinien die Gebäudehöhe an der Strasse (Baulinienabstand mal 10/9 in den ersten 15 m, §§ 278 und 279 PBG in der Fassung bis 28. Februar 2017), wo die Bauordnung es nicht ausschliesst: nicht eingerechnet.');
   const hang = lage.gelaende.length ? Math.max(...lage.gelaende.map(g => g.hoehe)) - Math.min(...lage.gelaende.map(g => g.hoehe)) : null;
+  const sockel = koerper.filter(k => k.sockel);
+  if (sockel.length) pruefen.push(`Am Hang: unter ${sockel.length === koerper.length ? (koerper.length === 1 ? 'dem Haus' : 'jedem Haus') : `${sockel.length} der Häuser`} fällt das Gelände um ${de(Math.max(...sockel.map(k => k.sockel!.unterschied)), 1)} m nach ${himmelsrichtung(sockel[0].sockel!.fall)}: talseitig liegt ein Geschoss frei, ${mitUnten ? 'darum ist das Untergeschoss ein Sockel mit Gartenwohnungen' : 'ein Sockel mit Gartenwohnungen ist möglich (in dieser Variante ohne Untergeschoss gerechnet)'}. ${recht.fassung === 'alt' ? 'Als Untergeschoss zählt es nur, wenn es mehrheitlich im gewachsenen Boden liegt (§ 275 PBG, Fassung bis 2017).' : 'Als Untergeschoss zählt es nur, wenn es im Mittel höchstens 2.5 m über das massgebende Terrain ragt (§ 275 Abs. 3 PBG).'} Die Zufahrt der Tiefgarage gehört dann auf die Seite, auf der das Gelände die Rampe kurz macht.`);
   if (hang != null && hang >= 2) pruefen.push(`Das Gelände fällt über das Grundstück um ${de(hang, 1)} m: die Höhe der Fassade wird talseitig gemessen, die Studie rechnet mit ebenem Boden.`);
   if (recht.freiflaeche) pruefen.push(`${recht.freiflaeche.name} mindestens ${de(recht.freiflaeche.wert * 100)} %: überbaut sind ${de((grundflaeche / F) * 100)} % des Grundstücks; Zufahrten und Plätze sind nicht gezeichnet.`);
 
+  const setzung = [...ort.saetze];
+  haeuser.forEach((h, i) => {
+    const w = plan.wahl[i];
+    const name = haeuser.length > 1 ? `Haus ${'ABCDE'[i]}` : 'Das Haus';
+    const ws = wohnseiteAmOrt(hauptseiteFuer(h.richtung), ort);
+    setzung.push(`${name}: ${ws.grund ?? `Wohnseite nach ${himmelsrichtung(ws.vorn)}`}; dort am 20. März ${de(w.sonne * 100)} % der Sonnenstunden${ort.nachbarhaeuser.length ? ` (ohne die Nachbarhäuser ${de(w.ohne * 100)} %)` : ''}.`);
+    if (w.sonneBest > w.sonne + 0.05) setzung.push(`${name}: eine Lage mit ${de(w.sonneBest * 100)} statt ${de(w.sonne * 100)} % der Sonnenstunden auf der Wohnseite brächte ${de(w.verlust)} ${az ? 'm²' : 'm³'} weniger; gewählt ist die Ausnützung.`);
+  });
   return {
-    art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', satz,
+    art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', satz, ort, setzung,
     parzellen: parzellen.map(p => p.nummer), grundstueckM2: F, baufeld: feld, koerper, vollgeschosse: n,
     ziffer: { art: ziffer.art, flaeche: Fz, zulaessig, erreicht, bonus: bonus.wert, bonusText: bonus.text },
     begrenzt, gf, innen, innenFrei, hnf: innen * a.hnfFaktor, volumen, grundflaeche, annahmen, pruefen,

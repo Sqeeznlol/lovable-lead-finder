@@ -11,7 +11,8 @@ import {
   abstandslinieAus, baulinieAus, bodenArt, bodenAus, festlegungenAus, gelaendeAus, grenzlaenge, laengeInFlaeche, lageBauen, lageKuerzen, lageRahmen,
   linieDuenner, linieImRahmen, mitte, parzelleAus, sperrflaecheAus, unterirdischAus, type LageRoh, type Roh,
 } from '@/lib/architekt/lage';
-import { LAGE_EBENEN, LAGE_HOEHE, LAGE_WFS, lageLaden, umkreisFilter, wfsAnfrage } from '@/lib/architekt/lage-daten';
+import { LAGE_EBENEN, LAGE_HOEHE, LAGE_REGISTER, LAGE_WFS, lageLaden, registerAus, umkreisFilter, wfsAnfrage } from '@/lib/architekt/lage-daten';
+import { FAELLE as FAELLE_DATEIEN } from './faelle';
 import type { Lage } from '@/lib/architekt/typen';
 
 // Ein Stück Kloten, um einen Ursprung im Landesnetz: Rechtecke genügen für die Übersetzung.
@@ -445,7 +446,7 @@ describe('Prüffälle im Einzelnen', () => {
 
   it('in keiner Datei steht ein Feld oder ein Wort für Eigentümer', () => {
     const dateien = readdirSync(ORDNER).filter(n => n.endsWith('.json'));
-    expect(dateien.sort()).toEqual(FAELLE.map(f => `${f.name}.json`).sort());
+    expect(dateien.sort()).toEqual(Object.values(FAELLE_DATEIEN).map(f => `${f}.json`).sort());
     const schluessel = new Set<string>();
     const sammeln = (v: unknown): void => {
       if (Array.isArray(v)) v.forEach(sammeln);
@@ -491,6 +492,7 @@ const ueblich = (anders: (klar: string, ruf: Ruf) => Antwort | undefined = () =>
   const eigen = anders(klar, ruf);
   if (eigen) return eigen;
   if (klar.startsWith(LAGE_HOEHE)) return hoehen(klar);
+  if (klar.startsWith(LAGE_REGISTER)) return { json: { results: [{ attributes: { egid: 21387, gkode: E + 40, gkodn: N + 10, gastw: 4 } }, { attributes: { egid: 9, gkode: E + 45, gkodn: N + 5, gastw: null } }] } };
   if (klar.includes('egris_egrid')) return sammlung(HAUPT);
   if (klar.includes(LAGE_EBENEN.liegenschaften)) return sammlung(HAUPT, NEBENAN, STRASSE);
   if (klar.includes(LAGE_EBENEN.baulinien)) return sammlung(linie([[80, 7], [-50, 7]], BAULINIE));
@@ -505,7 +507,8 @@ describe('lageLaden', () => {
   it('holt zuerst die Parzelle über die EGRID, dann alles im Umkreis nebeneinander: jede Ebene einmal, dazu das Gelände', async () => {
     const rufe = ueblich();
     const lage = (await lageLaden({ egrid: 'CH357008770511' }))!;
-    expect(rufe).toHaveLength(14);
+    // 1 Parzelle, 12 Ebenen, Gelände und Register.
+    expect(rufe).toHaveLength(15);
     expect(rufe[0].klar).toContain(`TYPENAMES=${LAGE_EBENEN.liegenschaften}`);
     expect(rufe[0].klar).toContain('<fes:ValueReference>egris_egrid</fes:ValueReference><fes:Literal>CH357008770511</fes:Literal>');
     const umkreis = rufe.slice(1).filter(r => r.adresse.startsWith(LAGE_WFS));
@@ -539,6 +542,21 @@ describe('lageLaden', () => {
     expect(lage.umkreis).toBe(40);
     expect(lage.stand).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(lage.luecken).toEqual([]);
+    // Das Register im Rahmen um die Parzelle samt Umkreis, mit der Zahl der Geschosse.
+    const reg = rufe.filter(r => r.adresse.startsWith(LAGE_REGISTER));
+    expect(reg).toHaveLength(1);
+    expect(reg[0].klar).toContain(`geometry=${E - 40},${N - 40},${E + 70},${N + 60}`);
+    expect(reg[0].klar).toContain('layers=all:ch.bfs.gebaeude_wohnungs_register');
+    expect(lage.register).toEqual([{ egid: 21387, punkt: [E + 40, N + 10], geschosse: 4 }, { egid: 9, punkt: [E + 45, N + 5], geschosse: null }]);
+  });
+
+  it('das Register: je EGID einmal, ohne Koordinate fällt ein Gebäude weg; fällt es aus, fehlt nur der Schatten', async () => {
+    expect(registerAus([{ attributes: { egid: '5', gkode: 1, gkodn: 2, gastw: 3 } }, { attributes: { egid: '5', gkode: 9, gkodn: 9, gastw: 9 } }, { attributes: { egid: 6, gkode: null, gkodn: 2 } }, { attributes: { egid: 7, gkode: 1, gkodn: 2, gastw: 0 } }]))
+      .toEqual([{ egid: 5, punkt: [1, 2], geschosse: 3 }, { egid: 7, punkt: [1, 2], geschosse: null }]);
+    ueblich(klar => (klar.startsWith(LAGE_REGISTER) ? { status: 500 } : undefined));
+    const lage = (await lageLaden({ egrid: 'CH357008770511' }))!;
+    expect(lage.register).toBeUndefined();
+    expect(lage.luecken).toEqual(['Das Gebäuderegister antwortete nicht: die Höhen der Nachbarhäuser fehlen, ihr Schatten ist nicht gerechnet.']);
   });
 
   it('fällt eine Nebenabfrage aus, kommt die Lage trotzdem, mit einem Satz je Lücke', async () => {
@@ -574,7 +592,7 @@ describe('lageLaden', () => {
     expect(boden[0].signal?.aborted).toBe(true);
     // Die anderen sind fertig geworden und nicht abgebrochen.
     expect(rufe.filter(r => r.signal?.aborted)).toHaveLength(1);
-    expect(rufe).toHaveLength(14);
+    expect(rufe).toHaveLength(15);
   });
 
   it('fällt die Parzelle selbst aus, wirft die Funktion und fragt nicht weiter', async () => {
@@ -611,7 +629,7 @@ describe('lageLaden', () => {
     vi.unstubAllGlobals();
     rufe = ueblich(klar => (klar.includes('egris_egrid') ? sammlung() : klar.includes('BBOX=') ? sammlung(HAUPT) : undefined));
     expect((await lageLaden({ egrid: 'CH111111111111', punkt: [E + 15, N + 10] }))!.parzelle.nummer).toBe('2055');
-    expect(rufe).toHaveLength(15);
+    expect(rufe).toHaveLength(16);
   });
 
   it('eine EGRID, die keine ist, kommt nicht in den Filter', async () => {
@@ -677,9 +695,9 @@ describe('lageLaden', () => {
 
   it('wer abbricht, bekommt keine Lage voller Lücken', async () => {
     const steuerung = new AbortController();
-    const rufe = ueblich(klar => (klar.includes('DWithin') || klar.startsWith(LAGE_HOEHE) ? { haengt: true } : undefined));
+    const rufe = ueblich(klar => (klar.includes('DWithin') || klar.startsWith(LAGE_HOEHE) || klar.startsWith(LAGE_REGISTER) ? { haengt: true } : undefined));
     const laeuft = lageLaden({ egrid: 'CH357008770511' }, { signal: steuerung.signal, fristMs: 5000 });
-    await vi.waitFor(() => expect(rufe).toHaveLength(14));
+    await vi.waitFor(() => expect(rufe).toHaveLength(15));
     steuerung.abort();
     await expect(laeuft).rejects.toMatchObject({ name: 'AbortError' });
     expect(rufe.every(r => r.signal?.aborted)).toBe(false);

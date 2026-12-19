@@ -270,9 +270,19 @@ export function Studie({ wert, onZurueck }: {
             <div className="min-w-0 xl:self-start print:static [@media(min-height:860px)]:xl:sticky [@media(min-height:860px)]:xl:top-24">
             <Abschnitt titel="Lageplan">
               <div className={`${TAFEL} p-3 sm:p-4`}>
-                <Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu} schnitt={schnittLinie}
+                <Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu} schnitt={schnittLinie} ort={v?.ort} aussen={fertigesProjekt?.aussen}
                   titel={`Lageplan der ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${aufzaehlen(nummern)} mit Baufeld${v ? ` und den Häusern der Variante «${v.titel}»` : ''}`} />
               </div>
+              {v?.setzung && v.setzung.length > 0 && (
+                // Der Ort in Sätzen: was der Plan mit Pfeilen zeigt, und was er an der Setzung entschieden hat.
+                <div className={`${TAFEL} p-4`} data-teil="ort-tafel">
+                  <p className={ETIKETT}>Ort</p>
+                  <ul className="mt-2 space-y-1.5 text-sm">
+                    {v.setzung.map((x, i) => <li key={i}>{x}</li>)}
+                  </ul>
+                  {v.ort && v.ort.luecken.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{v.ort.luecken.join(' ')}</p>}
+                </div>
+              )}
               {lage.luecken.length > 0 && (
                 <div className="space-y-2 text-sm text-muted-foreground">
                   <p>{lage.luecken.join(' ')}</p>

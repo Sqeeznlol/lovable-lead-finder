@@ -12,6 +12,7 @@
  */
 import type { Flaeche, Punkt } from '@/lib/architekt/geometrie';
 import type { Annahme, Baukoerper, Geschoss, Variante } from '@/lib/architekt/typen';
+import type { Aussenraum } from './aussen';
 
 /** Woher eine Regel oder ein Mass kommt, in den Stufen von docs/architekt-wissen.md. */
 export type QuellenArt = 'Gesetz' | 'Norm' | 'Empfehlung' | 'Praxis' | 'Annahme';
@@ -155,6 +156,8 @@ export interface Bauprojekt {
   /** Mix nach Zimmerzahl: Anzahl je Zimmerzahl. */
   mix: { zimmer: number; anzahl: number }[];
   garage: Tiefgarage | null;
+  /** Hauseingänge, Gärten und freie Fläche um die Häuser (aussen.ts). */
+  aussen?: Aussenraum;
   befunde: Befund[];
   annahmen: Annahme[];
   /** Was das Projekt nicht unterbringt oder nicht prüft, je ein Satz. */

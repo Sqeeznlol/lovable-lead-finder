@@ -19,6 +19,7 @@
  */
 import type { Art } from '@/lib/machbarkeit';
 import type { Flaeche, Punkt } from '@/lib/architekt/geometrie';
+import type { Ort } from '@/lib/architekt/projekt/ort';
 
 /** Woher eine Zahl stammt: so wie überall in Aurora, dazu die Fundstelle. */
 export interface Herkunft {
@@ -98,6 +99,9 @@ export interface Festlegung {
 /** Geländehöhe an einem Punkt, Meter über Meer (swissALTI3D über den Höhendienst des Bundes). */
 export interface Hoehenpunkt { punkt: Punkt; hoehe: number }
 
+/** Ein Gebäude im Gebäuderegister des Bundes (GWR): Koordinate und Zahl der Geschosse (GASTW), wo geführt. */
+export interface RegisterGebaeude { egid: number; punkt: Punkt; geschosse: number | null }
+
 export interface Lage {
   /** Wann abgefragt, JJJJ-MM-TT. */
   stand: string;
@@ -115,6 +119,8 @@ export interface Lage {
   festlegungen: Festlegung[];
   /** Gelände an den Ecken der Parzelle und an ihrem Schwerpunkt; leer, wenn der Dienst nicht antwortete. */
   gelaende: Hoehenpunkt[];
+  /** Gebäude des Registers im Umkreis, für die Höhe der Nachbarhäuser (Schatten); fehlt, wenn nicht geladen. */
+  register?: RegisterGebaeude[];
   /** Was nicht geholt werden konnte, je ein Satz. Die Studie sagt es, statt zu raten. */
   luecken: string[];
 }
@@ -270,6 +276,10 @@ export interface Baukoerper {
   /** Höhe des Erdgeschossbodens, Meter über Meer; null, wenn das Gelände nicht geladen ist. */
   kote: number | null;
   geschosse: Geschoss[];
+  /** Wohnseite als Winkel (0 = Ost), wo der Ort sie bestimmt hat; sonst die Längsseite, die mehr nach Süden schaut. */
+  vorn?: number;
+  /** Wo das Gelände unter dem Haus um mindestens eine Geschosshöhe fällt: talseitig liegt ein Geschoss frei (Sockel). */
+  sockel?: { fall: number; unterschied: number } | null;
 }
 
 export interface Annahme { titel: string; wert: string; herkunft: Herkunft }
@@ -307,4 +317,7 @@ export interface Variante {
   annahmen: Annahme[];
   /** Was eine Fachperson noch ansehen muss. */
   pruefen: string[];
+  /** Der Ort, aus dem gesetzt ist (projekt/ort.ts), und was er an der Setzung geändert hat. */
+  ort?: Ort;
+  setzung?: string[];
 }

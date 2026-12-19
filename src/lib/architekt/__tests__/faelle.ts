@@ -7,7 +7,7 @@ import type { Lage } from '@/lib/architekt/typen';
 
 export const FAELLE = {
   dietliker50: 'kloten-dietlikerstrasse-50', dietliker52: 'kloten-dietlikerstrasse-52', neubrunnen: 'kloten-neubrunnenstrasse-15',
-  buelach: 'buelach-alte-winterthurerstrasse-5', maur: 'maur-kehlhofstrasse-22',
+  buelach: 'buelach-alte-winterthurerstrasse-5', maur: 'maur-kehlhofstrasse-22', lindengarten: 'kloten-lindengartenstrasse-6',
 } as const;
 
 export function fall(name: keyof typeof FAELLE) {

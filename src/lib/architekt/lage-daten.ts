@@ -23,9 +23,9 @@
  *     0.7 bis 2.7 Sekunden (fünf Prüffälle, je drei Läufe), die allererste
  *     nach einer Pause 4.3.
  */
-import { enthaelt, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { enthaelt, rahmen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { gelaendeAus, lageBauen, mitte, parzelleAus, type LageRoh, type Roh } from '@/lib/architekt/lage';
-import type { Hoehenpunkt, Lage } from '@/lib/architekt/typen';
+import type { Hoehenpunkt, Lage, RegisterGebaeude } from '@/lib/architekt/typen';
 
 export const LAGE_WFS = 'https://maps.zh.ch/wfs/OGDZHWFS';
 export const LAGE_HOEHE = 'https://api3.geo.admin.ch/rest/services/profile.json';
@@ -176,6 +176,39 @@ export async function zonenHolen(umriss: Flaeche, ebene: string, signal?: AbortS
   return featuresAus(await holen(a.adresse, a.init, fristMs, signal));
 }
 
+export const LAGE_REGISTER = 'https://api3.geo.admin.ch/rest/services/ech/MapServer/identify';
+
+/**
+ * Die Gebäude des Registers im Rahmen um die Parzelle samt Umkreis, mit der Zahl ihrer Geschosse (GASTW): daraus die
+ * Höhe der Nachbarhäuser für ihren Schatten (projekt/ort.ts). Der Dienst gibt höchstens 200 Treffer; liegen mehr
+ * im Rahmen, fehlen welche, und die Lage sagt es.
+ */
+export async function registerHolen(umriss: Flaeche, umkreis: number, fristMs: number, signal?: AbortSignal): Promise<{ gebaeude: RegisterGebaeude[]; voll: boolean }> {
+  const [x0, y0, x1, y1] = rahmen(umriss);
+  const q = new URLSearchParams({
+    geometryType: 'esriGeometryEnvelope', geometry: [x0 - umkreis, y0 - umkreis, x1 + umkreis, y1 + umkreis].map(Math.round).join(','),
+    tolerance: '0', layers: 'all:ch.bfs.gebaeude_wohnungs_register', returnGeometry: 'false', sr: '2056', limit: '200', lang: 'de',
+  });
+  const antwort = await holen(`${LAGE_REGISTER}?${q}`, undefined, fristMs, signal) as { results?: { attributes?: Record<string, unknown> }[] };
+  if (!Array.isArray(antwort?.results)) throw new Error('Das Gebäuderegister antwortet ohne Treffer.');
+  return { gebaeude: registerAus(antwort.results), voll: antwort.results.length >= 200 };
+}
+
+/** Die Treffer des Registers, je EGID einmal; ohne Koordinate fällt ein Gebäude weg. */
+export function registerAus(treffer: { attributes?: Record<string, unknown> }[]): RegisterGebaeude[] {
+  const je = new Map<number, RegisterGebaeude>();
+  for (const t of treffer) {
+    const a = t.attributes ?? {};
+    // Number(null) ist 0: ein fehlender Wert darf nicht als Koordinate 0 durchgehen.
+    const zahl = (v: unknown) => (v == null || v === '' ? NaN : Number(v));
+    const egid = zahl(a.egid), e = zahl(a.gkode), n = zahl(a.gkodn);
+    if (!Number.isFinite(egid) || !Number.isFinite(e) || !Number.isFinite(n) || je.has(egid)) continue;
+    const g = zahl(a.gastw);
+    je.set(egid, { egid, punkt: [e, n], geschosse: Number.isFinite(g) && g > 0 ? g : null });
+  }
+  return [...je.values()];
+}
+
 const heute = (): string => { const d = new Date(), zwei = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`; };
 
 /**
@@ -200,6 +233,8 @@ export async function lageLaden(ziel: LageZiel, opt: LageOptionen = {}): Promise
   if (!haupt || !parzelle) return null;
 
   const filter = umkreisFilter(parzelle.umriss, umkreis);
+  // Das Register geht neben den Abfragen des Kantons an den Bund; ohne es fehlt nur der Schatten.
+  const registerAbfrage = registerHolen(parzelle.umriss, umkreis, fristMs, signal).catch(() => null);
   const neben = (ebene: Ebene): Promise<Roh[] | null> => {
     const a = wfsAnfrage(LAGE_EBENEN[ebene], { FILTER: filter });
     return holen(a.adresse, a.init, fristMs, signal).then(featuresAus).catch(() => null);
@@ -209,11 +244,16 @@ export async function lageLaden(ziel: LageZiel, opt: LageOptionen = {}): Promise
     neben('gewaesserabstand'), neben('gewaesserraum'), neben('ueberlagernd'), neben('ueberlagerndProjektiert'), neben('quartierplaene'),
     gelaendeHolen(parzelle.umriss, fristMs, signal).catch(() => null),
   ]);
+  const register = await registerAbfrage;
   // Wer abbricht, will keine Lage voller Lücken, sondern keine.
   if (signal?.aborted) throw new DOMException('Abgebrochen.', 'AbortError');
   const roh: LageRoh = {
     stand: heute(), umkreis, parzelle: haupt,
     liegenschaften, boden, einzelobjekte, baulinien, baulinienProjektiert, waldgrenzen, waldabstand, gewaesserabstand, gewaesserraum, ueberlagernd, ueberlagerndProjektiert, quartierplaene, gelaende,
   };
-  return lageBauen(roh);
+  const lage = lageBauen(roh);
+  if (register) lage.register = register.gebaeude;
+  else lage.luecken.push('Das Gebäuderegister antwortete nicht: die Höhen der Nachbarhäuser fehlen, ihr Schatten ist nicht gerechnet.');
+  if (register?.voll) lage.luecken.push('Das Gebäuderegister gab nur die ersten 200 Gebäude im Umkreis: nicht jedes Nachbarhaus hat seine Höhe.');
+  return lage;
 }

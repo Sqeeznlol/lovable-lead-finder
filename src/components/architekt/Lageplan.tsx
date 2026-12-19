@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { abstandPunktStrecke, enthaelt, rahmen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { linieImRahmen, mitte } from '@/lib/architekt/lage';
 import type { Baufeld, Baukoerper, Lage } from '@/lib/architekt/typen';
+import type { Ort } from '@/lib/architekt/projekt/ort';
+import type { Aussenraum } from '@/lib/architekt/projekt/aussen';
 import { lageplanAusschnitt } from '@/components/architekt/plan';
 
 /**
@@ -23,6 +25,8 @@ const BREITE_VORAB = 326;
 const WASSER = 'rgb(47 128 237 / 0.16)';
 const WASSER_LINIE = 'rgb(47 128 237 / 0.7)';
 const WALD = 'rgb(36 161 90 / 0.14)';
+const GARTEN = 'rgb(36 161 90 / 0.22)';
+const SONNE = 'rgb(232 160 32)';
 /** Strichpunkt der Schnittlinie, im Plan und in der Legende gleich. */
 const SCHNITTLINIE = '10 3 2 3';
 const STRASSENRAUM = new Set(['strasse', 'trottoir', 'verkehrsinsel', 'weg']);
@@ -30,7 +34,7 @@ const STRASSENRAUM = new Set(['strasse', 'trottoir', 'verkehrsinsel', 'weg']);
 const zahl = (n: number) => (Math.round(n * 100) / 100).toString();
 const masse = (k: Baukoerper) => `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`;
 
-export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt }: {
+export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, aussen }: {
   lage: Lage;
   /** Das Baufeld der gewählten Variante; ohne Variante das Feld mit den Grundabständen. */
   feld: Baufeld;
@@ -41,6 +45,10 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt }: {
   titel: string;
   /** Die Linie des Schnitts A–A und wohin er schaut: wie im Plan eines Architekten, mit Pfeilen an beiden Enden. */
   schnitt?: { a: Punkt; b: Punkt; blick: Punkt } | null;
+  /** Der Ort (Zugang, Sonne, Gefälle): Pfeile im Plan, wie ein Architekt seine Analyse zeichnet. */
+  ort?: Ort | null;
+  /** Hauseingänge mit Vorplatz und Weg, Gärten der Erdgeschosswohnungen. */
+  aussen?: Aussenraum | null;
 }) {
   const [x0, y0, x1, y1] = useMemo(() => lageplanAusschnitt(feld.grundstueck), [feld.grundstueck]);
   const W = x1 - x0, H = y1 - y0;
@@ -103,6 +111,12 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt }: {
       baulinien: lage.baulinien.filter(l => l.verkehr).flatMap(l => linieImRahmen(l.linie, weit)).map(l => `M${l.map(P).join('L')}`).join(''),
       gewaesserraum: lage.sperrflaechen.filter(s => nah(s.umriss)).map(s => pfad(s.umriss)).join(''),
       grundstueck: pfad(feld.grundstueck),
+      gaerten: (aussen?.gaerten ?? []).map(g => pfad(g.garten)).join(''),
+      sitzplaetze: (aussen?.gaerten ?? []).map(g => pfad(g.sitzplatz)).join(''),
+      vorplaetze: (aussen?.eingaenge ?? []).map(e => pfad(e.vorplatz)).join(''),
+      wege: (aussen?.eingaenge ?? []).filter(e => e.weg).map(e => `M${e.weg!.map(P).join('L')}`).join(''),
+      tueren: (aussen?.eingaenge ?? []).map(e => ({ x: e.tuer[0] - x0, y: y1 - e.tuer[1] })),
+      zugang: ort?.zugang ? { x: ort.zugang.mitte[0] - x0, y: y1 - ort.zugang.mitte[1], w: ort.zugang.richtung } : null,
       baufeld: pfad(feld.flaeche),
       neubau: koerper.map(kp => {
         const voll = kp.geschosse.find(g => g.art === 'voll'), attika = kp.geschosse.find(g => g.art === 'attika');
@@ -119,7 +133,13 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt }: {
         };
       }),
     };
-  }, [lage, feld, koerper, dazu, x0, y0, x1, y1]);
+  }, [lage, feld, koerper, dazu, aussen, ort, x0, y0, x1, y1]);
+  // Ein Pfeil von p in Richtung w (Landesnetz, 0 = Ost) der Länge l Bildpunkte: im Bild zeigt y nach unten.
+  const pfeil = (x: number, y: number, w: number, l: number) => {
+    const dx = Math.cos(w), dy = -Math.sin(w), ex = x + dx * px(l), ey = y + dy * px(l), s = px(5);
+    return `M${zahl(x)},${zahl(y)}L${zahl(ex)},${zahl(ey)}M${zahl(ex - dx * s - dy * s * 0.7)},${zahl(ey - dy * s + dx * s * 0.7)}L${zahl(ex)},${zahl(ey)}L${zahl(ex - dx * s + dy * s * 0.7)},${zahl(ey - dy * s - dx * s * 0.7)}`;
+  };
+  const fall = ort?.gelaende?.fall ?? null;
 
   // Eine Nummer steht nur, wo sie ganz im Bild liegt und weder den Nordpfeil (oben rechts) noch den Massstab (unten links) trifft.
   const imBild = (x: number, y: number, rand: number) => x >= links + rand && x <= links + breite - rand && y >= oben + rand && y <= oben + hoehe - rand
@@ -145,6 +165,10 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt }: {
         {teile.gewaesserraum && <path data-teil="gewaesserraum" d={teile.gewaesserraum} fillRule="evenodd" fill={WASSER} stroke={WASSER_LINIE} strokeWidth={1} strokeDasharray="2 3" {...linie} />}
         {teile.baufeld && <path data-teil="baufeld" d={teile.baufeld} fillRule="evenodd" className="fill-accent/10 stroke-accent" strokeWidth={1.25} {...linie} />}
         {teile.baulinien && <path data-teil="baulinie" d={teile.baulinien} fill="none" className="stroke-destructive" strokeWidth={1} strokeDasharray="6 4" {...linie} />}
+        {teile.gaerten && <path data-teil="garten" d={teile.gaerten} fillRule="nonzero" fill={GARTEN} />}
+        {teile.sitzplaetze && <path data-teil="sitzplatz" d={teile.sitzplaetze} fillRule="nonzero" className="fill-foreground/[0.14]" />}
+        {teile.wege && <path data-teil="weg" d={teile.wege} fill="none" className="stroke-foreground/55" strokeWidth={1.5} strokeDasharray="1 3" strokeLinecap="round" {...linie} />}
+        {teile.vorplaetze && <path data-teil="vorplatz" d={teile.vorplaetze} className="fill-foreground/45" />}
         {teile.neubau.map((n, i) => (
           <g key={i}>
             {/* Deckend: was abgebrochen wird, scheint nicht durch das neue Haus. */}
@@ -181,6 +205,26 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt }: {
           <text key={n.nummer} data-teil="nummer" x={n.x} y={n.y} fontSize={px(10)} textAnchor="middle" dominantBaseline="central"
                 className="fill-muted-foreground stroke-secondary" {...saum}>{n.nummer}</text>
         ))}
+        {teile.zugang && (
+          // Der Zugang: ein Pfeil von der Strasse ins Grundstück, wie in der Ortsanalyse eines Architekten.
+          <g data-teil="zugang">
+            <path d={pfeil(teile.zugang.x + Math.cos(teile.zugang.w) * px(20), teile.zugang.y - Math.sin(teile.zugang.w) * px(20), teile.zugang.w + Math.PI, 18)} fill="none" className="stroke-foreground" strokeWidth={1.75} strokeLinecap="round" {...linie} />
+          </g>
+        )}
+        {teile.tueren.map((t, i) => <circle key={i} data-teil="eingang" cx={t.x} cy={t.y} r={px(2.5)} className="fill-background stroke-foreground" strokeWidth={1.25} {...linie} />)}
+        {/* Sonne mittags am 20. März und Gefälle: oben links, neben dem Nordpfeil rechts. */}
+        {ort && (
+          <g data-teil="ort" transform={`translate(${zahl(links + px(24))} ${zahl(oben + px(24))})`}>
+            <path d={pfeil(Math.cos(ort.sonne.mittag) * px(14), -Math.sin(ort.sonne.mittag) * px(14), ort.sonne.mittag + Math.PI, 12)} fill="none" stroke={SONNE} strokeWidth={1.75} strokeLinecap="round" {...linie} />
+            <circle cx={Math.cos(ort.sonne.mittag) * px(17)} cy={-Math.sin(ort.sonne.mittag) * px(17)} r={px(3.5)} fill={SONNE} />
+            {fall != null && (
+              <g data-teil="gefaelle" transform={`translate(${zahl(px(34))} 0)`}>
+                <path d={pfeil(-Math.cos(fall) * px(8), Math.sin(fall) * px(8), fall, 16)} fill="none" className="stroke-foreground" strokeWidth={1.5} strokeLinecap="round" {...linie} />
+                <text x={px(14)} y={px(4)} fontSize={px(10)} className="fill-foreground stroke-secondary" {...saum}>{(ort.gelaende!.neigung * 100).toFixed(0)} %</text>
+              </g>
+            )}
+          </g>
+        )}
         {/* Massstab: zehn Meter. */}
         <g data-teil="massstab">
           <path d={`M${zahl(links + px(12))},${zahl(oben + hoehe - px(16))}v${zahl(px(5))}h10v${zahl(-px(5))}`} fill="none" className="stroke-foreground" strokeWidth={1.5} {...linie} />
@@ -201,6 +245,11 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt }: {
             {mitAttika && <rect x={1} y={3.5} width={16} height={5} className="fill-foreground" />}
           </Zeichen>}
           {mitBestand && <Zeichen was="Bestand, würde abgebrochen"><rect x={1} y={1} width={16} height={10} className="fill-foreground/[0.12] stroke-foreground/60" strokeWidth={1} strokeDasharray="4 3" /></Zeichen>}
+          {teile.gaerten && <Zeichen was="Garten, Sitzplatz"><rect x={0} y={1} width={18} height={10} fill={GARTEN} /><rect x={0} y={1} width={18} height={4} className="fill-foreground/[0.14]" /></Zeichen>}
+          {teile.tueren.length > 0 && <Zeichen was="Hauseingang, Vorplatz, Weg"><path d="M2,6H16" className="stroke-foreground/55" strokeWidth={1.5} strokeDasharray="1 3" strokeLinecap="round" /><circle cx={4} cy={6} r={2.5} className="fill-background stroke-foreground" strokeWidth={1.25} /></Zeichen>}
+          {teile.zugang && <Zeichen was="Zugang"><path d="M1,6H15M11,3L15,6L11,9" fill="none" className="stroke-foreground" strokeWidth={1.5} /></Zeichen>}
+          {ort && <Zeichen was="Sonne mittags (20. März)"><path d="M14,6H3M6,3L3,6L6,9" fill="none" stroke={SONNE} strokeWidth={1.5} /><circle cx={15} cy={6} r={2.5} fill={SONNE} /></Zeichen>}
+          {fall != null && <Zeichen was="Gefälle"><path d="M1,6H15M11,3L15,6L11,9" fill="none" className="stroke-foreground" strokeWidth={1.25} /></Zeichen>}
           {schnitt && <Zeichen was="Schnitt A–A"><path d="M0,6H18" className="stroke-foreground" strokeWidth={1} strokeDasharray={SCHNITTLINIE} /></Zeichen>}
           {teile.zeigt.baulinien && <Zeichen was="Verkehrsbaulinie"><path d="M0,6H18" className="stroke-destructive" strokeWidth={1.25} strokeDasharray="6 4" /></Zeichen>}
           {teile.zeigt.gewaesserraum && <Zeichen was="Gewässerraum"><rect x={1} y={1} width={16} height={10} fill={WASSER} stroke={WASSER_LINIE} strokeWidth={1} strokeDasharray="2 3" /></Zeichen>}
