@@ -782,3 +782,47 @@ geordnet:
     Richtungen und Augenhöhe. Datei: projekt/axonometrie.ts.
 18. **Bauzustand grau/rot/gelb** erst bei Ersatzneubau nötig (Bestand aus
     Bodenbedeckung als Abbruch gelb im Lageplan). Datei: Lageplan.tsx.
+
+## Visualisierung (19. Dezember)
+
+Julian zeigte eine KI-Visualisierung (Villen am See, Abendlicht): «das auch
+von den Häusern richtig schön». Entschieden: zuerst ein eigenes Bild aus dem
+Projekt, kein Bilddienst. Unter dem Bauprojekt steht die Tafel
+«Visualisierung» mit drei Bildern, erst auf Knopfdruck gezeichnet:
+vom Garten (am See: vom Wasser) auf Augenhöhe, Vogelschau, Abendlicht.
+Unter jedem Bild «Visualisierung aus dem Projekt, Massstab und Lage aus den
+Plänen», dazu die Quellen (SWISSIMAGE © swisstopo, Höhenpunkte des Bundes,
+Register, Sonnenstand). Jedes Bild als PNG.
+
+  * Technik: Three.js (MIT), nicht Cesium. Ein Verkaufsbild braucht
+    spiegelndes Glas, weiche Schatten, Tonwerte wie eine Kamera und einen
+    Himmel mit Abendlicht; Cesium ist eine Karte mit Kacheln und Globus.
+    Three.js liegt nur im Programmteil `bilder` (rund 530 kB, 138 kB
+    gepackt), dynamisch geladen aus der Tafel, die selbst mit `nachladen()`
+    kommt.
+  * Was darauf steht, rechnet `src/lib/architekt/visualisierung/plan.ts`
+    ohne Grafik (getestet): die Quader des .glb (`bauteile` in
+    `projekt/gltf.ts`), Dächer und Geländer vor dem Attika, Gelände als
+    Ebene der Ortsanalyse, Wasser und Wald aus der Bodenbedeckung
+    (`Ort.wasser`, `Ort.wald`: dort Bestandesbäume), Nachbarhäuser mit Höhe
+    aus dem Register, Bäume nur ausserhalb der Häuser, Wege, Plätze und
+    Wasser und nie zwischen Auge und Haus, Sträucher am Rand, höchstens
+    sechs Menschen an Eingängen und Sitzplätzen. Kein Zufall: dasselbe
+    Projekt gibt dieselben Bilder.
+  * Gezeichnet wird in `bilder.ts`: Aussenwand Putz hell mit Sockel aus
+    Naturstein, Holz oder Klinker (Wahl in der Tafel, Vorgabe aus der Dicke
+    des Aufbaus), Fensterrahmen in Bronze, Glas spiegelt den Himmel, Sonne
+    für Ort, Datum und Uhrzeit (Ortszeit mit Sommerzeit), am Abend leuchten
+    einige Fenster. Güte nach `karte3d-guete.ts`: auf dem Handy halbe
+    Schattenkarte und Luftbild, 1200 px Breite; je Bild ein Zeichnen, mit
+    Pause dazwischen.
+  * Für den Aui-Bericht (Titelbild): `visualisierungBilder({ projekt,
+    variante }, { nur: ['garten'], breite: 2400 })` aus
+    `@/lib/architekt/visualisierung/bilder` gibt `VisBild[]` mit `png`
+    (Blob), `titel`, `unterschrift` und `sonne`. Nur im Browser (WebGL);
+    dynamisch importieren. Die Unterschrift gehört unter jedes Bild.
+  * Angesehen an Lachen 151 (vom See) und Lindengartenstrasse 6 (Putz und
+    Holz). Offen: Bestandesbäume ausserhalb von Wald kennt die Vermessung
+    nicht als Fläche; das Gelände ist eine Ebene, kein Höhenmodell; die
+    Häuser des Bundes in 3D sind noch nicht eingesetzt (Nachbarn als
+    Kuben aus Umriss und Geschossen).

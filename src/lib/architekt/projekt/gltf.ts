@@ -14,7 +14,7 @@ import type { Bauprojekt, Fenster, Grundriss } from './typen';
 
 /** Höhen in einem Geschoss von 3.00 m (Annahme): Decke 0.30, Brüstung bis 0.50 über Boden, Sturz ab 2.50. */
 const DECKE = 0.3, GELAENDER = 1.0;
-interface Quader { a: Punkt; b: Punkt; dicke: number; von: number; bis: number; glas?: boolean }
+export interface Quader { a: Punkt; b: Punkt; dicke: number; von: number; bis: number; glas?: boolean }
 
 /** Die Quader einer Fassade von a nach b, mit ihren Fenstern (auf der Linie a–b). */
 type Oeffnung = Fenster & { loggia?: boolean };
@@ -91,6 +91,24 @@ function quaderNetz(q: Quader, zuWelt: (p: Punkt) => Punkt, pos: number[], nor: 
     for (const p of f) { pos.push(...p); nor.push(c[0] / l, c[1] / l, c[2] / l); }
     idx.push(basis, basis + 1, basis + 2, basis, basis + 2, basis + 3);
   }
+}
+
+/**
+ * Die Quader aller Häuser im Landesnetz (Meter, Höhe ab Erdgeschoss des
+ * Hauses plus dessen Kote gegen das erste Haus), für das .glb und die
+ * Visualisierung (visualisierung/). `gelaender`: offene Loggia, 5 cm dick.
+ */
+export function bauteile(p: Bauprojekt): { haus: number; q: Quader; gelaender: boolean }[] {
+  const k0 = p.haeuser[0].koerper.kote ?? 0;
+  const out: { haus: number; q: Quader; gelaender: boolean }[] = [];
+  p.haeuser.forEach((h, i) => {
+    const { inLandesnetz } = achsen(h.koerper);
+    const dz = (h.koerper.kote ?? k0) - k0;
+    for (const g of h.grundrisse) for (const q of geschossQuader(g, p.wand ?? 0.4)) {
+      out.push({ haus: i, q: { ...q, a: inLandesnetz(q.a), b: inLandesnetz(q.b), von: q.von + dz, bis: q.bis + dz }, gelaender: !q.glas && q.dicke === 0.05 });
+    }
+  });
+  return out;
 }
 
 /** Das Modell als .glb (ArrayBuffer). */

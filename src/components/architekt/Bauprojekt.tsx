@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Box, ExternalLink, FileDown } from 'lucide-react';
 import { Abschnitt, KNOPF, Reiter } from '@/components/rahmen';
 import { Grundriss } from '@/components/architekt/Grundriss';
@@ -8,6 +8,10 @@ import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import type { Befund, Bauprojekt as Projekt, Flaechen } from '@/lib/architekt/projekt/typen';
 import type { Variante } from '@/lib/architekt/typen';
 import { FENSTER } from '@/lib/fenster';
+import { nachladen } from '@/lib/neue-fassung';
+
+// Die Visualisierung kommt mit ihrem eigenen Programmteil; Three.js lädt sie erst auf Knopfdruck.
+const Visualisierung = nachladen(() => import('@/components/architekt/Visualisierung'), 'Visualisierung');
 
 /**
  * Die Tafel «Bauprojekt» unter dem Schnitt (Stufe 3 des Auitekts): je Haus
@@ -117,6 +121,10 @@ export function Bauprojekt({ projekt, variante, name }: { projekt: ProjektErgebn
         <button type="button" className={KNOPF} onClick={pdf} disabled={laedt === 'pdf'}><FileDown className="h-4 w-4" aria-hidden /> {laedt === 'pdf' ? 'Wird erstellt …' : 'Planset als PDF'}</button>
         <button type="button" className={KNOPF} onClick={glb} disabled={laedt === 'glb'}><Box className="h-4 w-4" aria-hidden /> 3D-Modell (.glb)</button>
       </div>
+
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Visualisierung wird geladen …</p>}>
+        <Visualisierung projekt={p} variante={variante} name={name} />
+      </Suspense>
 
       <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
         {p.haeuser.length > 1 && (

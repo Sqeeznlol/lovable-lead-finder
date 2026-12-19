@@ -171,6 +171,10 @@ export interface Ort {
   /** Sonne am 20. März (Tag- und Nachtgleiche) und am 21. Dezember, und wo sie mittags steht. */
   sonne: { maerz: Sonnenschritt[]; dezember: Sonnenschritt[]; mittag: number };
   nachbarhaeuser: Nachbarhaus[];
+  /** Stehende und fliessende Gewässer im Umkreis (Bodenbedeckung der Vermessung), für die Visualisierung. */
+  wasser?: Flaeche[];
+  /** Wald und bestockte Flächen im Umkreis: dort stehen in der Visualisierung Bestandesbäume. */
+  wald?: Flaeche[];
   /** Nachbarhäuser ohne Höhe im Register: sie werfen in der Rechnung keinen Schatten. */
   ohneHoehe: number;
   saetze: string[];
@@ -263,6 +267,8 @@ export function ortsanalyse(lage: Lage, grenze: Grenzstueck[], grundstueck: Flae
     zugang, laerm, gelaende, aussicht,
     sonne: { maerz, dezember, mittag: mittag?.richtung ?? -NORD },
     nachbarhaeuser: haeuser, ohneHoehe, saetze, luecken,
+    wasser: lage.boden.filter(b => b.art === 'gewaesser').map(b => b.umriss),
+    wald: lage.boden.filter(b => b.art === 'wald').map(b => b.umriss),
     quellen: [QUELLEN.vermessung, QUELLEN.gelaende, QUELLEN.sonne, ...(lage.register ? [QUELLEN.register] : []), QUELLEN.laerm],
   };
 }
