@@ -137,7 +137,7 @@ export function baurechtSz(zone: ZonenRegeln, gemeinde?: string | null): Baurech
   if (z) {
     offen.push(`Grosser Grenzabstand (Art. 7 Abs. 2 PBR): 150 % des kantonalen Abstands, ${(1.5 * kantonal).toFixed(2)} m bei ${gh.toFixed(1)} m Gebäudehöhe. Ob 150 % des kantonalen Abstands (§ 60 PBG) oder des Mindestabstands von 5 m gemeint ist, und in welche Richtung er gilt, bestimmt die Bewilligungsbehörde: angenommen ist der kantonale Abstand, vor der Hauptwohnseite.`);
     offen.push('Strassenabstand: das Strassengesetz des Kantons Schwyz ist nicht eingelesen (Art. 8 Abs. 3 PBR verweist darauf). Angenommen ist der Grenzabstand der Zone; bei der Kantonsstrasse beim Tiefbauamt erfragen.');
-    offen.push(`Attika und Dachgeschoss zählen als Vollgeschoss, wenn ihre Innengrundfläche mit 2 m lichter Höhe mehr als 60 % des Geschosses darunter misst; ein Untergeschoss, wenn es zu mehr als 80 % der Aussenfläche frei steht (Art. 9 Abs. 2 und 3 PBR). Das Attika der Studie springt um seine Höhe zurück (§ 60 Abs. 3 lit. c PBG) und bleibt so bei höchstens 60 %.`);
+    offen.push(`Attika und Dachgeschoss zählen als Vollgeschoss, wenn ihre Innengrundfläche mit 2 m lichter Höhe mehr als 60 % des Geschosses darunter misst; ein Untergeschoss, wenn es zu mehr als 80 % der Aussenfläche frei steht (Art. 9 Abs. 2 und 3 PBR). Das Attika der Studie springt um seine Höhe zurück (§ 60 Abs. 3 lit. c PBG) und ist höchstens 60 % so tief wie das Haus. An den Schmalseiten steht es bündig; nach § 60 Abs. 3 lit. c PBG zählt es dort nur zur Gebäudehöhe nicht, wenn es im Giebeldreieck von 45° liegt: offen.`);
   }
   if (z?.wohneinheiten && !z.wohneinheitenSinngemaess) hinweise.push(abk === 'W1'
     ? 'In der Wohnzone 1 sind Einfamilien- und Doppeleinfamilienhäuser die Regel (Art. 19 Abs. 3 PBR Lachen): die Studie setzt Häuser mit höchstens 2 Wohnungen.'
@@ -179,6 +179,7 @@ export function baurechtSz(zone: ZonenRegeln, gemeinde?: string | null): Baurech
     // Die 1.50 m zur Zonengrenze (§ 67a PBG) rechnet die Lage an der Uferschutzzone selbst (schwyz-daten.ts).
     nichtbauzone: null,
     attikaRuecksprung: { wert: 1, herkunft: PBG('§ 60 Abs. 3 lit. c (Rücksprung um die eigene Höhe)') },
+    attikaHoechstAnteil: z ? { wert: 0.6, herkunft: erlass('Art. 9 Abs. 2 (über 60 % zählt das Attika als Vollgeschoss)') } : null,
     bonus: null,
     hauptseite: grundabstandGross ? 'vor der Hauptwohnseite (angenommen; Art. 7 Abs. 2 PBR: Ausrichtung bestimmt die Behörde)' : null,
     hinweise, offen,

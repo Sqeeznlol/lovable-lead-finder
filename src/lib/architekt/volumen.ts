@@ -176,7 +176,10 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const hoehe = zahl * gh;
     // Unter einer Gesamthöhe muss auch das Attika Platz haben; unter Gebäude- und Fassadenhöhe steht es darüber.
     const dach = dachErlaubt && (recht.hoehe?.name !== 'Gesamthöhe' || (zahl + 1) * gh <= recht.hoehe.wert + 1e-9);
-    const attikaTiefe = (t: number) => { const ta = t - 2 * recht.attikaRuecksprung.wert * gh; return dach && ta >= 4.5 ? ta : 0; };
+    // Wo die Bauordnung das Attika ab einem Anteil als Vollgeschoss zählt (Schwyz, 60 %), bleibt es darunter:
+    // gemessen an der äusseren Fläche, die innere ist dann kleiner (Art. 9 Abs. 2 PBR Lachen nennt die Innengrundfläche).
+    const anteil = recht.attikaHoechstAnteil?.wert ?? null;
+    const attikaTiefe = (t: number) => { let ta = t - 2 * recht.attikaRuecksprung.wert * gh; if (anteil != null) ta = Math.min(ta, anteil * t); return dach && ta >= 4.5 ? ta : 0; };
     return az ? {
       art, n: zahl, gh, hoehe, attikaTiefe,
       bedarf: (l, t) => zahl * (l - w2) * (t - w2),

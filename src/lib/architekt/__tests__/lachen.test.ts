@@ -249,3 +249,13 @@ describe('Lachen SZ, Parzelle 151', () => {
     expect(r.hinweise.some(x => /^Über 4'000 m² besteht Gestaltungsplanpflicht/.test(x))).toBe(false);
   });
 });
+
+describe('Lachen SZ: Attika nach Art. 9 Abs. 2 PBR (Gegenprüfung)', () => {
+  it('das Attika bleibt auch bei tiefen Häusern unter 60 % des Geschosses darunter', () => {
+    const r = baurecht(regelnAusSz({ typ_kommunal_bezeichnung: 'Wohnzone 2', hauptnutzung_code: 11 }, 'Lachen'), 'SZ', 'Lachen');
+    expect(r.attikaHoechstAnteil?.wert).toBe(0.6);
+    expect(r.attikaHoechstAnteil?.herkunft.quelle).toContain('Art. 9 Abs. 2');
+    // Ohne Grenze: 16 m tief, 2 × 3 m Rücksprung → 10 m = 62.5 %, also ein drittes Vollgeschoss in der W2.
+    expect((16 - 2 * r.attikaRuecksprung.wert * 3) / 16).toBeGreaterThan(0.6);
+  });
+});

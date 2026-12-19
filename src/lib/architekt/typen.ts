@@ -204,6 +204,8 @@ export interface Baurecht {
   nichtbauzone: Mass | null;
   /** Rücksprung des Attikageschosses an den Traufseiten, als Anteil seiner Höhe: 1 (alt, 45°-Profil) oder 0.5 (neu). */
   attikaRuecksprung: Mass;
+  /** Höchster Anteil des Attikas am Geschoss darunter, sonst zählt es als Vollgeschoss (Schwyz: Art. 9 Abs. 2 PBR Lachen, 60 %). */
+  attikaHoechstAnteil?: Mass | null;
   /**
    * Was die Bauordnung auf die Grundziffer gibt (0.1 = 10 %): für Familienwohnungen und für die Arealüberbauung
    * ab der Arealfläche `arealAb`. Null: keiner, oder die Bauordnung ist nicht eingelesen.
