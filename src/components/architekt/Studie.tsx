@@ -217,6 +217,8 @@ export function Studie({ wert, onZurueck }: {
   const grundstueckM2 = v?.grundstueckM2 ?? parzelle.flaeche + lage.nachbarn.filter(n => studie.dazu.includes(n.nummer)).reduce((s, n) => s + n.flaeche, 0);
   const feld = v?.baufeld ?? studie.feld;
   const az = recht.ziffer?.art !== 'BMZ';
+  // Schwyz: die Flächennutzungsziffer begrenzt die Innengrundfläche (Art. 11 Abs. 1 PBR), nicht die Geschossfläche.
+  const fnz = !!recht.ziffer?.grundflaeche;
   const haeuser = (anzahl: number) => (anzahl === 1 ? 'einem Haus' : `${anzahl === 2 ? 'zwei' : anzahl === 3 ? 'drei' : anzahl} Häusern`);
   // «und Attika» nur, wenn jedes Haus eine hat: ein schmales Haus hat keine.
   const attiken = (x: Variante) => x.koerper.filter(k => k.geschosse.some(s => s.art === 'attika')).length;
@@ -260,7 +262,8 @@ export function Studie({ wert, onZurueck }: {
         kennzahlen={[
           { titel: 'Grundstück', wert: m2(grundstueckM2) },
           { titel: `Baufeld · ${de((feld.m2 / grundstueckM2) * 100)} % des Grundstücks`, wert: m2(feld.m2) },
-          { titel: `Zulässige ${az ? 'Ausnützungsziffer' : 'Baumassenziffer'}`, wert: recht.ziffer ? (az ? `${de(recht.ziffer.wert * 100)} %` : `${de(recht.ziffer.wert, 2)} m³/m²`) : '–' },
+          fnz ? { titel: 'Flächennutzungsziffer', wert: recht.ziffer ? recht.ziffer.wert.toFixed(2) : '–' }
+            : { titel: `Zulässige ${az ? 'Ausnützungsziffer' : 'Baumassenziffer'}`, wert: recht.ziffer ? (az ? `${de(recht.ziffer.wert * 100)} %` : `${de(recht.ziffer.wert, 2)} m³/m²`) : '–' },
         ]}
         aktionen={<button type="button" className={`${KNOPF} print:hidden`} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Als PDF</button>}>
         {rechnet && laeuft}
@@ -313,11 +316,11 @@ export function Studie({ wert, onZurueck }: {
                     <Zeile titel="Vollgeschosse" wert={`${v.vollgeschosse}${attikaText}${mitUnter ? ', dazu ein Untergeschoss' : ''}`} />
                     {v.teile?.map(t => (
                       <Zeile key={t.kuerzel} titel={`${t.zone || t.kuerzel}, ${m2(t.flaeche)}`}
-                        wert={t.grund ? 'nichts gesetzt' : `${t.haeuser} ${t.haeuser === 1 ? 'Haus' : 'Häuser'} · ${de(t.erreicht)} von ${de(t.zulaessig)} m²`}
+                        wert={t.grund ? 'nichts gesetzt' : `${t.haeuser} ${t.haeuser === 1 ? 'Haus' : 'Häuser'} · ${fnz ? 'Grundfläche innen ' : ''}${de(t.erreicht)} von ${de(t.zulaessig)} m²${fnz ? ` · Geschossfläche innen ${de(t.innen)} m²` : ''}`}
                         herkunft={`berechnet · ${t.zifferText}; eigenes Baufeld ${m2(t.baufeldM2)}, an der Zonengrenze 1.50 m (§ 67a Abs. 1 PBG Schwyz)`} />
                     ))}
-                    <Zeile titel={`${az ? 'Ausnützung' : 'Baumasse'} genutzt`}
-                      wert={v.ziffer.zulaessig > 0 ? `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${az ? 'm²' : 'm³'}` : '–'}>
+                    <Zeile titel={fnz ? 'Grundfläche innen (FNZ)' : `${az ? 'Ausnützung' : 'Baumasse'} genutzt`}
+                      wert={v.ziffer.zulaessig > 0 ? `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${az ? 'm²' : 'm³'}${fnz ? ` · Geschossfläche innen ${de(v.innen)} m²` : ''}` : '–'}>
                       <Balken anteil={v.ziffer.zulaessig > 0 ? v.ziffer.erreicht / v.ziffer.zulaessig : 0} />
                     </Zeile>
                   </dl>
@@ -331,7 +334,7 @@ export function Studie({ wert, onZurueck }: {
                             : `${herkunftText(annahme('Vollgeschosse')!.herkunft)}; ${annahme('Vollgeschosse')!.wert.replace(/^\d+,\s*/, '')}`} />
                       )}
                       <Zeile titel={`${az ? 'Ausnützung' : 'Baumasse'} genutzt`} wert=""
-                        herkunft={`berechnet · ${az ? `Ausnützungsziffer ${de((recht.ziffer?.wert ?? 0) * 100)} %` : `Baumassenziffer ${de(recht.ziffer?.wert ?? 0, 2)} m³/m²`} mal ${m2(v.ziffer.flaeche)} Grundstück${v.ziffer.flaeche < v.grundstueckM2 - 0.5 ? ' in dieser Zone' : ''}${v.ziffer.bonusText ? `, ${v.ziffer.bonusText}` : ''}`} />
+                        herkunft={`berechnet · ${fnz ? `Flächennutzungsziffer ${(recht.ziffer?.wert ?? 0).toFixed(2)} auf die projizierte Innengrundfläche aller oberirdischen Baukörper (Art. 11 Abs. 1 PBR)` : az ? `Ausnützungsziffer ${de((recht.ziffer?.wert ?? 0) * 100)} %` : `Baumassenziffer ${de(recht.ziffer?.wert ?? 0, 2)} m³/m²`} mal ${m2(v.ziffer.flaeche)} Grundstück${v.ziffer.flaeche < v.grundstueckM2 - 0.5 ? ' in dieser Zone' : ''}${v.ziffer.bonusText ? `, ${v.ziffer.bonusText}` : ''}`} />
                       <Zeile titel={v.koerper.length === 1 ? 'Haus' : `${v.koerper.length} Häuser`} wert={aufzaehlen(v.koerper.map(k => `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`))}
                         herkunft={`berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${v.koerper.length > 1 ? ', je Haus' : ''}` : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
                       <Zeile titel="Überbaute Fläche" wert={m2(v.grundflaeche)}

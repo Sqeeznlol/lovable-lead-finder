@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { auftragRechnen } from '@/components/architekt/plan';
 import { baurecht } from '@/lib/architekt/baurecht';
 import { lcsfAlsZh, resfAlsZh } from '@/lib/architekt/schwyz-daten';
+import { fnzBeiGeschossen, variante as volumenVariante } from '@/lib/architekt/volumen';
 import { PBR_LACHEN, regelnAusSz, szKantonalerAbstand, szKuerzel, szQuelle, szText } from '@/lib/architekt/schwyz';
 import { fassungStimmt, oerebSzHolen, oerebSzLesen } from '@/lib/architekt/oereb-sz';
 import { OerebSzInhalt } from '@/components/architekt/OerebSz';
@@ -62,7 +63,10 @@ describe('Lachen SZ, Parzelle 151', () => {
     expect(r.grundabstand.wert).toBe(5);
     expect(r.grundabstandGross).toBeNull(); // 150 % von 3 m = 4.5 m < 5 m
     expect(r.mehrlaenge).toEqual([expect.objectContaining({ ab: 20, anteil: 0.25, zuschlagHoechstens: 4 })]);
-    expect(r.ziffer).toMatchObject({ art: 'AZ', wert: 0.6 });
+    // Die FNZ selbst, auf die Innengrundfläche (Art. 11 Abs. 1 PBR), nicht FNZ × BGZ auf die Geschossfläche.
+    expect(r.ziffer).toMatchObject({ art: 'AZ', wert: 0.3, grundflaeche: true });
+    expect(r.ziffer!.herkunft.quelle).toMatch(/Art\. 11 Abs\. 1/);
+    expect(r.ueberbauung).toBeNull();
     expect(r.vollgeschosse?.wert).toBe(2);
     expect(r.strasse.herkunft.art).toBe('annahme');
     expect(r.offen.join(' ')).toMatch(/Strassengesetz/);
@@ -111,14 +115,20 @@ describe('Lachen SZ, Parzelle 151', () => {
   it('Je Zone eigene Ziffer und eigenes Baufeld, Summe beider Zonen (Art. 19 Abs. 4, Art. 20 Abs. 3, Art. 11 PBR)', () => {
     const s = rechnen().studie!;
     const vs = s.varianten.filter((v): v is Variante => !('grund' in v));
-    expect(vs).toHaveLength(2);
+    expect(vs.map(v => v.art)).toEqual(['realistisch', 'villen', 'verdichtet']);
     for (const v of vs) {
       expect(v.teile!.map(t => t.kuerzel)).toEqual(['W2', 'WG3']);
       const [tw, tg] = v.teile!;
+      const plus = v.art === 'verdichtet' ? 0.1 : 0;
       expect(tw.flaeche).toBeCloseTo(5352, 0);
-      expect(tw.zulaessig).toBeCloseTo(5352 * 0.3 * 2, 0); // FNZ 0.3 × BGZ 2
+      // Innengrundfläche: W2 0.30 × 5'352 = 1'605.6 m², verdichtet 0.40 × 5'352 = 2'140.8 m² (Art. 11 Abs. 1, Art. 13).
+      expect(tw.zulaessig).toBeCloseTo(5352 * (0.3 + plus), 0);
       expect(tg.flaeche).toBeCloseTo(1199, 0);
-      expect(tg.zulaessig).toBeCloseTo(1199 * 0.4 * 3, 0); // FNZ 0.4 × BGZ 3
+      // WG3 0.40 × 1'199 = 479.6 m², verdichtet 0.50 × 1'199 = 599.5 m².
+      expect(tg.zulaessig).toBeCloseTo(1199 * (0.4 + plus), 0);
+      // Je Haus zählt die Innengrundfläche einmal, die Geschossfläche darüber ist frei bis zur BGZ.
+      expect(tw.innen).toBeGreaterThan(tw.erreicht * 2 - 1);
+      expect(v.ziffer.grundflaeche).toBe(true);
       for (const t of v.teile!) expect(t.erreicht).toBeLessThanOrEqual(t.zulaessig + 0.5);
       expect(v.ziffer.zulaessig).toBeCloseTo(tw.zulaessig + tg.zulaessig, 0);
       expect(v.ziffer.erreicht).toBeCloseTo(tw.erreicht + tg.erreicht, 0);
@@ -149,6 +159,7 @@ describe('Lachen SZ, Parzelle 151', () => {
   it('Realistisch: in der W2 nur Häuser mit höchstens 3 Wohnungen, die Empfehlung', () => {
     const s = rechnen().studie!;
     const real = s.varianten.find(v => v.art === 'realistisch') as Variante;
+    expect(real.titel).toBe('Mehr kleinere Häuser');
     expect(hauptvariante(s)?.art).toBe('realistisch');
     expect(real.vorbehalt).toBeUndefined();
     const w2h = real.koerper.filter(k => k.zone === 'W2');
@@ -158,7 +169,9 @@ describe('Lachen SZ, Parzelle 151', () => {
       expect(k.laenge).toBeLessThanOrEqual(15 + 1e-6);
       expect(k.tiefe).toBeLessThanOrEqual(12 + 1e-6);
     }
-    expect(real.annahmen.some(a => a.titel === 'Häuser mit wenigen Wohnungen')).toBe(true);
+    const gross = real.annahmen.find(a => a.titel === 'Häuser mit wenigen Wohnungen')!;
+    expect(gross.herkunft.art).toBe('annahme');
+    expect(gross.herkunft.quelle).toMatch(/verstellbar: das Reglement begrenzt die Wohneinheiten, nicht die Grösse/);
     const p = rechnen().projekte[0];
     if ('grund' in p) throw new Error(p.grund);
     for (const h of p.haeuser.filter(x => x.koerper.zone === 'W2')) {
@@ -172,19 +185,57 @@ describe('Lachen SZ, Parzelle 151', () => {
     expect(p.befunde.some(b => b.regel === 'Abstellplätze 1.5 je Wohnung')).toBe(true);
   });
 
-  it('Maximal: Mehrfamilienhäuser in der W2 nur mit Gestaltungsplan oder Arealüberbauung, Bewilligung offen, keine Empfehlung', () => {
+  it('Wenige grosse Villen: höchstens 3 Wohnungen je Haus, grösser als 15 × 12 m, ohne Vorbehalt', () => {
     const e = rechnen();
-    const max = e.studie!.varianten.find(v => v.art === 'maximal') as Variante;
-    expect(max.titel).toBe('Maximal, nur mit Gestaltungsplan');
-    expect(max.vorbehalt).toMatch(/Art\. 19 Abs\. 3/);
-    expect(max.vorbehalt).toMatch(/Art\. 14 und 28 PBR\), Bewilligung offen: keine Empfehlung/);
-    expect(hauptvariante({ ...e.studie!, varianten: [max] })).toBeNull();
+    const v = e.studie!.varianten.find(x => x.art === 'villen') as Variante;
+    expect(v.titel).toBe('Wenige grosse Villen');
+    expect(v.vorbehalt).toBeUndefined();
+    const w2h = v.koerper.filter(k => k.zone === 'W2');
+    expect(w2h.length).toBeGreaterThanOrEqual(3);
+    expect(w2h.length).toBeLessThan((e.studie!.varianten.find(x => x.art === 'realistisch') as Variante).koerper.filter(k => k.zone === 'W2').length);
+    for (const k of w2h) { expect(k.wohnungenHoechstens).toBe(3); expect(Math.max(k.laenge, k.tiefe)).toBeLessThanOrEqual(20 + 1e-6); }
+    expect(w2h.some(k => k.laenge * k.tiefe > 15 * 12 + 1)).toBe(true);
+    // Nie über die FNZ: 0.30 × 5'352 = 1'605.6 m² Innengrundfläche.
+    expect(v.teile![0].erreicht).toBeLessThanOrEqual(1605.6 + 0.5);
     const p = e.projekte[1];
     if ('grund' in p) throw new Error(p.grund);
-    const we = p.befunde.find(b => b.regel === 'W2: in der Regel höchstens 3 Wohneinheiten je Baute')!;
-    expect(we).toMatchObject({ ok: false, hart: false });
-    expect(we.soll).toMatch(/Bewilligung offen/);
-    expect(p.befunde.find(b => b.regel.startsWith('Gestaltungsplanpflicht'))?.ok).toBe(false);
+    expect(p.variante).toBe('villen');
+    expect(p.befunde.find(b => b.regel === 'W2: in der Regel höchstens 3 Wohneinheiten je Baute')).toMatchObject({ ok: true, hart: true });
+  });
+
+  it('Verdichtete Bauweise (Art. 13): FNZ + 0.1, Gebäudegruppen, immer unter Vorbehalt, keine Empfehlung', () => {
+    const e = rechnen();
+    const v = e.studie!.varianten.find(x => x.art === 'verdichtet') as Variante;
+    expect(v.titel).toBe('Verdichtete Bauweise (Art. 13)');
+    expect(v.vorbehalt).toMatch(/Einfamilienhauscharakter/);
+    expect(v.vorbehalt).toMatch(/mindestens fünf Wohneinheiten mit drei und mehr Zimmern/);
+    expect(v.vorbehalt).toMatch(/keine Empfehlung/);
+    expect(v.vorbehalt).not.toMatch(/Gestaltungsplan/);
+    expect(v.ziffer.bonusText).toMatch(/Art\. 28 Abs\. 1 lit\. c/);
+    expect(hauptvariante({ ...e.studie!, varianten: [v] })).toBeNull();
+    const p = e.projekte[2];
+    if ('grund' in p) throw new Error(p.grund);
+    const fuenf = p.befunde.find(b => b.regel.startsWith('Verdichtete Bauweise: mindestens fünf'))!;
+    expect(fuenf.quelle.text).toMatch(/Art\. 13 Abs\. 2/);
+    expect(fuenf.ok).toBe(p.wohnungen.filter(w => w.zimmer >= 3).length >= 5);
+    expect(p.befunde.find(b => b.regel.startsWith('Verdichtete Bauweise: kein Strassenzug'))).toMatchObject({ ok: false, hart: false });
+    expect(p.befunde.find(b => b.regel === 'W2: in der Regel höchstens 3 Wohneinheiten je Baute')).toMatchObject({ ok: true, hart: false });
+    // Die alte Aussage «Bonus nur mit Gestaltungsplan» steht nirgends mehr.
+    const r = baurecht(w2, 'SZ', 'Lachen');
+    expect(r.hinweise.join(' ')).toMatch(/Verdichtete Bauweise \(Art\. 13 PBR Lachen\)/);
+    expect(r.hinweise.join(' ')).not.toMatch(/nur als Variante mit Gestaltungsplan/);
+  });
+
+  it('WG3: Baufeld nur mit belegten Abzügen; die W2-Häuser nehmen ihm das Land an der Zonengrenze nicht', () => {
+    const v = rechnen().studie!.varianten.find(x => x.art === 'realistisch') as Variante;
+    const tg = v.teile![1];
+    // Ohne die Häuser der W2: 749 m² mit 5 m zu Grenzen und Strasse, 682 m² mit 1.50 m (+ 10 cm) zur Zonengrenze.
+    expect(tg.baufeldM2).toBeGreaterThan(660);
+    expect(tg.baufeldM2).toBeLessThan(700);
+    const titel = v.baufeld.abzuege.map(a => `${a.titel}: ${a.herkunft.art}`);
+    expect(titel).toContain('Abstand zu Strassen und Wegen ohne Baulinie: annahme');
+    // Die WG3 hat keine Grenze der Wohneinheiten: Art. 20 Abs. 2 sinngemäss gelesen wie W3 (Lesart).
+    expect(baurecht(regelnAusSz({ typ_kommunal_bezeichnung: 'Wohngewerbezone 3', hauptnutzung_code: 13 }, 'Lachen'), 'SZ', 'Lachen').wohneinheitenJeBaute).toBeNull();
   });
 
   it('Bauprojekt in Schwyz: keine Zürcher Paragraphen als Schwyzer Recht', () => {
@@ -257,5 +308,27 @@ describe('Lachen SZ: Attika nach Art. 9 Abs. 2 PBR (Gegenprüfung)', () => {
     expect(r.attikaHoechstAnteil?.herkunft.quelle).toContain('Art. 9 Abs. 2');
     // Ohne Grenze: 16 m tief, 2 × 3 m Rücksprung → 10 m = 62.5 %, also ein drittes Vollgeschoss in der W2.
     expect((16 - 2 * r.attikaRuecksprung.wert * 3) / 16).toBeGreaterThan(0.6);
+  });
+});
+
+describe('Lachen SZ: Flächennutzungsziffer nach Art. 11 PBR (Vergleich mit einem Entwicklungsdossier)', () => {
+  it('mehr Geschosse als die BGZ: die FNZ sinkt im selben Verhältnis (Art. 11 Abs. 1 Satz 2)', () => {
+    expect(fnzBeiGeschossen(0.3, 2, 2)).toBe(0.3);
+    expect(fnzBeiGeschossen(0.3, 2, 1)).toBe(0.3);
+    expect(fnzBeiGeschossen(0.3, 2, 3)).toBeCloseTo(0.2, 10); // 0.3 × 2 ÷ 3
+    expect(fnzBeiGeschossen(0.4, 3, 4)).toBeCloseTo(0.3, 10); // 0.4 × 3 ÷ 4
+  });
+
+  it('die Grösse der kleinen Häuser ist eine verstellbare Annahme', () => {
+    const r = baurecht(w2, 'SZ', 'Lachen');
+    const klein = volumenVariante(f.lage, r, 'realistisch', { anteilInZone: f.zonen[0].anteil, annahmen: { kleinhausLaenge: 12, kleinhausTiefe: 10, haeuser: 3 } });
+    if ('grund' in klein) throw new Error(klein.grund);
+    for (const k of klein.koerper) { expect(k.laenge).toBeLessThanOrEqual(12 + 1e-6); expect(k.tiefe).toBeLessThanOrEqual(10 + 1e-6); }
+    expect(klein.annahmen.find(a => a.titel === 'Häuser mit wenigen Wohnungen')!.wert).toMatch(/höchstens 12 × 10 m/);
+    // Zulässig ist die Innengrundfläche: 0.30 × 5'352 = 1'605.6 m².
+    expect(klein.ziffer.zulaessig).toBeCloseTo(1605.6, 0);
+    // Je Haus angerechnet die Innengrundfläche einmal: (l − 0.8) × (t − 0.8).
+    const summe = klein.koerper.reduce((s, k) => s + (k.laenge - 0.8) * (k.tiefe - 0.8), 0);
+    expect(klein.ziffer.erreicht).toBeCloseTo(summe, 0);
   });
 });

@@ -9,10 +9,10 @@
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import { baurecht, baurechtZeilen } from '@/lib/architekt/baurecht';
 import { baufeld, seiten } from '@/lib/architekt/baufeld';
-import { variante, type VolumenAnnahmen } from '@/lib/architekt/volumen';
+import { VARIANTE_TITEL, variante, type VolumenAnnahmen } from '@/lib/architekt/volumen';
 import { vereint, zusammenlegen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import type { Baufeld, Baurecht, Lage, Parzelle, Sperrflaeche, Variante } from '@/lib/architekt/typen';
-import { szText } from '@/lib/architekt/schwyz';
+import { szText, VERDICHTET_PLUS, VERDICHTET_VORBEHALT } from '@/lib/architekt/schwyz';
 
 export const HINWEIS = 'Volumenstudie, ersetzt kein Baugesuch.';
 
@@ -50,7 +50,6 @@ const ZONE_AB = 0.05;
 export const ZONENGRENZE_SZ = 1.5;
 const RESERVE = 0.1;
 
-const VORBEHALT_W = (recht: Baurecht) => `Mehrfamilienhäuser in der ${recht.zone || recht.kuerzel}: das Reglement sieht in der Regel höchstens ${recht.wohneinheitenJeBaute!.wert} Wohneinheiten je Baute vor (${recht.wohneinheitenJeBaute!.herkunft.quelle}). Mehr nur mit Gestaltungsplan oder Arealüberbauung (Art. 14 und 28 PBR), Bewilligung offen: keine Empfehlung.`;
 
 /**
  * Eine Schwyzer Parzelle in mehreren Bauzonen: jede Zone mit ihrem eigenen Recht, ihrer Ziffer auf ihrem Teil der
@@ -78,7 +77,25 @@ function feldJeZone(lage: Lage, teile: SzTeil[]): Baufeld {
     abzuege: [...new Map(felder.flatMap(x => x.abzuege).map(x => [x.titel, x])).values()], offen: [...new Set(felder.flatMap(x => x.offen))] };
 }
 
+/**
+ * Erst die eine, dann die andere Zone: die Häuser der zweiten halten den Gebäudeabstand zu denen der ersten (§ 63 PBG).
+ * Darum werden beide Reihenfolgen gerechnet und die mit mehr Fläche innerhalb der Aussenwand genommen (an Parzelle 151
+ * nahmen die W2-Häuser der WG3 sonst das Land an der Zonengrenze: Baufeld 382 statt 682 m²).
+ */
 function jeZoneSz(lage: Lage, teile: SzTeil[], art: Variante['art'], o: StudieWahl): Variante | { grund: string } {
+  const a = jeZoneSzReihe(lage, teile, art, o);
+  if (teile.length < 2) return a;
+  const b = jeZoneSzReihe(lage, [...teile].reverse(), art, o);
+  if ('grund' in b) return a;
+  if ('grund' in a || b.innen > a.innen + 0.5) {
+    // Die Teile stehen in der Reihenfolge der Zonen, wie sie die Seite kennt (grösste zuerst).
+    b.teile = [...(b.teile ?? [])].reverse();
+    return b;
+  }
+  return a;
+}
+
+function jeZoneSzReihe(lage: Lage, teile: SzTeil[], art: Variante['art'], o: StudieWahl): Variante | { grund: string } {
   const ergebnisse: { t: typeof teile[number]; v: Variante | { grund: string } }[] = [];
   const gesetzt: { ring: Punkt[]; abstand: number }[] = [];
   for (const t of teile) {
@@ -89,7 +106,7 @@ function jeZoneSz(lage: Lage, teile: SzTeil[], art: Variante['art'], o: StudieWa
       quelle: '§ 63 Abs. 1 und 3 PBG Schwyz: Summe der Grenzabstände, wie wenn eine Grenze dazwischen läge (grosser Abstand angenommen)',
     }));
     const lageT: Lage = { ...lage, sperrflaechen: [...lage.sperrflaechen, ...andere, ...haeuser] };
-    const v = variante(lageT, t.recht, art, { dazu: [], annahmen: o.annahmen, anteilInZone: t.anteil });
+    const v = variante(lageT, t.recht, art, { dazu: [], annahmen: o.annahmen, anteilInZone: t.anteil, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
     ergebnisse.push({ t, v });
     if (!('grund' in v)) for (const k of v.koerper) gesetzt.push({ ring: k.geschosse[0]?.umriss ?? [], abstand: eigen });
   }
@@ -99,7 +116,7 @@ function jeZoneSz(lage: Lage, teile: SzTeil[], art: Variante['art'], o: StudieWa
   const summe = (f: (v: Variante) => number) => gut.reduce((s, e) => s + f(e.v), 0);
   const zulaessig = summe(v => v.ziffer.zulaessig), erreicht = summe(v => v.ziffer.erreicht);
   const de = (n: number) => Math.round(n).toLocaleString('de-CH');
-  const vorbehalt = art === 'maximal' ? gut.filter(e => e.t.recht.wohneinheitenJeBaute).map(e => VORBEHALT_W(e.t.recht)).join(' ') || undefined : undefined;
+  const vorbehalt = art === 'verdichtet' ? VERDICHTET_VORBEHALT : undefined;
   const satz = ergebnisse.map(e => `${e.t.recht.kuerzel}: ${'grund' in e.v ? e.v.grund : e.v.satz}`).join(' ');
   return {
     ...haupt,
@@ -109,19 +126,19 @@ function jeZoneSz(lage: Lage, teile: SzTeil[], art: Variante['art'], o: StudieWa
     baufeld: { ...haupt.baufeld, flaeche: vereint(...gut.map(e => e.v.baufeld.flaeche)), m2: summe(v => v.baufeld.m2), abzuege: [...new Map(gut.flatMap(e => e.v.baufeld.abzuege).map(x => [x.titel, x])).values()], offen: [...new Set(gut.flatMap(e => e.v.baufeld.offen))] },
     // Die Zahl der Zone mit dem grössten Teil; die andere nennt ihr Teil (`teile`).
     vollgeschosse: haupt.vollgeschosse,
-    ziffer: { ...haupt.ziffer, flaeche: summe(v => v.ziffer.flaeche), zulaessig, erreicht, bonus: 0, bonusText: null },
+    ziffer: { ...haupt.ziffer, flaeche: summe(v => v.ziffer.flaeche), zulaessig, erreicht, bonus: haupt.ziffer.bonus, bonusText: haupt.ziffer.bonusText },
     begrenzt: gut.every(e => e.v.begrenzt === 'ziffer') ? 'ziffer' : 'baufeld',
     gf: summe(v => v.gf), innen: summe(v => v.innen), innenFrei: summe(v => v.innenFrei), hnf: summe(v => v.hnf), volumen: summe(v => v.volumen), grundflaeche: summe(v => v.grundflaeche),
     annahmen: [...new Map(gut.flatMap(e => e.v.annahmen).map(x => [`${x.titel}|${x.wert}`, x])).values()],
     pruefen: [...new Set([
-      `Die Parzelle ist je Bauzone gerechnet: ${ergebnisse.map(e => `${e.t.recht.kuerzel} ${de(e.t.anteil * lage.parzelle.flaeche)} m² (${'grund' in e.v ? 'nichts gesetzt' : `${de(e.v.ziffer.erreicht)} von ${de(e.v.ziffer.zulaessig)} m²`})`).join(', ')}; zusammen ${de(erreicht)} von ${de(zulaessig)} m². Jede Zone hat ihr Baufeld, an der Zonengrenze 1.50 m (§ 67a Abs. 1 PBG Schwyz).`,
+      `Die Parzelle ist je Bauzone gerechnet: ${ergebnisse.map(e => `${e.t.recht.kuerzel} ${de(e.t.anteil * lage.parzelle.flaeche)} m² (${'grund' in e.v ? 'nichts gesetzt' : `${de(e.v.ziffer.erreicht)} von ${de(e.v.ziffer.zulaessig)} m²`})`).join(', ')}; zusammen ${de(erreicht)} von ${de(zulaessig)} m²${haupt.ziffer.grundflaeche ? ' Innengrundfläche (Art. 11 Abs. 1 PBR)' : ''}. Jede Zone hat ihr Baufeld, an der Zonengrenze 1.50 m (§ 67a Abs. 1 PBG Schwyz).`,
       ...gut.flatMap(e => e.v.pruefen)])],
     // Jede Zone nennt ihre Häuser A, B, …: die Sätze zu einem Haus tragen darum das Kürzel der Zone.
     setzung: [...new Set(gut.flatMap(e => (e.v.setzung ?? []).map(x => (/^(Haus [A-Z]|Das Haus)/.test(x) ? `${e.t.recht.kuerzel}, ${x}` : x))))],
     ...(vorbehalt ? { vorbehalt } : {}),
     teile: ergebnisse.map(e => ({
       zone: e.t.recht.zone, kuerzel: e.t.recht.kuerzel, flaeche: e.t.anteil * lage.parzelle.flaeche,
-      zulaessig: 'grund' in e.v ? 0 : e.v.ziffer.zulaessig, erreicht: 'grund' in e.v ? 0 : e.v.ziffer.erreicht,
+      zulaessig: 'grund' in e.v ? 0 : e.v.ziffer.zulaessig, erreicht: 'grund' in e.v ? 0 : e.v.ziffer.erreicht, innen: 'grund' in e.v ? 0 : e.v.innen,
       haeuser: 'grund' in e.v ? 0 : e.v.koerper.length, baufeldM2: 'grund' in e.v ? 0 : e.v.baufeld.m2,
       zifferText: e.t.recht.ziffer?.herkunft.quelle ?? '', satz: 'grund' in e.v ? e.v.grund : e.v.satz, ...('grund' in e.v ? { grund: e.v.grund } : {}),
     })),
@@ -167,16 +184,24 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
     .sort((a, b) => Number(b.recht === recht) - Number(a.recht === recht) || b.anteil - a.anteil) : [];
   const jeZone = szTeile.length > 1;
   const feldGezeigt = jeZone ? feldJeZone(lage, szTeile) : feld;
-  const varianten: Ergebnis[] = (['realistisch', 'maximal'] as const).map(art => {
-    if (ohneBoden) return { art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', grund: ohneBoden };
-    const v = jeZone ? jeZoneSz(lage, szTeile, art, o) : variante(lage, recht, art, { dazu, annahmen: o.annahmen, anteilInZone });
-    if ('grund' in v) return { art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', grund: v.grund };
+  // Schwyz: wo das Reglement wenige Wohneinheiten je Baute vorsieht, mehr kleinere Häuser oder wenige grosse Villen
+  // (die Grösse nennt es nicht); dazu die verdichtete Bauweise (Art. 13 PBR Lachen) statt «Maximal».
+  const szRecht = kanton === 'SZ' && !!recht.ziffer?.grundflaeche;
+  const mitVillen = szRecht && (jeZone ? szTeile.some(t => t.recht.wohneinheitenJeBaute) : !!recht.wohneinheitenJeBaute);
+  const arten: Variante['art'][] = szRecht ? ['realistisch', ...(mitVillen ? ['villen' as const] : []), 'verdichtet'] : ['realistisch', 'maximal'];
+  const titel = (art: Variante['art']) => (art === 'realistisch' && mitVillen ? 'Mehr kleinere Häuser' : VARIANTE_TITEL[art]);
+  const varianten: Ergebnis[] = arten.map(art => {
+    if (ohneBoden) return { art, titel: titel(art), grund: ohneBoden };
+    const v = jeZone ? jeZoneSz(lage, szTeile, art, o)
+      : variante(lage, recht, art, { dazu, annahmen: o.annahmen, anteilInZone, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
+    if ('grund' in v) return { art, titel: titel(art), grund: v.grund };
+    v.titel = titel(art);
     // Die Sätze der Rechnung nennen Zürcher Paragraphen; in Schwyz gilt für Häuser auf demselben Grundstück § 63 Abs. 3 PBG.
     if (kanton === 'SZ') {
       v.pruefen = v.pruefen.map(szText);
       v.annahmen = v.annahmen.map(x => ({ ...x, wert: szText(x.wert) }));
-      if (!jeZone && art === 'maximal' && recht.wohneinheitenJeBaute) v.vorbehalt = VORBEHALT_W(recht);
-      if (v.vorbehalt) { v.titel = 'Maximal, nur mit Gestaltungsplan'; v.satz = `${v.satz} Vorbehalt: ${v.vorbehalt}`; }
+      if (art === 'verdichtet') v.vorbehalt = VERDICHTET_VORBEHALT;
+      if (v.vorbehalt) v.satz = `${v.satz} Vorbehalt: ${v.vorbehalt}`;
     }
     return v;
   });

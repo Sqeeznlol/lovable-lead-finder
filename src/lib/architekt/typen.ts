@@ -175,7 +175,12 @@ export interface Baurecht {
   /** Ob Abstände und Längen aus der Bauordnung gelesen sind. Sonst gilt der kantonale Mindestabstand, und die Studie sagt es. */
   abstaendeGelesen: boolean;
   /** `ohneUntergeschoss`: die höhere Ziffer, wenn auf ein anrechenbares Untergeschoss verzichtet wird (Maur W1/25, Art. 34). */
-  ziffer: { art: 'AZ' | 'BMZ'; wert: number; herkunft: Herkunft; ohneUntergeschoss?: Mass } | null;
+  /**
+   * `grundflaeche`: die Ziffer begrenzt nicht die Geschossfläche, sondern die senkrecht projizierte Innengrundfläche
+   * aller oberirdischen Baukörper (Flächennutzungsziffer, Art. 11 Abs. 1 PBR Lachen); die Geschosse ergeben sich aus
+   * der Baugeschosszahl.
+   */
+  ziffer: { art: 'AZ' | 'BMZ'; wert: number; herkunft: Herkunft; ohneUntergeschoss?: Mass; grundflaeche?: boolean } | null;
   ueberbauung: Mass | null;
   freiflaeche: (Mass & { name: 'Freiflächenziffer' | 'Grünflächenziffer' }) | null;
   vollgeschosse: Mass | null;
@@ -308,7 +313,11 @@ export interface Baukoerper {
 export interface Annahme { titel: string; wert: string; herkunft: Herkunft }
 
 export interface Variante {
-  art: 'realistisch' | 'maximal';
+  /**
+   * `villen` und `verdichtet` nur in Schwyz: wenige grosse Häuser mit höchstens den Wohneinheiten der Zone, und die
+   * verdichtete Bauweise nach Art. 13 PBR Lachen (immer unter Vorbehalt).
+   */
+  art: 'realistisch' | 'maximal' | 'villen' | 'verdichtet';
   titel: string;
   /** Das Ergebnis in einem Satz. */
   satz: string;
@@ -322,7 +331,7 @@ export interface Variante {
    * Was die Ziffer zulässt und was die Häuser davon brauchen: m² anrechenbare Fläche (AZ) oder m³ Baumasse (BMZ).
    * `flaeche`: die Grundstücksfläche, auf die die Ziffer gerechnet ist (ohne den Teil in einer anderen Zone).
    */
-  ziffer: { art: 'AZ' | 'BMZ'; flaeche: number; zulaessig: number; erreicht: number; bonus: number; bonusText: string | null };
+  ziffer: { art: 'AZ' | 'BMZ'; flaeche: number; zulaessig: number; erreicht: number; bonus: number; bonusText: string | null; grundflaeche?: boolean };
   /** Was begrenzt: die Ziffer (sie ist ausgeschöpft) oder das Baufeld (mehr bringt die Studie mit ihren Rechtecken zwischen den Abständen nicht unter). */
   begrenzt: 'ziffer' | 'baufeld';
   /** Geschossfläche über Boden nach SIA 416, mit Aussenwand. */
@@ -349,5 +358,6 @@ export interface Variante {
    */
   vorbehalt?: string;
   /** Wo die Parzelle je Zone gerechnet ist (Schwyz): der Beitrag jeder Zone, mit eigener Ziffer und eigenem Baufeld. */
-  teile?: { zone: string; kuerzel: string; flaeche: number; zulaessig: number; erreicht: number; haeuser: number; baufeldM2: number; zifferText: string; satz: string; grund?: string }[];
+  /** `zulaessig`/`erreicht`: Innengrundfläche nach der FNZ; `innen`: Fläche innerhalb der Aussenwand über alle Geschosse daraus. */
+  teile?: { zone: string; kuerzel: string; flaeche: number; zulaessig: number; erreicht: number; innen: number; haeuser: number; baufeldM2: number; zifferText: string; satz: string; grund?: string }[];
 }

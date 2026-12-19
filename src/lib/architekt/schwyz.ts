@@ -2,11 +2,12 @@
  * Auitekt im Kanton Schwyz (19. Dezember 2026, Julian: «Zürcherstrasse 16, Lachen SZ … mach das in Auitekt»).
  *
  * Schwyz rechnet anders als Zürich: keine Ausnützungsziffer, sondern Baugeschosszahl (BGZ) und
- * Flächennutzungsziffer (FNZ: Innengrundfläche aller oberirdischen Baukörper ÷ anrechenbares Land). Die Studie
- * rechnet darum mit FNZ × BGZ als Geschossfläche in den Vollgeschossen: jedes Vollgeschoss hat höchstens die
- * Innengrundfläche, die die FNZ erlaubt. Attika und Untergeschoss zählen nicht, solange das Attika nicht mehr als
- * 60 % des Geschosses darunter hat und das Untergeschoss nicht zu mehr als 80 % der Aussenfläche frei steht
- * (Art. 9 PBR Lachen).
+ * Flächennutzungsziffer (FNZ). Die FNZ begrenzt die senkrecht projizierte Innengrundfläche aller oberirdischen
+ * Baukörper, Nebenbauten eingeschlossen, gegenüber der anrechenbaren Landfläche (Art. 11 Abs. 1 und 2 PBR Lachen);
+ * die Geschosse darüber gibt die BGZ. Die Studie rechnet darum die Innengrundfläche gegen die FNZ, nicht eine
+ * Geschossfläche gegen FNZ × BGZ (bis zum 19. Dezember so; Vergleich mit einem Entwicklungsdossier). Attika und
+ * Untergeschoss kommen dazu, solange das Attika nicht mehr als 60 % des Geschosses darunter hat und das Untergeschoss
+ * nicht zu mehr als 80 % der Aussenfläche frei steht (Art. 9 Abs. 2 und 3).
  *
  * Eingelesen ist nur Lachen, und nur, was ein zweiter Leser gegengeprüft hat (Planungs- und Baureglement,
  * Genehmigung vom 27. Januar 2026, RRB 59/2026; Planungs- und Baugesetz SRSZ 400.100). Für jede andere Schwyzer
@@ -141,14 +142,15 @@ export function baurechtSz(zone: ZonenRegeln, gemeinde?: string | null): Baurech
   }
   if (z?.wohneinheiten && !z.wohneinheitenSinngemaess) hinweise.push(abk === 'W1'
     ? 'In der Wohnzone 1 sind Einfamilien- und Doppeleinfamilienhäuser die Regel (Art. 19 Abs. 3 PBR Lachen): die Studie setzt Häuser mit höchstens 2 Wohnungen.'
-    : `In der ${zone.bezeichnung ?? abk} sind Einfamilien- und Doppeleinfamilienhäuser mit höchstens ${z.wohneinheiten} Wohneinheiten je Baute die Regel (Art. 19 Abs. 3 PBR Lachen): die Studie empfiehlt nur Häuser mit höchstens ${z.wohneinheiten} Wohnungen; Mehrfamilienhäuser stehen nur als Variante mit Gestaltungsplan oder Arealüberbauung da (Art. 14 und 28), Bewilligung offen.`);
+    : `In der ${zone.bezeichnung ?? abk} sind Einfamilien- und Doppeleinfamilienhäuser mit höchstens ${z.wohneinheiten} Wohneinheiten je Baute die Regel (Art. 19 Abs. 3 PBR Lachen): die Studie empfiehlt nur Häuser mit höchstens ${z.wohneinheiten} Wohnungen, als mehr kleinere Häuser oder wenige grosse Villen (die Grösse nennt das Reglement nicht). Gebäudegruppen mit mehr Wohnungen stehen als Variante «Verdichtete Bauweise (Art. 13)» da, unter Vorbehalt.`);
   if (abk.startsWith('WG')) hinweise.push(z?.wohneinheiten
     ? `In den Wohngewerbezonen gilt Art. 19 Abs. 3 sinngemäss (Art. 20 Abs. 2 PBR Lachen): gelesen ist die ${abk} wie die W2, höchstens ${z.wohneinheiten} Wohneinheiten je Baute (Lesart, mit der Gemeinde klären).`
     : `In den Wohngewerbezonen gilt Art. 19 Abs. 3 sinngemäss (Art. 20 Abs. 2 PBR Lachen): gelesen ist die ${abk} wie die W3, wo Reiheneinfamilienhäuser und Wohnblöcke die Regel sind; darum Mehrfamilienhäuser (Lesart, mit der Gemeinde klären).`);
   if (z?.waz) hinweise.push(`Wohnanteilziffer ${z.waz}: so viele Vollgeschossanteile sind mindestens dem Wohnen vorbehalten (Art. 10 PBR Lachen); gewerbliche Nutzung in lärmvorbelasteten Gebieten verkehrsseitig.`);
   if (z?.gaz) hinweise.push(`Gewerbeanteilziffer höchstens ${z.gaz} (Art. 10 und ${z.artikel} PBR Lachen).`);
   if (z) {
-    hinweise.push('Arealüberbauung ab 3\'000 m² Landfläche möglich (Art. 14 PBR Lachen), mit Bonus nach Art. 28: Chance, nicht eingerechnet.');
+    hinweise.push(VERDICHTET_TEXT);
+    hinweise.push('Arealüberbauung ab 3\'000 m² Landfläche möglich (Art. 14 PBR Lachen); einen Bonus nach Art. 28 gibt ein Gestaltungsplan oder, ohne ihn, die verdichtete Bauweise (Art. 13 Abs. 3).');
     hinweise.push('Eine Arealüberbauung über insgesamt 4\'000 m² braucht einen Gestaltungsplan (Art. 4 Abs. 2 PBR Lachen); ohne Arealüberbauung nur, wo der Zonenplan es vorsieht.');
     hinweise.push('Je Wohnung mindestens 1.5 Abstellplätze für Autos und 2 für Velos, dazu Besucherplätze (Art. 34 Abs. 1 lit. a PBR Lachen); bei neuen Mehrfamilienhäusern besonnte Erholungsflächen von mindestens 12 % der anrechenbaren Landfläche (Art. 39 Abs. 2 PBR Lachen).');
     hinweise.push('Zwei Drittel der freizuhaltenden Fläche sind zu begrünen (Art. 11 Abs. 3 PBR Lachen).');
@@ -160,8 +162,9 @@ export function baurechtSz(zone: ZonenRegeln, gemeinde?: string | null): Baurech
     fassung: 'neu', fassungHerkunft: PBG('§ 60'),
     erlass: e ? { titel: e.titel, stand: e.stand, url: e.url, gelesen: e.gelesen } : null,
     abstaendeGelesen: !!z,
-    ziffer: z ? { art: 'AZ', wert: Math.round(z.fnz * z.bgz * 1000) / 1000, herkunft: { art: 'berechnet', quelle: `FNZ ${z.fnz} × BGZ ${z.bgz} (${e!.titel}, ${z.artikel}, Art. 9 und 11)`, url: e!.url } } : null,
-    ueberbauung: z ? { wert: z.fnz, herkunft: erlass(`${z.artikel}, Art. 11 (Flächennutzungsziffer)`) } : null,
+    // Die FNZ begrenzt die Innengrundfläche (Art. 11 Abs. 1); sie steht einmal da, nicht noch als Überbauungsziffer.
+    ziffer: z ? { art: 'AZ', wert: z.fnz, grundflaeche: true, herkunft: erlass(`${z.artikel} lit. c, Art. 11 Abs. 1 (Flächennutzungsziffer: projizierte Innengrundfläche ÷ anrechenbare Landfläche)`) } : null,
+    ueberbauung: null,
     freiflaeche: null,
     vollgeschosse: z ? { wert: z.bgz, herkunft: erlass(`${z.artikel}, Art. 9 (Baugeschosszahl)`) } : null,
     dachgeschosse: null,
@@ -204,6 +207,18 @@ export function szText(t: string): string {
 }
 
 const PBR_URL = 'https://oereblex.sz.ch/api/attachments/4196';
+
+/** Verdichtete Bauweise in einem Satz (Art. 13 PBR Lachen), wörtlich nach dem Reglement. */
+export const VERDICHTET_TEXT = 'Verdichtete Bauweise (Art. 13 PBR Lachen): in Kern-, Wohn- und Wohngewerbezonen zulässig, sofern es sich nicht um Strassenzüge mit vorwiegendem Einfamilienhauscharakter handelt; Gebäudegruppen mit mindestens fünf Wohneinheiten mit drei und mehr Zimmern. Dann Anspruch auf den Bonus nach Art. 28 Abs. 1 lit. a bis c und e: reduzierte innere Abstände, BGZ + 1 (in Wohnzonen die Ausnahme), FNZ + 0.1, weniger Abstellplätze bei öffentlichem Verkehr. Ohne Gestaltungsplan.';
+
+/** Der Zuschlag, den die Variante «Verdichtete Bauweise» rechnet: FNZ + 0.1 (Art. 13 Abs. 3 mit Art. 28 Abs. 1 lit. c). */
+export const VERDICHTET_PLUS = {
+  wert: 0.1, text: 'verdichtete Bauweise: FNZ + 0.1 (Art. 13 Abs. 3 und Art. 28 Abs. 1 lit. c PBR Lachen)',
+  herkunft: { art: 'amtlich' as const, quelle: 'Planungs- und Baureglement Lachen, Art. 13 Abs. 3 und Art. 28 Abs. 1 lit. c (FNZ + 0.1)', url: PBR_URL },
+};
+
+/** Warum die verdichtete Bauweise nie die Empfehlung ist: zwei Voraussetzungen, die die Studie nicht prüfen kann. */
+export const VERDICHTET_VORBEHALT = 'Verdichtete Bauweise nach Art. 13 PBR Lachen: zulässig nur, wenn die Strasse nicht vorwiegend Einfamilienhauscharakter hat (vor Ort prüfen) und die Gebäudegruppe mindestens fünf Wohneinheiten mit drei und mehr Zimmern umfasst. Eingerechnet ist FNZ + 0.1 (Art. 28 Abs. 1 lit. c); die inneren Abstände sind nicht reduziert (lit. a nennt kein Mass), kein zusätzliches Geschoss (in Wohnzonen die Ausnahme; in der Wohngewerbezone BGZ + 1 nach lit. b nicht eingerechnet, Art. 11 Satz 2 mindert dann die FNZ). Von der Gemeinde bestätigen lassen: keine Empfehlung.';
 const PBG_SZ_URL = 'https://www.lexfind.ch/tolv/259256/de';
 
 /** Die Quelle eines Befunds im Projekt, für Schwyz: Schwyzer Grundlage, wo gelesen; sonst Annahme (Zürcher Praxis). */
@@ -244,7 +259,10 @@ export function szProjektBefunde(recht: Baurecht, v: Variante, p: Bauprojekt): B
     const zk = e.zonen[k];
     const idx = p.haeuser.map((_, i) => i).filter(i => zoneVon(i) === k);
     const ist = idx.map(i => `${p.haeuser[i].name}: ${je[i]}`).join(', ');
-    if (zk?.wohneinheiten) {
+    if (zk?.wohneinheiten && v.art === 'verdichtet') {
+      b.push({ regel: `${k}: in der Regel höchstens ${zk.wohneinheiten} Wohneinheiten je Baute`, hart: false, ok: true, ist,
+        soll: 'verdichtete Bauweise: Gebäudegruppe statt Ein- bis Dreifamilienhäuser (Art. 13 Abs. 2), Gemeinde bestätigen', quelle: pbr('Art. 19 Abs. 3 und Art. 13 Abs. 2') });
+    } else if (zk?.wohneinheiten) {
       const meiste = Math.max(0, ...idx.map(i => je[i]));
       const art = k === 'W1' ? 'Ein- und Doppeleinfamilienhäuser' : `Ein- und Doppeleinfamilienhäuser mit höchstens ${zk.wohneinheiten} Wohneinheiten je Baute`;
       b.push({ regel: `${k}: in der Regel höchstens ${zk.wohneinheiten} Wohneinheiten je Baute`, hart: !v.vorbehalt, ok: meiste <= zk.wohneinheiten, ist,
@@ -254,12 +272,17 @@ export function szProjektBefunde(recht: Baurecht, v: Variante, p: Bauprojekt): B
       b.push({ regel: `${k}: Wohneinheiten je Baute`, hart: false, ok: true, ist, soll: `Art. 19 Abs. 3 sinngemäss: ${k} gelesen wie W${k.slice(2)}, Reiheneinfamilienhäuser und Wohnblöcke die Regel (Lesart, mit der Gemeinde klären)`, quelle: pbr('Art. 20 Abs. 2') });
     }
   }
+  if (v.art === 'verdichtet') {
+    const gross = p.wohnungen.filter(w => w.zimmer >= 3).length;
+    b.push({ regel: 'Verdichtete Bauweise: mindestens fünf Wohneinheiten mit drei und mehr Zimmern', hart: true, ok: gross >= 5, ist: `${gross} von ${p.wohnungen.length} Wohnungen mit 3 und mehr Zimmern`, soll: '≥ 5 je Gebäudegruppe', quelle: pbr('Art. 13 Abs. 2') });
+    b.push({ regel: 'Verdichtete Bauweise: kein Strassenzug mit vorwiegendem Einfamilienhauscharakter', hart: false, ok: false, ist: 'nicht geprüft', soll: 'vor Ort und mit der Gemeinde prüfen', quelle: pbr('Art. 13 Abs. 2') });
+  }
   const n = p.wohnungen.length;
   const noetig = Math.ceil(n * 1.5);
   b.push({ regel: 'Abstellplätze 1.5 je Wohnung', hart: false, ok: !!p.garage && p.garage.plaetze >= noetig, ist: `${p.garage?.plaetze ?? 0} in der Tiefgarage`, soll: `≥ ${noetig} und Besucherplätze`, quelle: pbr('Art. 34 Abs. 1 lit. a') });
   const land = v.ziffer.flaeche;
   b.push({ regel: 'Erholungsfläche 12 % der anrechenbaren Landfläche', hart: false, ok: true, ist: 'nicht gezeichnet', soll: `≥ ${Math.ceil(land * 0.12).toLocaleString('de-CH')} m², besonnt, abseits des Verkehrs`, quelle: pbr('Art. 39 Abs. 2') });
   if (v.grundstueckM2 > 3000) b.push({ regel: 'Arealüberbauung möglich', hart: false, ok: true, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²`, soll: "> 3'000 m² anrechenbare Landfläche", quelle: pbr('Art. 14 Abs. 1') });
-  if (v.grundstueckM2 > 4000) b.push({ regel: 'Gestaltungsplanpflicht für eine Arealüberbauung', hart: false, ok: !v.vorbehalt, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²${v.vorbehalt ? '' : '; diese Variante braucht keine Arealüberbauung'}`, soll: "über 4'000 m² nur mit Gestaltungsplan; Bonus nach Art. 28 (FNZ + 0.1, Abstände)", quelle: pbr('Art. 4 Abs. 2 und Art. 28') });
+  if (v.grundstueckM2 > 4000) b.push({ regel: 'Gestaltungsplanpflicht für eine Arealüberbauung', hart: false, ok: !v.vorbehalt, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²${v.vorbehalt ? '; ob die Gemeinde die Gebäudegruppe als zusammenhängende Überbauung beurteilt, ist offen' : '; diese Variante braucht keine Arealüberbauung'}`, soll: "über 4'000 m² nur mit Gestaltungsplan (Art. 4 Abs. 2)", quelle: pbr('Art. 4 Abs. 2 und Art. 14 Abs. 1') });
   return b;
 }

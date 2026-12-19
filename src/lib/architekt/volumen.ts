@@ -53,17 +53,43 @@ export interface VolumenAnnahmen {
   hnfFaktor: number;
   /** Höchstens so viele Häuser. */
   haeuser: number;
+  /**
+   * Grösse eines Hauses mit wenigen Wohnungen (Lachen W2, eine Wohnung je Geschoss), Meter: eigene Annahme der Studie,
+   * das Reglement nennt keine Grösse (Art. 19 Abs. 3 PBR Lachen begrenzt nur die Wohneinheiten). Verstellbar.
+   */
+  kleinhausLaenge: number;
+  kleinhausTiefe: number;
 }
 
 /**
  * Das kleine Haus, wo das Reglement wenige Wohneinheiten je Baute vorsieht (Lachen W2): eine Wohnung je Geschoss
- * neben dem Treppenhaus ohne Lift, höchstens 15 × 12 m (innen 14.2 × 11.2 m, Wohnung rund 11 m breit; Annahme).
- * Höchstens so viele Häuser setzt die Studie.
+ * neben dem Treppenhaus ohne Lift. Die Grösse ist eine Annahme (`kleinhausLaenge`, `kleinhausTiefe`): das Reglement
+ * begrenzt die Wohneinheiten, nicht die Grösse eines Hauses. Höchstens so viele Häuser setzt die Studie.
  */
 export const KLEINHAUS = { laenge: 15, tiefe: 12, hoechstens: 14 };
 
+/**
+ * Die grosse Villa mit höchstens drei Wohnungen (eine je Geschoss, Wohnungen um 300 m²): 20 × 19.5 m. Annahme aus dem
+ * Vergleich mit einem Entwicklungsdossier für Lachen (19. Dezember 2026), nicht aus dem Recht; die Variante «Wenige
+ * grosse Villen» rechnet damit.
+ */
+export const VARIANTE_TITEL: Record<Variante['art'], string> = {
+  realistisch: 'Realistisch', maximal: 'Maximal', villen: 'Wenige grosse Villen', verdichtet: 'Verdichtete Bauweise (Art. 13)',
+};
+
+export const VILLA = { laenge: 20, tiefe: 19.5 };
+
+/**
+ * Flächennutzungsziffer nach Art. 11 Abs. 1 Satz 2 PBR Lachen: übersteigt die Zahl der Geschosse den Normwert der Zone,
+ * sinkt die Ziffer im selben Verhältnis (FNZ × BGZ ÷ Geschosse). Bis zum Normwert gilt sie unverändert.
+ */
+export function fnzBeiGeschossen(fnz: number, normBgz: number, geschosse: number): number {
+  return geschosse > normBgz ? (fnz * normBgz) / geschosse : fnz;
+}
+
 export const VOLUMEN_ANNAHMEN: VolumenAnnahmen = {
   geschosshoehe: 3.0, wand: 0.4, tiefeRealistisch: 15, tiefeMaximal: 22, mindestLaenge: 10, mindestTiefe: 9, hnfFaktor: 0.77, haeuser: 3,
+  kleinhausLaenge: KLEINHAUS.laenge, kleinhausTiefe: KLEINHAUS.tiefe,
 };
 
 const MODELL: Herkunft = { art: 'annahme', quelle: 'Annahme nach dem «Modell zur Berechnung der maximal zulässigen Geschossfläche» des Kantons Zürich (Dezember 2021)' };
@@ -138,6 +164,8 @@ export interface VolumenWahl {
   annahmen?: Partial<VolumenAnnahmen>;
   /** Der Teil der Hauptparzelle, der in der gerechneten Zone liegt (0 bis 1): nur er zählt für die Ziffer (§ 259 PBG). */
   anteilInZone?: number;
+  /** Zuschlag auf die Flächennutzungsziffer (Art. 13 Abs. 3 mit Art. 28 Abs. 1 lit. c PBR Lachen: + 0.1), mit Quelle. */
+  zifferPlus?: { wert: number; text: string; herkunft: Herkunft };
 }
 
 /** Warum sich nichts rechnen lässt, in einem Satz; oder die Variante. */
@@ -153,6 +181,9 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
 
   const ziffer = recht.ziffer;
   const az = ziffer.art === 'AZ';
+  // Schwyz: die Flächennutzungsziffer begrenzt die Innengrundfläche, nicht die Geschossfläche (Art. 11 Abs. 1 PBR).
+  const grundfl = az && !!ziffer.grundflaeche;
+  const gross = art === 'maximal' || art === 'verdichtet';
 
   // ---- Geschosse: die Zahl der Zone; wo sie keine nennt (Baumasse), was in die Höhe der Fassade passt.
   let gh = a.geschosshoehe;
@@ -165,11 +196,15 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   }
   const nNachHoehe = n;
 
-  const unten = art === 'maximal' && az && (recht.untergeschosse?.wert ?? 0) > 0;
+  const unten = gross && az && (recht.untergeschosse?.wert ?? 0) > 0;
   // Wer auf das anrechenbare Untergeschoss verzichtet, bekommt wo die Bauordnung es so will die höhere Ziffer (Maur W1/25, Art. 34).
   const ohneUg = !unten ? ziffer.ohneUntergeschoss ?? null : null;
   const bonus = bonusFuer(recht, Fz);
-  const zulaessig = (ohneUg?.wert ?? ziffer.wert) * Fz * (1 + bonus.wert);
+  const plus = grundfl ? wahl.zifferPlus ?? null : null;
+  // Die Studie setzt nie mehr Geschosse als die Baugeschosszahl: Art. 11 Satz 2 mindert darum hier nicht (n ≤ BGZ).
+  const zulaessig = grundfl
+    ? (fnzBeiGeschossen(ziffer.wert, recht.vollgeschosse?.wert ?? n, n) + (plus?.wert ?? 0)) * Fz
+    : (ohneUg?.wert ?? ziffer.wert) * Fz * (1 + bonus.wert);
   const w2 = 2 * a.wand;
   const dachErlaubt = (recht.attika?.wert ?? 0) > 0 || (recht.dachgeschosse?.wert ?? 0) > 0 || (!az && (recht.dachhoehe?.wert ?? 0) >= gh);
   const rahmen = (zahl: number): Rahmen => {
@@ -180,6 +215,8 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     // gemessen an der äusseren Fläche, die innere ist dann kleiner (Art. 9 Abs. 2 PBR Lachen nennt die Innengrundfläche).
     const anteil = recht.attikaHoechstAnteil?.wert ?? null;
     const attikaTiefe = (t: number) => { let ta = t - 2 * recht.attikaRuecksprung.wert * gh; if (anteil != null) ta = Math.min(ta, anteil * t); return dach && ta >= 4.5 ? ta : 0; };
+    // FNZ: jedes Haus braucht seine Innengrundfläche, einmal, gleich wie viele Geschosse es hat.
+    if (grundfl) return { art, n: zahl, gh, hoehe, attikaTiefe, bedarf: (l, t) => (l - w2) * (t - w2), laengeFuer: (rest, t) => rest / (t - w2) + w2 };
     return az ? {
       art, n: zahl, gh, hoehe, attikaTiefe,
       bedarf: (l, t) => zahl * (l - w2) * (t - w2),
@@ -207,9 +244,11 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   // Wo das Reglement «in der Regel» höchstens wenige Wohneinheiten je Baute vorsieht (Lachen W2: 3, Art. 19 Abs. 3
   // PBR), setzt die realistische Variante kleine Häuser mit einer Wohnung je Geschoss: Ein-, Zwei- und
   // Dreifamilienhäuser. Mehrfamilienhäuser rechnet nur die Variante «maximal», mit Vorbehalt (`vorbehalt`).
-  const jeBaute = art === 'realistisch' ? recht.wohneinheitenJeBaute?.wert ?? null : null;
-  const tMax = jeBaute ? Math.min(KLEINHAUS.tiefe, a.tiefeRealistisch) : art === 'maximal' ? a.tiefeMaximal : a.tiefeRealistisch;
-  const lMax = jeBaute ? Math.min(KLEINHAUS.laenge, recht.gebaeudelaenge?.wert ?? 60) : recht.gebaeudelaenge?.wert ?? 60;
+  const jeBaute = art === 'realistisch' || art === 'villen' ? recht.wohneinheitenJeBaute?.wert ?? null : null;
+  // Wie gross ein solches Haus ist, sagt das Reglement nicht: kleine Häuser (Annahme, verstellbar) oder grosse Villen.
+  const haus = art === 'villen' ? VILLA : { laenge: a.kleinhausLaenge, tiefe: Math.min(a.kleinhausTiefe, a.tiefeRealistisch) };
+  const tMax = jeBaute ? haus.tiefe : gross ? a.tiefeMaximal : a.tiefeRealistisch;
+  const lMax = jeBaute ? Math.min(haus.laenge, recht.gebaeudelaenge?.wert ?? 60) : recht.gebaeudelaenge?.wert ?? 60;
   const leer = vorbereitet.fuer();
   const aussen = groesstesStueck(leer.grundstueck);
   // Der Ort vor dem ersten Haus: Zugang, Lärm, Sonne, Schatten, Gelände (projekt/ort.ts).
@@ -351,14 +390,15 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
 
   // ---- Geschosse als Körper. Attika- und Untergeschoss zählen nur über dem Freibetrag: der Fläche, die sich ergibt,
   // wenn die zulässige Ausnützung gleichmässig auf die zulässigen Vollgeschosse verteilt wird (§ 255 PBG).
-  const freibetrag = az ? zulaessig / (recht.vollgeschosse?.wert ?? n) : Infinity;
+  const freibetrag = az && !grundfl ? zulaessig / (recht.vollgeschosse?.wert ?? n) : Infinity;
   const bauen = (mitUnten: boolean, mitAttika: boolean) => {
     const koerper: Baukoerper[] = haeuser.map(h => {
       const innen = (h.laenge - w2) * (h.tiefe - w2);
       const geschosse: Geschoss[] = [];
       if (mitUnten) geschosse.push({ name: 'Untergeschoss mit Wohnräumen', art: 'unter', umriss: h.ring, von: -gh, bis: 0, gf: h.laenge * h.tiefe, innen, anrechenbar: 0 });
       for (let i = 0; i < n; i++) {
-        geschosse.push({ name: i === 0 ? 'Erdgeschoss' : `${i}. Obergeschoss`, art: 'voll', umriss: h.ring, von: i * gh, bis: (i + 1) * gh, gf: h.laenge * h.tiefe, innen, anrechenbar: innen });
+        // FNZ: angerechnet wird die projizierte Innengrundfläche, einmal je Haus (am Erdgeschoss).
+        geschosse.push({ name: i === 0 ? 'Erdgeschoss' : `${i}. Obergeschoss`, art: 'voll', umriss: h.ring, von: i * gh, bis: (i + 1) * gh, gf: h.laenge * h.tiefe, innen, anrechenbar: grundfl && i > 0 ? 0 : innen });
       }
       const ta = mitAttika ? attikaTiefe(h.tiefe) : 0;
       if (ta > 0) {
@@ -416,7 +456,7 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const masseKurz = haeuser.length > 3 ? `${spanne(haeuser.map(h => h.laenge))} × ${spanne(haeuser.map(h => h.tiefe))} m` : masse;
   const was = `${jeBaute ? (haeuser.length === 1 ? `Ein ${hausArt}` : `${zahlwort} Häuser mit höchstens ${['', 'einer', 'zwei', 'drei'][wohnungenJe] ?? wohnungenJe} ${wohnungenJe === 1 ? 'Wohnung' : 'Wohnungen'} (eine je Geschoss)`) : haeuser.length === 1 ? 'Ein Haus' : `${zahlwort} Häuser`} von ${masseKurz} mit ${n} ${n === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${mitDach}${mitUnten ? ', dazu ein Untergeschoss mit Wohnräumen' : ''}`;
   const anteil = Math.round((erreicht / zulaessig) * 100);
-  const dichte = az ? 'Ausnützung' : 'Baumasse';
+  const dichte = grundfl ? 'Flächennutzungsziffer' : az ? 'Ausnützung' : 'Baumasse';
   // Was begrenzt, wird gesagt, wie es ist: die Studie setzt wenige Rechtecke und findet nicht jede Lösung, die ein
   // Entwurf fände. («Mehr hat keinen Platz» stand auch da, wo nur die Höchstzahl der Häuser begrenzte.)
   const grenze = ['', 'zwei', 'drei', 'vier', 'fünf'][a.haeuser - 1] ?? String(a.haeuser);
@@ -426,12 +466,14 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const annahmen: Annahme[] = [
     { titel: 'Geschosshöhe', wert: `${de(gh, 2)} m von Boden zu Boden`, herkunft: { ...MODELL, quelle: `${MODELL.quelle}: Wohnen 2.70 bis 3.30 m` } },
     { titel: 'Aussenwand', wert: `${de(a.wand * 100)} cm`, herkunft: { ...MODELL, quelle: `${MODELL.quelle}: Wandstärke 0.4 m` } },
-    { titel: 'Tiefe der Häuser', wert: `höchstens ${de(tMax)} m`, herkunft: art === 'realistisch' ? { ...MODELL, quelle: `${MODELL.quelle}: Gebäudebreite 12 m, Spanne 10 bis 15 m` }
+    { titel: 'Tiefe der Häuser', wert: `höchstens ${de(tMax)} m`, herkunft: art === 'villen' && jeBaute ? { art: 'annahme', quelle: 'Annahme: grosse Villa mit einer Wohnung je Geschoss, siehe «Häuser mit wenigen Wohnungen»' }
+      : art === 'realistisch' || art === 'villen' ? { ...MODELL, quelle: `${MODELL.quelle}: Gebäudebreite 12 m, Spanne 10 bis 15 m` }
       : { art: 'annahme', quelle: 'Annahme: tiefe Häuser mit innenliegendem Kern; ob die Wohnungen genug Licht bekommen, zeigt erst der Grundriss' } },
     { titel: 'Grundriss der Häuser', wert: `Rechtecke, längs oder quer zu den Grundstücksgrenzen; höchstens ${de(jeBaute ? KLEINHAUS.hoechstens : a.haeuser)} Häuser${recht.gebaeudelaenge ? '' : `, je höchstens ${de(lMax)} m lang`}, keines kleiner als rund ${de(a.mindestLaenge)} × ${de(a.mindestTiefe)} m`, herkunft: { art: 'annahme', quelle: 'Annahme der Volumenstudie' } },
     { titel: 'Hauptnutzfläche', wert: `${de(a.hnfFaktor * 100)} % der Fläche innerhalb der Aussenwand`, herkunft: { art: 'annahme', quelle: 'Annahme von Julian, wie in CALC; in vier Studienaufträgen in Kloten 74 bis 77 % der Geschossfläche' } },
   ];
-  if (jeBaute) annahmen.push({ titel: 'Häuser mit wenigen Wohnungen', wert: `höchstens ${de(jeBaute)} Wohnungen je Haus, eine je Geschoss; jedes Haus höchstens ${de(lMax)} × ${de(tMax)} m (eine Wohnung von gut 100 m² neben dem Treppenhaus)`, herkunft: { art: 'annahme', quelle: `Annahme der Volumenstudie; die Grenze: ${recht.wohneinheitenJeBaute!.herkunft.quelle}` } });
+  if (jeBaute) annahmen.push({ titel: 'Häuser mit wenigen Wohnungen', wert: `höchstens ${de(jeBaute)} Wohnungen je Haus, eine je Geschoss; jedes Haus höchstens ${de(lMax, 1)} × ${de(tMax, 1)} m (${art === 'villen' ? 'grosse Villen, Wohnungen um 300 m²' : 'eine Wohnung von gut 100 m² neben dem Treppenhaus'})`, herkunft: { art: 'annahme', quelle: `Annahme der Volumenstudie, verstellbar: das Reglement begrenzt die Wohneinheiten, nicht die Grösse des Hauses (${recht.wohneinheitenJeBaute!.herkunft.quelle})` } });
+  if (grundfl) annahmen.push({ titel: 'Flächennutzungsziffer', wert: `begrenzt die senkrecht projizierte Innengrundfläche aller oberirdischen Baukörper: ${de(zulaessig)} m² auf ${de(Fz)} m² Land${plus ? ` (${plus.text})` : ''}; die Geschosse ergeben sich aus der Baugeschosszahl, Attika unter 60 % und Untergeschoss zählen nicht. Nebenbauten sind nicht gezeichnet und Fahrbahnflächen der Erschliessung nicht abgezogen: beides mindert die Fläche`, herkunft: plus?.herkunft ?? ziffer.herkunft });
   if (n < nNachHoehe) annahmen.unshift({ titel: 'Vollgeschosse', wert: `${n} statt ${nNachHoehe}: mit mehr Geschossen braucht schon das kleinste Haus mehr, als die Ziffer zulässt`, herkunft: { art: 'berechnet', quelle: 'berechnet aus Ziffer und Grundstücksfläche' } });
   else if (!recht.vollgeschosse) annahmen.unshift({ titel: 'Vollgeschosse', wert: `${n}, so viele passen in ${de(recht.hoehe!.wert, 1)} m ${recht.hoehe!.name}`, herkunft: { art: 'annahme', quelle: 'Annahme: die Bauordnung legt keine Zahl fest' } });
   if (recht.grundabstandGross) annahmen.push({ titel: 'Hauptwohnseite', wert: 'die Längsseite, die mehr nach Süden schaut', herkunft: { art: 'annahme', quelle: `Annahme; die Bauordnung: «${recht.hauptseite ?? 'vor der Hauptwohnseite'}»` } });
@@ -471,9 +513,9 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     if (w.sonneBest > w.sonne + 0.05) setzung.push(`${name}: eine Lage mit ${de(w.sonneBest * 100)} statt ${de(w.sonne * 100)} % der Sonnenstunden auf der Wohnseite brächte ${de(w.verlust)} ${az ? 'm²' : 'm³'} weniger; gewählt ist die Ausnützung.`);
   });
   return {
-    art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', satz, ort, setzung,
+    art, titel: VARIANTE_TITEL[art], satz, ort, setzung,
     parzellen: parzellen.map(p => p.nummer), grundstueckM2: F, baufeld: feld, koerper, vollgeschosse: n,
-    ziffer: { art: ziffer.art, flaeche: Fz, zulaessig, erreicht, bonus: bonus.wert, bonusText: bonus.text },
+    ziffer: { art: ziffer.art, flaeche: Fz, zulaessig, erreicht, bonus: plus?.wert ?? bonus.wert, bonusText: plus?.text ?? bonus.text, ...(grundfl ? { grundflaeche: true } : {}) },
     begrenzt, gf, innen, innenFrei, hnf: innen * a.hnfFaktor, volumen, grundflaeche, annahmen, pruefen,
   };
 }

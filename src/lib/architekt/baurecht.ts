@@ -142,7 +142,8 @@ export function baurechtZeilen(r: Baurecht): { gruppe: string; titel: string; we
   const m = (n: number) => `${de(n)} m`;
   const z: ReturnType<typeof baurechtZeilen> = [];
   const zeile = (gruppe: string, titel: string, wert: string, herkunft: Herkunft) => z.push({ gruppe, titel, wert, herkunft });
-  if (r.ziffer) zeile('Dichte', r.ziffer.art === 'AZ' ? 'Ausnützungsziffer' : 'Baumassenziffer', r.ziffer.art === 'AZ' ? `${de(r.ziffer.wert * 100, 0)} %` : `${de(r.ziffer.wert)} m³/m²`, r.ziffer.herkunft);
+  if (r.ziffer?.grundflaeche) zeile('Dichte', 'Flächennutzungsziffer (Innengrundfläche)', de(r.ziffer.wert, 2), r.ziffer.herkunft);
+  else if (r.ziffer) zeile('Dichte', r.ziffer.art === 'AZ' ? 'Ausnützungsziffer' : 'Baumassenziffer', r.ziffer.art === 'AZ' ? `${de(r.ziffer.wert * 100, 0)} %` : `${de(r.ziffer.wert)} m³/m²`, r.ziffer.herkunft);
   if (r.ziffer?.ohneUntergeschoss) zeile('Dichte', 'Ausnützungsziffer ohne anrechenbares Untergeschoss', `${de(r.ziffer.ohneUntergeschoss.wert * 100, 0)} %`, r.ziffer.ohneUntergeschoss.herkunft);
   if (r.ueberbauung) zeile('Dichte', 'Überbauungsziffer', `${de(r.ueberbauung.wert * 100, 0)} %`, r.ueberbauung.herkunft);
   if (r.freiflaeche) zeile('Dichte', `${r.freiflaeche.name}, mindestens`, `${de(r.freiflaeche.wert * 100, 0)} %`, r.freiflaeche.herkunft);
