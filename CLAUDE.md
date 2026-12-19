@@ -635,6 +635,23 @@ seit dem 15. November der Typ der Machbarkeit.
     zweiter Leser sie Angabe für Angabe gegengeprüft hat (Kloten 194,
     Bülach 162, Maur 77 Angaben). Sonst «nicht eingelesen»: 3.5 m nach
     § 270 PBG, und die Studie sagt, dass das Baufeld eher zu gross ist.
+  * Bauordnungen sind Daten, nicht Code (19. Dezember, Julian: «beginne mit
+    Zürich für den Architekt»): je Gemeinde eine Datei
+    `src/data/bauordnungen/zh/<BFS>.json` mit Stufe («eingelesen»,
+    «gegengeprueft») und Zahl der Angaben; gerechnet wird nur mit
+    «gegengeprueft». Werkzeug `tools/bzo-einlesen` (`pruefen.py` sucht jede
+    Zahl im Text). Zonen ohne Ziffer oder ohne Grenzabstand stehen nur zum
+    Nachlesen da (`ohneHuelle`, Hinweis), nie in der Tafel. Stand
+    19. Dezember: Kloten 194, Bülach 162, Maur 77, Uster 150, Horgen 144,
+    Winterthur 131, Stäfa 114, Stadt Zürich 45 (nur QI bis QIII). Die
+    Fassung des PBG steht beim Kanton (Dienst AreIVHBZH), nicht im Wortlaut.
+    Die Zonenebene des Kantons (`ogd-0156_arv_basis_np_gn_zonenflaeche_f`)
+    führt je Fläche `ausnuetzungsziffer_max`, `baumassenziffer_max`,
+    `vollgeschosse_max`, `gebaeudehoehe_max`/`fassadenhoehe` und den Link
+    `dokument`, aber keine Abstände. Gemessen am 19. Dezember über 8'248
+    Wohn-, Kern-, Zentrums- und Q-Flächen: Ziffer 80 %, Vollgeschosse 72 %,
+    beides 59 % der Fläche. Eingelesene Gemeinden decken 13 % dieser Fläche
+    (Fläche, nicht Parzellen gezählt).
   * Alte oder neue Fassung des kantonalen Rechts hängt an der Gemeinde:
     bis sie ihre Bauordnung harmonisiert hat, gelten 32 Paragraphen des PBG
     in der Fassung bis 28. Februar 2017 (Kloten, Bülach: alt; Maur: neu).
