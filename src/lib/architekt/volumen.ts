@@ -32,8 +32,8 @@
  */
 import { MINDESTABSTAND, baufeldVorbereiten, grenzabstand, grundstueckParzellen } from '@/lib/architekt/baufeld';
 import {
-  groesstesRechteck, groesstesStueck, hauptrichtungen, mitAbstand, ohne, rechteckMit,
-  type Punkt, type Rechteck,
+  enthaelt, flaecheMass, groesstesRechteck, groesstesStueck, hauptrichtungen, mitAbstand, ohne, rechteckMit,
+  type Punkt, type Rechteck, type Vieleck,
 } from '@/lib/architekt/geometrie';
 import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, Variante } from '@/lib/architekt/typen';
 import { besonnung, grundrissAmOrt, hangUnterHaus, himmelsrichtung, ortsanalyse, winkelZwischen, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
@@ -274,19 +274,64 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const streifen = recht.anStrasse;
   const imStreifen = (h: Rechteck): boolean => !!streifen && h.ring.every(p => vorbereitet.hinterFlucht(p) <= streifen.tiefe + 0.3);
   const schaut = (wohin: number, nx: number, ny: number) => Math.cos(wohin) * nx + Math.sin(wohin) * ny > 0.99;
-  const setzen = (anzahl: number): { haeuser: Rechteck[]; rest: number; wahl: { sonne: number; ohne: number; verlust: number; sonneBest: number }[] } => {
+  // Eine Anlage hat eine Ordnung (Julian zu Lachen 151: «warum sehen die alle so aus?»; Jurykriterium Setzung): alle
+  // Häuser parallel oder rechtwinklig zum ersten, das die Richtung aus Grenze und Ort nimmt. Frei gedrehte Häuser
+  // gelten nur, wenn die Ordnung mehr als 2 % der Ziffer kostet (`frei`), und das steht dann als Satz da.
+  const gebunden = (zu: number) => {
+    const x = ((zu % Math.PI) + Math.PI) % Math.PI, y = (x + Math.PI / 2) % Math.PI;
+    return [x, y, ...richtungen.filter(r => Math.abs(Math.sin(2 * (r - x))) < 0.035 && Math.abs(Math.sin(r - x)) > 0.01 && Math.abs(Math.cos(r - x)) > 0.01)];
+  };
+  // Gemeinsame Fluchten: ein Haus rückt bis 6 m, damit eine Fassade oder Achse in der Flucht eines gesetzten Hauses
+  // steht, solange es ganz im freien Feld bleibt. Was mehr Fluchten teilt, gewinnt; bei Gleichstand der kürzere Weg.
+  const fluchten = (h: Rechteck, haeuser: Rechteck[], stueck: Vieleck): Rechteck => {
+    const ux = Math.cos(h.richtung), uy = Math.sin(h.richtung), vx = -uy, vy = ux;
+    const spanne = (ring: Punkt[], ax: number, ay: number) => { const w = ring.map(p => (p[0] - h.mitte[0]) * ax + (p[1] - h.mitte[1]) * ay); return [Math.min(...w), Math.max(...w)]; };
+    const kand = (ax: number, ay: number, halb: number) => {
+      const d = new Set<number>([0]);
+      for (const g of haeuser) {
+        if (Math.abs(Math.sin(2 * (g.richtung - h.richtung))) > 0.035) continue;
+        const [a0, a1] = spanne(g.ring, ax, ay);
+        for (const x of [a0 + halb, a1 - halb, (a0 + a1) / 2, a1 + halb, a0 - halb]) if (Math.abs(x) <= 6) d.add(Math.round(x * 100) / 100);
+      }
+      return [...d];
+    };
+    const du = kand(ux, uy, h.laenge / 2), dv = kand(vx, vy, h.tiefe / 2);
+    if (du.length === 1 && dv.length === 1) return h;
+    const zaehlen = (r: Rechteck) => {
+      let n = 0;
+      for (const g of haeuser) {
+        if (Math.abs(Math.sin(2 * (g.richtung - h.richtung))) > 0.035) continue;
+        for (const [ax, ay] of [[ux, uy], [vx, vy]]) {
+          const [a0, a1] = spanne(g.ring, ax, ay), [b0, b1] = spanne(r.ring, ax, ay);
+          if (Math.abs(a0 - b0) < 0.05 || Math.abs(a1 - b1) < 0.05 || Math.abs((a0 + a1) / 2 - (b0 + b1) / 2) < 0.05) n++;
+        }
+      }
+      return n;
+    };
+    let best = { r: h, n: zaehlen(h), weg: 0 };
+    for (const a of du) for (const b of dv) {
+      if (!a && !b) continue;
+      const r = rechteckMit(h, h.laenge, h.tiefe, [h.mitte[0] + a * ux + b * vx, h.mitte[1] + a * uy + b * vy]);
+      const n = zaehlen(r), weg = Math.hypot(a, b);
+      if (n < best.n || (n === best.n && weg >= best.weg)) continue;
+      if (flaecheMass(ohne([[r.ring]], [stueck])) > 0.05) continue;
+      best = { r, n, weg };
+    }
+    return best.r;
+  };
+  const setzen = (anzahl: number, frei = false): { haeuser: Rechteck[]; rest: number; wahl: { sonne: number; ohne: number; verlust: number; sonneBest: number }[] } => {
     const haeuser: Rechteck[] = [];
     const wahl: { sonne: number; ohne: number; verlust: number; sonneBest: number }[] = [];
     let rest = zulaessig;
     while (haeuser.length < anzahl && rest > zulaessig * 0.03) {
       // Jedes Haus nimmt seinen Teil von dem, was noch offen ist.
       const teil = rest / (anzahl - haeuser.length);
-      let best: { r: Rechteck; wert: number; ueber: number; sonne: number; ohne: number } | null = null;
+      let best: { r: Rechteck; wert: number; ueber: number; sonne: number; ohne: number; stueck: Vieleck | null } | null = null;
       // Wie ein Architekt: was gleich viel bringt, steht mit der Wohnseite an der Sonne. Die Ausnützung kostet das nie:
       // eine sonnigere Lage, die bis 2 % weniger bringt, steht nur als Satz da (`sonniger`).
       let sonniger: { wert: number; sonne: number } | null = null;
       const band = Math.max(0.5, teil * 0.02);
-      for (const richtung of richtungen) for (const T of TIEFEN) {
+      for (const richtung of frei || !haeuser.length ? richtungen : gebunden(haeuser[0].richtung)) for (const T of TIEFEN) {
         if (T > tMax + 1e-9) continue;
         const hs = wohnseite(richtung);
         const fassaden = [
@@ -323,8 +368,10 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
             // Nach der genauen Prüfung ist das Rechteck rundum etwas enger (gesetzt wurden so Häuser von 8.8 m Tiefe):
             // darum wird die Mindesttiefe am Ergebnis geprüft. Eine Reserve in der Suche nähme einem Baufeld von genau 9 m das Haus.
             const h = groesstesRechteck([stueck], richtung, L, T, a.mindestTiefe, 0.25, anzahl > 1 && haeuser.length === 0 ? -1 : 0);
+            letztesStueck = stueck;
             return h && h.laenge >= a.mindestLaenge - 1e-9 && h.tiefe >= a.mindestTiefe - 1e-9 && (!vorn || imStreifen(h)) ? h : null;
           };
+          let letztesStueck: Vieleck | null = null;
           const haus = (streifen && haeuser.length ? suchen(true) : null) ?? suchen(false);
           if (!haus) continue;
           const braucht = r.bedarf(haus.laenge, haus.tiefe);
@@ -342,11 +389,13 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
             || (sonneZaehlt && s.anteil > best.sonne)
             || (gleich && !sonneZaehlt && (Math.abs(haus.tiefe - 13) < Math.abs(best.r.tiefe - 13) - 0.2
               || (Math.abs(Math.abs(haus.tiefe - 13) - Math.abs(best.r.tiefe - 13)) <= 0.2 && ueber < best.ueber - 0.5)));
-          if (besser) best = { r: haus, wert, ueber, sonne: s.anteil, ohne: s.ohne };
+          if (besser) best = { r: haus, wert, ueber, sonne: s.anteil, ohne: s.ohne, stueck: letztesStueck };
           if (haus.laenge >= L - 0.5 && haus.tiefe >= T - 0.5) break;
         }
       }
       if (!best) break;
+      // Erst das gewählte Haus rückt in die Fluchten der gesetzten (je Kandidat wäre es zu teuer).
+      if (haeuser.length && !frei && best.stueck) best.r = fluchten(best.r, haeuser, best.stueck);
       // Mehr als sein Teil der Ziffer: das Haus wird kürzer, bis es genau reicht; ist es schon so kurz wie tief, auch schmaler.
       let haus = best.r;
       if (r.bedarf(haus.laenge, haus.tiefe) > teil + 0.01) {
@@ -368,14 +417,130 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     }
     return { haeuser, rest, wahl };
   };
-  let plan = setzen(1);
-  if (jeBaute) {
-    // Kleine Häuser: so viele, wie die Ziffer mit Häusern der grössten Kleinhausgrösse braucht; dann so viele, wie Platz haben.
-    const anzahl = Math.min(KLEINHAUS.hoechstens, Math.ceil(zulaessig / r.bedarf(lMax, tMax) - 1e-9));
-    if (anzahl > 1) { const p = setzen(anzahl); if (p.rest < plan.rest) plan = p; }
-  } else for (let anzahl = 2; anzahl <= a.haeuser && plan.rest > zulaessig * 0.015; anzahl++) {
-    const p = setzen(anzahl);
-    if (p.rest < plan.rest - zulaessig * 0.01) plan = p;
+  const planen = (frei = false) => {
+    let plan = setzen(1, frei);
+    if (jeBaute) {
+      // Kleine Häuser: so viele, wie die Ziffer mit Häusern der grössten Kleinhausgrösse braucht; dann so viele, wie Platz haben.
+      const anzahl = Math.min(KLEINHAUS.hoechstens, Math.ceil(zulaessig / r.bedarf(lMax, tMax) - 1e-9));
+      if (anzahl > 1) { const p = setzen(anzahl, frei); if (p.rest < plan.rest) plan = p; }
+    } else for (let anzahl = 2; anzahl <= a.haeuser && plan.rest > zulaessig * 0.015; anzahl++) {
+      const p = setzen(anzahl, frei);
+      if (p.rest < plan.rest - zulaessig * 0.01) plan = p;
+    }
+    return plan;
+  };
+  // Kleine Häuser in Reihen (Setzung wie ein Architekt, Jury: «gemeinsame Fluchten, gleichmässige Zwischenräume,
+  // zusammenhängender Freiraum»): ein Raster mit den Abständen, die zwischen zwei Häusern gelten, über das Baufeld
+  // geschoben, bis die meisten Häuser ganz darin stehen. Belegt werden die Felder auf der Rückseite; was vor der
+  // Hauptwohnseite frei bleibt, ist ein Park am Stück statt Reststreifen zwischen verstreuten Häusern.
+  const raster = (): ReturnType<typeof setzen> | null => {
+    if (!jeBaute) return null;
+    const L = lMax, T = tMax;
+    const braucht = r.bedarf(L, T);
+    if (braucht <= 0) return null;
+    const ziel = Math.min(KLEINHAUS.hoechstens, Math.ceil(zulaessig / braucht - 1e-9));
+    if (ziel < 2) return null;
+    let best: { haeuser: Rechteck[]; streu: number; weite: number; front: number; park: Punkt } | null = null;
+    for (const richtung of richtungen.slice(0, 4)) {
+      const hs = wohnseite(richtung);
+      const feld = vorbereitet.fuer({ richtung, laenge: L, tiefe: T, hoehe, hauptseite: hs }).flaeche;
+      if (!feld.length) continue;
+      const ux = Math.cos(richtung), uy = Math.sin(richtung), vx = -uy, vy = ux;
+      // Zwischen den Schmalseiten zwei kleine, zwischen den Längsseiten ein grosser und ein kleiner Grundabstand (§ 271 PBG).
+      const du = L + 2 * Math.max(grenzabstand(recht, T, { hoehe, gross: false }), mehrhoehe);
+      const dv = T + Math.max(grenzabstand(recht, L, { hoehe, gross: true }), mehrhoehe) + Math.max(grenzabstand(recht, L, { hoehe, gross: false }), mehrhoehe);
+      const pts = feld.flatMap(v => v[0]);
+      const us = pts.map(p => p[0] * ux + p[1] * uy), vs = pts.map(p => p[0] * vx + p[1] * vy);
+      const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+      // Der Park liegt am Wasser, wo eines nahe ist (Blick zum See über den Park), sonst vor den Hauptwohnseiten;
+      // die Häuser füllen das Raster von der anderen Seite her.
+      const mx = pts.reduce((x, p) => x + p[0], 0) / pts.length, my = pts.reduce((x, p) => x + p[1], 0) / pts.length;
+      let nah: { d: number; w: number } | null = null;
+      for (const f of ort.wasser ?? []) for (const v of f) for (const q of v[0]) {
+        const d = Math.hypot(q[0] - mx, q[1] - my);
+        if (!nah || d < nah.d) nah = { d, w: Math.atan2(q[1] - my, q[0] - mx) };
+      }
+      const park = nah && nah.d < 300 ? nah.w : hs;
+      const vorn = Math.cos(park) * vx + Math.sin(park) * vy;
+      const passt = (cu: number, cv: number) => {
+        for (const fu of [-0.5, -0.25, 0, 0.25, 0.5]) for (const fv of [-0.5, 0, 0.5]) {
+          const u = cu + fu * L, v = cv + fv * T;
+          if (!enthaelt(feld, [u * ux + v * vx, u * uy + v * vy])) return false;
+        }
+        return true;
+      };
+      // Jede Reihe darf seitlich rücken (Zeilen mit gemeinsamer Flucht der Längsseiten); bei Gleichstand dorthin, wo die
+      // Reihe davor steht, damit auch die Schmalseiten in einer Flucht stehen.
+      for (let ov = 0; ov < dv; ov += 1) {
+        const zellen: { cu: number; cv: number }[] = [];
+        let vorher: number | null = null;
+        for (let cv = v0 + ov + T / 2; cv + T / 2 <= v1 + 1e-9; cv += dv) {
+          let reihe: { ou: number; z: number[] } | null = null;
+          for (let ou = 0; ou < du; ou += 1) {
+            const z: number[] = [];
+            for (let cu = u0 + ou + L / 2; cu + L / 2 <= u1 + 1e-9; cu += du) if (passt(cu, cv)) z.push(cu);
+            const naeher = reihe && vorher != null && z.length === reihe.z.length && Math.abs(ou - vorher) < Math.abs(reihe.ou - vorher);
+            if (!reihe || z.length > reihe.z.length || naeher) reihe = { ou, z };
+          }
+          if (reihe && reihe.z.length) { vorher = reihe.ou; for (const cu of reihe.z) zellen.push({ cu, cv }); }
+        }
+        if (zellen.length < Math.min(ziel, best?.haeuser.length ?? 2)) continue;
+        // Weg vom Park zuerst, dann der Reihe nach.
+        zellen.sort((p, q) => (p.cv - q.cv) * vorn || p.cu - q.cu);
+        const haeuser: Rechteck[] = [];
+        for (const z of zellen) {
+          if (haeuser.length >= ziel) break;
+          const h = rechteckMit({ mitte: [0, 0], laenge: L, tiefe: T, richtung, ring: [] }, L, T, [z.cu * ux + z.cv * vx, z.cu * uy + z.cv * vy]);
+          if (flaecheMass(ohne([[h.ring]], feld)) > 0.05) continue;
+          haeuser.push(h);
+        }
+        // Wie verstreut: die Spanne der belegten Reihen; weniger Reihen lassen mehr Park am Stück.
+        const reihen = new Set(haeuser.map(h => Math.round((h.mitte[0] * vx + h.mitte[1] * vy) * 10))).size;
+        // Wie weit die Häuser zum Park reichen: weniger lässt ihn tiefer.
+        const front = Math.max(...haeuser.map(h => (h.mitte[0] * vx + h.mitte[1] * vy) * vorn));
+        // Und wie weit die Anlage reicht: eine dichte Gruppe lässt den Park grösser als eine über das Feld gestreute.
+        const xs = haeuser.flatMap(h => h.ring.map(q => q[0])), ys = haeuser.flatMap(h => h.ring.map(q => q[1]));
+        const weite = Math.round(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)));
+        const besser = !best || haeuser.length > best.haeuser.length || (haeuser.length === best.haeuser.length && (reihen < best.streu
+          || (reihen === best.streu && (weite < best.weite || (weite === best.weite && front < best.front - 0.01)))));
+        if (besser) best = { haeuser, streu: reihen, weite, front, park: [Math.cos(park), Math.sin(park)] };
+      }
+    }
+    if (!best || best.haeuser.length < 2) return null;
+    // Benannt wird von der Parkseite her: Haus A steht vorn am Freiraum, wo man die Anlage zuerst sieht.
+    best.haeuser.sort((p, q) => q.mitte[0] * best!.park[0] + q.mitte[1] * best!.park[1] - p.mitte[0] * best!.park[0] - p.mitte[1] * best!.park[1]);
+    let rest = zulaessig;
+    const haeuser: Rechteck[] = [];
+    const wahl: ReturnType<typeof setzen>['wahl'] = [];
+    for (const h0 of best.haeuser) {
+      if (rest < zulaessig * 0.03) break;
+      let h = h0;
+      // Das letzte Haus wird kürzer, bis es genau reicht; die Flucht seiner Längsseiten bleibt.
+      if (r.bedarf(h.laenge, h.tiefe) > rest + 0.01) {
+        const l = Math.max(a.mindestLaenge, r.laengeFuer(rest, h.tiefe));
+        if (r.bedarf(l, h.tiefe) > rest + 0.01) break;
+        h = rechteckMit(h, l, h.tiefe);
+      }
+      const s = sonnig(h, wohnseite(h.richtung));
+      haeuser.push(h);
+      wahl.push({ sonne: s.anteil, ohne: s.ohne, verlust: 0, sonneBest: s.anteil });
+      rest -= r.bedarf(h.laenge, h.tiefe);
+    }
+    return { haeuser, rest, wahl };
+  };
+  let plan = planen();
+  const inReihen = raster();
+  let gereiht = false;
+  // Die Reihen gelten, solange sie höchstens 5 % der Ziffer weniger bringen als die frei gesuchte Setzung (Annahme:
+  // Ordnung und Park am Stück wiegen so viel; Lachen W2: 4 %). Was sie kosten, steht als Satz da.
+  let reihenKosten = 0;
+  if (inReihen && inReihen.rest <= plan.rest + zulaessig * 0.05) { reihenKosten = Math.max(0, inReihen.rest - plan.rest); plan = inReihen; gereiht = true; }
+  let ordnungKostet = 0;
+  // Nur wo die Ordnung mehrere Häuser bindet; ein einzelnes Haus steht ohnehin frei (die Rechnung kostete sonst doppelt).
+  if (!gereiht && plan.haeuser.length > 1 && plan.rest > zulaessig * 0.02) {
+    // Verglichen wird mit gleich vielen frei gedrehten Häusern (alle Anzahlen frei zu suchen kostete doppelt).
+    const los = setzen(plan.haeuser.length, true);
+    if (los.haeuser.length && los.rest < plan.rest - zulaessig * 0.02) { ordnungKostet = plan.rest - los.rest; plan = los; }
   }
   const haeuser = plan.haeuser;
   if (!haeuser.length) {
@@ -391,6 +556,15 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   // ---- Geschosse als Körper. Attika- und Untergeschoss zählen nur über dem Freibetrag: der Fläche, die sich ergibt,
   // wenn die zulässige Ausnützung gleichmässig auf die zulässigen Vollgeschosse verteilt wird (§ 255 PBG).
   const freibetrag = az && !grundfl ? zulaessig / (recht.vollgeschosse?.wert ?? n) : Infinity;
+  // Wohin das nächste Gewässer liegt (See, Bach), vom Punkt aus; null ohne Gewässer im Umkreis.
+  const wasserRichtung = (p: Punkt): number | null => {
+    let best: { d: number; w: number } | null = null;
+    for (const f of ort.wasser ?? []) for (const v of f) for (const q of v[0]) {
+      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (!best || d < best.d) best = { d, w: Math.atan2(q[1] - p[1], q[0] - p[0]) };
+    }
+    return best && best.d < 300 ? best.w : null;
+  };
   const bauen = (mitUnten: boolean, mitAttika: boolean) => {
     const koerper: Baukoerper[] = haeuser.map(h => {
       const innen = (h.laenge - w2) * (h.tiefe - w2);
@@ -402,8 +576,16 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       }
       const ta = mitAttika ? attikaTiefe(h.tiefe) : 0;
       if (ta > 0) {
-        const att = rechteckMit(h, h.laenge, ta);
-        geschosse.push({ name: 'Attika', art: 'attika', umriss: att.ring, von: n * gh, bis: (n + 1) * gh, gf: h.laenge * ta, innen: (h.laenge - w2) * (ta - w2), anrechenbar: 0 });
+        // Schwyz: an den Schmalseiten zählt ein bündiges Attika nur im Giebeldreieck von 45° nicht zur Gebäudehöhe
+        // (§ 60 Abs. 3 lit. c PBG, offen). Es springt darum an einer Schmalseite um seine Höhe zurück: dort liegt die
+        // Terrasse, zum Wasser, sonst zur Talseite, sonst zur Sonne (Jury: «Attika gestaffelt, nicht als Schachtel»).
+        let att = rechteckMit(h, h.laenge, ta);
+        if (recht.attikaHoechstAnteil && h.laenge - gh >= 6) {
+          const ziel = wasserRichtung(h.mitte) ?? ort.aussicht ?? -Math.PI / 2;
+          const s = Math.cos(h.richtung - ziel) >= 0 ? 1 : -1;
+          att = rechteckMit(h, h.laenge - gh, ta, [h.mitte[0] - s * Math.cos(h.richtung) * gh / 2, h.mitte[1] - s * Math.sin(h.richtung) * gh / 2]);
+        }
+        geschosse.push({ name: 'Attika', art: 'attika', umriss: att.ring, von: n * gh, bis: (n + 1) * gh, gf: att.laenge * ta, innen: (att.laenge - w2) * (ta - w2), anrechenbar: 0 });
       }
       const ecken = [h.mitte, ...h.ring].map(p => gelaendeBei(lage, p)).filter((x): x is number => x != null);
       // Fällt das Gelände unter dem Haus um eine Geschosshöhe, liegt talseitig ein Geschoss frei: das Untergeschoss
@@ -484,7 +666,7 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (mitUnten) pruefen.push(recht.fassung === 'alt'
     ? 'Das Untergeschoss mit Wohnräumen setzt voraus, dass das Gelände es belichtet und es mehrheitlich im gewachsenen Boden liegt; sonst zählt es als Vollgeschoss.'
     : 'Das Untergeschoss mit Wohnräumen setzt voraus, dass das Gelände es belichtet; es darf im Mittel höchstens 2.5 m über das massgebende Terrain ragen (§ 275 Abs. 3 PBG).');
-  if (attiken) pruefen.push(`Das Attikageschoss springt an den Längsseiten um ${recht.attikaRuecksprung.wert === 1 ? 'seine ganze' : 'seine halbe'} Höhe zurück (${recht.attikaRuecksprung.herkunft.quelle}); an den Schmalseiten steht es bündig.`);
+  if (attiken) pruefen.push(`Das Attikageschoss springt an den Längsseiten um ${recht.attikaRuecksprung.wert === 1 ? 'seine ganze' : 'seine halbe'} Höhe zurück (${recht.attikaRuecksprung.herkunft.quelle}); ${recht.attikaHoechstAnteil ? 'an einer Schmalseite ebenfalls um seine Höhe (Terrasse), an der anderen steht es bündig' : 'an den Schmalseiten steht es bündig'}.`);
   if (haeuser.length > 1) {
     pruefen.push('Zwischen den Häusern ist die Summe beider Grenzabstände frei gehalten (§ 271 PBG), vor einer Hauptwohnseite mit dem grossen Grundabstand.');
     pruefen.push('Gezeigt ist das Baufeld mit den Grundabständen; jedes Haus hält dazu die Zuschläge ein, die für seine eigenen Fassaden gelten (Mehrlänge, Hauptwohnseite, Höhe).');
@@ -503,6 +685,10 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (recht.freiflaeche) pruefen.push(`${recht.freiflaeche.name} mindestens ${de(recht.freiflaeche.wert * 100)} %: überbaut sind ${de((grundflaeche / F) * 100)} % des Grundstücks; Zufahrten und Plätze sind nicht gezeichnet.`);
 
   const setzung = [...ort.saetze];
+  if (haeuser.length > 1) setzung.push(ordnungKostet > 0
+    ? `Die Häuser stehen frei gedreht: parallel oder rechtwinklig zueinander brächten sie ${de(ordnungKostet)} ${az ? 'm²' : 'm³'} weniger (mehr als 2 % der Ziffer).`
+    : gereiht ? `Die Häuser stehen in Reihen mit gleichen Abständen und gemeinsamen Fluchten, auf der Rückseite des Baufelds: vor den Hauptwohnseiten bleibt der Freiraum am Stück${reihenKosten > 0.5 ? `; frei verstreut brächten sie ${de(reihenKosten)} ${az ? 'm²' : 'm³'} mehr` : ''}.`
+    : 'Die Häuser stehen parallel oder rechtwinklig zueinander, wo möglich in gemeinsamen Fluchten: eine Ordnung für die ganze Anlage.');
   haeuser.forEach((h, i) => {
     const w = plan.wahl[i];
     const name = haeuser.length > 1 ? `Haus ${'ABCDEFGHIJKLMNOP'[i] ?? i + 1}` : 'Das Haus';

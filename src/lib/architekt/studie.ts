@@ -12,6 +12,7 @@ import { baufeld, seiten } from '@/lib/architekt/baufeld';
 import { VARIANTE_TITEL, variante, type VolumenAnnahmen } from '@/lib/architekt/volumen';
 import { vereint, zusammenlegen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import type { Baufeld, Baurecht, Lage, Parzelle, Sperrflaeche, Variante } from '@/lib/architekt/typen';
+import { ausgewogenste, bewerten } from '@/lib/architekt/bewertung';
 import { szText, VERDICHTET_PLUS, VERDICHTET_VORBEHALT } from '@/lib/architekt/schwyz';
 
 export const HINWEIS = 'Volumenstudie, ersetzt kein Baugesuch.';
@@ -203,6 +204,7 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
       if (art === 'verdichtet') v.vorbehalt = VERDICHTET_VORBEHALT;
       if (v.vorbehalt) v.satz = `${v.satz} Vorbehalt: ${v.vorbehalt}`;
     }
+    v.bewertung = bewerten(v);
     return v;
   });
 
@@ -234,5 +236,6 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
 /** Die Variante, die zählt: die realistische, wenn sie sich rechnen lässt. */
 export function hauptvariante(s: Volumenstudie): Variante | null {
   // Eine Variante unter Vorbehalt (Bewilligung offen) ist nie die Empfehlung.
-  return (s.varianten.find(v => !('grund' in v) && !v.vorbehalt) as Variante | undefined) ?? null;
+  // Unter den übrigen die ausgewogenste nach den fünf Kriterien der Jury (bewertung.ts).
+  return ausgewogenste(s.varianten.filter((v): v is Variante => !('grund' in v) && !v.vorbehalt));
 }

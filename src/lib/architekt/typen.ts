@@ -359,5 +359,7 @@ export interface Variante {
   vorbehalt?: string;
   /** Wo die Parzelle je Zone gerechnet ist (Schwyz): der Beitrag jeder Zone, mit eigener Ziffer und eigenem Baufeld. */
   /** `zulaessig`/`erreicht`: Innengrundfläche nach der FNZ; `innen`: Fläche innerhalb der Aussenwand über alle Geschosse daraus. */
+  /** Wie eine Jury die Variante liest: fünf Kriterien mit Mindestwert (bewertung.ts). */
+  bewertung?: import('@/lib/architekt/bewertung').Bewertung;
   teile?: { zone: string; kuerzel: string; flaeche: number; zulaessig: number; erreicht: number; innen: number; haeuser: number; baufeldM2: number; zifferText: string; satz: string; grund?: string }[];
 }

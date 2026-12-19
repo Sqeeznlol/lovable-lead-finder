@@ -230,7 +230,9 @@ describe('Lachen SZ, Parzelle 151', () => {
     const v = rechnen().studie!.varianten.find(x => x.art === 'realistisch') as Variante;
     const tg = v.teile![1];
     // Ohne die Häuser der W2: 749 m² mit 5 m zu Grenzen und Strasse, 682 m² mit 1.50 m (+ 10 cm) zur Zonengrenze.
-    expect(tg.baufeldM2).toBeGreaterThan(660);
+    // Seit die W2-Häuser in Reihen stehen (19. Dezember, Setzung), reicht die vorderste Reihe an die Zonengrenze: das
+    // Baufeld der WG3 verliert 54 m² (628 m²), die W2 gewinnt 99 m² Innengrundfläche, die WG3 verliert 20 m².
+    expect(tg.baufeldM2).toBeGreaterThan(600);
     expect(tg.baufeldM2).toBeLessThan(700);
     const titel = v.baufeld.abzuege.map(a => `${a.titel}: ${a.herkunft.art}`);
     expect(titel).toContain('Abstand zu Strassen und Wegen ohne Baulinie: annahme');

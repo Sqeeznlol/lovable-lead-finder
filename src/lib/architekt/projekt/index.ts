@@ -81,7 +81,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       const offenH: string[] = [], befundeH: Befund[] = [];
       const kb = mitLift ? KERN_BREITE : KERN_BREITE_OHNE_LIFT;
       const haus = ((): Haus | null => {
-      const { vorn, winkel } = achsen(k);
+      const { vorn, winkel, ex } = achsen(k);
       const L = k.laenge, T = k.tiefe;
       const yKern = w + KERN_TIEFE;
       if (T < 8 || T - 2 * w < KERN_TIEFE + 1.0) { offenH.push(`${name}: mit ${de(T, 1)} m zu wenig tief für Treppenhaus und Wohnungen.`); return null; }
@@ -112,7 +112,21 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const attika = g.art === 'attika';
         const ta = attika ? Math.hypot(g.umriss[2][0] - g.umriss[1][0], g.umriss[2][1] - g.umriss[1][1]) : T;
         const r = (T - ta) / 2;
-        const band: Rechteck = { x0: w, y0: w + r, x1: L - w, y1: T - w - r };
+        // Ein Attika, das an einer Schmalseite zurückspringt (Terrasse, volumen.ts): sein Band reicht nur so weit. Das
+        // Treppenhaus muss darin stehen; liegt es am anderen Ende, kommt die Terrasse dorthin, sonst bleibt es bündig.
+        let xa0 = w, xa1 = L - w;
+        if (attika) {
+          const la = Math.hypot(g.umriss[1][0] - g.umriss[0][0], g.umriss[1][1] - g.umriss[0][1]);
+          if (la < L - 0.05) {
+            const c = g.umriss.reduce((a, p) => [a[0] + p[0] / g.umriss.length, a[1] + p[1] / g.umriss.length], [0, 0]);
+            const cx = (c[0] - k.mitte[0]) * ex[0] + (c[1] - k.mitte[1]) * ex[1] + L / 2;
+            const drin = (a0: number, a1: number) => bel.teile.every(t => t.art !== 'kern' || (t.x0 >= a0 - 0.01 && t.x0 + t.breite <= a1 + 0.01));
+            const a0 = cx - la / 2 + w, a1 = cx + la / 2 - w;
+            if (drin(a0, a1)) { xa0 = a0; xa1 = a1; }
+            else if (drin(L - a1, L - a0)) { xa0 = L - a1; xa1 = L - a0; offenH.push(`${name}: die Terrasse des Attikas liegt am anderen Ende als in der Studie, weil dort das Treppenhaus steht.`); }
+          }
+        }
+        const band: Rechteck = { x0: xa0, y0: w + r, x1: xa1, y1: T - w - r };
         // Das Geschoss mit den Gärten (aussen.ts): der Sockel am Hang, sonst das Erdgeschoss. Dort ersetzt der Sitzplatz
         // die Loggia (Jury 19. Dezember).
         const gartenGeschoss = k.sockel && k.grundriss === 'hang' && k.geschosse.some(x => x.art === 'unter') ? g.art === 'unter' : g.name === 'Erdgeschoss';
@@ -125,8 +139,12 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const hinweise: string[] = [];
         const frei: Raum[] = [];
         let n = 0;
-        for (const t of bel.teile) {
-          if (t.art !== 'wohnung') continue;
+        for (const t0 of bel.teile) {
+          if (t0.art !== 'wohnung') continue;
+          // Im zurückspringenden Attika nur der Teil des Streifens unter dem Dach.
+          const tx0 = Math.max(t0.x0, band.x0), tx1 = Math.min(t0.x0 + t0.breite, band.x1);
+          if (tx1 - tx0 < 3) continue;
+          const t = tx0 === t0.x0 && tx1 === t0.x0 + t0.breite ? t0 : { ...t0, x0: tx0, breite: tx1 - tx0 };
           // Am Hang ohne freien Sockel steckt das Untergeschoss auch talseitig im Erdreich: keine Wohnung, sondern
           // Keller und Technik des Hauses (§ 302 Abs. 2 PBG; Jury 19. Dezember: «Ist der Unterschied zu klein, gibt es
           // keine Sockelwohnung, sondern Keller und Garage»).
@@ -224,7 +242,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         umrisseSetzen(raeume);
 
         // Innen und aussen; im Attika mit dem Treppenhaus, wo es über den Rücksprung reicht.
-        let innenF = alsFlaeche(band), aussenF = alsFlaeche({ x0: 0, y0: band.y0 - w, x1: L, y1: band.y1 + w });
+        let innenF = alsFlaeche(band), aussenF = alsFlaeche({ x0: band.x0 - w, y0: band.y0 - w, x1: band.x1 + w, y1: band.y1 + w });
         const ueber = kerne.filter(c => c.rahmen.y0 < band.y0 - 0.01);
         if (ueber.length) {
           innenF = vereint(innenF, ...ueber.map(c => alsFlaeche({ ...c.rahmen, y1: Math.max(c.rahmen.y1, band.y0) })));
