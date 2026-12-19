@@ -17,7 +17,7 @@ export const FAELLE_AUSSER_ZH = { lachen: 'lachen-zuercherstrasse-16' } as const
 export const FAELLE_OHNE_ZIFFER = { schoenegg: 'zuerich-schoeneggstrasse-18', iq5373: 'zuerich-industrie-iq5373' } as const;
 
 /** Prüffälle der Gegenprüfung einer Bauordnung, je Gemeinde einer, mit eigenem Test (uster.test.ts); nicht in den Läufen über alle Fälle. */
-export const FAELLE_GEGENPRUEFT = { uster: 'uster-gschwaderstrasse-60', staefa: 'staefa-stationsstrasse-32' } as const;
+export const FAELLE_GEGENPRUEFT = { uster: 'uster-gschwaderstrasse-60', staefa: 'staefa-stationsstrasse-32', horgen: 'horgen-rainweg-3' } as const;
 
 export function fall(name: keyof typeof FAELLE) {
   const f = JSON.parse(readFileSync(join(__dirname, 'faelle', `${FAELLE[name]}.json`), 'utf8')) as { adresse: string; zone: Record<string, unknown>; lage: Lage };

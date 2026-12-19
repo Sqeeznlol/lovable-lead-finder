@@ -5,13 +5,13 @@
   "dokumentId": 1101,
   "pbgFassung": "alt",
   "status": {
-    "stufe": "eingelesen",
-    "angaben": 0,
-    "geltung": "Gemeindeteil Horgen (ohne Hirzel): Wohnzonen W 1.2 bis W 3.3, WG 1.6, WG 2.5, WG 4.8, Zentrumszonen Za, Zb, Zc; Kernzonen Ka, Kb und Quartiererhaltungszone nur als Grundsätze. Die Zonen von Hirzel (W1, W2A bis W2C, WG2, W3, K2A, K2B, K3A; Dokument 6547) stehen in einer eigenen Bauordnung und sind nicht eingelesen.",
-    "quelle": "ein Leser, 19. Dezember 2026, alle 27 Seiten; zweiter Leser fehlt"
+    "stufe": "gegengeprueft",
+    "angaben": 144,
+    "geltung": "Gemeindeteil Horgen (ohne Hirzel): Wohnzonen W 1.2 bis W 3.3, WG 1.6, WG 2.5, WG 4.8, Zentrumszonen Zb und Zc; Za (ohne Baumassenziffer), Kernzonen Ka, Kb und Quartiererhaltungszone nur als Hinweis bzw. Grundsätze. Die Zonen von Hirzel (W1, W2A bis W2C, WG2, W3, K2A, K2B, K3A, G1, G2, Oe, EA bis EC) stehen im Zonenplan unter Horgen, gehören aber zur Bauordnung Hirzel vom 18. März 1994 (Dokument 6833; 6547 ist die Genehmigung von 2012) und sind nicht eingelesen.",
+    "quelle": "ein Leser, 19. Dezember 2026, alle 27 Seiten; zweiter Leser 19. Dezember 2026: jede Zahl in zonen, arealMin und huelle (Ziff. 2.2.2, 3.2, 4.1, 5.1, 5.1.2, 5.2.2, 5.5.2, 5.5.3, 9.1.2, 9.1.4, 10.1, 10.2.1) und jede Seitenangabe am Text von docid 1101 nachgesehen, keine Zahl falsch; Fassung beim Kanton (AreIVHBZH) nachgesehen"
   },
-  "titel": "Bau- und Zonenordnung der Gemeinde Horgen vom 15. September 2011",
-  "stand": "5. Juni 2023 (Teilrevision vom 9. Dezember 2021, BDV Nr. KS-0340/23)",
+  "titel": "Bau- und Zonenordnung der Gemeinde Horgen vom 15. September 2011, letzte Teilrevision vom 9. Dezember 2021 (BDV Nr. KS-0340/23)",
+  "stand": "5. Juni 2023",
   "url": "https://oerebdocs.zh.ch/getDoc?docid=1101",
   "gelesen": "2026-12-19",
   "artikel": {
@@ -19,12 +19,13 @@
     "areal": "Ziff. 9.1 (S. 21)",
     "gewerbe": "Ziff. 5.5.3 (S. 15)"
   },
+  "gewerbeBedingung": "Baumassenzifferzuschlag 1/4 der Grundausnützung nur für dauernd gewerblich genutzte Gebäude und Gebäudeteile, in WG 1.6 und WG 2.5 (Ziff. 5.5.3)",
   "hinweise": [
     "Horgen rechnet mit Baumassenziffer für Hauptgebäude und legt keine Vollgeschosse fest: die Aufteilung auf Dach-, Unter- und Vollgeschosse ist innerhalb Gebäude- und Firsthöhe frei (Ziff. 4.1 und 5.1.1).",
     "In W 1.2 und W 1.6 ist eine Gebäudelänge von 30 m zulässig, wenn die Gesamthöhe 7.5 m nicht übersteigt (Ziff. 5.1.2).",
     "WG 4.8: keine Gebäude- und Firsthöhe, Gesamthöhe 24.5 m, keine Längenbeschränkung; mindestens 15 % der Gesamtnutzfläche Gewerbe (Ziff. 5.1, 5.5.2).",
     "WG 1.6 und WG 2.5: für dauernd gewerblich genutzte Gebäude(teile) Baumassenziffer +1/4 der Grundausnützung, Grenzabstand für Teile bis 4 m Höhe mindestens 4 m (Ziff. 5.5.3). In schwarz schraffierten Wohnzonen mässig störende Betriebe (Ziff. 5.5.2).",
-    "Zentrumszonen: Za ohne Baumassenziffer (begrenzt durch Gebäudehöhe 21.5 m und Firsthöhe 7 m); Erdgeschoss zur Strasse ohne Wohnungen (Ziff. 4.4.2); Za Oberdorf mindestens 20 % Gewerbe, Erdgeschoss ohne Wohnungen (Ziff. 4.4.3); Bauen an die Strassengrenze unter Bedingungen (Ziff. 4.5).",
+    "Zentrumszonen: Za ohne Baumassenziffer (begrenzt durch Gebäudehöhe 21.5 m und Firsthöhe 7 m); Erdgeschoss zur Strasse ohne Wohnungen (Ziff. 4.4.2); Za Oberdorf mindestens 20 % Gewerbe, Erdgeschoss ohne Wohnungen (Ziff. 4.4.3); Bauen an die Strassengrenze unter Bedingungen (Ziff. 4.5). Za steht darum nicht in der Tafel: ohne Ziffer rechnet die Studie dort nicht (Grenzabstand 3.5 m, Ziff. 4.1).",
     "Arealüberbauung in allen Wohn- und Zentrumszonen ohne Sonderbauvorschriften; ab 3'000 m² in Wohnzonen mit Gebäudehöhe 7.5 m und in Zentrumszonen, sonst ab 6'000 m²; Zuschlag 1/10 der zonengemässen Ausnützung; Minergie, Pflichtparkplätze ganz unter Terrain (Ziff. 9.1). Für WG 4.8 (ohne Gebäudehöhe) gerechnet mit 6'000 m².",
     "Kein Familienbonus. Freiflächen ab 6 Wohneinheiten 30 % (Wohnzonen) bzw. 20 % (WG) begrünt (Ziff. 10.6.1). Freilegen von Geschossen höchstens 1.5 m unter gewachsenem Terrain, auf höchstens dem halben Gebäudeumfang (Ziff. 10.4).",
     "Parkplätze: 1 je Wohnung unter 80 m² Nettowohnfläche, 1.5 darüber, Besucher 1 je 6 Wohnungen; Kernzone Dorf 0.3 und 1 je 10 (Ziff. 10.5.1). Mehrwertabgabe 30 % des um CHF 100'000 gekürzten Mehrwerts, Freifläche 1'200 m² (Ziff. 10.10).",
@@ -158,20 +159,6 @@
       "arealMin": 6000,
       "hoeheArt": "Gesamthöhe"
     },
-    "Za": {
-      "az": null,
-      "bmz": null,
-      "vollgeschosse": null,
-      "dachgeschosse": 0,
-      "attika": 0,
-      "untergeschosse": 0,
-      "gebaeudehoehe": 21.5,
-      "firsthoehe": 7,
-      "familie": 0,
-      "areal": 0.1,
-      "gewerbe": 0,
-      "arealMin": 3000
-    },
     "Zb": {
       "az": null,
       "bmz": 3.5,
@@ -203,7 +190,7 @@
   },
   "huelle": {
     "fassung": "alt",
-    "stand": "Bauordnung nach PBG in der Fassung vom 1. September 1991 (Ingress S. 5); Gebäudehöhe, Firsthöhe und Besondere Gebäude: noch nicht harmonisiert",
+    "stand": "Kanton (AreIVHBZH, 19. Dezember 2026): «Keine harmonisierte Bauordnung nach IVHB», nicht vorgeprüft; Bauordnung nach PBG in der Fassung vom 1. September 1991 (Ingress S. 5), mit Gebäudehöhe, Firsthöhe und Besonderen Gebäuden",
     "gelesen": "2026-12-19",
     "seiten": 27,
     "fund": {
@@ -279,10 +266,6 @@
         "klein": 4,
         "gross": 10
       },
-      "Za": {
-        "klein": 3.5,
-        "mehrlaenge": []
-      },
       "Zb": {
         "klein": 5,
         "laenge": 50,
@@ -316,10 +299,10 @@
     }
   },
   "anmerkungen": [
-    "19. Dezember 2026, Julian: «beginne mit Zürich für den Architekt». Der Zonenplan des Kantons nennt für jede Horgner Zone die Dokumente 1089 bis 1100, 2304, 5389, 5512, 9927 (Genehmigungen) und 1101 «Bauordnung Gemeinde Horgen (nachgeführt bis 05.06.2023)»; gelesen ist 1101.",
+    "19. Dezember 2026, Julian: «beginne mit Zürich für den Architekt». Der Zonenplan des Kantons nennt für jede Horgner Zone 1101 «Bauordnung Gemeinde Horgen (nachgeführt bis 05.06.2023)» und 6833 (Bauordnung Hirzel), dazu Genehmigungen (2283 bis 2293) und je Fläche eine Verfügung (1089 bis 1100, 2304, 5389, 5512, 6547, 9927, 16712); gelesen ist 1101.",
     "Seitenzahlen sind die gedruckten; im PDF liegt Seite N auf Blatt N−1. Die Bauordnung zählt in Ziffern, nicht in Artikeln, darum prüft pruefen.py nur die Zahlen der Zonen.",
-    "PBG-Fassung «alt» aus dem Wortlaut (Gebäudehöhe, Firsthöhe, Besondere Gebäude, Ingress PBG Fassung 1991); beim Kanton (Stand der Harmonisierung) noch nachzusehen.",
+    "PBG-Fassung «alt»: Kanton AreIVHBZH am 19. Dezember 2026 für Horgen (BFS 295) «Keine harmonisierte Bauordnung nach IVHB», vorgeprüft «Nein», Bauordnungen 1101 und 6833.",
     "Zonenplan des Kantons gegengelesen: Baumassenziffer, Gebäudehöhe und Firsthöhe aller 12 Zonen stimmen mit Ziff. 4.1 und 5.1 überein; Kernzonen Ka 13.5/7 m, Kb 7.5/7 m ebenso.",
-    "In BAUORDNUNGEN eingetragen (Übersicht); bzo.ts nimmt nur «gegengeprueft», CALC und Studie rechnen erst nach dem zweiten Leser damit."
+    "In BAUORDNUNGEN eingetragen; seit der Gegenprüfung (zweiter Leser, 19. Dezember 2026) rechnen CALC und Studie damit. Prüffall Rainweg 3, Parzelle HN10218, 982 m², ganz in W 2.5 (horgen.test.ts)."
   ]
 }
