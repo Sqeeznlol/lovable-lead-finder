@@ -78,7 +78,7 @@ export const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', hol
 export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   const id = useId().replace(/:/g, '');
   // Links und rechts Platz für Baum und Figur als Massstab; oben für die Krone.
-  const x0 = -7.5, x1 = a.breite + 7.5, yo = -(Math.max(a.dach, ...a.baeume.map(b => b.hoehe)) + 1.2), yu = -(a.unten - 1.5), yb = yu + 1.4;
+  const x0 = -7.5, x1 = a.breite + 7.5, yo = -(Math.max(a.dach, a.dachform.art === 'sattel' ? a.dachform.first : 0, ...a.baeume.map(b => b.hoehe)) + 1.2), yu = -(a.unten - 1.5), yb = yu + 1.4;
   const Y = (z: number) => -z;
   const boden = `M${x0},${Y(a.gelaende[0])}L0,${Y(a.gelaende[0])}L${a.breite},${Y(a.gelaende[1])}L${x1},${Y(a.gelaende[1])}L${x1},${yu}L${x0},${yu}Z`;
   const fuell = wand.art === 'putz' ? 'transparent' : `url(#${id}-m)`;
@@ -132,7 +132,13 @@ export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
           <line x1={r2(a.terrasse.u0)} x2={r2(a.terrasse.u1)} y1={r2(Y(a.terrasse.z1))} y2={r2(Y(a.terrasse.z1))} stroke="hsl(var(--foreground))" strokeWidth="0.05" />
           {Array.from({ length: Math.floor((a.terrasse.u1 - a.terrasse.u0) / 1.5) + 1 }, (_, j) => a.terrasse!.u0 + 1.5 * j).map(u => <line key={u} x1={r2(u)} x2={r2(u)} y1={r2(Y(a.terrasse!.z0))} y2={r2(Y(a.terrasse!.z1))} stroke="hsl(var(--foreground) / 0.6)" strokeWidth="0.03" />)}
         </g>}
-        <line x1={0} x2={r2(a.breite)} y1={r2(Y(a.dach))} y2={r2(Y(a.dach))} stroke="hsl(var(--foreground))" strokeWidth="0.12" />
+        {/* Gesims und Deckenbänder (sprache.ts): kräftige Linie an der Oberkante der Vollgeschosse. */}
+        {a.gesimse.map(z => <rect key={`g${z}`} data-teil="gesims" x={-0.15} y={r2(Y(z) - 0.12)} width={r2(a.breite + 0.3)} height={0.24} fill="hsl(var(--foreground) / 0.55)" />)}
+        {/* Geländer vor raumhohen Fenstern (1.00 m, BFU 2.003). */}
+        {a.fenster.filter(f => f.raumhoch).map((f, i) => <line key={`rh${i}`} data-teil="gelaender" x1={r2(f.u0)} x2={r2(f.u1)} y1={r2(Y(f.z0 + 1.0))} y2={r2(Y(f.z0 + 1.0))} stroke="hsl(var(--card))" strokeWidth="0.05" />)}
+        {a.dachform.art === 'sattel'
+          ? <path data-teil="dach" d={a.dachform.giebel ? `M-0.4,${r2(Y(a.dach - 0.3))}L${r2(a.breite / 2)},${r2(Y(a.dachform.first))}L${r2(a.breite + 0.4)},${r2(Y(a.dach - 0.3))}Z` : `M-0.4,${r2(Y(a.dach - 0.3))}L${r2(a.breite + 0.4)},${r2(Y(a.dach - 0.3))}L${r2(a.breite + 0.4)},${r2(Y(a.dachform.first))}L-0.4,${r2(Y(a.dachform.first))}Z`} fill="hsl(10 25% 38%)" stroke="hsl(var(--foreground))" strokeWidth="0.06" />
+          : <line x1={0} x2={r2(a.breite)} y1={r2(Y(a.dach))} y2={r2(Y(a.dach))} stroke="hsl(var(--foreground))" strokeWidth="0.12" />}
         <path d={boden} fill={`url(#${id}-e)`} />
         <path d={`M${x0},${Y(a.gelaende[0])}L0,${Y(a.gelaende[0])}L${a.breite},${Y(a.gelaende[1])}L${x1},${Y(a.gelaende[1])}`} fill="none" stroke="hsl(var(--foreground))" strokeWidth="0.08" />
         {/* Koten der Böden und des Dachrands rechts, relativ und in m ü. M. */}
@@ -238,6 +244,7 @@ export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: Sz
           <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label="Aussenwand">
             {s.fassaden.map(f => <button key={f.art} type="button" aria-pressed={f.art === fa.art} onClick={() => setWandArt(f.art)} className={`min-h-11 rounded-[3px] border px-3 text-left text-sm ${f.art === fa.art ? 'bg-foreground/[0.06] font-medium' : ''}`}>{WAND_KURZ[f.art]} <span className="font-normal text-muted-foreground tabular-nums">{de(f.hnf)} m²</span></button>)}
           </div>
+          {haus.gestalt && <p className="text-sm" data-teil="haustyp"><span className="font-medium">{haus.gestalt.typName}{projekt.haeuser.length > 1 ? ` (${haus.name})` : ''}:</span> {haus.gestalt.grund}{projekt.sprache?.ausnahme ? ` ${projekt.sprache.ausnahme}` : ''} <span className="text-muted-foreground">Quellen: {haus.gestalt.quellen.map(q => q.text).join('; ')}.</span></p>}
           <Axonometrie s={s} f={fa} grundstueck={variante.baufeld.grundstueck} />
           {s.projekt.haeuser.length > 1 && (
             <div className="flex flex-wrap gap-2 print:hidden">

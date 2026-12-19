@@ -394,7 +394,7 @@ function ansichtSeite(doc: jsPDF, { p, haus }: Kontext) {
   const bilder = ansichten(haus, p.wand ?? 0.4, null);
   const feldB = (B - 2 * RAND) / 2, feldH = (H - OBEN - RAND - 40) / 2;
   bilder.forEach((a, i) => {
-    const s = Math.min(M200, (feldB - 30) / (a.breite + 12), (feldH - 14) / (a.dach + 4));
+    const s = Math.min(M200, (feldB - 30) / (a.breite + 12), (feldH - 14) / ((a.dachform.art === 'sattel' ? a.dachform.first : a.dach) + 4));
     const ox = RAND + (i % 2) * feldB + 6 * s + 6, base = OBEN + Math.floor(i / 2) * feldH + feldH - 10;
     const X = (u: number) => ox + u * s, Z = (z: number) => base - z * s;
     doc.setDrawColor(20); doc.setLineWidth(0.2);
@@ -406,7 +406,10 @@ function ansichtSeite(doc: jsPDF, { p, haus }: Kontext) {
     });
     doc.setFillColor(170, 170, 170); vieleck(doc, a.sockel.map(([u, z]) => [X(u), Z(z)] as Punkt), 'F');
     doc.setLineWidth(0.35); doc.line(X(-6), Z(a.gelaende[0]), X(0), Z(a.gelaende[0])); doc.line(X(0), Z(a.gelaende[0]), X(a.breite), Z(a.gelaende[1])); doc.line(X(a.breite), Z(a.gelaende[1]), X(a.breite + 6), Z(a.gelaende[1]));
-    doc.setLineWidth(0.6); doc.line(X(0), Z(a.dach), X(a.breite), Z(a.dach));
+    doc.setFillColor(110, 110, 110); for (const z of a.gesimse) doc.rect(X(0), Z(z) - 0.12 * s, a.breite * s, 0.24 * s, 'F');
+    const df = a.dachform;
+    if (df.art === 'sattel') { doc.setFillColor(150, 105, 90); vieleck(doc, (df.giebel ? [[0, a.dach - 0.3], [a.breite / 2, df.first], [a.breite, a.dach - 0.3]] : [[0, a.dach - 0.3], [a.breite, a.dach - 0.3], [a.breite, df.first], [0, df.first]]).map(([u, z]) => [X(u), Z(z)] as Punkt), 'FD'); }
+    else { doc.setLineWidth(0.6); doc.line(X(0), Z(a.dach), X(a.breite), Z(a.dach)); }
     doc.setFontSize(6.5); doc.setTextColor(20);
     for (const k of a.koten) doc.text(sauber(k.text), X(a.breite) + 2, Z(k.z) - 0.5);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(sauber(`ANSICHT ${a.richtung.toUpperCase()}`), X(0), base + 6);

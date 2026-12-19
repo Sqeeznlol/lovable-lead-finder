@@ -34,7 +34,7 @@ export const STOREN = 0.2, FLUEGEL = 1.2, SOCKEL = 0.3, FIGUR = 1.75;
 /** Fenster, deren Mitten näher als so viel liegen, stehen auf einer Achse (höchstens so weit verschoben). */
 const ACHSE_FANG = 0.3;
 
-export interface AnsichtRechteck { u0: number; u1: number; z0: number; z1: number; /** Fenster am Treppenpodest: ohne Storen. */ treppe?: boolean }
+export interface AnsichtRechteck { u0: number; u1: number; z0: number; z1: number; /** Fenster am Treppenpodest: ohne Storen. */ treppe?: boolean; /** Raumhohes Fenster am Wohnen, mit Geländer 1.00 m (sprache.ts). */ raumhoch?: boolean; /** Raum hinter dem Fenster. */ raum?: string }
 export interface AnsichtGeschoss extends AnsichtRechteck { name: string; zurueck: boolean }
 export interface Ansicht {
   seite: Seite;
@@ -67,6 +67,10 @@ export interface Ansicht {
   /** Bäume und eine Figur (1.75 m) als Massstab, neben dem Haus. */
   baeume: { u: number; hoehe: number; krone: number }[];
   figur: { u: number; hoehe: number };
+  /** Gesims und Deckenbänder (z), aus der Architektursprache (sprache.ts); leer ohne. */
+  gesimse: number[];
+  /** Dach: flach mit Dachrand, oder Satteldach mit First über der Traufe (Giebel an den Stirnseiten). */
+  dachform: { art: 'flach' } | { art: 'sattel'; first: number; giebel: boolean };
 }
 
 const KURZ: Record<string, string> = { Norden: 'Nord', Osten: 'Ost', Süden: 'Süd', Westen: 'West', Nordosten: 'Nordost', Südosten: 'Südost', Südwesten: 'Südwest', Nordwesten: 'Nordwest' };
@@ -77,7 +81,7 @@ export function ansicht(h: Haus, seite: Seite, wand: number, gel?: { neigung: nu
   return ergaenzen(roh, h);
 }
 
-function ansichtRoh(h: Haus, seite: Seite, wand: number, gel?: { neigung: number; fall: number | null } | null): Omit<Ansicht, 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur'> {
+function ansichtRoh(h: Haus, seite: Seite, wand: number, gel?: { neigung: number; fall: number | null } | null): Omit<Ansicht, 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur' | 'gesimse' | 'dachform'> {
   const k = h.koerper, { winkel, ex, ey } = achsen(k);
   const L = k.laenge, T = k.tiefe;
   const laengs = seite === 'vorn' || seite === 'hinten';
@@ -102,11 +106,11 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel?: { neigung: number
       eingaenge.push({ u0: m - TUER / 2, u1: m + TUER / 2, z0: von, z1: von + TUER_H, vordach: { u0: m - VORDACH / 2, u1: m + VORDACH / 2, z0: von + TUER_H + 0.25, z1: von + TUER_H + 0.4 } });
     }
     const wohnRaeume = g.wohnungen.flatMap(w => w.raeume);
-    for (const f of wohnRaeume.flatMap(r => r.fenster).filter(f => f.seite === seite)) {
+    for (const f of wohnRaeume.flatMap(r => r.fenster.map(f => ({ ...f, raum: r.art }))).filter(f => f.seite === seite)) {
       const hoehe = f.flaeche / Math.max(0.01, Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]));
       const p0 = u(f.a[0], f.a[1]), p1 = u(f.b[0], f.b[1]);
       const z1 = bis - STURZ, z0 = Math.max(von + DECKE, z1 - hoehe);
-      fenster.push({ u0: Math.min(p0, p1), u1: Math.max(p0, p1), z0, z1 });
+      fenster.push({ u0: Math.min(p0, p1), u1: Math.max(p0, p1), z0, z1, raum: f.raum, ...(f.raum === 'wohnen' && h.gestalt?.wohnenRaumhoch !== false && hoehe >= 1.9 ? { raumhoch: true } : {}) });
     }
     // Treppenhausfenster sitzen am Zwischenpodest (halbe Geschosshöhe, wie schnitt-b.ts die Läufe teilt), jedes auf
     // derselben Höhe über seinem Podest und ganz zwischen zwei Decken (Jury 19. Dezember: «quer über den Decken», «das
@@ -152,7 +156,7 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel?: { neigung: number
  * Was eine Ansicht zur Zeichnung macht (Lücke 5): Fenster auf gemeinsamen Achsen, Storenkasten und Flügel, Sockel dem
  * Gelände nach, Untergeschoss gestrichelt, Koten, Bäume und Figur als Massstab.
  */
-function ergaenzen(a: Omit<Ansicht, 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur'>, h: Haus): Ansicht {
+function ergaenzen(a: Omit<Ansicht, 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur' | 'gesimse' | 'dachform'>, h: Haus): Ansicht {
   // Achsen: Mitten der Fenster, von links nach rechts, zusammengefasst, solange sie näher als der Fang liegen.
   const mitten = a.fenster.map(f => (f.u0 + f.u1) / 2).sort((x, y) => x - y);
   const gruppen: number[][] = [];
@@ -174,7 +178,16 @@ function ergaenzen(a: Omit<Ansicht, 'achsen' | 'storen' | 'fluegel' | 'sockel' |
   const koten = [...new Set(a.geschosse.map(g => Math.round(g.z0 * 100) / 100)), Math.round(a.dach * 100) / 100]
     .sort((x, y) => x - y).map(z => ({ z, text: kote == null ? rel(z) : `${rel(z)} = ${(kote + eg + z).toFixed(2)}` }));
   const baeume = [{ u: -4.5, hoehe: Math.min(12, Math.max(7, a.dach * 0.8)), krone: 2.6 }, { u: a.breite + 4.5, hoehe: Math.min(10, Math.max(6, a.dach * 0.65)), krone: 2.2 }];
-  return { ...a, fenster, achsen, storen, fluegel, sockel, verdeckt, koten, baeume, figur: { u: -1.5, hoehe: FIGUR } };
+  // Gesims über dem Erdgeschoss und Deckenbänder der Vollgeschosse (Fassade und Ansicht 3): an der Oberkante jedes
+  // Vollgeschosses unter dem obersten, wo die Sprache es verlangt.
+  const g = h.gestalt;
+  const gesimse = g?.gesims ? a.geschosse.filter(x => !x.zurueck && x.z0 >= -0.01 && x.z1 < a.dach - 0.5).map(x => Math.round(x.z1 * 100) / 100) : [];
+  // Satteldach: First längs des Hauses; an den Stirnseiten (anfang, ende) steht der Giebel.
+  const giebel = a.seite === 'anfang' || a.seite === 'ende';
+  const dachform: Ansicht['dachform'] = g?.dach === 'sattel' && g.neigung
+    ? { art: 'sattel', first: Math.round((a.dach + Math.tan(g.neigung * Math.PI / 180) * h.koerper.tiefe / 2) * 100) / 100, giebel }
+    : { art: 'flach' };
+  return { ...a, fenster, achsen, storen, fluegel, sockel, verdeckt, koten, baeume, figur: { u: -1.5, hoehe: FIGUR }, gesimse, dachform };
 }
 
 /** Die vier Ansichten, nach Himmelsrichtung geordnet (Nord, Ost, Süd, West, soweit das Haus so steht). */

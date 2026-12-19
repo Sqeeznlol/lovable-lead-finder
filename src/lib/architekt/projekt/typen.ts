@@ -145,6 +145,8 @@ export interface Haus {
   /** Achsen der tragenden Wände entlang x, Meter. */
   achsen: number[];
   grundrisse: Grundriss[];
+  /** Haustyp, Dach, Attika und Fassadenordnung (sprache.ts). */
+  gestalt?: import('./sprache').Hausgestalt;
 }
 
 export interface Flaechen { HNF: number; NNF: number; VF: number; FF: number; KF: number; AF: number; GF: number; innen: number }
@@ -175,6 +177,8 @@ export interface Bauprojekt {
   offen: string[];
   /** Dicke der Aussenwand, mit der geplant ist, Meter (wand.ts). */
   wand?: number;
+  /** Architektursprache des Projekts (sprache.ts). */
+  sprache?: import('./sprache').Architektursprache;
 }
 
 export type ProjektErgebnis = Bauprojekt | { variante: Variante['art']; grund: string };

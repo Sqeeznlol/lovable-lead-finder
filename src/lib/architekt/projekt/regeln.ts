@@ -9,6 +9,7 @@
  * 2.00 m hoch (Annahme: raumhoch bis unter den Sturz). Geprüft wird die
  * Fläche gegen 1/10 der Bodenfläche (§ 302 PBG).
  */
+import { FENSTER_ORDNUNG } from './sprache';
 import { MASSE, Q, WEK_MIN, WEK_QUELLE } from './katalog';
 import { breite, tiefe } from './raum';
 import { groesse } from './raeume';
@@ -38,9 +39,10 @@ export function fensterSetzen(r: Raum, band: Rechteck, loggien: Rechteck[], nord
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (seite !== 'loggia') seiten.add(seite);
     let w = 0, h: number = MASSE.fensterHoehe;
-    if (wohn) w = Math.min(len - 0.6, Math.max(1.4, len * (r.art === 'wohnen' ? 0.6 : 0.5)));
+    // Fassadenordnung (sprache.ts): Wohnen raumhoch mit Geländer, Zimmer mit Brüstung 0.90 m.
+    if (wohn) { w = Math.min(len - 0.6, Math.max(1.4, len * (r.art === 'wohnen' ? 0.6 : 0.5))); h = r.art === 'wohnen' ? FENSTER_ORDNUNG.wohnen : FENSTER_ORDNUNG.zimmer; }
     if (wohn && auchSonne && seite !== 'loggia' && nord!(seite) && kanten.some(k => !nord!(k))) w = Math.min(len - 0.6, 1.0);
-    else if (nass) { w = Math.min(0.8, len - 0.6); h = 1.0; }
+    else if (nass) { w = Math.min(0.8, len - 0.6); h = FENSTER_ORDNUNG.nass; }
     else if (r.art === 'treppenhaus') { w = Math.min(1.2, len - 0.6); h = 1.2; }
     if (w < 0.6) return;
     const m = 0.5, t = w / len / 2;

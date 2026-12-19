@@ -99,8 +99,13 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     return { art, wand, u: uWert(wand), dicke, projekt: p, hnf: p.flaechen.HNF, ausnuetzung, rot: p.befunde.filter(b => b.hart && !b.ok) };
   };
   let basis: Bauprojekt | undefined;
+  // Jede Variante hat ihre eigene Aussenwand, solange eine frei ist (Julian, 19. Dezember: «die Häuser sehen immer gleich
+  // aus»): sonst standen «Ruhig» und «Mehr Zimmer» beide verputzt da.
+  const benutzt = new Set<WandArt>();
   for (const s of SZENARIEN) {
-    const eigen = rechne(s, s.wand);
+    const frei = (Object.keys(WANDAUFBAUTEN) as WandArt[]).find(a => !benutzt.has(a));
+    const art = benutzt.has(s.wand) && frei ? frei : s.wand;
+    const eigen = rechne(s, art);
     if (!eigen) continue;
     const p = eigen.projekt;
     if (s.id === 'ruhig') basis = p;
@@ -109,7 +114,8 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     // Gleich ist derselbe Mix mit bis 2 % Unterschied in der Hauptnutzfläche: dann zählt das erste Szenario.
     const mixText = p.mix.map(x => `${x.anzahl} × ${de(x.zimmer, 1)}`).join(', ');
     if (aus.some(a => a.mixText === mixText && Math.abs(a.hnf - p.flaechen.HNF) <= 0.02 * a.hnf)) continue;
-    const andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== s.wand).map(a => rechne(s, a)).filter((f): f is Fassade => !!f);
+    benutzt.add(art);
+    const andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== art).map(a => rechne(s, a)).filter((f): f is Fassade => !!f);
     const sonne = v.ort ? sonneAmWohnen(p, v.ort) : null;
     const zimmerStrasse = p.haeuser.reduce((t, h) => {
       const { winkel } = achsen(h.koerper);

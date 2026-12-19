@@ -10,6 +10,7 @@
  * durchgesteckt oder einbündig; Winkelhäuser, Laubengänge und Dreispänner
  * kennt das Projekt noch nicht. Es ersetzt kein Baugesuch.
  */
+import { architektursprache } from './sprache';
 import { moebelBefund } from './moebel';
 import { flaecheMass, gemeinsam, ohne, vereint, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { hauptseiteFuer, VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
@@ -303,7 +304,10 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     { titel: 'Fenster', wert: '2.00 m hoch', herkunft: { art: 'annahme', quelle: FENSTER_QUELLE.text } },
     { titel: 'Loggia', wert: '2.00 m tief, im Haus', herkunft: { art: 'annahme', quelle: 'Annahme: Balkone als Loggia innerhalb des Hauses, bis die Regeln für vorspringende Bauteile gelesen sind' } },
   ];
-  return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, aussen, befunde, annahmen, offen, wand: w };
+  // Haustyp, Dach und Fassade je Haus (Julian 19. Dezember: «die Häuser sehen immer gleich aus»).
+  const sprache = architektursprache(haeuser, recht ?? null, v.ort ?? null);
+  haeuser.forEach((h, i) => { h.gestalt = sprache.haeuser[i]; });
+  return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, aussen, befunde, annahmen, offen, wand: w, sprache };
 }
 
 /** Wie tief Wohnen/Essen im Sockel von der Talseite her reicht (Annahme: was tiefer im Hang liegt, hat kein Licht). */
