@@ -690,6 +690,14 @@ seit dem 15. November der Typ der Machbarkeit.
     tragende Wände schwarz, leichte grau. Offen (als Befund gesagt):
     Hauseingang, Nasszellen im Attika über denen darunter. Je Befund ein
     Test in `projekt.test.ts`, Einzelheiten in `docs/smart-architekt.md`.
+  * Entwurf vom Ort aus (19. Dezember, Jury zu 51fe119): vor dem ersten Haus
+    stehen Zugang, Lärm, Sonne, Schatten und Gelände (`projekt/ort.ts`).
+    Liegt die Strasse an der Rückseite, plant das Projekt zusätzlich die
+    Nebenraumschicht (Muster `laerm`: Bad, Reduit, Küche zur Strasse, alle
+    Zimmer ruhig) und nimmt sie nur, wenn sie nicht weniger Zimmer und nicht
+    über 10 % weniger Fläche bringt; sonst stehen Zimmer an der Strasse, ein
+    Eingang um das Haus und weggedrehte Sonne als rote Befunde da, nie als
+    «gut» (`ort-jury.test.tsx`).
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.

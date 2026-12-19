@@ -377,7 +377,8 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
             <path d={`M${r2(rechts + 11)},${r2(y(z) - 5)}h6l-3,5z`} className="fill-foreground/80" />
             <T x={rechts + 23} y={y(z)} dominantBaseline="central" className="fill-foreground tabular-nums">{kote(z)}</T>
             {Math.abs(z) < 0.005 && null0 != null && (
-              <T data-teil="meereshoehe" x={rechts + 23} y={y(z) + 13} dominantBaseline="central" fontSize={SCHRIFT - 1} className="fill-muted-foreground tabular-nums">{`= ${null0.toFixed(2)}`}</T>
+              // Steht eine Kote knapp darunter (Sockel am Hang), kommt die Meereshöhe darüber (Jury 19. Dezember: überlagert).
+              <T data-teil="meereshoehe" x={rechts + 23} y={y(z) + (koten.some(o => o < z && (z - o) * k < 26) ? -13 : 13)} dominantBaseline="central" fontSize={SCHRIFT - 1} className="fill-muted-foreground tabular-nums">{`= ${null0.toFixed(2)}`}</T>
             )}
           </g>
         ))}

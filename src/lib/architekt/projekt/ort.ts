@@ -239,7 +239,7 @@ export function ortsanalyse(lage: Lage, grenze: Grenzstueck[], grundstueck: Flae
     saetze.push(`Zugang von ${zugang.art === 'strasse' ? 'der Strasse' : 'einem Weg'} im ${himmelsrichtung(zugang.richtung)} (${de(zugang.laenge)} m Grenze).`);
   } else luecken.push('Keine Grenze an Strasse oder Weg gefunden: der Zugang ist nicht bestimmt.');
   const laerm = anStrasse.length && zugang ? zugang.richtung : null;
-  if (laerm != null) saetze.push(`Lärmseite ist die Strasse im ${himmelsrichtung(laerm)}: Treppenhaus und Nebenräume dorthin, Wohnen, Zimmer und Aussenraum abgewandt (LSV Art. 31; Jurybericht Felsenrain).`);
+  if (laerm != null) saetze.push(`Lärmseite ist die Strasse im ${himmelsrichtung(laerm)}. Grundsatz, ob der Entwurf ihn hält, sagen die Befunde: Treppenhaus und Nebenräume dorthin, Wohnen, Zimmer und Aussenraum abgewandt (LSV Art. 31; Jurybericht Felsenrain).`);
 
   const gelaende = gelaendeEbene(lage.gelaende);
   if (!gelaende) luecken.push('Das Gelände des Bundes ist nicht geladen: Neigung und Talseite sind nicht bestimmt.');

@@ -612,3 +612,29 @@ Wände, Räume. Fertig, wenn das Planset einen Tragwerksplan je Geschoss und
 eine Liste «für den Statiker» (Annahmen, Lasten, offene Nachweise) hat. Alle
 Zahlen hier sind Vordimensionierung (Praxis); den Nachweis nach SIA 262 macht
 der Ingenieur, das steht auf dem Plan.
+
+### Jury zu 51fe119 (19. Dezember): behoben und offen
+
+Behoben, je mit Test in `projekt/__tests__/ort-jury.test.tsx`:
+
+  * Eingang um das Haus (Lindengartenstrasse 6: 23 m) ist ein roter Befund
+    «Hauseingang mit Vorplatz», verlangt ist die Zugangsseite.
+  * Grundrisstyp mit Nebenraumschicht an der Strasse (`laerm` in
+    `raeume.ts`): Bad und Reduit am Korridor, Essen/Küche dahinter zur
+    Strasse, Zimmer 4.60 m tief und Wohnen an der ruhigen Seite, Loggia an der
+    Trennwand. Gewählt nur, wenn er nicht weniger Zimmer und nicht über 10 %
+    weniger HNF bringt. An keinem Prüffall gewinnt er heute (Neubrunnenstrasse:
+    3.5 statt 4.5 Zimmer und Wohnen/Essen/Küche über 90 m²); darum steht
+    «Lärmseite» rot mit der Zahl der Zimmer an der Strasse (Neubrunnen 24 von
+    34, Dietlikerstrasse 50 8 von 8).
+  * Weggedrehte Wohnseite als eigener Konflikt «Sonne auf der Wohnseite»
+    (Neubrunnen: Nordwesten 35 % statt 57 % zur Strasse).
+  * «Sitzplatz» bleibt im Bild; die Meereshöhe unter ±0.00 weicht nach oben,
+    wenn eine Kote darunter steht (Hang).
+
+Offen: Eingang an der Zugangsseite, wenn die Strasse vor der Wohnseite liegt
+(braucht Treppenhaus an der Wohnseite oder ein um 90° gedrehtes Haus);
+Wohnungen über Eck; Grundriss des Sockels am Hang und ein echter steiler
+Prüffall; Sitzplätze je Wohnung abgegrenzt und Spielfläche verortet; Setzung
+nach Vorplatz und Gartentiefe; Bodenhöhe und 3D-Höhe der Nachbarn im Schatten;
+Wohnungsmix bei über 14 m Tiefe.

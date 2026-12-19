@@ -99,7 +99,8 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
               return (
                 <g key={w.nr}>
                   <path d={rechteckPfad(r)} fill="rgb(36 161 90 / 0.18)" className="stroke-foreground/40" strokeWidth={0.75} strokeDasharray="3 2" />
-                  <text x={r2(m[0])} y={r2(m[1])} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>Sitzplatz</text>
+                  {/* Am Rand des Bildes nie abgeschnitten (Jury 19. Dezember: «Sitzplat»): die Mitte bleibt eine halbe Wortbreite innen. */}
+                  <text x={r2(Math.min(breiteBild - 26, Math.max(26, m[0])))} y={r2(m[1])} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>Sitzplatz</text>
                 </g>
               );
             })}

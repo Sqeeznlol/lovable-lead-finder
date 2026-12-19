@@ -16,7 +16,7 @@ import type { Annahme, Baukoerper, Baurecht, Geschoss, Variante } from '@/lib/ar
 import { belegen } from './belegung';
 import { tiefgarage } from './garage';
 import { aussenraum } from './aussen';
-import { himmelsrichtung, zurStrasse } from './ort';
+import { himmelsrichtung, sonnenAnteil, winkelZwischen, zurStrasse } from './ort';
 import { KERN_BREITE, KERN_BREITE_OHNE_LIFT, LIFT_AB_WOHNUNGEN, MASSE, MASSE_QUELLE, MIX_QUELLE, Q, WEK_QUELLE } from './katalog';
 import { kern, kernRaeume } from './kern';
 import { musterFuer, planeWohnung, type Lage } from './raeume';
@@ -70,6 +70,9 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       const regel = k.geschosse.find(g => g.art === 'voll') ?? k.geschosse[0];
       const gh = regel.bis - regel.von;
       const lageRegel: Lage = { ya: w, yb: T - w, vorplatz: [yKern - MASSE.vorplatz, yKern], kernVorn: yKern, muster: musterFuer(T - 2 * w, false) };
+      // Liegt die Strasse an der Rückseite (Treppenhaus), kommen Bad, Reduit und Küche dorthin und alle Zimmer an die
+      // ruhige Wohnseite (Nebenraumschicht; Jurybericht Felsenrain). Gelingt das nicht, das gewohnte Muster.
+      const laermHinten = !!v.ort && zurStrasse(vorn + Math.PI, v.ort) && !zurStrasse(vorn, v.ort);
       const kerneMin = regel.gf > 900 ? 2 : 1;
       const bel = belegen(w, L - w, lageRegel, kerneMin, kb);
       if (!bel) { offenH.push(`${name}: mit ${de(L, 1)} × ${de(T, 1)} m lässt sich neben einem Treppenhaus von ${de(kb, 2)} m keine Wohnung planen, die alle Mindestmasse hält.`); return null; }
@@ -96,9 +99,15 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           const st = { xE: t.s === 1 ? t.x0 : t.x0 + t.breite, s: t.s, B: t.breite, vorKern: t.vorKern };
           let angenommen: Wohnung | null = null, grund = '';
           // Ein tiefes Attika plant erst wie das Regelgeschoss (Zimmer hinten, Bad über dem Bad), dann einbündig.
-          const lagen = attika && musterFuer(band.y1 - band.y0, false) !== 'einbuendig' ? [{ ...lage, muster: musterFuer(band.y1 - band.y0, false) }, lage] : [lage];
-          for (let li = 0, zm = 4; li < lagen.length && !angenommen; zm > 0 ? zm-- : (li++, zm = 4)) {
+          const lagen = attika && musterFuer(band.y1 - band.y0, false) !== 'einbuendig' ? [{ ...lage, muster: musterFuer(band.y1 - band.y0, false) }, lage]
+            : laermHinten && !attika ? [{ ...lage, muster: 'laerm' as const }, lage] : [lage];
+          // Mit Lärm an der Rückseite werden beide Muster geplant: die Nebenraumschicht gilt, solange sie nicht weniger
+          // Zimmer und nicht mehr als 10 % weniger Hauptnutzfläche bringt (sonst bleibt der Lärm ein Befund).
+          const beide = lagen[0].muster === 'laerm';
+          const kand: { wg: Wohnung; bef: Befund[]; tueren: Tuer[]; hinweise: string[] }[] = [];
+          for (let li = 0, zm = 4; li < lagen.length && (beide || !kand.length); zm > 0 ? zm-- : (li++, zm = 4)) {
             if (li >= lagen.length) break;
+            if (beide && kand.length > li) { li++; zm = 4; if (li >= lagen.length) break; }
             const p = planeWohnung(st, lagen[li], zm);
             if ('grund' in p) { grund ||= p.grund; continue; }
             const loggien = p.raeume.filter(x => x.art === 'loggia').flatMap(x => x.teile);
@@ -118,10 +127,16 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             const bef = befundeWohnung(wg, winkel, kernzone);
             const hart = bef.find(b => b.hart && !b.ok);
             if (hart) { grund ||= `${hart.regel}: ${hart.ist}`; continue; }
-            angenommen = wg;
-            befundeH.push(...bef);
-            tueren.push(...p.tueren);
-            for (const h of p.hinweise) hinweise.push(`${nr}: ${h}.`);
+            while (kand.length < li) kand.push(null as never);
+            kand[li] = { wg, bef, tueren: p.tueren, hinweise: p.hinweise };
+          }
+          const [a, b] = [kand[0], kand[1]];
+          const wahl = beide ? (a && (!b || (a.wg.zimmer >= b.wg.zimmer && a.wg.hnf >= 0.9 * b.wg.hnf)) ? a : b) : kand.find(Boolean);
+          if (wahl) {
+            angenommen = wahl.wg;
+            befundeH.push(...wahl.bef);
+            tueren.push(...wahl.tueren);
+            for (const h of wahl.hinweise) hinweise.push(`${wahl.wg.nr}: ${h}.`);
           }
           if (angenommen) { wohnungen.push(angenommen); raeume.push(...angenommen.raeume); n++; continue; }
           // Keine Wohnung, die alle Mindestmasse hält: der Streifen bleibt leer, und es steht da, warum.
@@ -289,12 +304,23 @@ function ortBefunde(v: Variante, haeuser: Haus[]): Befund[] {
       b.push({ regel: 'Lärmseite', hart: false, ok: true, ist: `Strasse im ${himmelsrichtung(ort.laerm)} an der Stirnseite: Wohnen und Zimmer schauen nicht zur Strasse`, soll: 'lärmempfindliche Räume abgewandt', quelle: felsenrain, wo: h.name });
       continue;
     }
+    // Zimmer, die an der Strassenseite ein Fenster haben.
+    const laut = vornLaut ? 'vorn' : 'hinten';
+    const zimmer = h.grundrisse.flatMap(g => g.wohnungen.flatMap(w => w.raeume.filter(r => r.art === 'zimmer')));
+    const lautZimmer = zimmer.filter(r => r.fassaden.includes(laut)).length;
     b.push({
-      regel: 'Lärmseite', hart: false, ok: false,
+      regel: 'Lärmseite', hart: false, ok: !vornLaut && lautZimmer === 0,
       ist: vornLaut ? `Wohnen und Loggia schauen nach ${himmelsrichtung(h.vorn)} zur Strasse (die andere Seite schaut nach Norden); Zimmer und Treppenhaus auf der ruhigen Seite`
-        : `Treppenhaus und Eingang zur Strasse im ${himmelsrichtung(ort.laerm)}, Wohnen und Loggia abgewandt; die Zimmer liegen an der Rückseite und damit an der Strasse: lärmoptimierter Grundriss nicht gezeichnet`,
+        : lautZimmer === 0 ? `Nebenraumschicht an der Strasse im ${himmelsrichtung(ort.laerm)}: Treppenhaus, Eingang, Bad, Reduit und Küche; alle Zimmer, Wohnen und Loggia zur ruhigen Seite`
+          : `Treppenhaus und Eingang zur Strasse im ${himmelsrichtung(ort.laerm)}; ${lautZimmer} von ${zimmer.length} Zimmern haben trotzdem Fenster zur Strasse`,
       soll: 'Schlafzimmer und Aussenraum abgewandt', quelle: felsenrain, wo: h.name,
     });
+    // Wer die Wohnseite von der Sonne weg dreht, verliert Sonne: das ist ein eigener Konflikt, keine Verbesserung.
+    const sued = hauptseiteFuer(h.koerper.richtung);
+    if (winkelZwischen(sued, h.vorn) > Math.PI / 2) {
+      const ist = sonnenAnteil(h.vorn, ort), waere = sonnenAnteil(sued, ort);
+      b.push({ regel: 'Sonne auf der Wohnseite', hart: false, ok: ist >= 0.5 - 1e-9, ist: `nach ${himmelsrichtung(h.vorn)} ${de(ist * 100)} % der Sonnenstunden am 20. März (zur Strasse nach ${himmelsrichtung(sued)} wären es ${de(waere * 100)} %)`, soll: 'Wohnseite zur Sonne und weg vom Lärm; geht beides nicht, ist es ein Zielkonflikt', quelle: { art: 'Gesetz', text: 'WBS 2015 (Besonnung der Wohnräume) gegen LSV Art. 31 (lärmempfindliche Räume abgewandt); architekt-wissen' }, wo: h.name });
+    }
   }
   return b;
 }

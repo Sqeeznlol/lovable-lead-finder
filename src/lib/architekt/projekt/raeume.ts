@@ -49,7 +49,12 @@ export interface Lage {
   kernVorn: number;
   muster: Muster;
 }
-export type Muster = 'korridor' | 'ohne' | 'einbuendig';
+/**
+ * `laerm`: Nebenraumschicht an der Strasse (Rückseite): Bad und Reduit hinten, davor der Korridor auf der Höhe des
+ * Vorplatzes, an der ruhigen Wohnseite alle Zimmer und Wohnen/Essen; die Küche liegt am Bad, also zur Strasse, als
+ * Puffer (Jurybericht Felsenrain 2024; LSV Art. 31, docs/architekt-wissen.md «Lärm»).
+ */
+export type Muster = 'korridor' | 'ohne' | 'einbuendig' | 'laerm';
 
 export interface WohnungsPlan {
   raeume: Raum[];
@@ -348,39 +353,71 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     return fertig(eingang);
   }
 
-  // ---- einbündig: alles an der Wohnseite nebeneinander.
+  // ---- einbündig: alles an der Wohnseite nebeneinander. Mit Lärm an der Rückseite (`laerm`) ebenso, nur liegt der
+  // Korridor auf der Höhe des Vorplatzes und die Nebenraumschicht dahinter reicht bis an die Strassenfassade.
   if (D < 3.4) return { grund: 'Das Geschoss ist weniger als 3.40 m tief.' };
   const eingang = eingangBei(ya, yb);
   if (eingang == null) return { grund: 'Das Geschoss liegt nicht am Vorplatz des Treppenhauses.' };
+  const laerm = muster === 'laerm';
   // Ab 6.64 m Tiefe: hinten Bad und Abstellräume, davor ein Korridor, an der Wohnseite die Zimmer. Sonst nur ein
   // Zimmer, direkt vom Wohnen aus (ein zweites wäre nur durch das erste erreichbar).
-  const tief = D >= MASSE.badTiefe + WL + MASSE.korridor + WL + 3.4 - 1e-6;
-  const wekMin = vkDa ? 3.0 : 4.0;
-  const yKo0 = ya + MASSE.badTiefe + WL, yKo1 = yKo0 + MASSE.korridor, yZ0 = tief ? yKo1 + WL : Math.max(ya, yb - 5.0);
+  const tief = laerm || D >= MASSE.badTiefe + WL + MASSE.korridor + WL + 3.4 - 1e-6;
+  // Mit Lärm: das Wohnen reicht als Essen/Küche hinter Bad und Reduit bis an die Strasse; vorn genügt ein schmalerer Teil.
+  // Mit Lärm wird der Bereich vor dem Treppenhaus an der ruhigen Seite ein Zimmer (höchstens 16.5 m², Jury 18. Dezember).
+  // Breiter als 16.5 m² ÷ Tiefe: der Rest daneben bleibt Wohnen.
+  const vkZT = vkR ? Math.min(4.6, yb - vkY0) : 0;
+  const vkZB = vkR ? Math.min(vk, 16.5 / Math.max(vkZT, 1e-6)) : 0;
+  const vkZ = laerm && !!vkR && vkZB >= MASSE.zimmerBreiteMin - 1e-6 && vkZB * vkZT >= 10 && zimmerMax >= 2;
+  const wekMin = laerm ? (vkDa && !vkZ ? 1.5 : 3.0) : vkDa ? 3.0 : 4.0;
+  // Mit Lärm: Zimmer an der ruhigen Seite 4.60 m tief (Annahme wie «zimmerTiefe» mit Schrankzone), davor der Korridor,
+  // offen zum Wohnen; dahinter Bad und Reduit, und hinter diesen Essen/Küche an der Strassenfassade.
+  const zTief = Math.max(3.4, Math.min(4.6, D - MASSE.badTiefe - 2 * WL - MASSE.korridor));
+  const yKo0 = laerm ? yb - zTief - WL - MASSE.korridor : ya + MASSE.badTiefe + WL, yKo1 = yKo0 + MASSE.korridor, yZ0 = tief ? yKo1 + WL : Math.max(ya, yb - 5.0);
+  const nebenTief = yKo0 - WL - ya;
+  if (laerm && nebenTief < MASSE.badTiefe - 1e-6) return { grund: 'Die Nebenraumschicht an der Strasse wäre weniger als 1.80 m tief.' };
+  // Bad und Reduit am Korridor, 1.80 m tief; was dahinter bleibt, ab 2.40 m, wird Essen/Küche an der Strasse. Ohne
+  // diesen Puffer stiesse das Bad an die Fassade (Jury 18. Dezember: nicht an die Fassade): dann nicht dieses Muster.
+  const essenHinten = laerm && nebenTief - MASSE.badTiefe - WL >= 2.4 - 1e-6;
+  if (laerm && !essenHinten) return { grund: 'Hinter Bad und Reduit bleibt keine Küche als Puffer zur Strasse.' };
+  const yBad0 = essenHinten ? yKo0 - WL - MASSE.badTiefe : ya;
   let k = 0, breiten: number[] = [];
   for (let kk = Math.min(zimmerMax, 3); kk >= 1; kk--) {
     if (!tief && kk >= 2) continue;
     const rest = B - wekMin - kk * WL;
-    const w = Math.min(MASSE.zimmerBreiteMax, rest / kk);
+    // Mit Lärm liegt das Wohnen neben den Zimmern an der ruhigen Seite: Zimmer nahe 3.60 m, der Rest bleibt dem Wohnen.
+    const w = Math.min(laerm ? 3.8 : MASSE.zimmerBreiteMax, rest / kk);
     if (w >= MASSE.zimmerBreiteMin && w * (yb - yZ0) >= 10) { k = kk; breiten = Array.from({ length: kk }, () => w); break; }
   }
   const wekB = B - breiten.reduce((a, b) => a + b + WL, 0);
   const wekTeile: Rechteck[] = [];
   let vkVerbraucht = false;
+  let loggia: Rechteck | null = null;
   if (tief && k >= 1) {
-    wekTeile.push(U(0, ya, wekB, yb));
+    // Mit Lärm: die Loggia an der ruhigen Seite, an der Wand zum Treppenhaus, wo davor noch 3.00 m Wohnen bleiben.
+    const lb = Math.min(MASSE.loggiaBreite, wekB - 1.2 - WL);
+    // Nur, wo die Wand zum Treppenhaus zugleich die Grenze der Wohnung ist (Loggia an der Trennwand, Jury 18. Dezember).
+    if (laerm && !vkR && lb >= 2.4 && yb - ya - MASSE.loggiaTiefe - WL >= 3.0) {
+      loggia = U(0, yb - MASSE.loggiaTiefe, lb, yb);
+      wekTeile.push(U(lb + WL, ya, wekB, yb), U(0, ya, lb + WL, yb - MASSE.loggiaTiefe - WL));
+    } else {
+      wekTeile.push(U(0, ya, wekB, yb));
+      if (laerm) hinweise.push(vkR ? 'ohne Loggia: an der Trennwand liegt hier das Zimmer vor dem Treppenhaus' : 'ohne Loggia: das Wohnen ist zu schmal');
+    }
     // Hinten: Bad, daneben ein Abstellraum; davor der Korridor, offen zum Wohnen.
     const u0 = wekB + WL;
     // Bleibt neben dem Bad weniger als 1.00 m, wird das Bad so breit: ein schmalerer Rest wäre kein Raum.
     const badB = B - (u0 + MASSE.badBreite + WL) < 1.0 ? B - u0 : MASSE.badBreite;
-    raeume.push(raum('bad', 'Bad', [U(u0, ya, u0 + badB, ya + MASSE.badTiefe)], 'NNF'));
+    const bt = laerm ? yKo0 - WL - yBad0 : MASSE.badTiefe;
+    const yb0 = laerm ? yBad0 : ya;
+    raeume.push(raum('bad', 'Bad', [U(u0, yb0, u0 + badB, yb0 + bt)], 'NNF'));
     tueren.push(tuerY(u0 + 0.65, yKo0, MASSE.tuerZimmer, -1));
     const r0 = u0 + badB + WL;
     if (B - r0 >= 1.0) {
-      raeume.push(raum('reduit', 'Reduit', [U(r0, ya, B, ya + MASSE.badTiefe)], 'NNF'));
+      raeume.push(raum('reduit', 'Reduit', [U(r0, yb0, B, yb0 + bt)], 'NNF'));
       tueren.push(tuerY(r0 + Math.min(0.5, (B - r0) / 2), yKo0, 0.7, -1));
     }
     raeume.push(raum('korridor', 'Korridor', [U(wekB, yKo0, B, yKo1)], 'VF'));
+    if (essenHinten) wekTeile.push(U(wekB, ya, B, yBad0 - WL));
     let u = u0;
     for (const w of breiten) {
       raeume.push(raum('zimmer', 'Zimmer', [U(u, yZ0, u + w, yb)], 'HNF'));
@@ -416,7 +453,17 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
       vkVerbraucht = true;
     }
   }
-  if (vkR) {
+  let vkZimmer = 0;
+  if (vkR && vkZ && tief && k >= 1) {
+    // Zimmer vorn im Bereich vor dem Treppenhaus; was dahinter bleibt, gehört zum Wohnen (Garderobe beim Eingang).
+    const z0 = Math.max(vkY0, yZ0);
+    raeume.push(raum('zimmer', 'Zimmer', [U(-WT - vk, z0, -WT - vk + vkZB, yb)], 'HNF'));
+    if (z0 - WL - vkY0 > 0.8) wekTeile.push(U(-WT - vk, vkY0, -WT, z0 - WL));
+    if (vk - vkZB - WL > 0.3) wekTeile.push(U(-WT - vk + vkZB + WL, z0 - WL, -WT, yb));
+    const br = bruecke(ya, yb); if (br) wekTeile.push(br);
+    tueren.push(tuerY(-WT - vk + vkZB / 2, z0, MASSE.tuerZimmer, 1));
+    vkZimmer = 1;
+  } else if (vkR) {
     if (!vkVerbraucht) wekTeile.push(vkR);
     const br = bruecke(ya, yb); if (br) wekTeile.push(br);
   }
@@ -426,7 +473,8 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
   // Die Küchenzeile an der Wand zum Bad (Steigzone), auch in der Kleinwohnung gezeichnet (Kochnische).
   wek.kuecheZone = kuecheAmBad(wekTeile, raeume.find(r => r.art === 'bad')?.teile[0]);
   raeume.push(wek);
-  zimmer = k;
+  if (loggia) raeume.push(raum('loggia', 'Loggia', [loggia], 'AF'));
+  zimmer = k + vkZimmer;
   tueren.push(tuerX(-WT, 0, eingang, MASSE.tuer, 1));
   return fertig(eingang);
 

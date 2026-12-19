@@ -139,9 +139,10 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
   const befunde: Befund[] = [];
   for (const e of eingaenge) {
     befunde.push({
-      regel: 'Hauseingang mit Vorplatz', hart: false, ok: true,
+      // Ein Eingang, zu dem man um das Haus gehen muss, liegt nicht an der Zugangsseite: ein Konflikt, kein Befund «gut».
+      regel: 'Hauseingang mit Vorplatz', hart: false, ok: !e.umDasHaus,
       ist: `am Treppenhaus auf der Rückseite, Vorplatz ${de(AUSSEN.vorplatz.tiefe, 2)} × ${de(AUSSEN.vorplatz.breite, 2)} m${e.weg ? `, Weg ${de(e.laenge)} m zur Strasse${e.umDasHaus ? ' um das Haus (die Strasse liegt vor der Wohnseite)' : ''}` : ', ohne Zugang (keine Strasse gefunden)'}`,
-      soll: 'Haustür 1.00 m, davor 1.40 × 1.70 m eben', quelle: AUSSEN_QUELLE.vorplatz, wo: e.haus,
+      soll: 'an der Zugangsseite; Haustür 1.00 m, davor 1.40 × 1.70 m eben', quelle: AUSSEN_QUELLE.vorplatz, wo: e.haus,
     });
     if (e.gefaelle != null) befunde.push({
       regel: 'Weg zum Hauseingang', hart: false, ok: e.rampe == null,
