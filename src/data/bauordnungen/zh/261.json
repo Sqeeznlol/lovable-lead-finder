@@ -1,0 +1,27 @@
+{
+  "bfs": 261,
+  "kanton": "ZH",
+  "gemeinde": "Zürich",
+  "dokumentId": 6,
+  "pbgFassung": "alt",
+  "titel": "Bauordnung Stadt Zürich 2016 (AS 700.100)",
+  "stand": "bereinigter Text mit Änderungen bis 29. Mai 2024 (V45, Stand 15.04.2026)",
+  "url": "https://oerebdocs.zh.ch/documents?docid=6",
+  "gelesen": "2026-12-19",
+  "status": {
+    "stufe": "gegengeprueft",
+    "angaben": 45,
+    "geltung": "nur Quartiererhaltungszonen QI, QII, QIII (Art. 24b bis 24q); Kernzonen und Zonen mit Ziffer nicht eingelesen",
+    "quelle": "src/lib/architekt/zuerich-q.ts"
+  },
+  "teil": {
+    "datei": "src/lib/architekt/zuerich-q.ts",
+    "zonenPraefix": [
+      "Q"
+    ]
+  },
+  "hinweise": [
+    "Gegengeprüft am GRB vom 30. November 2016 (docid 6808, PDF S. 37–41)."
+  ],
+  "zonen": {}
+}

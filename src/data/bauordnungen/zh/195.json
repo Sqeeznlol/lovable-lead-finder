@@ -1,0 +1,180 @@
+{
+  "bfs": 195,
+  "dokumentId": 7860,
+  "pbgFassung": "neu",
+  "status": {
+    "stufe": "gegengeprueft",
+    "angaben": 77,
+    "geltung": "alle Wohnzonen der Gemeinde",
+    "quelle": "CLAUDE.md, Auitekt: «Kloten 194, Bülach 162, Maur 77 Angaben»"
+  },
+  "kanton": "ZH",
+  "gemeinde": "Maur",
+  "titel": "Bau- und Zonenordnung der Gemeinde Maur vom 20. September 2022",
+  "stand": "26. September 2023",
+  "url": "https://oerebdocs.zh.ch/getDoc?docid=7860",
+  "gelesen": "2026-12-15",
+  "artikel": {
+    "grundmasse": "Art. 13 und 15",
+    "areal": "Art. 23 bis 27"
+  },
+  "arealMin": 4000,
+  "hinweise": [
+    "Grünflächenziffer mindestens 40 % in allen Wohnzonen (Art. 13, 15); die Baubehörde kann begründet weniger gestatten.",
+    "Arealüberbauung: Ausnützung höchstens +10 %, externes Fachgutachten und Zustimmung einer Fachperson der Gemeinde (Art. 23, 25, 27).",
+    "Bei Attikageschossen darf die Fassadenhöhe auf den fassadenbündigen Seiten um höchstens 3.30 m steigen, bei Schrägdach um das Mass von 45° Dachneigung, höchstens 5 m (Art. 13 und 15, je Abs. 1 und 2).",
+    "In der Wohnzone W1 gilt ohne anrechenbares Untergeschoss eine Ausnützung von 30 % (Art. 34).",
+    "Ohne Baulinien 6 m Abstand zur Strasse (Art. 28)."
+  ],
+  "zonen": {
+    "W1/25": {
+      "az": 0.25,
+      "vollgeschosse": 1,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 5.4,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "gruenflaeche": 0.4,
+      "azOhneUntergeschoss": 0.3
+    },
+    "W2/35": {
+      "az": 0.35,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 7.5,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "gruenflaeche": 0.4
+    },
+    "W2/45": {
+      "az": 0.45,
+      "vollgeschosse": 2,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 7.5,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "gruenflaeche": 0.4
+    },
+    "W3/60": {
+      "az": 0.6,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 10.5,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "gruenflaeche": 0.4
+    },
+    "WG2/45": {
+      "az": 0.45,
+      "vollgeschosse": 2,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.1,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "gruenflaeche": 0.4
+    },
+    "WG3/60": {
+      "az": 0.6,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 11.4,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "gruenflaeche": 0.4
+    }
+  },
+  "huelle": {
+    "fassung": "neu",
+    "stand": "«harmonisierte Bauordnung nach IVHB in Kraft», seit 11. Januar 2025",
+    "gelesen": "2026-12-18",
+    "seiten": 17,
+    "fund": {
+      "grundmasse": "Art. 13 und 15 (S. 8 und 9)",
+      "abstand": "Art. 13 und 15 (S. 8 und 9)",
+      "mehrlaenge": "Art. 32 (S. 12)",
+      "laenge": "Art. 13 und 15 (S. 8 und 9)",
+      "hauptseite": "Art. 29 (S. 11)",
+      "strasse": "Art. 28 Abs. 1 (S. 11)",
+      "unterirdisch": "Art. 31 (S. 12) und Art. 28 Abs. 2 (S. 11)"
+    },
+    "mehrlaenge": [
+      {
+        "ab": 18,
+        "anteil": 0.3333333333333333,
+        "zuschlagHoechstens": 6
+      }
+    ],
+    "hauptseite": "für die Hauptwohnseite im Sektor Südost bis Südwest",
+    "strasse": 6,
+    "weg": 3.5,
+    "plaetzeWieWege": true,
+    "unterirdisch": {
+      "grenze": 1,
+      "strasse": 2
+    },
+    "hinweise": [
+      "Liegen zwei Bauten weniger als 7 m auseinander, zählen sie für den Mehrlängenzuschlag als Einheit samt Zwischenabstand (Art. 32 Abs. 2).",
+      "Vorspringende Gebäudeteile über einen Drittel des Fassadenabschnitts vergrössern den Abstand um ihr Mass (Art. 33).",
+      "Geschlossene Überbauung bis zur zonengemässen Gebäudelänge; Grenzbau mit Zustimmung des Nachbarn oder beim Anbau an ein Hauptgebäude (Art. 35).",
+      "Mit offener Brüstung in der Fassadenflucht darf die Fassadenhöhe um 1 m steigen (Art. 13 und 15, je Abs. 3).",
+      "Dachneigung höchstens 35° in W1 und W2/35, sonst 45°; Flachdächer begrünt; das Dach des Attikageschosses ist keine Terrasse (Art. 39 und 40).",
+      "Abstellplätze Wohnen: 1 je 80 m² Gesamtnutzfläche, mindestens 1 je Wohnung, überdacht; Besucher 1 je 4 Wohnungen; in ÖV-Güteklasse B und C auf 80 % reduzierbar (Art. 41).",
+      "Ab fünf Wohnungen eine gemeinschaftliche Freifläche von 20 % der Gesamtnutzfläche."
+    ],
+    "zonen": {
+      "W1/25": {
+        "klein": 6,
+        "gross": 10,
+        "laenge": 25
+      },
+      "W2/35": {
+        "klein": 6,
+        "gross": 10,
+        "laenge": 25
+      },
+      "W2/45": {
+        "klein": 4,
+        "gross": 8,
+        "laenge": 30
+      },
+      "W3/60": {
+        "klein": 6,
+        "gross": 10,
+        "laenge": 40
+      },
+      "WG2/45": {
+        "klein": 4,
+        "gross": 8,
+        "laenge": 45
+      },
+      "WG3/60": {
+        "klein": 6,
+        "gross": 10,
+        "laenge": 45
+      }
+    }
+  },
+  "anmerkungen": [
+    "15. Dezember, Julian zur Kehlhofstrasse 22 (WG2/45): «lies die BZO Maur ein und rechne neu». Gelesen im Dokument, das der Zonenplan des Kantons für jede Maurer Bauzone nennt (7860): festgesetzt am 20. September 2022, genehmigt am 26. September 2023. Kein Familienbonus; Arealüberbauung +10 % Ausnützung ab 4'000 m², nicht in Kern- und W1-Zonen.",
+    "Art. 13 (Wohnzonen) und 15 (Wohnzonen mit Gewerbeanteil): Ausnützung, Voll-, Dach- und Untergeschosse, Fassadenhöhe (generelles Mass). Kein Familien- und kein Gewerbebonus.",
+    "Gelesen am 18. Dezember 2026, alle 17 Seiten, von einem zweiten Leser gegengeprüft. Maur schreibt in den harmonisierten Begriffen: die Höhe ist eine Fassadenhöhe. W2/35 hat grössere Abstände als W2/45; so steht es in der Tabelle (am Bild geprüft)."
+  ]
+}
