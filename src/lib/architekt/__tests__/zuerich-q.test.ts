@@ -61,23 +61,42 @@ describe('Quartiererhaltungszonen der Stadt Zürich', () => {
     if ('grund' in v) throw new Error(v.grund);
     expect(v.ziffer.huelle).toBe(true);
     expect(v.ziffer.zulaessig).toBe(v.ziffer.erreicht);
-    // 4 statt 5: mit 15 m wächst der Mindestabstand rückwärtig auf 6.5 m, dann bleiben keine 6.5 m Tiefe.
-    expect(v.vollgeschosse).toBe(4);
-    expect(v.annahmen[0].wert).toMatch(/^4 statt 5/);
+    // Alle 5 Vollgeschosse: rückwärtig steht das Haus auf AU1349 an der Grenze (Gebäude 148729), der Grenzbau ist
+    // erlaubt (Art. 24o Abs. 4 BZO, § 287 lit. c PBG), und wo er erlaubt ist, gilt § 270 nicht, auch nicht die Mehrhöhe
+    // nach Abs. 2 (Fassung bis 28. Februar 2017: «sofern nicht der Grenzbau vorgeschrieben oder erlaubt ist»).
+    // Vorher 4 statt 5, weil der Abstand rückwärtig mit 15 m Höhe auf 6.5 m wuchs.
+    const hinten = f.grenze.filter(g => g.nachbar === 'AU1349');
+    expect(hinten.length).toBeGreaterThan(0);
+    expect(hinten.every(g => g.abstand === 0 && /§ 287 lit\. c/.test(g.herkunft.quelle))).toBe(true);
+    expect(v.vollgeschosse).toBe(5);
+    expect(v.annahmen.some(a => /statt 5/.test(a.wert))).toBe(false);
     expect(v.satz).toMatch(/keine Ziffer/);
     expect(v.pruefen.join(' ')).toMatch(/Bestand: /);
     // Festgehalten, damit eine bessere Setzung messbar wird.
     expect({ baufeld: Math.round(f.m2), vg: v.vollgeschosse, haus: v.koerper.map(k => `${k.laenge.toFixed(1)}×${k.tiefe.toFixed(1)}`), az: Math.round((v.ziffer.erreicht / v.ziffer.flaeche) * 100) })
       .toMatchInlineSnapshot(`
         {
-          "az": 213,
-          "baufeld": 71,
+          "az": 366,
+          "baufeld": 102,
           "haus": [
-            "9.9×6.8",
+            "10.5×8.5",
           ],
-          "vg": 4,
+          "vg": 5,
         }
       `);
+  });
+
+  it('rückwärtig ohne angebauten Nachbarn: Grenzabstand und Mehrhöhe bleiben (§ 270 Abs. 2 PBG)', () => {
+    const { recht, lage } = laden('zuerich-schoeneggstrasse-18');
+    // Ohne das Gebäude auf AU1349 ist nicht belegt, dass der Nachbar anbauen kann: dann gilt der kantonale Abstand.
+    const ohne = { ...lage, boden: lage.boden.filter(b => b.egid !== 148729) };
+    const f = baufeld(ohne, recht);
+    const hinten = f.grenze.filter(g => g.nachbar === 'AU1349');
+    expect(hinten.every(g => g.abstand >= 3.5)).toBe(true);
+    // QII: Art. 24l Abs. 2 verbietet die geschlossene Bauweise rückwärtig.
+    expect(bauweiseZuerich('QII/4', 'Zürich')!.geschlossen.rueckwaertig).toBe(false);
+    expect(bauweiseZuerich('QI/5b', 'Zürich')!.geschlossen.rueckwaertig).toBe(false);
+    expect(bauweiseZuerich('QIII/5a', 'Zürich')!.geschlossen.rueckwaertig).toBe(true);
   });
 
   it('QIII/5a, Parzelle IQ5373 (1045 m²): ohne Ziffer gerechnet, Bautiefe 16 m', () => {

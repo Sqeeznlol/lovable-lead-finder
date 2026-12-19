@@ -293,7 +293,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   const mix = [...new Set(wohnungen.map(x => x.zimmer))].sort((a, b) => a - b).map(z => ({ zimmer: z, anzahl: wohnungen.filter(x => x.zimmer === z).length }));
   const garage = tiefgarage(v, haeuser, wohnungen);
   const aussen = aussenraum(v, haeuser, wohnungen, flaechen.HNF, recht);
-  const befunde = [...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage), ...aussen.befunde, ...ortBefunde(v, haeuser), moebelBefund(wohnungen)];
+  const befunde = [...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage), ...aussen.befunde, ...ortBefunde(v, haeuser), moebelBefund(wohnungen), ...grenzfassaden(v, haeuser)];
   for (const h of haeuser) for (const g of h.grundrisse) offen.push(...g.hinweise.map(s => `${h.name}, ${s}`));
   const annahmen: Annahme[] = [
     { titel: 'Wände', wert: `leicht 0.12 m, tragend 0.25 m, Treppenhaus 0.20 m, aussen ${de(w, 2)} m`, herkunft: { art: 'annahme', quelle: MASSE_QUELLE.text } },
@@ -542,4 +542,36 @@ export function nasszellenVersetzt(haeuser: Haus[]): string[] {
     }
   });
   return aus;
+}
+
+/**
+ * Fenster in einer Fassade, die auf einer Grenze ohne Abstand steht (geschlossene Bauweise, Quartiererhaltungszone).
+ * Eine Grenzfassade ist eine Brandmauer (§ 290 Abs. 1 PBG); Öffnungen darin brauchen die Zustimmung des Nachbarn
+ * (§ 289 Abs. 1 PBG), und er darf sie verbauen (Abs. 2). Der Grundriss setzt Fenster noch ohne diese Kenntnis: der
+ * Befund sagt es, statt eine Belichtung zu zeigen, die es nicht gibt (Schöneggstrasse 18, 19. Dezember 2026).
+ */
+function grenzfassaden(v: Variante, haeuser: Haus[]): Befund[] {
+  const an0 = v.baufeld.grenze.filter(g => g.abstand === 0 && g.art === 'nachbar');
+  if (!an0.length) return [];
+  const naheGrenze = (p: Punkt) => an0.some(g => {
+    const dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1], l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((p[0] - g.a[0]) * dx + (p[1] - g.a[1]) * dy) / l2));
+    return Math.hypot(p[0] - g.a[0] - t * dx, p[1] - g.a[1] - t * dy) <= 0.6;
+  });
+  const treffer: string[] = [];
+  for (const h of haeuser) {
+    const k = h.koerper, { inLandesnetz } = achsen(k);
+    const mitte: Record<Seite, Punkt> = { vorn: [k.laenge / 2, k.tiefe], hinten: [k.laenge / 2, 0], anfang: [0, k.tiefe / 2], ende: [k.laenge, k.tiefe / 2] };
+    for (const seite of ['vorn', 'hinten', 'anfang', 'ende'] as Seite[]) {
+      if (!naheGrenze(inLandesnetz(mitte[seite]))) continue;
+      const n = h.grundrisse.reduce((s, g) => s + g.wohnungen.flatMap(w => w.raeume).flatMap(r => r.fenster).filter(f => f.seite === seite).length, 0);
+      if (n) treffer.push(`${h.name}, Fassade ${seite}: ${n} Fenster`);
+    }
+  }
+  return [{
+    regel: 'Keine Fenster in der Grenzfassade', hart: false, ok: !treffer.length,
+    ist: treffer.length ? `${treffer.join('; ')} auf der Grenze; der Plan belichtet Räume durch eine Brandmauer` : 'keine Fenster auf der Grenze',
+    soll: 'Grenzfassade als Brandmauer ohne Öffnungen, Räume zur Strasse oder zum Hof belichtet',
+    quelle: { art: 'Gesetz', text: '§ 289 Abs. 1 und § 290 Abs. 1 PBG ZH: Öffnungen in Grenzfassaden nur mit Bewilligung und Zustimmung des Nachbarn; an der Grenze eine Brandmauer' },
+  }];
 }

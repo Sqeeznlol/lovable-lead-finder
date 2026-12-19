@@ -394,6 +394,20 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
   });
 
   const tiefsteNachbar = Math.max(0, ...tiefe.filter((t, i) => art[i].an === 'nachbar' && Number.isFinite(t)));
+  // Steht auf der Nachbarparzelle ein Gebäude an diesem Grenzstück (Mitte höchstens 0.5 m von seiner Wand, Gebäude
+  // grösstenteils ausserhalb des Grundstücks)? Belegt, dass der Nachbar dort angebaut hat oder anbauen kann.
+  const fremdeHaeuser = lage.boden.filter(b => b.art === 'gebaeude').filter(b => {
+    const pts = b.umriss.flatMap(v => v[0]);
+    return pts.filter(p => !enthaelt(grundstueck, p)).length > pts.length / 2;
+  });
+  const amHaus = roh.map((r, i) => art[i].an === 'nachbar' && fremdeHaeuser.some(b => b.umriss.some(v => v.some(ring => {
+    for (let k = 0; k < ring.length; k++) if (abstandPunktStrecke(r.mitte, ring[k], ring[(k + 1) % ring.length]) <= 0.5) return true;
+    return false;
+  }))));
+  // § 287 lit. c fragt, ob der Nachbar anbauen kann, nicht wo er schon steht: belegt ein Stück die Grenze zu einer
+  // Nachbarparzelle, gilt es für die ganze Grenze zu ihr (Schöneggstrasse 18: das Eckstück zu AU1349 ist noch frei).
+  const angebauteNachbarn = new Set(roh.flatMap((_, i) => (amHaus[i] && art[i].nachbar ? [art[i].nachbar] : [])));
+  const angebaut = roh.map((_, i) => amHaus[i] || (!!art[i].nachbar && angebauteNachbarn.has(art[i].nachbar)));
   const abzuegeFest: Abzug[] = [];
   let rest = grundstueck;
   const schritt = (liste: Abzug[], von: Flaeche, titel: string, herkunft: Herkunft, neu: Flaeche): Flaeche => {
@@ -541,6 +555,13 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
       const hinten = !seitlich[i] && tiefe[i] >= Math.min(bw?.bautiefe?.wert ?? Infinity, tiefsteNachbar) - 2;
       if (bw?.geschlossen.erlaubt && !hinten && tiefe[i] <= (bw.bautiefe?.wert ?? 0) + 1e-9) {
         return { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false, abstand: 0, grund: 'geschlossene Bauweise, an die Grenze', herkunft: bw.geschlossen.herkunft };
+      }
+      // Rückwärtiger Grenzbau (QIII, Art. 24o Abs. 4): erlaubt, wo der Nachbar anbauen kann (§ 287 lit. c PBG); belegt
+      // nur durch ein Gebäude, das auf der Nachbarparzelle an dieser Grenze steht. Dann gilt § 270 nicht, auch nicht
+      // die Mehrhöhe (Abs. 1: «sofern nicht der Grenzbau … erlaubt ist»). Schöneggstrasse 18: AU1349, Gebäude 148729.
+      if (bw?.geschlossen.erlaubt && bw.geschlossen.rueckwaertig && hinten && tiefe[i] <= (bw.bautiefe?.wert ?? 0) + 1e-9 && angebaut[i]) {
+        return { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false, abstand: 0, grund: 'rückwärtiger Grenzbau, der Nachbar ist angebaut',
+          herkunft: { art: 'amtlich', quelle: `${bw.geschlossen.herkunft.quelle}; § 270 Abs. 1 und § 287 lit. c PBG (Fassung bis 28. Februar 2017): Grenzbau erlaubt, keine Mehrhöhe`, url: bw.geschlossen.herkunft.url } };
       }
       return { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false, abstand, grund: text, herkunft };
     });

@@ -158,7 +158,7 @@ export function baurechtZeilen(r: Baurecht): { gruppe: string; titel: string; we
   if (!r.ziffer && r.bauweise) {
     zeile('Dichte', 'Ausnützungs- oder Baumassenziffer', 'keine: die Hülle bestimmt, die Ausnützung ist ein Ergebnis', r.bauweise.aufFlucht);
     if (r.bauweise.bautiefe) zeile('Dichte', 'Bautiefe ab der Bauflucht', `höchstens ${m(r.bauweise.bautiefe.wert)}`, r.bauweise.bautiefe.herkunft);
-    zeile('Abstände', 'Bauweise', r.bauweise.geschlossen.erlaubt ? 'geschlossen: seitlich ohne Grenzabstand' : 'offen', r.bauweise.geschlossen.herkunft);
+    zeile('Abstände', 'Bauweise', r.bauweise.geschlossen.erlaubt ? (r.bauweise.geschlossen.rueckwaertig ? 'geschlossen: seitlich und, wo der Nachbar angebaut ist, rückwärtig ohne Grenzabstand' : 'geschlossen: seitlich ohne Grenzabstand') : 'offen', r.bauweise.geschlossen.herkunft);
     zeile('Abstände', 'Zur Strasse', 'auf die vorherrschende Bauflucht', r.bauweise.aufFlucht);
   }
   if (r.ueberbauung) zeile('Dichte', 'Überbauungsziffer', `${de(r.ueberbauung.wert * 100, 0)} %`, r.ueberbauung.herkunft);
