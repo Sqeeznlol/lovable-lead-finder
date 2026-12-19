@@ -9,6 +9,7 @@ import { volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/archit
 import type { Geschoss, Lage } from '@/lib/architekt/typen';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import { bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
+import { szenarien, type SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 
 /** So viel Umgebung zeigt der Plan rund um das Grundstück, Meter. */
 export const LAGEPLAN_RAND = 12;
@@ -48,7 +49,8 @@ export function lageZumRechnen(lage: Lage, dazu: string[] = []): Lage {
 /** Was gerechnet werden soll: die Lage, wie sie vom Kanton kommt, ihre Zone und die dazugenommenen Nachbarn. */
 export interface Auftrag { lage: Lage; zone: ZonenRegeln; dazu: string[]; zonen?: StudieWahl['zonen'] }
 /** `projekte`: zu jeder rechenbaren Variante das Bauprojekt (Grundrisse, Wohnungen), in derselben Reihenfolge. */
-export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; fehler: null } | { studie: null; projekte: []; fehler: string };
+/** `szenarien`: zu jeder Variante drei bis vier ganze Projekte (projekt/szenarien.ts), in derselben Reihenfolge. */
+export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; fehler: null } | { studie: null; projekte: []; szenarien: []; fehler: string };
 
 /** Die Studie rechnen. Wirft nie: ein Fehler der Rechnung kommt als Meldung zurück, damit die Seite ihn zeigen kann. */
 export function auftragRechnen(a: Auftrag): Ergebnis {
@@ -60,8 +62,13 @@ export function auftragRechnen(a: Auftrag): Ergebnis {
       if ('grund' in v) return { variante: v.art, grund: v.grund };
       try { return bauprojekt(v, studie.recht); } catch (x) { return { variante: v.art, grund: `Das Bauprojekt liess sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
     });
-    return { studie, projekte, fehler: null };
+    // Die Szenarien rechnen je Variante drei- bis viermal das Projekt: an den Prüffällen 30 bis 420 ms.
+    const szenarienJe = studie.varianten.map(v => {
+      if ('grund' in v) return null;
+      try { return szenarien(v, studie.recht); } catch { return null; }
+    });
+    return { studie, projekte, szenarien: szenarienJe, fehler: null };
   } catch (x) {
-    return { studie: null, projekte: [], fehler: x instanceof Error ? x.message : String(x) };
+    return { studie: null, projekte: [], szenarien: [], fehler: x instanceof Error ? x.message : String(x) };
   }
 }

@@ -48,12 +48,29 @@ export function achsen(k: Pick<Baukoerper, 'mitte' | 'laenge' | 'tiefe' | 'richt
 const alsFlaeche = (r: Rechteck): Flaeche => [[ring(r)]];
 
 /** Das Bauprojekt zu einer Variante der Studie. */
-export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'> & Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand'>>): ProjektErgebnis {
+/**
+ * Wie ein Szenario das Projekt anders plant (szenarien.ts): Dicke der Aussenwand aus ihrem Aufbau (wand.ts), der
+ * Wohnungsmix, nach dem die Breiten gewählt werden, und ob die Muster des Orts (über Eck, Nebenraumschicht) gelten.
+ */
+export interface ProjektWahl {
+  wand?: number;
+  mix?: Record<number, number>;
+  /** Wie stark der Mix gegen die passende Grösse zählt (Vorgabe 0.5, belegung.ts). */
+  mixGewicht?: number;
+  /** Höchstens so viele Zimmer je Wohnung (z. B. 3.5). */
+  zimmerMax?: number;
+  ohneOrtMuster?: boolean;
+  /** Was ein Treppenhaus in der Belegung kostet (Vorgabe 0.3): tiefer gibt mehr, kleinere Wohnungen. */
+  kernKosten?: number;
+}
+
+export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'> & Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand'>>, wahl: ProjektWahl = {}): ProjektErgebnis {
   const kernzone = !!recht && /kern|zentrum/i.test(`${recht.zone} ${recht.kuerzel}`);
   const haeuser: Haus[] = [];
   const offen: string[] = [];
   const befundeAlle: Befund[] = [];
-  const w = VOLUMEN_ANNAHMEN.wand;
+  // Nie dünner als die Wand der Volumenstudie: sonst läge mehr Fläche innerhalb der Aussenwand, als die Ziffer erlaubt.
+  const w = Math.max(VOLUMEN_ANNAHMEN.wand, wahl.wand ?? VOLUMEN_ANNAHMEN.wand);
 
   v.koerper.forEach((k, hi) => {
     const name = v.koerper.length > 1 ? `Haus ${BUCHSTABEN[hi]}` : 'Haus';
@@ -72,9 +89,9 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       const lageRegel: Lage = { ya: w, yb: T - w, vorplatz: [yKern - MASSE.vorplatz, yKern], kernVorn: yKern, muster: musterFuer(T - 2 * w, false) };
       // Liegt die Strasse an der Rückseite (Treppenhaus), kommen Bad, Reduit und Küche dorthin und alle Zimmer an die
       // ruhige Wohnseite (Nebenraumschicht; Jurybericht Felsenrain). Gelingt das nicht, das gewohnte Muster.
-      const laermHinten = !!v.ort && zurStrasse(vorn + Math.PI, v.ort) && !zurStrasse(vorn, v.ort);
+      const laermHinten = !wahl.ohneOrtMuster && !!v.ort && zurStrasse(vorn + Math.PI, v.ort) && !zurStrasse(vorn, v.ort);
       // Sonne und Strasse auf derselben Längsseite (grundrissAmOrt «ueberEck»): Wohnungen an der Stirnseite über Eck.
-      const ueberEck = k.grundriss === 'ueberEck';
+      const ueberEck = !wahl.ohneOrtMuster && k.grundriss === 'ueberEck';
       // Wie gut ein Aussenraum zu diesen Fassaden ist: die beste offene Seite nach Sonnenstunden am 20. März, an der
       // Strasse halb so viel, und offen zur Strasse ein Abzug (Annahme; Felsenrain: Aussenraum abgewandt, LSV Art. 31).
       const aussenWert = (offen: Seite[]) => !v.ort ? 0
@@ -82,7 +99,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       const kerneMin = regel.gf > 900 ? 2 : 1;
       // Über Eck: beim Einspänner kommt das Treppenhaus an die Stirnseite mit weniger Sonne, die Wohnung an die andere.
       const spiegeln = ueberEck && !!v.ort && sonnenAnteil(winkel('anfang'), v.ort) > sonnenAnteil(winkel('ende'), v.ort) + 1e-9;
-      const bel = belegen(w, L - w, lageRegel, kerneMin, kb, spiegeln);
+      const zmMax = Math.max(0, Math.min(4, Math.round((wahl.zimmerMax ?? 5.5) - 1.5)));
+      const bel = belegen(w, L - w, lageRegel, kerneMin, kb, spiegeln, wahl.mix, wahl.mixGewicht, zmMax, wahl.kernKosten);
       if (!bel) { offenH.push(`${name}: mit ${de(L, 1)} × ${de(T, 1)} m lässt sich neben einem Treppenhaus von ${de(kb, 2)} m keine Wohnung planen, die alle Mindestmasse hält.`); return null; }
       const ueberEingang = k.geschosse.filter(g => g.art !== 'unter').length - 1, unterEingang = k.geschosse.filter(g => g.art === 'unter').length;
       const trage = ueberEingang > 5 || unterEingang > 5;
@@ -133,7 +151,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           const kand: ({ wg: Wohnung; bef: Befund[]; tueren: Tuer[]; hinweise: string[]; haus: Raum[] } | null)[] = [];
           for (const lg of lagen) {
             let gefunden: (typeof kand)[number] = null;
-            for (let zm = 4; zm >= 0 && !gefunden; zm--) {
+            for (let zm = zmMax; zm >= 0 && !gefunden; zm--) {
               const p = planeWohnung(st, lg, zm);
               if ('grund' in p) { grund ||= p.grund; continue; }
               const hausRaeume = imSockel ? sockelTeilen(p, band, st) : [];
@@ -252,14 +270,14 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   const befunde = [...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage), ...aussen.befunde, ...ortBefunde(v, haeuser)];
   for (const h of haeuser) for (const g of h.grundrisse) offen.push(...g.hinweise.map(s => `${h.name}, ${s}`));
   const annahmen: Annahme[] = [
-    { titel: 'Wände', wert: 'leicht 0.12 m, tragend 0.25 m, Treppenhaus 0.20 m, aussen 0.40 m', herkunft: { art: 'annahme', quelle: MASSE_QUELLE.text } },
+    { titel: 'Wände', wert: `leicht 0.12 m, tragend 0.25 m, Treppenhaus 0.20 m, aussen ${de(w, 2)} m`, herkunft: { art: 'annahme', quelle: MASSE_QUELLE.text } },
     { titel: 'Treppenhaus', wert: `${de(KERN_BREITE, 2)} × ${de(KERN_TIEFE, 2)} m mit Lift ab ${LIFT_AB_WOHNUNGEN} Wohnungen, sonst ${de(KERN_BREITE_OHNE_LIFT, 2)} m ohne Lift`, herkunft: { art: 'annahme', quelle: 'Annahme: zwei Läufe 1.20 m, Lift 1.60 × 2.10 m im Schacht, Vorplatz 1.60 m; Lift nach § 239b PBG erst ab fünf Wohnungen' } },
     { titel: 'Wohnen/Essen/Küche', wert: '28, 32, 36 m² für 2.5, 3.5, 4.5 Zimmer', herkunft: { art: 'annahme', quelle: WEK_QUELLE.text } },
     { titel: 'Mix', wert: '20 % 2.5, 45 % 3.5, 35 % 4.5 Zimmer', herkunft: { art: 'annahme', quelle: MIX_QUELLE.text } },
     { titel: 'Fenster', wert: '2.00 m hoch', herkunft: { art: 'annahme', quelle: FENSTER_QUELLE.text } },
     { titel: 'Loggia', wert: '2.00 m tief, im Haus', herkunft: { art: 'annahme', quelle: 'Annahme: Balkone als Loggia innerhalb des Hauses, bis die Regeln für vorspringende Bauteile gelesen sind' } },
   ];
-  return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, aussen, befunde, annahmen, offen };
+  return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, aussen, befunde, annahmen, offen, wand: w };
 }
 
 /** Wie tief Wohnen/Essen im Sockel von der Talseite her reicht (Annahme: was tiefer im Hang liegt, hat kein Licht). */

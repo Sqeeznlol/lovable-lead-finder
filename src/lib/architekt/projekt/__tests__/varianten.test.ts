@@ -1,0 +1,141 @@
+/**
+ * Varianten, Aussenwand und Aussehen (Julian, 19. Dezember: «drei, vier Pläne verschiedene ... zu verschiedenen
+ * Szenarien, auch die Aussenwand und wie das Haus aussehen sollte»). Je Punkt Tests an den Prüffällen
+ * Lindengartenstrasse 6 (Kloten), Neubrunnenstrasse 15 und Tägernhügel 7 (Maur).
+ */
+import { describe, expect, it } from 'vitest';
+import { volumenstudie } from '@/lib/architekt/studie';
+import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
+import { szenarien } from '@/lib/architekt/projekt/szenarien';
+import { uWert, wandBefunde, wandDicke, WANDAUFBAUTEN, U_SOLL, hoehenklasse } from '@/lib/architekt/projekt/wand';
+import { ansichten } from '@/lib/architekt/projekt/ansicht';
+import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
+import { glb } from '@/lib/architekt/projekt/gltf';
+import { fall, FAELLE } from '../../__tests__/faelle';
+
+const rechnen = (name: keyof typeof FAELLE, i = 0) => {
+  const f = fall(name); const s = volumenstudie(f.lage, f.zone, 'ZH', f.zone.gemeinde);
+  const v = s.varianten[i]; if ('grund' in v) throw new Error(v.grund);
+  const e = szenarien(v, s.recht); if (!e) throw new Error('keine Szenarien');
+  return { v, e };
+};
+
+describe('Varianten je Parzelle', () => {
+  it('Lindengarten und Neubrunnen: drei bis vier Varianten, keine gleich wie eine andere', () => {
+    for (const name of ['lindengarten', 'neubrunnen'] as const) {
+      const { e } = rechnen(name);
+      expect(e.szenarien.length).toBeGreaterThanOrEqual(3);
+      expect(e.szenarien.length).toBeLessThanOrEqual(4);
+      for (const a of e.szenarien) for (const b of e.szenarien) if (a !== b)
+        expect(a.mixText === b.mixText && Math.abs(a.hnf - b.hnf) <= 0.02 * a.hnf).toBe(false);
+    }
+  });
+  it('3.5 gegen 4.5 Zimmer: beide stehen als Varianten da (Lindengarten)', () => {
+    const { e } = rechnen('lindengarten');
+    expect(e.szenarien.some(s => s.projekt.mix.some(m => m.zimmer === 3.5))).toBe(true);
+    expect(e.szenarien.some(s => s.projekt.mix.some(m => m.zimmer === 4.5))).toBe(true);
+  });
+  it('über die Ziffer wird nie gebaut: keine Variante über der Ausnützung der Studie', () => {
+    for (const name of ['lindengarten', 'neubrunnen', 'maurHang'] as const) {
+      const { v, e } = rechnen(name);
+      for (const s of e.szenarien) {
+        expect(s.ausnuetzung * v.ziffer.flaeche).toBeLessThanOrEqual(v.ziffer.erreicht + 1e-6);
+        expect(s.dicke).toBeGreaterThanOrEqual(VOLUMEN_ANNAHMEN.wand);
+        expect(s.projekt.wand).toBeCloseTo(s.dicke, 6);
+      }
+    }
+  });
+  it('genau eine Empfehlung mit Satz; die Regel: wenigste Verstösse, dann ruhige Zimmer, dann Fläche', () => {
+    const { e } = rechnen('neubrunnen');
+    const em = e.szenarien.find(s => s.id === e.empfohlen)!;
+    expect(e.grund).toContain(`«${em.name}»`);
+    for (const s of e.szenarien) expect(em.rot.length * 1e6 + em.zimmerStrasse * 1e3 - em.hnf / 1e3).toBeLessThanOrEqual(s.rot.length * 1e6 + s.zimmerStrasse * 1e3 - s.hnf / 1e3 + 1e-9);
+  });
+  it('«Ruhig» heisst nur so, wenn es die wenigsten Zimmer an der Strasse hat', () => {
+    for (const name of ['lindengarten', 'neubrunnen'] as const) {
+      const { e } = rechnen(name);
+      const r = e.szenarien.find(s => s.name === 'Ruhig');
+      if (r) for (const s of e.szenarien) expect(r.zimmerStrasse).toBeLessThanOrEqual(s.zimmerStrasse);
+    }
+  });
+  it('keine Namen von Eigentümern im Ergebnis', () => {
+    const { e } = rechnen('lindengarten');
+    expect(JSON.stringify(e)).not.toMatch(/eigent(ü|ue)mer/i);
+  });
+});
+
+describe('Aussenwand', () => {
+  it('U-Wert nach EN ISO 6946 von Hand nachgerechnet (verputzte Aussendämmung)', () => {
+    // 1 / (0.13 + 0.015/0.7 + 0.2/2.3 + 0.24/0.035 + 0.015/0.87 + 0.04)
+    const r = 0.13 + 0.015 / 0.7 + 0.2 / 2.3 + 0.24 / 0.035 + 0.015 / 0.87 + 0.04;
+    expect(uWert(WANDAUFBAUTEN.putz)).toBeCloseTo(1 / r, 3);
+  });
+  it('jeder Aufbau hält WDV § 9 (0.15) und ist mindestens so dick wie die Wand der Studie', () => {
+    for (const w of Object.values(WANDAUFBAUTEN)) {
+      expect(uWert(w)).toBeLessThanOrEqual(U_SOLL);
+      expect(wandDicke(w)).toBeGreaterThanOrEqual(VOLUMEN_ANNAHMEN.wand);
+    }
+  });
+  it('Höhenklasse nach VKF und Brandriegel bei Holz über 11 m', () => {
+    expect(hoehenklasse(11)).toBe('gering');
+    expect(hoehenklasse(14)).toBe('mittel');
+    expect(wandBefunde(WANDAUFBAUTEN.holz, 9).find(b => b.regel === 'Brandschutz der Fassade')!.ok).toBe(true);
+    const m = wandBefunde(WANDAUFBAUTEN.holz, 15).find(b => b.regel === 'Brandschutz der Fassade')!;
+    expect(m.ok).toBe(false);
+    expect(m.ist).toMatch(/Brandriegel/);
+    expect(wandBefunde(WANDAUFBAUTEN.klinker, 15).find(b => b.regel === 'Brandschutz der Fassade')!.ok).toBe(true);
+  });
+  it('die Wanddicke im Grundriss ist die des Aufbaus', () => {
+    const { e } = rechnen('lindengarten');
+    for (const s of e.szenarien) {
+      const g = s.projekt.haeuser[0].grundrisse[0], k = s.projekt.haeuser[0].koerper;
+      expect(g.band.x1 - g.band.x0).toBeCloseTo(k.laenge - 2 * s.dicke, 6);
+    }
+  });
+});
+
+describe('Aussehen', () => {
+  it('vier Ansichten je Haus, Fenster in der Fassade und unter dem Dachrand', () => {
+    const { e } = rechnen('lindengarten');
+    for (const s of e.szenarien) {
+      const a = ansichten(s.projekt.haeuser[0], s.dicke);
+      expect(a).toHaveLength(4);
+      expect(new Set(a.map(x => x.richtung)).size).toBe(4);
+      for (const x of a) for (const f of x.fenster) {
+        expect(f.u0).toBeGreaterThanOrEqual(-1e-6); expect(f.u1).toBeLessThanOrEqual(x.breite + 1e-6);
+        expect(f.z1).toBeLessThan(x.dach);
+        expect(f.z1 - f.z0).toBeGreaterThan(0.5);
+      }
+      expect(a.reduce((t, x) => t + x.fenster.length, 0)).toBeGreaterThan(4);
+    }
+  });
+  it('Fensterachsen übereinander: in Regelgeschossen stehen die Fenster an derselben Stelle', () => {
+    const { e } = rechnen('neubrunnen');
+    const s = e.szenarien[0];
+    const a = ansichten(s.projekt.haeuser[0], s.dicke).find(x => x.fenster.length > 8)!;
+    const og = a.geschosse.filter(g => /OG/.test(g.name));
+    const lage = (g: typeof og[number]) => a.fenster.filter(f => f.z0 >= g.z0 && f.z1 <= g.z1).map(f => f.u0.toFixed(2)).sort().join();
+    expect(og.length).toBeGreaterThanOrEqual(2);
+    expect(lage(og[0])).toBe(lage(og[1]));
+  });
+  it('Loggien mit Geländer 1.00 m, Attika auf den Längsseiten zurückgesetzt', () => {
+    const { e } = rechnen('neubrunnen');
+    const a = ansichten(e.szenarien[0].projekt.haeuser[0], e.szenarien[0].dicke);
+    const l = a.flatMap(x => x.loggien);
+    expect(l.length).toBeGreaterThan(0);
+    for (const x of l) expect(x.gelaender - x.z0).toBeCloseTo(1, 6);
+    const attika = a.flatMap(x => x.geschosse).filter(g => g.name === 'Attika');
+    expect(attika.some(g => g.zurueck)).toBe(true);
+    const seitlich = a.find(x => x.seite === 'ende')!;
+    const at = seitlich.geschosse.find(g => g.name === 'Attika')!, eg = seitlich.geschosse.find(g => g.name === 'EG')!;
+    expect(at.u1 - at.u0).toBeLessThan(eg.u1 - eg.u0);
+  });
+  it('Axonometrie zeigt Wände, Dächer und Fenster; 3D-Modell mit Geländern der Loggien', () => {
+    const { e } = rechnen('neubrunnen');
+    const s = e.szenarien[0];
+    const { flaechen } = axonometrie(s.projekt);
+    for (const art of ['dach', 'fenster', 'loggia'] as const) expect(flaechen.some(f => f.art === art)).toBe(true);
+    const ohne = glb({ ...s.projekt, haeuser: s.projekt.haeuser.map(h => ({ ...h, grundrisse: h.grundrisse.map(g => ({ ...g, wohnungen: g.wohnungen.map(w => ({ ...w, raeume: w.raeume.map(r => ({ ...r, offen: [] })) })) })) })) });
+    expect(glb(s.projekt).byteLength).toBeGreaterThan(ohne.byteLength);
+  });
+});

@@ -11,6 +11,8 @@ import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
 import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
+import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
+import { Varianten } from '@/components/architekt/Varianten';
 import { Bauprojekt, ProjektAnnahmen, ProjektOffen } from '@/components/architekt/Bauprojekt';
 import { grundlageLaden, umkreisFuer, zielAus } from '@/lib/architekt/studie-daten';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
@@ -88,7 +90,7 @@ const Name = () => (<><span className="print:hidden">{NAME}</span><span classNam
 /** Steht nach fünf Sekunden neben «Rechnet …»: bei einem grossen Grundstück ist die Seite nicht hängen geblieben. */
 const DAUERT = 'Ein grosses Grundstück braucht länger, bis eine halbe Minute.';
 
-type Stand = { schluessel: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; fehler: string | null };
+type Stand = { schluessel: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; fehler: string | null };
 
 export function Studie({ wert, onZurueck }: {
   /** Der Wert aus der Adresse: eine EGRID oder ein Punkt «E,N» im Landesnetz. */
@@ -244,6 +246,7 @@ export function Studie({ wert, onZurueck }: {
   const laeuft = <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Rechnet …{lange ? ` ${DAUERT}` : ''}</p>;
   const projekt = v ? meine?.projekte.find(x => x.variante === v.art) ?? null : null;
   const fertigesProjekt = projekt && !('grund' in projekt) ? projekt : null;
+  const szenarienHier = v && meine?.studie ? meine.szenarien?.[meine.studie.varianten.findIndex(x => x.art === v.art)] ?? null : null;
   const offenAnzahl = pruefen.length + lage.festlegungen.length + (fertigesProjekt ? fertigesProjekt.befunde.filter(b => !b.ok).length + fertigesProjekt.offen.length : 0);
   const umschalten = (nr: string, an: boolean) => setDazuWert((an ? [...dazu.filter(x => x !== nr), nr] : dazu.filter(x => x !== nr)).join(','));
 
@@ -365,7 +368,9 @@ export function Studie({ wert, onZurueck }: {
           )}
 
           {/* Das Bauprojekt nach den Nachbarn: wer ankreuzt, sieht gleich darunter, was daraus wird. */}
-          {v && projekt && <Bauprojekt projekt={projekt} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} />}
+          {v && projekt && (szenarienHier
+            ? <Varianten ergebnis={szenarienHier} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} gelaende={v.ort?.gelaende ?? null} />
+            : <Bauprojekt projekt={projekt} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} />)}
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <div className="min-w-0">

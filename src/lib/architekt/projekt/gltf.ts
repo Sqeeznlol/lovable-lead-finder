@@ -13,22 +13,29 @@ import { achsen } from './index';
 import type { Bauprojekt, Fenster, Grundriss } from './typen';
 
 /** Höhen in einem Geschoss von 3.00 m (Annahme): Decke 0.30, Brüstung bis 0.50 über Boden, Sturz ab 2.50. */
-const DECKE = 0.3, WAND = 0.4;
+const DECKE = 0.3, GELAENDER = 1.0;
 interface Quader { a: Punkt; b: Punkt; dicke: number; von: number; bis: number; glas?: boolean }
 
 /** Die Quader einer Fassade von a nach b, mit ihren Fenstern (auf der Linie a–b). */
-function fassade(a: Punkt, b: Punkt, fenster: Fenster[], von: number, bis: number, dicke: number): Quader[] {
+type Oeffnung = Fenster & { loggia?: boolean };
+/** Die Quader einer Fassade; eine offene Loggia ist eine Öffnung über die ganze Geschosshöhe mit Geländer (SIA 358: 1.00 m). */
+function fassade(a: Punkt, b: Punkt, fenster: Oeffnung[], von: number, bis: number, dicke: number): Quader[] {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (len < 0.01) return [];
   const t = (p: Punkt) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len;
   const auf = (s: number): Punkt => [a[0] + ((b[0] - a[0]) * s) / len, a[1] + ((b[1] - a[1]) * s) / len];
-  const stuecke = fenster.map(f => [Math.min(t(f.a), t(f.b)), Math.max(t(f.a), t(f.b)), f.flaeche / Math.max(0.01, Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]))] as const)
+  const stuecke = fenster.map(f => [Math.min(t(f.a), t(f.b)), Math.max(t(f.a), t(f.b)), f.flaeche / Math.max(0.01, Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1])), !!f.loggia] as const)
     .filter(([s0, s1]) => s1 > 0.01 && s0 < len - 0.01).sort((x, y) => x[0] - y[0]);
   const q: Quader[] = [];
   let s = 0;
   const boden = von + DECKE;
-  for (const [s0, s1, h] of stuecke) {
+  for (const [s0, s1, h, loggia] of stuecke) {
     if (s0 > s + 0.01) q.push({ a: auf(s), b: auf(s0), dicke, von: boden, bis });
+    if (loggia) {
+      q.push({ a: auf(s0), b: auf(s1), dicke: 0.05, von: boden, bis: boden + GELAENDER });
+      s = Math.max(s, s1);
+      continue;
+    }
     const bruestung = Math.max(boden, bis - 0.5 - h);
     if (bruestung > boden + 0.01) q.push({ a: auf(s0), b: auf(s1), dicke, von: boden, bis: bruestung });
     q.push({ a: auf(s0), b: auf(s1), dicke, von: bruestung + h, bis });
@@ -39,11 +46,17 @@ function fassade(a: Punkt, b: Punkt, fenster: Fenster[], von: number, bis: numbe
   return q;
 }
 
-function geschossQuader(g: Grundriss): Quader[] {
+function geschossQuader(g: Grundriss, WAND: number): Quader[] {
   const out: Quader[] = [];
   const von = g.geschoss.von, bis = g.geschoss.bis;
   const { x0, y0, x1, y1 } = g.band;
-  const fenster = [...g.kerne.map(c => c.treppenhaus), ...g.wohnungen.flatMap(w => w.raeume)].flatMap(r => r.fenster);
+  const raeume = [...g.kerne.map(c => c.treppenhaus), ...g.wohnungen.flatMap(w => w.raeume)];
+  const loggien: Oeffnung[] = raeume.filter(r => r.art === 'loggia').flatMap(r => (r.offen ?? []).map(sd => {
+    const t = r.teile[0];
+    const [a, b]: [Punkt, Punkt] = sd === 'vorn' || sd === 'hinten' ? [[t.x0, 0], [t.x1, 0]] : [[0, t.y0], [0, t.y1]];
+    return { a, b, seite: sd, flaeche: 0, loggia: true };
+  }));
+  const fenster: Oeffnung[] = [...raeume.flatMap(r => r.fenster), ...loggien];
   // Decke über dem ganzen Geschoss (mit Aussenwand).
   const ax0 = x0 - WAND, ax1 = x1 + WAND, ay0 = y0 - WAND, ay1 = y1 + WAND;
   out.push({ a: [ax0, (ay0 + ay1) / 2], b: [ax1, (ay0 + ay1) / 2], dicke: ay1 - ay0, von, bis: von + DECKE });
@@ -87,7 +100,7 @@ export function glb(p: Bauprojekt): ArrayBuffer {
   for (const h of p.haeuser) {
     const { inLandesnetz } = achsen(h.koerper);
     const zuWelt = (q: Punkt): Punkt => { const w = inLandesnetz(q); return [w[0] - mitte[0], w[1] - mitte[1]]; };
-    for (const g of h.grundrisse) for (const q of geschossQuader(g)) {
+    for (const g of h.grundrisse) for (const q of geschossQuader(g, p.wand ?? 0.4)) {
       const t = q.glas ? teile.glas : teile.wand;
       quaderNetz(q, zuWelt, t.pos, t.nor, t.idx);
     }

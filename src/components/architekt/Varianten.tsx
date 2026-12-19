@@ -1,0 +1,207 @@
+import { useId, useState } from 'react';
+import { Abschnitt } from '@/components/rahmen';
+import { Bauprojekt } from '@/components/architekt/Bauprojekt';
+import { ansichten, ANSICHT_QUELLE, type Ansicht } from '@/lib/architekt/projekt/ansicht';
+import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
+import type { Szenario, SzenarienErgebnis, SzenarioId } from '@/lib/architekt/projekt/szenarien';
+import { U_SOLL, WAND_QUELLE, wandDicke, type Wandaufbau, type WandArt } from '@/lib/architekt/projekt/wand';
+import type { Gelaende } from '@/lib/architekt/projekt/ort';
+import type { Variante } from '@/lib/architekt/typen';
+
+/**
+ * Die Tafel «Varianten» des Auitekts (Julian, 19. Dezember: «drei, vier Pläne
+ * verschiedene ... zu verschiedenen Szenarien, auch die Aussenwand und wie das
+ * Haus aussehen sollte»): oben der Vergleich, eine Variante empfohlen mit einem
+ * Satz Grund, ein Tipp zeigt ihre Pläne. Darunter für die gewählte Variante das
+ * Aussehen (Axonometrie und vier Ansichten), die Aussenwand im Detail und das
+ * Bauprojekt mit Grundrissen. Die Seite rechnet nichts; alles kommt aus dem
+ * Worker (plan.ts).
+ */
+const ETIKETT = 'text-[11px] uppercase tracking-wide text-muted-foreground';
+const TAFEL = 'rounded-[3px] border bg-card';
+const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+const ziffer = (s: Szenario) => (s.zifferArt === 'AZ' ? `${de(s.ausnuetzung * 100)} %` : `${de(s.ausnuetzung, 2)} m³/m²`);
+
+function Vergleich({ e, wahl, setWahl }: { e: SzenarienErgebnis; wahl: SzenarioId; setWahl: (w: SzenarioId) => void }) {
+  return (
+    <ul className={`divide-y ${TAFEL} text-sm`} role="list">
+      <li className="hidden grid-cols-[minmax(0,1fr)_4.5rem_5.5rem_5.5rem_4.5rem_5.5rem] gap-3 px-3 py-2 text-xs text-muted-foreground md:grid">
+        <span>Variante · Mix</span><span className="text-right">Wohnungen</span><span className="text-right">HNF</span><span className="text-right">Ausnützung</span><span className="text-right">Sonne</span><span className="text-right">Regeln</span>
+      </li>
+      {e.szenarien.map(s => {
+        const an = s.id === wahl;
+        return (
+          <li key={s.id}>
+            <button type="button" aria-pressed={an} onClick={() => setWahl(s.id)}
+              className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 px-3 py-2.5 text-left md:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem_5.5rem_4.5rem_5.5rem] md:items-baseline ${an ? 'bg-foreground/[0.06]' : 'hover:bg-foreground/[0.03]'}`}>
+              <span className="min-w-0">
+                <span className={an ? 'font-semibold' : 'font-medium'}>{s.name}</span>
+                {s.id === e.empfohlen && <span className="text-muted-foreground"> · empfohlen</span>}
+                <span className="block text-xs text-muted-foreground">{s.mixText} Zimmer · {s.wand.name}</span>
+              </span>
+              <span className="text-right font-medium tabular-nums md:hidden">{de(s.hnf)} m²</span>
+              <span className="col-span-2 text-xs text-muted-foreground tabular-nums md:hidden">
+                {s.wohnungen} Wohnungen · Ausnützung {ziffer(s)}{s.sonne != null ? ` · Sonne ${de(s.sonne * 100)} %` : ''} · {s.rot.length ? <span className="text-destructive">{s.rot.length} verletzt</span> : 'alle Regeln'}
+              </span>
+              <span className="hidden text-right tabular-nums md:block">{s.wohnungen}</span>
+              <span className="hidden text-right font-medium tabular-nums md:block">{de(s.hnf)} m²</span>
+              <span className="hidden text-right tabular-nums md:block">{ziffer(s)}</span>
+              <span className="hidden text-right tabular-nums md:block">{s.sonne != null ? `${de(s.sonne * 100)} %` : '–'}</span>
+              <span className={`hidden text-right md:block ${s.rot.length ? 'text-destructive' : 'text-muted-foreground'}`}>{s.rot.length ? `${s.rot.length} verletzt` : 'eingehalten'}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Schraffur der Fassade je Material: Putz glatt, Holz senkrecht, Klinker in Lagen. */
+function Material({ id, art }: { id: string; art: WandArt }) {
+  if (art === 'putz') return null;
+  return (
+    <pattern id={id} patternUnits="userSpaceOnUse" width={art === 'holz' ? 0.15 : 0.6} height={art === 'holz' ? 1 : 0.3}>
+      {art === 'holz'
+        ? <line x1="0.075" y1="0" x2="0.075" y2="1" stroke="hsl(var(--foreground) / 0.18)" strokeWidth="0.02" />
+        : <><line x1="0" y1="0.3" x2="0.6" y2="0.3" stroke="hsl(var(--foreground) / 0.2)" strokeWidth="0.02" /><line x1="0.3" y1="0" x2="0.3" y2="0.3" stroke="hsl(var(--foreground) / 0.12)" strokeWidth="0.015" /></>}
+    </pattern>
+  );
+}
+const TON: Record<WandArt, string> = { putz: 'hsl(40 20% 92%)', holz: 'hsl(30 35% 72%)', klinker: 'hsl(12 35% 52%)' };
+const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', holz: 'hsl(30 25% 50%)', klinker: 'hsl(12 30% 40%)' };
+
+function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
+  const id = useId().replace(/:/g, '');
+  const x0 = -1.5, x1 = a.breite + 1.5, yo = -(a.dach + 1.2), yu = -(a.unten - 1.5);
+  const Y = (z: number) => -z;
+  const boden = `M${x0},${Y(a.gelaende[0])}L0,${Y(a.gelaende[0])}L${a.breite},${Y(a.gelaende[1])}L${x1},${Y(a.gelaende[1])}L${x1},${yu}L${x0},${yu}Z`;
+  const fuell = wand.art === 'putz' ? 'transparent' : `url(#${id}-m)`;
+  return (
+    <figure className="min-w-0 space-y-1">
+      <figcaption className={ETIKETT}>Ansicht {a.richtung}</figcaption>
+      <svg viewBox={`${x0} ${yo} ${x1 - x0} ${yu - yo}`} className="block h-auto w-full" preserveAspectRatio="xMidYMax meet" style={{ maxHeight: '26rem' }} role="img" aria-label={`Ansicht ${a.richtung}, ${de(a.breite, 1)} m breit, ${de(a.dach, 1)} m hoch`}>
+        <defs>
+          <Material id={`${id}-m`} art={wand.art} />
+          <pattern id={`${id}-e`} patternUnits="userSpaceOnUse" width="0.6" height="0.6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.6" stroke="hsl(var(--foreground) / 0.25)" strokeWidth="0.03" /></pattern>
+        </defs>
+        {a.geschosse.map(g => (
+          <g key={g.name}>
+            <rect x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill={g.zurueck ? TON_DUNKEL[wand.art] : TON[wand.art]} opacity={g.zurueck ? 0.75 : 1} />
+            <rect x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill={fuell} stroke="hsl(var(--foreground))" strokeWidth="0.05" />
+            <line x1={r2(g.u0)} x2={r2(g.u1)} y1={r2(Y(g.z0 + 0.3))} y2={r2(Y(g.z0 + 0.3))} stroke="hsl(var(--foreground) / 0.35)" strokeWidth="0.03" />
+          </g>
+        ))}
+        {a.loggien.map((l, i) => (
+          <g key={`l${i}`}>
+            <rect x={r2(l.u0)} y={r2(Y(l.z1))} width={r2(l.u1 - l.u0)} height={r2(l.z1 - l.z0)} fill="hsl(220 10% 24%)" />
+            <line x1={r2(l.u0)} x2={r2(l.u1)} y1={r2(Y(l.gelaender))} y2={r2(Y(l.gelaender))} stroke="hsl(var(--card))" strokeWidth="0.06" />
+            {Array.from({ length: Math.max(1, Math.floor((l.u1 - l.u0) / 0.12)) }, (_, j) => l.u0 + 0.12 * (j + 0.5)).filter(u => u < l.u1).map(u => <line key={u} x1={r2(u)} x2={r2(u)} y1={r2(Y(l.z0))} y2={r2(Y(l.gelaender))} stroke="hsl(var(--card) / 0.6)" strokeWidth="0.015" />)}
+          </g>
+        ))}
+        {a.fenster.map((f, i) => <rect key={`f${i}`} x={r2(f.u0)} y={r2(Y(f.z1))} width={r2(f.u1 - f.u0)} height={r2(f.z1 - f.z0)} fill="hsl(210 20% 35%)" stroke="hsl(var(--foreground))" strokeWidth="0.03" />)}
+        <line x1={0} x2={r2(a.breite)} y1={r2(Y(a.dach))} y2={r2(Y(a.dach))} stroke="hsl(var(--foreground))" strokeWidth="0.12" />
+        <path d={boden} fill={`url(#${id}-e)`} />
+        <path d={`M${x0},${Y(a.gelaende[0])}L0,${Y(a.gelaende[0])}L${a.breite},${Y(a.gelaende[1])}L${x1},${Y(a.gelaende[1])}`} fill="none" stroke="hsl(var(--foreground))" strokeWidth="0.08" />
+        {/* Massstab 5 m */}
+        <g transform={`translate(${x0 + 0.3},${yu - 0.5})`}>
+          <rect width="5" height="0.15" fill="hsl(var(--foreground))" />
+        </g>
+      </svg>
+      <p className="text-xs text-muted-foreground tabular-nums">{de(a.breite, 1)} m breit · Dachrand {de(a.dach, 1)} m über EG · Balken 5 m</p>
+    </figure>
+  );
+}
+
+function Axonometrie({ s }: { s: Szenario }) {
+  const { flaechen, rahmen } = axonometrie(s.projekt);
+  const [x0, y0, x1, y1] = rahmen, rand = 2;
+  const fill = (art: string) => art === 'dach' ? 'hsl(var(--muted))' : art === 'wand' ? TON[s.wand.art] : art === 'wandSchatten' ? TON_DUNKEL[s.wand.art] : art === 'fenster' ? 'hsl(210 20% 35%)' : 'hsl(220 10% 24%)';
+  return (
+    <figure className="min-w-0 space-y-1">
+      <figcaption className={ETIKETT}>Axonometrie von Südwesten</figcaption>
+      <svg viewBox={`${x0 - rand} ${y0 - rand} ${x1 - x0 + 2 * rand} ${y1 - y0 + 2 * rand}`} className="block h-auto max-h-[420px] w-full" role="img" aria-label={`Axonometrie der Variante ${s.name}`}>
+        {flaechen.map((f, i) => <path key={i} d={`M${f.punkte.map(p => p.map(r2).join(',')).join('L')}Z`} fill={fill(f.art)} stroke="hsl(var(--foreground) / 0.7)" strokeWidth={f.art === 'fenster' ? 0.02 : 0.05} strokeLinejoin="round" />)}
+      </svg>
+    </figure>
+  );
+}
+
+/** Der Wandaufbau als Horizontalschnitt 1:20, innen links, aussen rechts. */
+function WandDetail({ w, u }: { w: Wandaufbau; u: number }) {
+  const id = useId().replace(/:/g, '');
+  const d = wandDicke(w), H = 0.3;
+  let x = 0;
+  const lagen = w.schichten.map((s, i) => { const r = { ...s, x, nr: i + 1 }; x += s.dicke; return r; });
+  const fuell = (n: string) => /beton/i.test(n) ? `url(#${id}-b)` : /wolle|dämm/i.test(n) ? `url(#${id}-d)` : /luft|hinterl/i.test(n) ? 'hsl(var(--card))' : /backstein|klinker/i.test(n) ? `url(#${id}-s)` : /holz/i.test(n) ? 'hsl(30 35% 72%)' : 'hsl(var(--foreground) / 0.15)';
+  return (
+    <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+      <figure className="min-w-0 space-y-1">
+        <figcaption className={ETIKETT}>Wandaufbau 1:20 · innen links</figcaption>
+        <svg viewBox={`-0.05 -0.08 ${d + 0.1} ${H + 0.2}`} className="block h-auto w-full max-w-[14rem]" role="img" aria-label={`${w.name}, ${de(d * 100)} cm, U-Wert ${de(u, 2)}`}>
+          <defs>
+            <pattern id={`${id}-b`} patternUnits="userSpaceOnUse" width="0.03" height="0.03" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.03" stroke="hsl(var(--foreground) / 0.5)" strokeWidth="0.004" /></pattern>
+            <pattern id={`${id}-s`} patternUnits="userSpaceOnUse" width="0.02" height="0.02" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.02" stroke="hsl(var(--foreground) / 0.6)" strokeWidth="0.003" /></pattern>
+            <pattern id={`${id}-d`} patternUnits="userSpaceOnUse" width="0.04" height="0.04"><path d="M0,0.02 Q0.01,0 0.02,0.02 T0.04,0.02" fill="none" stroke="hsl(var(--foreground) / 0.45)" strokeWidth="0.003" /></pattern>
+          </defs>
+          {lagen.map(l => (
+            <g key={l.nr}>
+              <rect x={r2(l.x * 1000) / 1000} y={0} width={l.dicke} height={H} fill={fuell(l.name)} stroke="hsl(var(--foreground))" strokeWidth="0.003" />
+              <text x={l.x + l.dicke / 2} y={H + 0.05} fontSize="0.03" textAnchor="middle" fill="hsl(var(--foreground))">{l.nr}</text>
+            </g>
+          ))}
+          <line x1="0" x2="0.1" y1="-0.04" y2="-0.04" stroke="hsl(var(--foreground))" strokeWidth="0.006" />
+          <text x="0.11" y="-0.03" fontSize="0.028" fill="hsl(var(--foreground))">10 cm</text>
+        </svg>
+      </figure>
+      <div className="min-w-0 space-y-1.5 text-sm">
+        <p><span className="font-medium">{w.name}</span>, {de(d * 100)} cm. {w.ausdruck[0].toUpperCase() + w.ausdruck.slice(1)}.</p>
+        <ol className="space-y-0.5 tabular-nums">
+          {w.schichten.map((s, i) => <li key={s.name} className="flex gap-2"><span className="w-4 shrink-0 text-muted-foreground">{i + 1}</span><span className="min-w-0 flex-1">{s.name}</span><span>{de(s.dicke * 100, s.dicke * 100 % 1 ? 1 : 0)} cm</span></li>)}
+        </ol>
+        <p className="tabular-nums">U-Wert <span className="font-medium">{de(u, 2)} W/m²K</span> <span className="text-muted-foreground">· verlangt höchstens {de(U_SOLL, 2)}</span></p>
+        <p className="text-xs text-muted-foreground">{WAND_QUELLE.uwert.text}. {WAND_QUELLE.lambda.text}.</p>
+      </div>
+    </div>
+  );
+}
+
+export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: SzenarienErgebnis; variante: Variante; name: string; gelaende: Gelaende | null }) {
+  const [wahl, setWahl] = useState<SzenarioId>(ergebnis.empfohlen);
+  const s = ergebnis.szenarien.find(x => x.id === wahl) ?? ergebnis.szenarien[0];
+  const [hausNr, setHausNr] = useState(0);
+  const haus = s.projekt.haeuser[Math.min(hausNr, s.projekt.haeuser.length - 1)];
+  const bilder = ansichten(haus, s.dicke, gelaende);
+  const n = ergebnis.szenarien.length;
+  return (
+    <>
+      <Abschnitt titel="Projektvarianten" unter={`${n === 1 ? 'Eine Variante' : `${n} Varianten`} zur Volumenstudie «${variante.titel}» · ersetzt kein Baugesuch`}>
+        <p className="text-[15px]">{ergebnis.grund}</p>
+        <Vergleich e={ergebnis} wahl={s.id} setWahl={w => { setWahl(w); setHausNr(0); }} />
+        {n < 3 && <p className="text-sm text-muted-foreground">Die übrigen Szenarien ergeben hier dieselben Wohnungen; das Haus ist zu klein, um sie zu unterscheiden.</p>}
+        <p className="text-sm"><span className="font-medium">{s.name}:</span> {s.ziel}.</p>
+
+        <div className={`${TAFEL} space-y-4 p-3 sm:p-4`}>
+          <p className={ETIKETT}>Aussehen · {s.wand.ausdruck}</p>
+          <Axonometrie s={s} />
+          {s.projekt.haeuser.length > 1 && (
+            <div className="flex flex-wrap gap-2 print:hidden">
+              {s.projekt.haeuser.map((h, i) => <button key={h.name} type="button" aria-pressed={i === hausNr} onClick={() => setHausNr(i)} className={`min-h-11 rounded-[3px] border px-3 text-sm ${i === hausNr ? 'bg-foreground/[0.06] font-medium' : ''}`}>{h.name}</button>)}
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {bilder.map(a => <AnsichtBild key={a.seite} a={a} wand={s.wand} />)}
+          </div>
+          <p className="text-xs text-muted-foreground">Fenster und Loggien aus dem Grundriss. {ANSICHT_QUELLE.gelaender}. {ANSICHT_QUELLE.annahme}.</p>
+        </div>
+
+        <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
+          <p className={ETIKETT}>Aussenwand</p>
+          <WandDetail w={s.wand} u={s.u} />
+        </div>
+      </Abschnitt>
+      <Bauprojekt key={s.id} projekt={s.projekt} variante={variante} name={`${name} ${s.name}`} />
+    </>
+  );
+}

@@ -173,6 +173,8 @@ export interface Bauprojekt {
   annahmen: Annahme[];
   /** Was das Projekt nicht unterbringt oder nicht prüft, je ein Satz. */
   offen: string[];
+  /** Dicke der Aussenwand, mit der geplant ist, Meter (wand.ts). */
+  wand?: number;
 }
 
 export type ProjektErgebnis = Bauprojekt | { variante: Variante['art']; grund: string };

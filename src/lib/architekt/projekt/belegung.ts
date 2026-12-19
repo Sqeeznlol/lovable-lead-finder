@@ -31,12 +31,12 @@ export interface Belegung {
 const hnfVon = (p: WohnungsPlan) => p.raeume.filter(r => r.flaechenart === 'HNF').reduce((s, r) => s + r.m2, 0);
 
 /** Wie schlecht eine Wohnung in ihre Grösse und den Mix passt; unendlich, wenn sie sich nicht planen lässt. */
-export function wohnungsKosten(p: WohnungsPlan | { grund: string }): number {
+export function wohnungsKosten(p: WohnungsPlan | { grund: string }, mix: Record<number, number> = MIX, gewicht = 0.5): number {
   if ('grund' in p) return Infinity;
   const zi = Math.min(5.5, p.zimmer + 1.5);
   const g = GROESSEN[zi] ?? GROESSEN[4.5];
   const hnf = hnfVon(p);
-  return (Math.max(0, g.von - hnf) + Math.max(0, hnf - g.bis)) / 10 + (1 - (MIX[zi] ?? 0)) * 0.5;
+  return (Math.max(0, g.von - hnf) + Math.max(0, hnf - g.bis)) / 10 + (1 - (mix[zi] ?? 0)) * gewicht;
 }
 
 /** Die Muster, die für diese Länge in Frage kommen: Zweispänner mit 1 bis 6 Kernen, dann der Einspänner. */
@@ -56,14 +56,14 @@ function muster(kerneMin: number, kb: number, spiegeln: boolean): Teil[][] {
  * Die beste Belegung für ein Geschoss von `x0` bis `x1` (innen). `lage` ist das Regelgeschoss, an dem geplant
  * wird. `kerneMin`: so viele Treppenhäuser mindestens (VKF, 900 m²).
  */
-export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false): Belegung | null {
+export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false, mix: Record<number, number> = MIX, gewicht = 0.5, zimmerMax = 4, kernKosten = 0.3): Belegung | null {
   const Li = x1 - x0;
   const merk = new Map<string, number>();
   const kosten = (B: number, vk: number) => {
     const key = `${B.toFixed(2)}|${vk}`;
     let c = merk.get(key);
     if (c === undefined) {
-      c = wohnungsKosten(planeWohnung({ xE: 0, s: 1, B, vorKern: vk }, lage));
+      c = wohnungsKosten(planeWohnung({ xE: 0, s: 1, B, vorKern: vk }, lage, zimmerMax), mix, gewicht);
       merk.set(key, c);
     }
     return c;
@@ -94,7 +94,7 @@ export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: nu
     if (best[n][S] === Infinity) continue;
     const breiten: number[] = [];
     for (let i = n, s = S; i > 0; i--) { const b = wahl[i][s]; breiten.unshift(b * raster + (i === n ? rest : 0)); s -= b; }
-    const total = best[n][S] / n + nk * 0.3;
+    const total = best[n][S] / n + nk * kernKosten;
     if (beste && total >= beste.kosten - 1e-9) continue;
     let x = x0, w = 0;
     const teile = t.map(teil => {
