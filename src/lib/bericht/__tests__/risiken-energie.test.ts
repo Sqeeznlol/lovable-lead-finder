@@ -31,7 +31,8 @@ describe('Risiken, Energie und Termine', () => {
       const r = bericht(name).risiken;
       for (const t of ['Baugrund und Grundwasser', 'Radon', 'Baustellenzufahrt', 'Einsprachen']) expect(r.map(x => x.titel)).toContain(t);
       expect(r.some(x => x.titel === 'Näherbaurecht' || x.titel === 'Nachbarparzellen')).toBe(true);
-      for (const x of r) { expect(x.quelle).toMatch(/Regel \d+/); expect(['gering', 'mittel', 'hoch']).toContain(x.umfang); }
+      for (const x of r.filter(y => y.titel !== 'Fläche der Kalkulation')) { // diese Zeile stammt aus der Jury vom 19. Dezember, nicht aus den Regeln
+        expect(x.quelle).toMatch(/Regel \d+/); expect(['gering', 'mittel', 'hoch']).toContain(x.umfang); }
       // Ohne Sondierung und ohne Radonkarte nie eine geschätzte Stufe.
       expect(r.find(x => x.titel === 'Radon')!.wahrscheinlichkeit).toBe('offen');
       expect(r.find(x => x.titel === 'Baugrund und Grundwasser')!.wahrscheinlichkeit).toBe('offen');

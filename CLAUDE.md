@@ -790,6 +790,14 @@ Die Kosten der Abklärungen bei den Freigabepunkten (Grundbuch, Geologe,
 Energieplaner) sind Richtwerte, nicht nachgesehen: Julian bestätigt sie, vorher
 nicht abgeben.
 CALC wird nur übernommen, nie neu gerechnet.
+Jury vom 19. Dezember (Stand 10ab496, `jury-19.test.ts`): Recht nach dem Kanton der Parzelle (in Schwyz kein «PBG ZH
+§ 304», kein «§ 255»: `rhQuelle`, `freiTitel`); Geschosse je Zone statt das Höchste (Lachen «W2: 2, WG3: 3»,
+`geschosseText`); die Wirtschaftlichkeit nennt die Fläche der Praxisformel neben der gezeichneten HNF, ab 15 %
+Abstand rot und als hohes Risiko (`flaechenBezugRechnen`; die Formel bleibt); Kosten je m² HNF über dem
+Anderthalbfachen des Vergleichs rot; Wasserfall «abzüglich» statt Minus; keine Rolle «visum», Regelnummern
+oder Pfade im Druck (`druckText`); Tabellen trennen nie mitten im Wort. Offen: Parkierung zeichnen, Seeanstoss,
+Ansichten je Haustyp, Wohnungsregeln (Zimmer hinter Treppenhaus, Attika), Bestand aus der Vermessung,
+Verkaufsfassung, Umgebungswege, leere Blätter, Gantt.
 
 ## 3D-Karte
 

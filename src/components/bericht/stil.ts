@@ -67,6 +67,10 @@ ${SCHRIFT_CSS}
 .aui .aui-tabelle thead th { background: var(--aui-grund); color: var(--aui-papier); font-weight: 500; text-align: left; padding: 5px 8px; font-size: 12px; }
 .aui .aui-tabelle td { border-bottom: 1px solid var(--aui-linie); padding: 5px 8px; vertical-align: baseline; }
 .aui .aui-tabelle tfoot td { font-weight: 600; border-bottom: 0; }
+/* Jury 19. Dezember: «Konstrukti/on», «Gesamturt/eil» — Wörter brechen nie mitten im Wort; die erste Spalte trägt sie. */
+.aui .aui-tabelle th, .aui .aui-tabelle td { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.aui .aui-tabelle td:first-child, .aui .aui-tabelle th:first-child { min-width: 9em; }
+.aui sup.aui-fn { white-space: nowrap; }
 .aui .aui-tabelle .r { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 639px) {
   .aui .aui-tabelle thead { display: none; }

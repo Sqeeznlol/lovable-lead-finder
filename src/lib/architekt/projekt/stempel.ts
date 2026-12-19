@@ -37,3 +37,17 @@ export function raumstempel(r: Raum, wohnung: string, lauf: number, geschosshoeh
 export const stempelText = (s: Raumstempel) => [`${s.nr} ${s.name}`, s.flaeche, `${s.ff != null ? `FF ${zwei(s.ff)} m² · ` : ''}RH ${zwei(s.rh)} m`, s.anteil != null ? `FF/BF ${Math.round(s.anteil * 100)} % ${s.ok ? '≥' : '<'} 10 %${s.knapp ? ' (knapp)' : ''}` : null].filter((x): x is string => !!x);
 /** Kurzname der Wohnung aus ihrer Nummer («A EG-1» → «EG-1»). */
 export const wohnungKurz = (nr: string) => nr.split(' ').slice(1).join(' ') || nr;
+
+/**
+ * Recht des Kantons der Parzelle (Jury 19. Dezember, Lachen: «PBG ZH § 304» und «§ 255» standen auf einer Schwyzer
+ * Parzelle). Die lichte Höhe ist nur im Zürcher PBG gelesen; anderswo steht das Zürcher Mass als Annahme.
+ */
+export function rhQuelle(kanton: string | null | undefined): string {
+  return !kanton || kanton === 'ZH' ? RH_QUELLE.split(' (')[0] : `Mindestmass ${kanton} nicht eingelesen, Annahme`;
+}
+/** Was die Ziffer im Attika und Untergeschoss frei lässt: ZH § 255 PBG, SZ Art. 9 Abs. 2 und 3 PBR. */
+export function freiTitel(kanton: string | null | undefined): string {
+  if (!kanton || kanton === 'ZH') return 'Frei nach § 255 PBG';
+  if (kanton === 'SZ') return 'Frei nach Art. 9 PBR';
+  return 'Frei (Annahme)';
+}

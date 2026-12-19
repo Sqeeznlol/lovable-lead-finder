@@ -100,6 +100,8 @@ export interface Bericht {
   weg: Weg | null;
   /** Der andere Neubauweg als ein Satz, nie als Kennzahl. */
   andererWeg: string | null;
+  /** Fläche, mit der CALC rechnet, gegen die gezeichnete HNF (Jury 19. Dezember, Befund 4). */
+  flaechenBezug: { satz: string; rot: boolean } | null;
   /**
    * Der Schritt vom Wert zur Empfehlung, wie CALC ihn rechnet: Abschlag auf den Wert, auf CHF 10'000 abgerundet
    * (Jury 19. Dezember: Landwert 4.71 und Empfehlung 4.24 Mio. standen ohne Erklärung nebeneinander).
@@ -168,6 +170,18 @@ function projektVon(e: BerichtEingang, v: Variante | null): { szenarien: Szenari
   return { szenarien: sz, szenario: null, projekt: null, grund: p && 'grund' in p ? p.grund : 'Kein Bauprojekt gerechnet.' };
 }
 
+/**
+ * CALC rechnet mit der Nutzfläche der Praxisformel, die Pläne zeigen ihre eigene HNF (Jury 19. Dezember: Lachen
+ * 39.81 Mio. Erlös auf 2'528 m² gezeichneter HNF). Die Formel bleibt; das Blatt nennt beide Flächen, und ab 15 %
+ * Abstand ist es ein rotes Risiko.
+ */
+export function flaechenBezugRechnen(calc: number | null, gezeichnet: number | null): { satz: string; rot: boolean } | null {
+  if (!calc || !gezeichnet) return null;
+  const d = calc / gezeichnet - 1;
+  const rot = Math.abs(d) > 0.15;
+  return { rot, satz: `CALC rechnet mit ${de(Math.round(calc))} m² Nutzfläche nach Praxisformel; die Grundrisse zeigen ${de(Math.round(gezeichnet))} m² HNF (${d >= 0 ? '+' : '−'}${de(Math.abs(Math.round(d * 100)))} %).${rot ? ' Der Wert hängt an der Fläche der Formel: mit der gezeichneten Fläche wäre er entsprechend tiefer, vor einem Angebot prüfen.' : ''}` };
+}
+
 export function berichtModell(e: BerichtEingang): Bericht {
   const v = hauptvariante(e.studie);
   const { szenarien, szenario, projekt, grund } = projektVon(e, v);
@@ -186,6 +200,8 @@ export function berichtModell(e: BerichtEingang): Bericht {
     ? `${weg.art === 'miete' ? 'Verkaufen' : 'Vermieten'} ergäbe einen Landwert von ${mio(anderer.landwert)}.`
     : `${weg.art === 'miete' ? 'Verkaufen' : 'Vermieten'} ergäbe keinen Landwert: Baukosten und Gewinn übersteigen ${weg.art === 'miete' ? 'den Erlös' : 'den Wert beim Anleger'}.`;
   const landJeM2 = weg && weg.landwert > 0 ? weg.jeM2 : null;
+  const calcFlaeche = weg?.art === 'miete' ? m?.hnf ?? null : n?.hnf ?? null;
+  const flaechenBezug = flaechenBezugRechnen(calcFlaeche, projekt?.flaechen.HNF ?? null);
   const abschlag = e.eingabe.annahmen.abschlag;
   const zurEmpfehlung = b.empfehlung != null && b.wert != null ? {
     satz: b.empfehlung === b.empfehlungAllein
@@ -226,7 +242,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
   // Kosten der Abklärungen: keine Quelle im Repository; als Annahme gekennzeichnet, vor dem Auftrag Offerte einholen.
   const RICHT = 'Annahme: Richtwert, nicht nachgesehen und nicht bestätigt; vor dem Auftrag Offerte einholen';
   const freigabe: Freigabe[] = [
-    { titel: 'Preis', rolle: 'Entscheid (Rolle «visum»)', kosten: null, kostenHerkunft: null, text: 'Kaufpreis nach Prüfung festzulegen. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.' },
+    { titel: 'Preis', rolle: 'Entscheid Preis', kosten: null, kostenHerkunft: null, text: 'Kaufpreis nach Prüfung festzulegen. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.' },
     { titel: 'Grundbuch und Dienstbarkeiten', rolle: 'Projektleitung', kosten: [50, 200], kostenHerkunft: `${RICHT} (Gebühr des Grundbuchamts)`, text: 'Grundbuchauszug beim Grundbuchamt bestellen: Dienstbarkeiten, Anmerkungen, Pfandrechte.' },
     { titel: 'Baugrund', rolle: 'Geologe, extern', kosten: [3_000, 10_000], kostenHerkunft: RICHT, text: 'Baugrund, Grundwasser und Altlasten prüfen lassen.' },
     { titel: 'Energie', rolle: 'Energieplaner, extern', kosten: [2_000, 6_000], kostenHerkunft: RICHT, text: 'Energienachweis, Wärmeerzeugung (Fernwärme oder Erdsonde) und PV bestätigen; der Bericht zeigt nur das Konzept.' },
@@ -258,8 +274,8 @@ export function berichtModell(e: BerichtEingang): Bericht {
     studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
     kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: tafel, bauzeit: plan,
     zusammenfassung: zf, kennwerte: kw, wuerdigungen, weiterbearbeitung: weiterbearbeitung({ variante: v, projekt, szenario, kennwerte: kw }),
-    sensitivitaet: sensitivitaet(e.eingabe, b), risiken: rs,
-    weiterbauen: weiterbauenRechnen({ variante: v, gebaeude: e.eingabe.grundlage.gebaeude ?? [], jahr: e.datum.getFullYear(), geschosshoehe: e.eingabe.annahmen.geschosshoehe }), energie: en, annahmen, freigabe, landJeM2, weg, andererWeg, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
+    sensitivitaet: sensitivitaet(e.eingabe, b), risiken: flaechenBezug?.rot ? [{ gruppe: 'Abstimmung', titel: 'Fläche der Kalkulation', umfang: 'hoch', wahrscheinlichkeit: 'hoch', grund: flaechenBezug.satz, massnahme: 'Wert mit der gezeichneten Fläche nachrechnen, bevor ein Preis festgelegt wird.', quelle: 'berechnet · CALC gegen Grundrisse nach SIA 416' } as Risiko, ...rs] : rs,
+    weiterbauen: weiterbauenRechnen({ variante: v, gebaeude: e.eingabe.grundlage.gebaeude ?? [], jahr: e.datum.getFullYear(), geschosshoehe: e.eingabe.annahmen.geschosshoehe }), energie: en, annahmen, freigabe, landJeM2, weg, andererWeg, flaechenBezug, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
     parzellen: [e.studie.lage.parzelle.nummer, ...e.studie.dazu],
   };
 }

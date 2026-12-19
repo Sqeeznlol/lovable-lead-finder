@@ -418,7 +418,7 @@ export function Studie({ wert, onZurueck }: {
           {/* Das Bauprojekt nach den Nachbarn: wer ankreuzt, sieht gleich darunter, was daraus wird. */}
           {v && projekt && (szenarienHier
             ? <Varianten ergebnis={szenarienHier} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} gelaende={v.ort?.gelaende ?? null} />
-            : <Bauprojekt projekt={projekt} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} />)}
+            : <Bauprojekt projekt={projekt} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} kanton={lage.kanton} />)}
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <div className="min-w-0">

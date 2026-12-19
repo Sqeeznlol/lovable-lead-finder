@@ -6,7 +6,7 @@ import { kernRaeume } from '@/lib/architekt/projekt/kern';
 import { bodenkote, innenkette, kettenTexte, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
 import { wohnungMoebel, type Moebel } from '@/lib/architekt/projekt/moebel';
 import type { Schnittmarke } from '@/lib/architekt/projekt/schnitt-b';
-import { RH_MIN, RH_QUELLE, raumstempel, wohnungKurz, type Raumstempel } from '@/lib/architekt/projekt/stempel';
+import { RH_MIN, rhQuelle, raumstempel, wohnungKurz, type Raumstempel } from '@/lib/architekt/projekt/stempel';
 
 /**
  * Ein Geschoss des Bauprojekts, gezeichnet wie ein Wettbewerbsplan 1:200
@@ -45,8 +45,10 @@ export function seitenText(grundriss: string | undefined, richtung: string): str
   return grundriss === 'ueberEck' ? `Zimmerseite ${richtung}, Wohnen über Eck zur Sonne` : `Wohnseite ${richtung}`;
 }
 
-export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken = [], breite = 340 }: {
+export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken = [], breite = 340, kanton = 'ZH' }: {
   haus: Haus; geschoss: GrundrissDaten; titel: string;
+  /** Kanton der Parzelle: nennt das Recht der lichten Höhe nur, wo es gelesen ist. */
+  kanton?: string | null;
   /** Schnittmarken A–A und B–B (schnitt-b.ts), auf jedem Geschoss gleich. */
   marken?: Schnittmarke[];
   /** Breite vor dem ersten Messen (Druck, Vorschau ohne Browser); danach misst das Bild selbst. */
@@ -280,7 +282,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
           })}
         </g>
         {/* Höhenkote des Bodens: ±0.00 ist der Boden des Erdgeschosses, in Meter über Meer. */}
-        <text data-teil="kote" x={r2(RAND.l)} y={r2(hoeheBild - 2)} fontSize={SCHRIFT} className="fill-foreground">{`${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''} · RH ${de(hoehe - 0.3, 2)} m${quer ? ` ≥ ${de(RH_MIN, 2)} m (${RH_QUELLE.split(' (')[0]})` : ''}`}</text>
+        <text data-teil="kote" x={r2(RAND.l)} y={r2(hoeheBild - 2)} fontSize={SCHRIFT} className="fill-foreground">{`${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''} · RH ${de(hoehe - 0.3, 2)} m${quer ? ` ≥ ${de(RH_MIN, 2)} m (${rhQuelle(kanton)})` : ''}`}</text>
         {/* Nordpfeil oben rechts, Massstab unten links. */}
         <g data-teil="nordpfeil" transform={`translate(${r2(breiteBild - 20)},${r2(hoeheBild - 21)}) rotate(${r2((nordBild * 180) / Math.PI + 90)})`}>
           <circle r={12} fill="hsl(var(--card))" className="stroke-foreground" strokeWidth={0.8} />

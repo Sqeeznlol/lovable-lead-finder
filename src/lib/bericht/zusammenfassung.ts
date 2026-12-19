@@ -94,7 +94,9 @@ export function kennwerte(a: { projekt: Bauprojekt | null; variante: Variante | 
     aus.push({
       titel: 'Kosten je m² HNF', wert: `CHF ${de(Math.round(jeM2 / 10) * 10)}`, vergleich: `Vergleichsprojekt CHF ${de(VERGLEICH.jeM2Hnf)}`,
       quelle: `berechnet · Total mit Reserve aus der Kostentafel durch HNF; Vergleich ${VERGLEICH.quelle}`,
-      rot: zuBillig ? `CHF ${de(Math.round(jeGf))} je m² GF liegt unter dem günstigen Wohnbau von 2012 (CHF ${de(KOSTEN_GF_GUENSTIG.wert)}): zu tief, Baukosten prüfen` : null,
+      // Auch zu teuer ist ein Befund (Jury 19. Dezember: CHF 15'570 gegen 6'470 stand als «Kein Risiko hoch»).
+      rot: zuBillig ? `CHF ${de(Math.round(jeGf))} je m² GF liegt unter dem günstigen Wohnbau von 2012 (CHF ${de(KOSTEN_GF_GUENSTIG.wert)}): zu tief, Baukosten prüfen`
+        : jeM2 > 1.5 * VERGLEICH.jeM2Hnf ? `mehr als das Anderthalbfache des Vergleichsprojekts: die Kosten rechnen mit mehr Fläche, als die Grundrisse zeigen, oder das Projekt ist teuer; prüfen` : null,
     });
     aus.push({
       titel: 'Kosten je Wohnung', wert: `CHF ${de(Math.round(t.total / p.wohnungen.length / 1000) * 1000)}`, vergleich: `Vergleichsprojekt CHF ${de(VERGLEICH.jeWohnung)}`,

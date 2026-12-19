@@ -4,6 +4,8 @@ import { Schnitt } from '@/components/architekt/Schnitt';
 import { Grundriss } from '@/components/architekt/Grundriss';
 import { Uebersicht } from '@/components/architekt/Uebersicht';
 import { schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
+import { freiTitel } from '@/lib/architekt/projekt/stempel';
+import { geschosseText } from '@/lib/bericht/geschosse';
 import { AnsichtBild, Axonometrie, TON, TON_DUNKEL } from '@/components/architekt/Varianten';
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
@@ -66,7 +68,15 @@ export function druckText(t: string): string {
     .replace(/\b(?:Julians|Tims) (Formel|Praxisformel)/g, 'Praxisformel')
     .replace(/\b(?:Julians|Tims|Davids) (Vorgaben?|Urteile?|Prüfung)/g, '$1')
     .replace(/\s*(?:von|laut|nach) (?:Julian|Tim|David)\b/g, '')
-    .replace(/\b(?:Julian|Tim|David)\b:?\s*/g, '');
+    .replace(/\b(?:Julian|Tim|David)\b:?\s*/g, '')
+    // Werkstattsprache und Pfade des Repositorys gehören nicht ins Dokument (Jury 19. Dezember, Befund 13).
+    .replace(/Entscheid \(Rolle «visum»\)|Rolle «visum»/g, 'Entscheid Preis')
+    .replace(/[;,]?\s*docs\/[\w./-]+\.md(?:\s+Z\.\s*[\d–-]+(?:\s*bis\s*\d+)?)?/g, '')
+    .replace(/\bRegeln? \d+(?:(?:, | und | bis )\d+)*/g, 'Erfahrungswert aus Wettbewerben')
+    .replace(/\bJurybericht Felsenrain\b/g, 'Jurybericht eines Wettbewerbs')
+    .replace(/\bSporthalle S\./g, 'Wettbewerbsunterlagen S.')
+    .replace(/\bVorgaben von CALC\b/g, 'Vorgaben der Kalkulation')
+    .replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').replace(/\s+([;,.)])/g, '$1');
 }
 /** Ist der Satz ein Herkunftsnachweis (dann Fussnote) oder ein Inhalt (dann bleibt er stehen)? */
 export const istHerkunft = (t: unknown): t is string => typeof t === 'string' && /^(amtlich|berechnet|Annahme)\b/.test(t);
@@ -195,7 +205,6 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const fassade = b.szenario?.fassaden[0] ?? null;
   const tg = p?.garage ?? null;
   const attika = !!v?.koerper.some(k => k.geschosse.some(g => g.art === 'attika'));
-  const voll = v ? Math.max(...v.koerper.map(k => k.geschosse.filter(g => g.art === 'voll').length)) : 0;
   const massgebend = bw.massgebend ? WEG[bw.massgebend] : null;
   const anteil = v && v.ziffer.zulaessig > 0 ? v.ziffer.erreicht / v.ziffer.zulaessig : null;
   const kurzAussage = v && p
@@ -362,6 +371,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
              unter={recht.erlass ? `${recht.erlass.titel}, Stand ${recht.erlass.stand}` : 'Bauordnung nicht eingelesen: kantonales Recht'}>
         <Tabelle gross kopf={['Regel', 'Wert']} rechts={[1]} zeilen={zeilen.map(z => [<>{z.titel}{fn.marke(herkunft(z.herkunft), x.noten)}</>, z.wert])} />
         {s.zeilen.length > ZEILEN_HAUPT && <p className="aui-uz">Weitere {s.zeilen.length - ZEILEN_HAUPT} Regeln im Anhang.</p>}
+        {v && new Set(v.koerper.map(k => k.zone)).size > 1 && <p className="aui-text" data-andere-zone>Häuser in anderen Zonen der Parzelle folgen deren Recht: {geschosseText(v.koerper)}.</p>}
       </Blatt>
     );
   };
@@ -374,8 +384,8 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
         <div className="aui-spalten aui-7-5">
           <div className="aui-bild"><Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={s.dazu} schnitt={schnittLinie} titel="Baufeld und Häuser, Schnittlinie A–A" /></div>
           <div className="space-y-3">
-            <Zahl titel="Häuser" wert={v ? de(v.koerper.length) : '–'} unter={v ? `${voll} Vollgeschoss${voll === 1 ? '' : 'e'}${attika ? ' und Attika' : ''}` : undefined} />
-            {saetze.map((t, i) => <p key={i} className="aui-text">{t}</p>)}
+            <Zahl titel="Häuser" wert={v ? de(v.koerper.length) : '–'} unter={v ? geschosseText(v.koerper) : undefined} />
+            {saetze.map((t, i) => <p key={i} className="aui-text">{druckText(t)}</p>)}
           </div>
         </div>
       </Blatt>
@@ -396,7 +406,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
           <div className="space-y-2">
             <Balken titel="Zulässig" wert={v.ziffer.zulaessig} max={v.ziffer.zulaessig} text={`${de(v.ziffer.zulaessig)} ${e}`} />
             <Balken titel="Genutzt" wert={v.ziffer.erreicht} max={v.ziffer.zulaessig} text={`${de(v.ziffer.erreicht)} ${e}`} akzent />
-            {az && v.innenFrei >= 0.5 && <Balken titel="Frei nach § 255" wert={v.innenFrei} max={v.ziffer.zulaessig} text={m2(v.innenFrei)} />}
+            {az && v.innenFrei >= 0.5 && <Balken titel={freiTitel(kanton)} wert={v.innenFrei} max={v.ziffer.zulaessig} text={m2(v.innenFrei)} />}
           </div>
         </>)}
       </Blatt>
@@ -485,7 +495,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const schnittBlatt = () => {
     const x = blatt('Schnitt A–A');
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `Schnitt A–A, ${voll} Vollgeschoss${voll === 1 ? '' : 'e'}${attika ? ' und Attika' : ''}` : 'Schnitt A–A'}>
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `Schnitt A–A, ${geschosseText(v.koerper)}` : 'Schnitt A–A'}>
         {v ? (<>
           <div className="aui-bild nur-schirm"><Schnitt koerper={v.koerper} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={s.dazu} /></div>
           {/* Im Druck in runder Massstab auf 261 mm: Schrift 11 px = 8.25 pt. */}
@@ -546,7 +556,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const x = blatt('Regelgeschoss');
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={regel ? `${regel.h.name}, ${regel.g.geschoss.name}` : 'Regelgeschoss'} bildHoehe={140}>
-        {regel ? <div className="aui-bild"><Grundriss haus={regel.h} geschoss={regel.g} marken={schnittmarken(regel.h, regel.h === p?.haeuser[0])} titel={`${regel.h.name} Grundriss ${regel.g.geschoss.name}`} breite={900} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
+        {regel ? <div className="aui-bild"><Grundriss haus={regel.h} geschoss={regel.g} marken={schnittmarken(regel.h, regel.h === p?.haeuser[0])} titel={`${regel.h.name} Grundriss ${regel.g.geschoss.name}`} breite={900} kanton={kanton} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
       </Blatt>
     );
   };
@@ -663,10 +673,10 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
               stand = y.art === 'summe' ? y.wert : stand + y.wert;
               const negativ = y.art === 'summe' && y.wert < 0;
               return (
-                <div key={y.titel} className="grid grid-cols-[8rem_minmax(0,1fr)_7rem] items-center gap-3 text-sm" data-schritt={y.titel} data-vorzeichen={Math.sign(y.wert)}>
-                  <span>{y.titel}</span>
+                <div key={y.titel} className="grid grid-cols-[10rem_minmax(0,1fr)_7rem] items-center gap-3 text-sm" data-schritt={y.titel} data-vorzeichen={Math.sign(y.wert)}>
+                  <span>{y.art === 'ab' ? `abzüglich ${y.titel}` : y.titel}</span>
                   <span className="relative block h-5"><span className="absolute inset-y-0 rounded-[1px]" style={{ left: `${(Math.max(0, von) / max) * 100}%`, width: `${Math.max(0.5, (breite / max) * 100)}%`, background: negativ ? 'var(--aui-akzent)' : y.art === 'summe' ? 'var(--aui-grund)' : 'var(--aui-linie)' }} /></span>
-                  <span className="text-right tabular-nums">{y.art === 'ab' || y.wert < 0 ? '− ' : ''}{mio(Math.abs(y.wert))}</span>
+                  <span className="text-right tabular-nums">{y.art !== 'ab' && y.wert < 0 ? '− ' : ''}{mio(Math.abs(y.wert))}</span>
                 </div>
               );
             }); })()}
@@ -674,6 +684,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
         )}
         {b.zurEmpfehlung && <p className="aui-text" data-zur-empfehlung>{b.zurEmpfehlung.satz}{fn.marke(b.zurEmpfehlung.herkunft, x.noten)}</p>}
         {b.andererWeg && <p className="aui-text">{b.andererWeg}</p>}
+        {b.flaechenBezug && <p className="aui-text" data-flaechenbezug style={b.flaechenBezug.rot ? { color: 'var(--aui-akzent-text)' } : undefined}>{b.flaechenBezug.satz}</p>}
       </Blatt>
     );
   };
@@ -685,7 +696,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={`${zahlwort(b.freigabe.length)} Punkte vor dem Kauf`}
              unter="Baurecht im Einzelnen, Wohnungsliste, Annahmen und Quellen stehen im Dokument «Nachweise».">
         <Tabelle kopf={['Punkt', 'Zuständig', 'Kosten', 'Was']} rechts={[]} zeilen={zeilen} />
-        {offen.length > 0 && <p className="aui-rot">Nicht nachgewiesen: {offen.slice(0, 2).join('; ')}.</p>}
+        {offen.length > 0 && <p className="aui-rot">Nicht nachgewiesen: {druckText(offen.slice(0, 2).join('; '))}.</p>}
       </Blatt>
     );
   };
@@ -725,7 +736,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} bildHoehe={140}
              aussage={t ? `${de(t.zimmer, 1)} Zimmer, ${spanne(t.hnfMin, t.hnfMax)}` : gr ? `Grundriss ${gr.g.geschoss.name}` : 'Wohnungen'}>
         <div className="aui-spalten aui-8-4">
-          {gr ? <div className="aui-bild"><Grundriss haus={gr.h} geschoss={gr.g} marken={schnittmarken(gr.h, gr.h === p?.haeuser[0])} titel={`${gr.h.name} Grundriss ${gr.g.geschoss.name}`} sitzplaetze={gr.g.geschoss.name === 'Erdgeschoss'} breite={760} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
+          {gr ? <div className="aui-bild"><Grundriss haus={gr.h} geschoss={gr.g} marken={schnittmarken(gr.h, gr.h === p?.haeuser[0])} titel={`${gr.h.name} Grundriss ${gr.g.geschoss.name}`} sitzplaetze={gr.g.geschoss.name === 'Erdgeschoss'} breite={760} kanton={kanton} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
           {t ? (
             <div className="aui-kennzahlen aui-stapel">
               <Zahl titel="Anzahl" wert={de(t.anzahl)} />
