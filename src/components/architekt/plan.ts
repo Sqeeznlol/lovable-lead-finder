@@ -4,7 +4,7 @@
  * Geschosses, und die Lage, mit der die Seite rechnen lässt.
  */
 import { rahmen, type Flaeche } from '@/lib/architekt/geometrie';
-import { szProjektBefunde } from '@/lib/architekt/schwyz';
+import { szProjektBefunde, szProjektUmschreiben } from '@/lib/architekt/schwyz';
 import { lageKuerzen } from '@/lib/architekt/lage';
 import { volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Geschoss, Lage } from '@/lib/architekt/typen';
@@ -65,14 +65,19 @@ export function auftragRechnen(a: Auftrag): Ergebnis {
       try {
         const p = bauprojekt(v, studie.recht);
         // Schwyz prüft am Projekt, was Zürich nicht kennt (Wohneinheiten je Baute, Abstellplätze; schwyz.ts).
-        if (a.lage.kanton === 'SZ' && !('grund' in p)) p.befunde.push(...szProjektBefunde(studie.recht, v, p));
+        if (a.lage.kanton === 'SZ' && !('grund' in p)) { szProjektUmschreiben(p); p.befunde.push(...szProjektBefunde(studie.recht, v, p)); }
         return p;
       } catch (x) { return { variante: v.art, grund: `Das Bauprojekt liess sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
     });
     // Die Szenarien rechnen je Variante drei- bis viermal das Projekt: an den Prüffällen 30 bis 420 ms.
     const szenarienJe = studie.varianten.map(v => {
       if ('grund' in v || a.ohneSzenarien) return null;
-      try { return szenarien(v, studie.recht); } catch { return null; }
+      try {
+        const sz = szenarien(v, studie.recht);
+        // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht.
+        if (a.lage.kanton === 'SZ') for (const x of sz.szenarien) { szProjektUmschreiben(x.projekt); x.projekt.befunde.push(...szProjektBefunde(studie.recht, v, x.projekt)); }
+        return sz;
+      } catch { return null; }
     });
     return { studie, projekte, szenarien: szenarienJe, fehler: null };
   } catch (x) {

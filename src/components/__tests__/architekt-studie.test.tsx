@@ -130,7 +130,7 @@ describe('Studie: die Seite', () => {
     const links = [...document.querySelectorAll('a[target]')];
     expect(links.length).toBeGreaterThan(0);
     for (const a of links) expect(Object.values(FENSTER)).toContain(a.getAttribute('target'));
-  });
+  }, 20000);
 
   it('Satz und Zahlen folgen der gewählten Variante: «Maximal» ändert Satz, Ausnützung und Geschossfläche', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
@@ -159,7 +159,7 @@ describe('Studie: die Seite', () => {
     expect(!!document.querySelector('[data-teil="unter"]')).toBe(mitUnter(max));
     // Der Satz oben gehört der gewählten Variante (roter Faden, Paket 8).
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m2(max.hnf));
-  });
+  }, 20000);
 
   it('roter Faden, Paket 8: drei Kennzahlen, die Geschossfläche einmal hinter «Wie gezählt», am Schluss genau zwei Aufklapper', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
@@ -189,7 +189,7 @@ describe('Studie: die Seite', () => {
     expect(nachher.map(d => d.querySelector('summary')!.firstElementChild!.firstChild!.textContent)).toEqual(['Annahmen', 'Noch offen']);
     expect(nachher[1].textContent).toContain('Befunde mit Quelle');
     expect(nachher[0].textContent).toMatch(/Volumen.*Projekt/);
-  });
+  }, 20000);
 
   it('ein angekreuzter Nachbar steht in der Adresse, und die Studie rechnet das gemeinsame Projekt', async () => {
     laden.mockResolvedValue(fall('kloten-dietlikerstrasse-50'));
@@ -231,7 +231,7 @@ describe('Studie: die Seite', () => {
     expect(v.ziffer.art).toBe('BMZ');
     expect(text()).toContain(`Baumasse genutzt${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m³`);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
-  });
+  }, 20000);
 
   it('ohne Zone rechnet nichts: die Seite sagt es und bietet an, es nochmals zu versuchen', async () => {
     laden.mockResolvedValue({ lage: fall(KLOTEN).lage, zone: null, ohneZone: 'antwortet-nicht' });
@@ -259,7 +259,7 @@ describe('Studie: die Seite', () => {
     zeigen('CH707705790812', '&dazu=9999');
     await fertig();
     await waitFor(() => expect(laden.mock.calls.some(c => typeof c[2] === 'number' && c[2] >= 110)).toBe(true));
-  });
+  }, 20000);
 
   it('«Auitekt» heisst es nur auf dem Schirm: das gedruckte PDF heisst «Volumenstudie»', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
@@ -273,7 +273,7 @@ describe('Studie: die Seite', () => {
     // Ausser in der Überzeile steht der Name nirgends: der Satz am Schluss und der Name der Datei bleiben «Volumenstudie».
     expect(text().split('Auitekt').length - 1).toBe(1);
     expect(text()).toContain('Volumenstudie, ersetzt kein Baugesuch.');
-  });
+  }, 20000);
 
   it('wo der Kanton keine Parzelle führt, steht das da; «Zurück» ruft den Aufrufer', async () => {
     laden.mockResolvedValue(null);

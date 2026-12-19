@@ -13,7 +13,8 @@ import type { Lage } from '@/lib/architekt/typen';
 import { liegenschaftAv, lageSzLaden } from '@/lib/architekt/schwyz-daten';
 
 /** Eine Zone und der Teil der Parzelle, der in ihr liegt (0 bis 1). */
-export interface ZonenAnteil { regeln: ZonenRegeln; anteil: number }
+/** `umriss`: der Teil der Parzelle in der Zone (nur Schwyz, dort schneidet die Studie das Baufeld je Zone). */
+export interface ZonenAnteil { regeln: ZonenRegeln; anteil: number; umriss?: Flaeche }
 
 export interface StudieGrundlage {
   lage: Lage;

@@ -25,7 +25,11 @@ export interface SzZone {
   /** Wohnanteilziffer (mindestens) oder Gewerbeanteilziffer (höchstens), Art. 10. */
   waz?: number; gaz?: number;
   gebaeudehoehe?: number; firsthoehe?: number; laenge?: number;
-  /** Höchstens so viele Wohneinheiten je Baute (W2: Art. 19 Abs. 3; WG: sinngemäss Art. 20 Abs. 2). */
+  /**
+   * Höchstens so viele Wohneinheiten je Baute «in der Regel» (Art. 19 Abs. 3: W1 Ein- und Doppeleinfamilienhäuser,
+   * W2 höchstens 3 je Baute). In den Wohngewerbezonen gilt Abs. 3 sinngemäss (Art. 20 Abs. 2): gelesen als WG2 wie W2
+   * und WG3 wie W3 (Reiheneinfamilienhäuser und Wohnblöcke), nach der Zahl der Geschosse; das ist eine Lesart.
+   */
   wohneinheiten?: number; wohneinheitenSinngemaess?: boolean;
   /** Mehrlängenzuschlag nur in den Wohnzonen (Art. 7 Abs. 3). */
   mehrlaenge: boolean;
@@ -44,11 +48,11 @@ export const PBR_LACHEN: SzErlass = {
   titel: 'Planungs- und Baureglement Lachen', stand: 'Genehmigung vom 27. Januar 2026 (RRB 59/2026)',
   url: 'https://oereblex.sz.ch/api/attachments/4196', gelesen: '2026-12-19',
   zonen: {
-    W1: { bgz: 1, fnz: 0.3, gaz: 0.5, gebaeudehoehe: 4.5, firsthoehe: 6, laenge: 30, mehrlaenge: true, artikel: 'Art. 19 Abs. 4' },
+    W1: { bgz: 1, fnz: 0.3, gaz: 0.5, wohneinheiten: 2, gebaeudehoehe: 4.5, firsthoehe: 6, laenge: 30, mehrlaenge: true, artikel: 'Art. 19 Abs. 4' },
     W2: { bgz: 2, fnz: 0.3, gaz: 0.5, wohneinheiten: 3, mehrlaenge: true, artikel: 'Art. 19 Abs. 4' },
     W3: { bgz: 3, fnz: 0.3, gaz: 1, mehrlaenge: true, artikel: 'Art. 19 Abs. 4' },
-    WG2: { bgz: 2, fnz: 0.4, waz: 1, mehrlaenge: false, artikel: 'Art. 20 Abs. 3' },
-    WG3: { bgz: 3, fnz: 0.4, waz: 1.5, mehrlaenge: false, artikel: 'Art. 20 Abs. 3' },
+    WG2: { bgz: 2, fnz: 0.4, waz: 1, wohneinheiten: 3, wohneinheitenSinngemaess: true, mehrlaenge: false, artikel: 'Art. 20 Abs. 3' },
+    WG3: { bgz: 3, fnz: 0.4, waz: 1.5, wohneinheitenSinngemaess: true, mehrlaenge: false, artikel: 'Art. 20 Abs. 3' },
   },
 };
 
@@ -135,8 +139,12 @@ export function baurechtSz(zone: ZonenRegeln, gemeinde?: string | null): Baurech
     offen.push('Strassenabstand: das Strassengesetz des Kantons Schwyz ist nicht eingelesen (Art. 8 Abs. 3 PBR verweist darauf). Angenommen ist der Grenzabstand der Zone; bei der Kantonsstrasse beim Tiefbauamt erfragen.');
     offen.push(`Attika und Dachgeschoss zählen als Vollgeschoss, wenn ihre Innengrundfläche mit 2 m lichter Höhe mehr als 60 % des Geschosses darunter misst; ein Untergeschoss, wenn es zu mehr als 80 % der Aussenfläche frei steht (Art. 9 Abs. 2 und 3 PBR). Das Attika der Studie springt um seine Höhe zurück (§ 60 Abs. 3 lit. c PBG) und bleibt so bei höchstens 60 %.`);
   }
-  if (z?.wohneinheiten) hinweise.push(`In der ${zone.bezeichnung ?? abk} sind Einfamilien- und Doppeleinfamilienhäuser mit höchstens ${z.wohneinheiten} Wohneinheiten je Baute die Regel (Art. 19 Abs. 3 PBR Lachen).`);
-  if (abk.startsWith('WG')) hinweise.push('In den Wohngewerbezonen gilt Art. 19 Abs. 3 sinngemäss (Art. 20 Abs. 2 PBR Lachen): die Zahl der Wohneinheiten je Baute ist mit der Gemeinde zu klären.');
+  if (z?.wohneinheiten && !z.wohneinheitenSinngemaess) hinweise.push(abk === 'W1'
+    ? 'In der Wohnzone 1 sind Einfamilien- und Doppeleinfamilienhäuser die Regel (Art. 19 Abs. 3 PBR Lachen): die Studie setzt Häuser mit höchstens 2 Wohnungen.'
+    : `In der ${zone.bezeichnung ?? abk} sind Einfamilien- und Doppeleinfamilienhäuser mit höchstens ${z.wohneinheiten} Wohneinheiten je Baute die Regel (Art. 19 Abs. 3 PBR Lachen): die Studie empfiehlt nur Häuser mit höchstens ${z.wohneinheiten} Wohnungen; Mehrfamilienhäuser stehen nur als Variante mit Gestaltungsplan oder Arealüberbauung da (Art. 14 und 28), Bewilligung offen.`);
+  if (abk.startsWith('WG')) hinweise.push(z?.wohneinheiten
+    ? `In den Wohngewerbezonen gilt Art. 19 Abs. 3 sinngemäss (Art. 20 Abs. 2 PBR Lachen): gelesen ist die ${abk} wie die W2, höchstens ${z.wohneinheiten} Wohneinheiten je Baute (Lesart, mit der Gemeinde klären).`
+    : `In den Wohngewerbezonen gilt Art. 19 Abs. 3 sinngemäss (Art. 20 Abs. 2 PBR Lachen): gelesen ist die ${abk} wie die W3, wo Reiheneinfamilienhäuser und Wohnblöcke die Regel sind; darum Mehrfamilienhäuser (Lesart, mit der Gemeinde klären).`);
   if (z?.waz) hinweise.push(`Wohnanteilziffer ${z.waz}: so viele Vollgeschossanteile sind mindestens dem Wohnen vorbehalten (Art. 10 PBR Lachen); gewerbliche Nutzung in lärmvorbelasteten Gebieten verkehrsseitig.`);
   if (z?.gaz) hinweise.push(`Gewerbeanteilziffer höchstens ${z.gaz} (Art. 10 und ${z.artikel} PBR Lachen).`);
   if (z) {
@@ -174,12 +182,53 @@ export function baurechtSz(zone: ZonenRegeln, gemeinde?: string | null): Baurech
     bonus: null,
     hauptseite: grundabstandGross ? 'vor der Hauptwohnseite (angenommen; Art. 7 Abs. 2 PBR: Ausrichtung bestimmt die Behörde)' : null,
     hinweise, offen,
+    wohneinheitenJeBaute: z?.wohneinheiten ? { wert: z.wohneinheiten, herkunft: z.wohneinheitenSinngemaess
+      ? { art: 'annahme', quelle: `${e!.titel}, Art. 20 Abs. 2 mit Art. 19 Abs. 3 sinngemäss (Lesart: ${abk} wie W${abk.slice(2)})`, url: e!.url }
+      : erlass('Art. 19 Abs. 3 («die Regel»)') } : null,
   };
 }
 
 /**
- * Was das Schwyzer Recht am fertigen Projekt prüft: Wohneinheiten je Baute (W2, und sinngemäss WG), Abstellplätze,
- * Erholungsfläche, Arealüberbauung und Gestaltungsplanpflicht. Rot, wo das Projekt die Regel nicht einhält.
+ * Zürcher Paragraphen in Sätzen der Studie: in Schwyz gilt eigenes Recht. Wo es dieselbe Regel kennt, steht seine
+ * Grundlage da (Gebäudeabstand § 63 Abs. 3 PBG SZ); sonst bleibt die Zürcher Stelle, ausdrücklich als «Annahme
+ * (Zürcher Praxis)», nie als Schwyzer Recht. Sätze, die schon Schwyz nennen, bleiben, wie sie sind.
+ */
+export function szText(t: string): string {
+  // Schon als Annahme gekennzeichnet: nur sagen, dass es Zürcher Recht ist.
+  if (/^Annahme/.test(t)) return t.replace(/(§§? ?\d+[a-z]?(?: Abs\. ?\d+)?) PBG(?! Schwyz| SZ| ZH)/g, '$1 PBG ZH');
+  return t
+    .replace('(§ 271 PBG)', '(§ 63 Abs. 3 PBG Schwyz: wie mit Grenze)')
+    .replace(/(§§? ?\d+[a-z]?(?:(?:,| und| bis) ?\d+[a-z]?)*(?: Abs\. ?\d+)?(?: lit\. [a-z])?) PBG(?! Schwyz| SZ)(?: ZH)?(?! \(Annahme)/g, '$1 PBG ZH (Annahme: Zürcher Praxis)')
+    .replace(/\bBBV I (§ ?\d+)(?! ZH)/g, 'BBV I $1 ZH (Annahme: Zürcher Praxis)');
+}
+
+const PBR_URL = 'https://oereblex.sz.ch/api/attachments/4196';
+const PBG_SZ_URL = 'https://www.lexfind.ch/tolv/259256/de';
+
+/** Die Quelle eines Befunds im Projekt, für Schwyz: Schwyzer Grundlage, wo gelesen; sonst Annahme (Zürcher Praxis). */
+export function szQuelle(q: Befund['quelle']): Befund['quelle'] {
+  const t = q.text;
+  if (/^§ 302 Abs\. 2 PBG ZH/.test(t)) return { art: 'Gesetz', text: 'Art. 38 Abs. 1 PBR Lachen: Wohn- und Arbeitsräume mit Fensterfläche mindestens 1/10 der anrechenbaren Innengrundfläche', url: PBR_URL };
+  if (/^§ 305 Abs\. 1 PBG ZH/.test(t)) return { art: 'Gesetz', text: 'Art. 38 Abs. 3 PBR Lachen: Treppenlauf in Mehrfamilienhäusern mindestens 1.20 m; Gänge 1.20 m und Haustür 1.00 m: Annahme (Zürcher Praxis, § 305 Abs. 1 PBG ZH)', url: PBR_URL };
+  if (/^§ 239[ab]/.test(t)) return { art: 'Gesetz', text: `§ 57 Abs. 3 PBG Schwyz: Mehrfamilienhäuser ab sechs Wohneinheiten anpassbar für Menschen mit Behinderungen; die Schwelle der Zugänglichkeit und des Lifts: Annahme (Zürcher Praxis, ${t.replace(/:.*$/, '')})`, url: PBG_SZ_URL };
+  if (/^BZO Kloten/.test(t)) return { art: 'Annahme', text: `Annahme (Zürcher Praxis): ${t}; in Lachen Abstellplätze für Velos nach Art. 34 Abs. 1 lit. a PBR` };
+  if (q.art === 'Gesetz' && /PBG ZH|BBV I|\bPBG\b(?! Schwyz)/.test(t)) return { ...q, art: 'Annahme', text: `Annahme (Zürcher Praxis): ${t}` };
+  if (/\bPBG\b(?! Schwyz| ZH)/.test(t)) return { ...q, text: szText(t) };
+  return q;
+}
+
+/** Das Projekt für Schwyz: Quellen und Sätze ohne Zürcher Paragraphen als Schwyzer Recht. */
+export function szProjektUmschreiben<P extends Pick<Bauprojekt, 'befunde' | 'annahmen' | 'offen'>>(p: P): P {
+  p.befunde = p.befunde.map(b => ({ ...b, regel: szText(b.regel), ist: szText(b.ist), soll: szText(b.soll), quelle: szQuelle(b.quelle) }));
+  p.annahmen = p.annahmen.map(a => ({ ...a, wert: szText(a.wert), herkunft: { ...a.herkunft, quelle: szText(a.herkunft.quelle) } }));
+  p.offen = p.offen.map(szText);
+  return p;
+}
+
+/**
+ * Was das Schwyzer Recht am fertigen Projekt prüft: Wohneinheiten je Baute (W2, und sinngemäss WG2), Abstellplätze,
+ * Erholungsfläche, Arealüberbauung und Gestaltungsplanpflicht. Rot, wo das Projekt die Regel nicht einhält. Die
+ * Wohneinheiten werden je Haus nach der Zone geprüft, in der es steht (`Baukoerper.zone`).
  */
 export function szProjektBefunde(recht: Baurecht, v: Variante, p: Bauprojekt): Befund[] {
   const e = szErlass(recht.gemeinde);
@@ -187,13 +236,22 @@ export function szProjektBefunde(recht: Baurecht, v: Variante, p: Bauprojekt): B
   if (!e || !z) return [];
   const pbr = (text: string): Befund['quelle'] => ({ art: 'Gesetz', text: `${e.titel}, ${text}`, url: e.url });
   const b: Befund[] = [];
+  const zoneVon = (i: number) => p.haeuser[i]?.koerper.zone ?? recht.kuerzel;
   const je = p.haeuser.map(h => new Set(h.grundrisse.flatMap(g => g.wohnungen.map(w => w.nr))).size);
-  const meiste = Math.max(0, ...je);
-  if (z.wohneinheiten) {
-    b.push({ regel: `In der Regel höchstens ${z.wohneinheiten} Wohneinheiten je Baute`, hart: true, ok: meiste <= z.wohneinheiten, ist: je.map((n, i) => `${p.haeuser[i].name}: ${n}`).join(', '),
-      soll: `≤ ${z.wohneinheiten} (Ein- und Doppeleinfamilienhäuser «die Regel»: Abweichung nur mit Begründung, Gestaltungsplan)`, quelle: pbr('Art. 19 Abs. 3 (W2)') });
-  } else if (recht.kuerzel.startsWith('WG')) {
-    b.push({ regel: 'Wohneinheiten je Baute', hart: false, ok: false, ist: je.join(', '), soll: 'Art. 19 Abs. 3 sinngemäss: mit der Gemeinde klären', quelle: pbr('Art. 20 Abs. 2') });
+  const kuerzel = [...new Set(p.haeuser.map((_, i) => zoneVon(i)))];
+  for (const k of kuerzel) {
+    const zk = e.zonen[k];
+    const idx = p.haeuser.map((_, i) => i).filter(i => zoneVon(i) === k);
+    const ist = idx.map(i => `${p.haeuser[i].name}: ${je[i]}`).join(', ');
+    if (zk?.wohneinheiten) {
+      const meiste = Math.max(0, ...idx.map(i => je[i]));
+      const art = k === 'W1' ? 'Ein- und Doppeleinfamilienhäuser' : `Ein- und Doppeleinfamilienhäuser mit höchstens ${zk.wohneinheiten} Wohneinheiten je Baute`;
+      b.push({ regel: `${k}: in der Regel höchstens ${zk.wohneinheiten} Wohneinheiten je Baute`, hart: !v.vorbehalt, ok: meiste <= zk.wohneinheiten, ist,
+        soll: v.vorbehalt ? `≤ ${zk.wohneinheiten} («${art}» die Regel); mehr nur mit Gestaltungsplan oder Arealüberbauung (Art. 14 und 28), Bewilligung offen` : `≤ ${zk.wohneinheiten} («${art}» die Regel)`,
+        quelle: pbr(zk.wohneinheitenSinngemaess ? `Art. 20 Abs. 2 mit Art. 19 Abs. 3 sinngemäss (${k} gelesen wie W${k.slice(2)}; Lesart)` : 'Art. 19 Abs. 3') });
+    } else if (zk?.wohneinheitenSinngemaess) {
+      b.push({ regel: `${k}: Wohneinheiten je Baute`, hart: false, ok: true, ist, soll: `Art. 19 Abs. 3 sinngemäss: ${k} gelesen wie W${k.slice(2)}, Reiheneinfamilienhäuser und Wohnblöcke die Regel (Lesart, mit der Gemeinde klären)`, quelle: pbr('Art. 20 Abs. 2') });
+    }
   }
   const n = p.wohnungen.length;
   const noetig = Math.ceil(n * 1.5);
@@ -201,6 +259,6 @@ export function szProjektBefunde(recht: Baurecht, v: Variante, p: Bauprojekt): B
   const land = v.ziffer.flaeche;
   b.push({ regel: 'Erholungsfläche 12 % der anrechenbaren Landfläche', hart: false, ok: true, ist: 'nicht gezeichnet', soll: `≥ ${Math.ceil(land * 0.12).toLocaleString('de-CH')} m², besonnt, abseits des Verkehrs`, quelle: pbr('Art. 39 Abs. 2') });
   if (v.grundstueckM2 > 3000) b.push({ regel: 'Arealüberbauung möglich', hart: false, ok: true, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²`, soll: "> 3'000 m² anrechenbare Landfläche", quelle: pbr('Art. 14 Abs. 1') });
-  if (v.grundstueckM2 > 4000) b.push({ regel: 'Gestaltungsplanpflicht für eine Arealüberbauung', hart: false, ok: false, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²`, soll: "über 4'000 m² nur mit Gestaltungsplan; Bonus nach Art. 28 (FNZ + 0.1, Abstände)", quelle: pbr('Art. 4 Abs. 2 und Art. 28') });
+  if (v.grundstueckM2 > 4000) b.push({ regel: 'Gestaltungsplanpflicht für eine Arealüberbauung', hart: false, ok: !v.vorbehalt, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²${v.vorbehalt ? '' : '; diese Variante braucht keine Arealüberbauung'}`, soll: "über 4'000 m² nur mit Gestaltungsplan; Bonus nach Art. 28 (FNZ + 0.1, Abstände)", quelle: pbr('Art. 4 Abs. 2 und Art. 28') });
   return b;
 }

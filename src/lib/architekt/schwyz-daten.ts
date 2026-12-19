@@ -14,7 +14,7 @@
  * Die Antworten werden in die Feldnamen des Zürcher Dienstes übersetzt, damit lage.ts sie unverändert rechnet.
  * Eigentümer nennt keine der Ebenen.
  */
-import { flaecheMass, gemeinsam, rahmen, enthaelt, type Flaeche } from '@/lib/architekt/geometrie';
+import { flaecheMass, gemeinsam, rahmen, enthaelt, vereint, type Flaeche } from '@/lib/architekt/geometrie';
 import { flaecheAus, lageBauen, parzelleAus, type LageRoh, type Roh } from '@/lib/architekt/lage';
 import { gelaendeHolen, LAGE_FRIST_MS, LAGE_UMKREIS, registerHolen, type LageOptionen, type LageZiel } from '@/lib/architekt/lage-daten';
 import { regelnAusSz } from '@/lib/architekt/schwyz';
@@ -112,18 +112,20 @@ export function uferschutz(zonen: Roh[], parzelle: Flaeche): Sperrflaeche[] {
 }
 
 /** Welcher Teil der Parzelle in welcher Zone liegt, nach Zonenplan Schwyz. Verkehr und Gewässer zählen mit, sind aber keine Bauzone. */
-export function zonenAnteileSz(parzelle: Flaeche, flaechen: Roh[], gemeinde: string | null): { regeln: ZonenRegeln; anteil: number }[] {
+export function zonenAnteileSz(parzelle: Flaeche, flaechen: Roh[], gemeinde: string | null): { regeln: ZonenRegeln; anteil: number; umriss: Flaeche }[] {
   const ganz = flaecheMass(parzelle);
   if (ganz <= 0) return [];
-  const je = new Map<string, { regeln: ZonenRegeln; anteil: number }>();
+  // Mit dem Teil der Parzelle in der Zone: daran schneidet die Studie das Baufeld jeder Zone (Art. 11 Abs. 2 PBR Lachen, § 67a PBG).
+  const je = new Map<string, { regeln: ZonenRegeln; anteil: number; umriss: Flaeche }>();
   for (const f of flaechen) {
     if (f.properties?.rechtsstatus && f.properties.rechtsstatus !== 'inKraft') continue;
-    const teil = flaecheMass(gemeinsam(parzelle, flaecheAus(f.geometry))) / ganz;
+    const stueck = gemeinsam(parzelle, flaecheAus(f.geometry));
+    const teil = flaecheMass(stueck) / ganz;
     if (!(teil > 0)) continue;
     const regeln = regelnAusSz(f.properties ?? {}, gemeinde);
     const name = regeln.bezeichnung ?? '';
     const da = je.get(name);
-    if (da) da.anteil += teil; else je.set(name, { regeln, anteil: teil });
+    if (da) { da.anteil += teil; da.umriss = vereint(da.umriss, stueck); } else je.set(name, { regeln, anteil: teil, umriss: stueck });
   }
   return [...je.values()].filter(z => z.anteil >= 0.005).sort((a, b) => b.anteil - a.anteil);
 }

@@ -14,6 +14,7 @@ import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { Varianten } from '@/components/architekt/Varianten';
 import { Bauprojekt, ProjektAnnahmen, ProjektOffen } from '@/components/architekt/Bauprojekt';
+import { OerebSzTafel } from '@/components/architekt/OerebSz';
 import { grundlageLaden, umkreisFuer, zielAus } from '@/lib/architekt/studie-daten';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
 import { drucken } from '@/lib/drucken';
@@ -131,7 +132,7 @@ export function Studie({ wert, onZurueck }: {
     setLange(false);
     const uhr = setTimeout(() => setLange(true), 5000);
     const name = (z: NonNullable<typeof zone>) => z.abkuerzung ?? z.bezeichnung ?? 'ohne Namen';
-    const zonen = g.zonen?.map(z => ({ name: name(z.regeln), anteil: z.anteil, gerechnet: z.regeln === zone }));
+    const zonen = g.zonen?.map(z => ({ name: name(z.regeln), anteil: z.anteil, gerechnet: z.regeln === zone, regeln: z.regeln, umriss: z.umriss }));
     const abbrechen = studieRechnen({ lage: lageFuer, zone, dazu, zonen }, e => { clearTimeout(uhr); setStand({ schluessel, ...e }); });
     return () => { clearTimeout(uhr); abbrechen(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- der Schlüssel fasst Ziel, Nachbarn und Stand der Daten zusammen
@@ -286,6 +287,8 @@ export function Studie({ wert, onZurueck }: {
                   {v.ort && v.ort.luecken.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{v.ort.luecken.join(' ')}</p>}
                 </div>
               )}
+              {/* Schwyz: der Auszug des Kantons über /api/oereb-sz (betroffene Themen, Fassung des Zonenplans). */}
+              {lage.kanton === 'SZ' && <div className={`${TAFEL} p-4`}><OerebSzTafel egrid={lage.parzelle.egrid ?? null} erlass={recht.erlass} /></div>}
               {lage.luecken.length > 0 && (
                 <div className="space-y-2 text-sm text-muted-foreground">
                   <p>{lage.luecken.join(' ')}</p>
@@ -303,10 +306,16 @@ export function Studie({ wert, onZurueck }: {
               {!v && <p className={`${TAFEL} p-4 text-sm text-muted-foreground`}>Nicht rechenbar: {grund(gewaehlt)}</p>}
               {v && (
                 <>
+                  {v.vorbehalt && <p className={`${TAFEL} border-destructive/50 p-4 text-sm text-destructive`} data-teil="vorbehalt">Keine Empfehlung. {v.vorbehalt}</p>}
                   {/* Offen nur drei Zeilen; wie gezählt wird, steht eingeklappt darunter (roter Faden, Paket 8). */}
                   <dl className={`divide-y ${TAFEL}`}>
                     <Zeile titel="Hauptnutzfläche" wert={m2(v.hnf)} />
                     <Zeile titel="Vollgeschosse" wert={`${v.vollgeschosse}${attikaText}${mitUnter ? ', dazu ein Untergeschoss' : ''}`} />
+                    {v.teile?.map(t => (
+                      <Zeile key={t.kuerzel} titel={`${t.zone || t.kuerzel}, ${m2(t.flaeche)}`}
+                        wert={t.grund ? 'nichts gesetzt' : `${t.haeuser} ${t.haeuser === 1 ? 'Haus' : 'Häuser'} · ${de(t.erreicht)} von ${de(t.zulaessig)} m²`}
+                        herkunft={`berechnet · ${t.zifferText}; eigenes Baufeld ${m2(t.baufeldM2)}, an der Zonengrenze 1.50 m (§ 67a Abs. 1 PBG Schwyz)`} />
+                    ))}
                     <Zeile titel={`${az ? 'Ausnützung' : 'Baumasse'} genutzt`}
                       wert={v.ziffer.zulaessig > 0 ? `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${az ? 'm²' : 'm³'}` : '–'}>
                       <Balken anteil={v.ziffer.zulaessig > 0 ? v.ziffer.erreicht / v.ziffer.zulaessig : 0} />

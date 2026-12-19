@@ -213,6 +213,8 @@ export interface Baurecht {
   hauptseite: string | null;
   /** Was der Erlass sonst sagt und die Studie nennen muss. */
   hinweise: string[];
+  /** Höchstens so viele Wohneinheiten je Baute «in der Regel» (Schwyz, Lachen W2: Art. 19 Abs. 3 PBR). Fehlt: keine Grenze. */
+  wohneinheitenJeBaute?: Mass | null;
   /** Was nicht eingelesen oder nicht gerechnet ist, je ein Satz. */
   offen: string[];
 }
@@ -295,6 +297,10 @@ export interface Baukoerper {
   hang?: { fall: number; unterschied: number; talGelaende: number | null } | null;
   /** Wie der Grundriss dem Ort folgt (projekt/ort.ts, `grundrissAmOrt`): durchgesteckt, über Eck, am Hang …. */
   grundriss?: 'durchgesteckt' | 'abgewandt' | 'ueberEck' | 'hang' | 'sonne';
+  /** Kürzel der Zone, in der das Haus steht, wo eine Parzelle je Zone gerechnet ist (Schwyz). */
+  zone?: string;
+  /** Höchstens so viele Wohnungen in diesem Haus (Lachen W2: Art. 19 Abs. 3 PBR); das Projekt plant dann eine Wohnung je Geschoss. */
+  wohnungenHoechstens?: number;
 }
 
 export interface Annahme { titel: string; wert: string; herkunft: Herkunft }
@@ -335,4 +341,11 @@ export interface Variante {
   /** Der Ort, aus dem gesetzt ist (projekt/ort.ts), und was er an der Setzung geändert hat. */
   ort?: Ort;
   setzung?: string[];
+  /**
+   * Gilt nur unter einem Vorbehalt, nie als Empfehlung: z. B. Mehrfamilienhäuser in der Lachner W2, die das Reglement
+   * nur mit Gestaltungsplan oder Arealüberbauung zulassen könnte (Art. 14, 19 Abs. 3 und 28 PBR). Bewilligung offen.
+   */
+  vorbehalt?: string;
+  /** Wo die Parzelle je Zone gerechnet ist (Schwyz): der Beitrag jeder Zone, mit eigener Ziffer und eigenem Baufeld. */
+  teile?: { zone: string; kuerzel: string; flaeche: number; zulaessig: number; erreicht: number; haeuser: number; baufeldM2: number; zifferText: string; satz: string; grund?: string }[];
 }
