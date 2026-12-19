@@ -12,6 +12,7 @@ import zuerich from '@/data/bauordnungen/zh/261.json';
 import winterthur from '@/data/bauordnungen/zh/230.json';
 import uster from '@/data/bauordnungen/zh/198.json';
 import staefa from '@/data/bauordnungen/zh/158.json';
+import horgen from '@/data/bauordnungen/zh/295.json';
 
 export interface Pruefstand {
   /** «roh»: nur angelegt; «eingelesen»: ein Leser; «gegengeprueft»: ein zweiter Leser hat jede Angabe gefunden. */
@@ -35,4 +36,4 @@ export interface Bauordnung extends Bzo {
   anmerkungen?: string[];
 }
 
-export const BAUORDNUNGEN: Bauordnung[] = [kloten, buelach, maur, zuerich, winterthur, uster, staefa] as unknown as Bauordnung[];
+export const BAUORDNUNGEN: Bauordnung[] = [kloten, buelach, maur, zuerich, winterthur, uster, staefa, horgen] as unknown as Bauordnung[];

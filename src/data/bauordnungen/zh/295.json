@@ -1,0 +1,325 @@
+{
+  "bfs": 295,
+  "kanton": "ZH",
+  "gemeinde": "Horgen",
+  "dokumentId": 1101,
+  "pbgFassung": "alt",
+  "status": {
+    "stufe": "eingelesen",
+    "angaben": 0,
+    "geltung": "Gemeindeteil Horgen (ohne Hirzel): Wohnzonen W 1.2 bis W 3.3, WG 1.6, WG 2.5, WG 4.8, Zentrumszonen Za, Zb, Zc; Kernzonen Ka, Kb und Quartiererhaltungszone nur als Grundsätze. Die Zonen von Hirzel (W1, W2A bis W2C, WG2, W3, K2A, K2B, K3A; Dokument 6547) stehen in einer eigenen Bauordnung und sind nicht eingelesen.",
+    "quelle": "ein Leser, 19. Dezember 2026, alle 27 Seiten; zweiter Leser fehlt"
+  },
+  "titel": "Bau- und Zonenordnung der Gemeinde Horgen vom 15. September 2011",
+  "stand": "5. Juni 2023 (Teilrevision vom 9. Dezember 2021, BDV Nr. KS-0340/23)",
+  "url": "https://oerebdocs.zh.ch/getDoc?docid=1101",
+  "gelesen": "2026-12-19",
+  "artikel": {
+    "grundmasse": "Ziff. 5.1 (S. 14), Ziff. 4.1 (S. 13)",
+    "areal": "Ziff. 9.1 (S. 21)",
+    "gewerbe": "Ziff. 5.5.3 (S. 15)"
+  },
+  "hinweise": [
+    "Horgen rechnet mit Baumassenziffer für Hauptgebäude und legt keine Vollgeschosse fest: die Aufteilung auf Dach-, Unter- und Vollgeschosse ist innerhalb Gebäude- und Firsthöhe frei (Ziff. 4.1 und 5.1.1).",
+    "In W 1.2 und W 1.6 ist eine Gebäudelänge von 30 m zulässig, wenn die Gesamthöhe 7.5 m nicht übersteigt (Ziff. 5.1.2).",
+    "WG 4.8: keine Gebäude- und Firsthöhe, Gesamthöhe 24.5 m, keine Längenbeschränkung; mindestens 15 % der Gesamtnutzfläche Gewerbe (Ziff. 5.1, 5.5.2).",
+    "WG 1.6 und WG 2.5: für dauernd gewerblich genutzte Gebäude(teile) Baumassenziffer +1/4 der Grundausnützung, Grenzabstand für Teile bis 4 m Höhe mindestens 4 m (Ziff. 5.5.3). In schwarz schraffierten Wohnzonen mässig störende Betriebe (Ziff. 5.5.2).",
+    "Zentrumszonen: Za ohne Baumassenziffer (begrenzt durch Gebäudehöhe 21.5 m und Firsthöhe 7 m); Erdgeschoss zur Strasse ohne Wohnungen (Ziff. 4.4.2); Za Oberdorf mindestens 20 % Gewerbe, Erdgeschoss ohne Wohnungen (Ziff. 4.4.3); Bauen an die Strassengrenze unter Bedingungen (Ziff. 4.5).",
+    "Arealüberbauung in allen Wohn- und Zentrumszonen ohne Sonderbauvorschriften; ab 3'000 m² in Wohnzonen mit Gebäudehöhe 7.5 m und in Zentrumszonen, sonst ab 6'000 m²; Zuschlag 1/10 der zonengemässen Ausnützung; Minergie, Pflichtparkplätze ganz unter Terrain (Ziff. 9.1). Für WG 4.8 (ohne Gebäudehöhe) gerechnet mit 6'000 m².",
+    "Kein Familienbonus. Freiflächen ab 6 Wohneinheiten 30 % (Wohnzonen) bzw. 20 % (WG) begrünt (Ziff. 10.6.1). Freilegen von Geschossen höchstens 1.5 m unter gewachsenem Terrain, auf höchstens dem halben Gebäudeumfang (Ziff. 10.4).",
+    "Parkplätze: 1 je Wohnung unter 80 m² Nettowohnfläche, 1.5 darüber, Besucher 1 je 6 Wohnungen; Kernzone Dorf 0.3 und 1 je 10 (Ziff. 10.5.1). Mehrwertabgabe 30 % des um CHF 100'000 gekürzten Mehrwerts, Freifläche 1'200 m² (Ziff. 10.10).",
+    "Industriezonen I6 und I7 mit Sonderbauvorschriften: Wohnen bis zur Hälfte des Bauvolumens mit Gestaltungsplan, Baumassenziffer je Wohnanteil 5.4 bis 4.5 (I6) bzw. 6.3 bis 5.25 (I7) (Ziff. 6.6, S. 17); nicht in «zonen», weil nur mit Gestaltungsplan."
+  ],
+  "zonen": {
+    "W 1.2": {
+      "az": null,
+      "bmz": 1.2,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 7.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "W 1.6": {
+      "az": null,
+      "bmz": 1.6,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 7.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "W 1.9": {
+      "az": null,
+      "bmz": 1.9,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 10.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 6000
+    },
+    "W 2.5": {
+      "az": null,
+      "bmz": 2.5,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 10.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 6000
+    },
+    "W 2.7": {
+      "az": null,
+      "bmz": 2.7,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 13.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 6000
+    },
+    "W 3.3": {
+      "az": null,
+      "bmz": 3.3,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 16.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 6000
+    },
+    "WG 1.6": {
+      "az": null,
+      "bmz": 1.6,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 7.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0.25,
+      "arealMin": 3000
+    },
+    "WG 2.5": {
+      "az": null,
+      "bmz": 2.5,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 10.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0.25,
+      "arealMin": 6000
+    },
+    "WG 4.8": {
+      "az": null,
+      "bmz": 4.8,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 24.5,
+      "firsthoehe": null,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 6000,
+      "hoeheArt": "Gesamthöhe"
+    },
+    "Za": {
+      "az": null,
+      "bmz": null,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 21.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "Zb": {
+      "az": null,
+      "bmz": 3.5,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 17.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "Zc": {
+      "az": null,
+      "bmz": 3.5,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 12,
+      "firsthoehe": 4,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    }
+  },
+  "huelle": {
+    "fassung": "alt",
+    "stand": "Bauordnung nach PBG in der Fassung vom 1. September 1991 (Ingress S. 5); Gebäudehöhe, Firsthöhe und Besondere Gebäude: noch nicht harmonisiert",
+    "gelesen": "2026-12-19",
+    "seiten": 27,
+    "fund": {
+      "grundmasse": "Ziff. 5.1 (S. 14), Ziff. 4.1 (S. 13)",
+      "abstand": "Ziff. 5.1 (S. 14), Ziff. 4.1 (S. 13)",
+      "mehrlaenge": "Ziff. 5.2.2 (S. 14)",
+      "laenge": "Ziff. 5.1 und 5.1.2 (S. 14)",
+      "hauptseite": "Ziff. 5.2.1 (S. 14)",
+      "strasse": "Ziff. 10.2.1 (S. 23)",
+      "unterirdisch": "Ziff. 10.2.1 (S. 23)"
+    },
+    "mehrlaenge": [
+      {
+        "ab": 15,
+        "anteil": 0.25,
+        "zuschlagHoechstens": 5
+      }
+    ],
+    "hauptseite": "vor der Hauptwohnseite; bei jedem Hauptgebäude mindestens vor einer Fassade; liegt er an der Strasse, ersetzt ihn der Strassenabstand",
+    "strasse": 6,
+    "weg": 3.5,
+    "unterirdisch": {
+      "strasse": 2.5
+    },
+    "hinweise": [
+      "Mehrlängenzuschlag ab 15 m Fassadenlänge 1/4 der Mehrlänge, höchstens 5 m (Ziff. 5.2.2); in W 1.2 bis W 3.3 zählen benachbarte Gebäude zusammen, wenn sie näher als die Summe der kleinen Grundabstände stehen. Die Ziffer steht im Kapitel Wohnzonen: für Za, Zb, Zc kein Zuschlag.",
+      "Strassenabstand ohne Baulinie: 6 m für Hauptgebäude, 2.5 m für Besondere und unterirdische Gebäude; zu Wegen 3.5 m (Ziff. 10.2.1). Besondere Gebäude allseitig 2.5 m Grenzabstand (Ziff. 10.1).",
+      "Verkehrsbaulinien zählen für die Gebäudehöhe nicht (Ziff. 10.3). Geschlossene Bauweise bis zur Gesamtlänge bei gleichzeitigem Bauen oder Anbau (Ziff. 4.2, 5.3).",
+      "Einen Abstand zur Nichtbauzone nennt die Bauordnung nicht."
+    ],
+    "zonen": {
+      "W 1.2": {
+        "klein": 4,
+        "gross": 8,
+        "laenge": 25
+      },
+      "W 1.6": {
+        "klein": 4,
+        "gross": 8,
+        "laenge": 25
+      },
+      "W 1.9": {
+        "klein": 4,
+        "gross": 10,
+        "laenge": 30
+      },
+      "W 2.5": {
+        "klein": 4,
+        "gross": 10,
+        "laenge": 30
+      },
+      "W 2.7": {
+        "klein": 5,
+        "gross": 12,
+        "laenge": 40
+      },
+      "W 3.3": {
+        "klein": 5,
+        "gross": 15,
+        "laenge": 50
+      },
+      "WG 1.6": {
+        "klein": 4,
+        "gross": 8,
+        "laenge": 30
+      },
+      "WG 2.5": {
+        "klein": 4,
+        "gross": 10,
+        "laenge": 40
+      },
+      "WG 4.8": {
+        "klein": 4,
+        "gross": 10
+      },
+      "Za": {
+        "klein": 3.5,
+        "mehrlaenge": []
+      },
+      "Zb": {
+        "klein": 5,
+        "laenge": 50,
+        "mehrlaenge": []
+      },
+      "Zc": {
+        "klein": 5,
+        "mehrlaenge": []
+      }
+    }
+  },
+  "kernzonen": {
+    "Ka": {
+      "name": "Kernzone Dorf",
+      "fund": "Ziff. 2.1 und 2.2 (S. 8 und 9)",
+      "grundsatz": "Schwarz bezeichnete Gebäude nur an bisheriger Stelle und im bisherigen Ausmass (Ziff. 2.1.1); übrige im Ausmass des Altbaus (Ziff. 2.1.3). Neubauten: Gebäudehöhe 13.5 m, Firsthöhe 7 m, Grundabstand 3.5 m, keine Längenbeschränkung (Ziff. 2.2.2); Fassadenbereiche des Kernzonenplans, geschlossene Bauweise bis zur Gesamtlänge (Ziff. 2.2.3); Näherbau an die Strasse möglich (Ziff. 2.2.4). Parkplätze 0.3 je Wohnung (Ziff. 10.5.1)."
+    },
+    "Kb": {
+      "name": "Kernzone Arn und Käpfnach",
+      "fund": "Ziff. 2.1 und 2.2 (S. 8 und 9)",
+      "grundsatz": "Wie Ka; Neubauten: Gebäudehöhe 7.5 m, Firsthöhe 7 m, Grundabstand 4 m, Gebäude-/Gesamtlänge 40 m (Ziff. 2.2.2)."
+    },
+    "Q": {
+      "name": "Quartiererhaltungszone (Cholenrain, Allmendgütlistrasse, Drusbergstrasse, Ennetbühlstrasse)",
+      "fund": "Ziff. 3 (S. 11 und 12)",
+      "grundsatz": "Bestehende Bauvolumen um-, aus- oder wiederaufbauen; Baumasse über gewachsenem Boden laut Stammbaubewilligung höchstens +1/5 (Ziff. 3.2); quartierspezifische Merkmale je Quartier (Ziff. 3.6)."
+    },
+    "alle": {
+      "fund": "Ziff. 2.3 bis 2.6 (S. 10)",
+      "grundsatz": "Umgebung erhalten, Abbruch nur bei gesichertem Ersatzbau oder ohne Beeinträchtigung des Ortsbilds, Wohnen und mässig störende Betriebe. Eine Ziffer gibt es nicht: die Studie rechnet hier nicht."
+    }
+  },
+  "anmerkungen": [
+    "19. Dezember 2026, Julian: «beginne mit Zürich für den Architekt». Der Zonenplan des Kantons nennt für jede Horgner Zone die Dokumente 1089 bis 1100, 2304, 5389, 5512, 9927 (Genehmigungen) und 1101 «Bauordnung Gemeinde Horgen (nachgeführt bis 05.06.2023)»; gelesen ist 1101.",
+    "Seitenzahlen sind die gedruckten; im PDF liegt Seite N auf Blatt N−1. Die Bauordnung zählt in Ziffern, nicht in Artikeln, darum prüft pruefen.py nur die Zahlen der Zonen.",
+    "PBG-Fassung «alt» aus dem Wortlaut (Gebäudehöhe, Firsthöhe, Besondere Gebäude, Ingress PBG Fassung 1991); beim Kanton (Stand der Harmonisierung) noch nachzusehen.",
+    "Zonenplan des Kantons gegengelesen: Baumassenziffer, Gebäudehöhe und Firsthöhe aller 12 Zonen stimmen mit Ziff. 4.1 und 5.1 überein; Kernzonen Ka 13.5/7 m, Kb 7.5/7 m ebenso.",
+    "In BAUORDNUNGEN eingetragen (Übersicht); bzo.ts nimmt nur «gegengeprueft», CALC und Studie rechnen erst nach dem zweiten Leser damit."
+  ]
+}
