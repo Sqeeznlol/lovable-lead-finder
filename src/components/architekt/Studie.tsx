@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronDown, ExternalLink, FileText, Loader2, Printer } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ExternalLink, FileText, Loader2 } from 'lucide-react';
 import { Abschnitt, KNOPF, Leer, Reiter, Seite } from '@/components/rahmen';
 import { Lageplan } from '@/components/architekt/Lageplan';
 import { Schnitt } from '@/components/architekt/Schnitt';
@@ -13,11 +13,11 @@ import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/stud
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { Varianten } from '@/components/architekt/Varianten';
+import { setzungKurz } from '@/lib/architekt/setzung-kurz';
 import { Bauprojekt, ProjektAnnahmen, ProjektOffen } from '@/components/architekt/Bauprojekt';
 import { OerebSzTafel } from '@/components/architekt/OerebSz';
 import { grundlageLaden, umkreisFuer, zielAus } from '@/lib/architekt/studie-daten';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
-import { drucken } from '@/lib/drucken';
 import { FENSTER } from '@/lib/fenster';
 import { BILD } from '@/lib/luftbild';
 import { m2, type Art } from '@/lib/machbarkeit';
@@ -103,6 +103,14 @@ export function Studie({ wert, onZurueck }: {
   const dazu = useMemo(() => (dazuWert ?? '').split(',').map(x => x.trim()).filter(Boolean), [dazuWert]);
   const [wahl, setWahl] = useState<Variante['art'] | null>(null);
   const [, setBericht] = useUrlWert('bericht');
+  // Auch der Druckbefehl des Browsers führt zum Aui-Bericht: die Bildschirmseite ist kein Dokument.
+  useEffect(() => {
+    const taste = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); setBericht(wert); }
+    };
+    window.addEventListener('keydown', taste);
+    return () => window.removeEventListener('keydown', taste);
+  }, [wert, setBericht]);
 
   const grundlage = useQuery({
     queryKey: ['studie-grundlage', wert],
@@ -160,7 +168,7 @@ export function Studie({ wert, onZurueck }: {
   );
   const nochmals = () => { void grundlage.refetch(); };
   const rahmen = (ueber: ReactNode, titel: string, unter: ReactNode, inhalt: ReactNode) => (
-    <div ref={blatt} className="bericht-druck space-y-3">
+    <div ref={blatt} className="bericht-druck studie-druck space-y-3">
       {zurueck}
       <Seite bild={BILD.calc} ueber={ueber} titel={titel} unter={unter}>{inhalt}</Seite>
     </div>
@@ -255,7 +263,7 @@ export function Studie({ wert, onZurueck }: {
   const umschalten = (nr: string, an: boolean) => setDazuWert((an ? [...dazu.filter(x => x !== nr), nr] : dazu.filter(x => x !== nr)).join(','));
 
   return (
-    <div ref={blatt} className="bericht-druck space-y-3">
+    <div ref={blatt} className="bericht-druck studie-druck space-y-3">
       {zurueck}
       <Seite bild={BILD.calc} ueber={ort(nummern)} titel={titel} unter={unter}
         // Drei Kennzahlen, die für jede Variante gleich sind (roter Faden, Paket 8). Geschossfläche und genutzte Ziffer
@@ -267,9 +275,9 @@ export function Studie({ wert, onZurueck }: {
             : { titel: `Zulässige ${az ? 'Ausnützungsziffer' : 'Baumassenziffer'}`, wert: recht.ziffer ? (az ? `${de(recht.ziffer.wert * 100)} %` : `${de(recht.ziffer.wert, 2)} m³/m²`) : '–' },
         ]}
         aktionen={<div className="flex flex-wrap gap-2 print:hidden">
-          {/* Der Aui-Bericht: Studie und CALC im Aui-Stil (docs/aui-marke.md). */}
-          <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> Aui-Bericht</button>
-          <button type="button" className={KNOPF} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Als PDF</button>
+          {/* Ein Knopf: das PDF ist der Aui-Bericht dieser Parzelle (docs/aui-marke.md), nie der Ausdruck dieser Seite
+              (19. Dezember, Julian zum gedruckten Auitekt aus Lachen: «richtig Horror, 0 Struktur»). */}
+          <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> PDF</button>
         </div>}>
         {rechnet && laeuft}
 
@@ -289,9 +297,24 @@ export function Studie({ wert, onZurueck }: {
                 // Der Ort in Sätzen: was der Plan mit Pfeilen zeigt, und was er an der Setzung entschieden hat.
                 <div className={`${TAFEL} p-4`} data-teil="ort-tafel">
                   <p className={ETIKETT}>Ort</p>
-                  <ul className="mt-2 space-y-1.5 text-sm">
-                    {v.setzung.map((x, i) => <li key={i}>{x}</li>)}
-                  </ul>
+                  {(() => {
+                    const k = setzungKurz(v.setzung);
+                    return (
+                      <ul className="mt-2 space-y-2 text-sm">
+                        {k.allgemein.map((x, i) => <li key={`a${i}`}>{x}</li>)}
+                        {k.gruppen.map((g, i) => (
+                          <li key={`g${i}`}>
+                            <span className="font-medium">{g.haeuser}:</span> {g.text}
+                            {g.zahlen.length > 0 && (
+                              <span className="mt-1 grid grid-cols-[auto_1fr] gap-x-4 text-xs tabular-nums text-muted-foreground">
+                                {g.zahlen.map(z => <span key={z.haus} className="contents"><span>{z.haus}</span><span>{z.werte.join(' · ')}</span></span>)}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    );
+                  })()}
                   {v.ort && v.ort.luecken.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{v.ort.luecken.join(' ')}</p>}
                 </div>
               )}
@@ -346,7 +369,7 @@ export function Studie({ wert, onZurueck }: {
                         herkunft={`berechnet · Grundfläche ${v.koerper.length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
                       <Zeile titel="Geschossfläche über Boden nach SIA 416" wert={m2(v.gf)} herkunft={`berechnet · Vollgeschosse${mitAttika ? ' und Attika' : ''} mit Aussenwand`} />
                       <Zeile titel="Fläche innerhalb der Aussenwand" wert={m2(v.innen)}
-                        herkunft={`berechnet · alle bewohnten Geschosse ohne Aussenwand${az && v.innenFrei >= 0.5 ? `; davon ${m2(v.innenFrei)} frei von der Ausnützung im Attika- und Untergeschoss (§ 255 PBG)` : ''}`} />
+                        herkunft={`berechnet · alle bewohnten Geschosse ohne Aussenwand${az && lage.kanton === 'ZH' && v.innenFrei >= 0.5 ? `; davon ${m2(v.innenFrei)} frei von der Ausnützung im Attika- und Untergeschoss (§ 255 PBG)` : ''}`} />
                       <Zeile titel="Gebäudevolumen über Boden" wert={`${de(v.volumen)} m³`}
                         herkunft={`berechnet · Geschossfläche mal Geschosshöhe${annahme('Geschosshöhe') ? ` (Annahme: ${annahme('Geschosshöhe')!.wert})` : ''}`} />
                     </dl>

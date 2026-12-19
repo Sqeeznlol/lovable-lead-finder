@@ -280,6 +280,16 @@ input, textarea, select {
     background: white;
   }
   @page { margin: 1.5cm; }
+  /* Der Auitekt, falls ihn doch jemand mit dem Browser druckt (das PDF ist der Aui-Bericht): A4 quer ohne Kopf und
+     Fuss des Browsers (Rand 0, der Abstand kommt vom Blatt), keine Tafel über einen Umbruch, Überschrift bei ihrem
+     Inhalt, Knöpfe und Nachweise nicht (Lachen, 19. Dezember: 28 Seiten, halb leer, Lageplan ohne Bild). */
+  @page studie { size: A4 landscape; margin: 0; }
+  .studie-druck { page: studie; padding: 12mm 14mm !important; font-size: 10pt; }
+  .studie-druck h1, .studie-druck h2, .studie-druck h3 { break-after: avoid; }
+  .studie-druck [data-teil], .studie-druck svg, .studie-druck figure, .studie-druck table, .studie-druck li { break-inside: avoid; }
+  .studie-druck details:not([open]) { display: none; }
+  .studie-druck svg { max-width: 100%; height: auto; }
+  .studie-druck [class*="sticky"] { position: static !important; }
   /* Mit "Hintergrundgrafiken drucken" kam sonst das Grau der Seite unter
      der Merkliste mit (gemessen am PDF vom 3. November). */
   html, body { background: white !important; }

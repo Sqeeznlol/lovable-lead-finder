@@ -30,7 +30,13 @@ export function OerebSzInhalt({ auszug, erlass }: { auszug: OerebSz; erlass: { t
           {stimmt === false && <span className="text-destructive">Die eingelesene Bauordnung ({erlass!.stand}) ist nicht die, die der Auszug nennt: neu einlesen.</span>}
         </p>
       )}
-      {auszug.nichtBetroffen.length > 0 && <p className="text-xs text-muted-foreground">Nicht betroffen: {auszug.nichtBetroffen.join(', ')}.</p>}
+      {/* Eingeklappt: elf nicht betroffene Themen sind Nachweis, nicht Befund (Lachen, 19. Dezember). Im Druck fehlen sie. */}
+      {auszug.nichtBetroffen.length > 0 && (
+        <details className="text-xs text-muted-foreground print:hidden">
+          <summary className="min-h-[44px] cursor-pointer py-3">Nicht betroffen: {auszug.nichtBetroffen.length} Themen</summary>
+          <p>{auszug.nichtBetroffen.join(', ')}.</p>
+        </details>
+      )}
       {auszug.ohneDaten.length > 0 && <p className="text-xs text-muted-foreground">Ohne Daten im Kataster: {auszug.ohneDaten.join(', ')}.</p>}
     </div>
   );

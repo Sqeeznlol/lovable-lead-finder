@@ -110,7 +110,7 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     const mixText = p.mix.map(x => `${x.anzahl} × ${de(x.zimmer, 1)}`).join(', ');
     if (aus.some(a => a.mixText === mixText && Math.abs(a.hnf - p.flaechen.HNF) <= 0.02 * a.hnf)) continue;
     const andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== s.wand).map(a => rechne(s, a)).filter((f): f is Fassade => !!f);
-    const sonne = v.ort ? p.haeuser.reduce((t, h) => t + sonnenAnteil(h.vorn, v.ort!), 0) / p.haeuser.length : null;
+    const sonne = v.ort ? sonneAmWohnen(p, v.ort) : null;
     const zimmerStrasse = p.haeuser.reduce((t, h) => {
       const { winkel } = achsen(h.koerper);
       return t + h.grundrisse.flatMap(g => g.wohnungen).flatMap(w => w.raeume).filter(r => r.art === 'zimmer' && r.fassaden.some(sd => zurStrasse(winkel(sd), v.ort))).length;
@@ -143,4 +143,22 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   const tausch = mehr ? ` «${mehr.name}» brächte ${de(mehr.hnf - e.hnf)} m² Hauptnutzfläche mehr${mehr.zimmerStrasse > e.zimmerStrasse ? `, dafür ${mehr.zimmerStrasse - e.zimmerStrasse} Zimmer mehr an der Strasse` : ''}${mehr.rot.length > e.rot.length ? ` und ${mehr.rot.length - e.rot.length} verletzte Regeln mehr` : ''}; den Wert der Fläche rechnet CALC.` : '';
   const grund = `«${e.name}» empfohlen: ${e.rot.length ? `${e.rot.length} verletzte ${e.rot.length === 1 ? 'Regel' : 'Regeln'}` : 'keine verletzte Regel'}, ${e.zimmerStrasse ? `${e.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse'}, ${de(e.hnf)} m² Hauptnutzfläche (Regel: erst wenige Verstösse, dann ruhige Zimmer, dann Fläche).${tausch}`;
   return { szenarien: aus, empfohlen: e.id, grund, nichtErreicht };
+}
+
+/**
+ * Sonne am Wohnen: je Wohnung die beste Fassade des Wohnraums (Sonnenstunden am 20. März), gemittelt über alle
+ * Wohnungen. Vorher zählte die Seite `vorn` des Hauses: bei Grundrissen über Eck liegt das Wohnen an der Stirnseite,
+ * `vorn` schaut nach Norden, und die Variante stand mit «Sonne 1 %» da, während die Ort-Tafel 55 bis 91 % nannte
+ * (Lachen, Parzelle 151, 19. Dezember).
+ */
+export function sonneAmWohnen(p: Pick<Bauprojekt, 'haeuser'>, ort: NonNullable<Variante['ort']>): number | null {
+  const werte: number[] = [];
+  for (const h of p.haeuser) {
+    const { winkel } = achsen(h.koerper);
+    for (const w of h.grundrisse.flatMap(g => g.wohnungen)) {
+      const seiten = w.raeume.filter(r => r.art === 'wohnen').flatMap(r => r.fassaden);
+      if (seiten.length) werte.push(Math.max(...seiten.map(sd => sonnenAnteil(winkel(sd), ort))));
+    }
+  }
+  return werte.length ? werte.reduce((a, b) => a + b, 0) / werte.length : null;
 }
