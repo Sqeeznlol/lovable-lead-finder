@@ -35,6 +35,8 @@ const Zentrale = nachladen(() => import('@/components/Zentrale'), 'Zentrale');
 const Admin = nachladen(() => import('@/components/Admin'), 'Admin');
 // Die Studie (Volumenstudie) rechnet mit Flächen und bringt dafür eine eigene Bibliothek mit: erst, wenn jemand sie öffnet.
 const Studie = nachladen(() => import('@/components/architekt/Studie'), 'Studie');
+// Der Aui-Bericht (?bericht=): Studie und CALC als Entwicklungsdossier, gerechnet wie die Studie, erst auf Aufruf.
+const Bericht = nachladen(() => import('@/components/bericht/Bericht'), 'Bericht');
 const AuitektStart = nachladen(() => import('@/components/architekt/AuitektStart'), 'AuitektStart');
 import { Parzellensuche } from '@/components/Parzellensuche';
 import { useCanton } from '@/hooks/use-canton';
@@ -147,8 +149,13 @@ export default function Index() {
   // Die Studie zu einer Parzelle (?studie=EGRID oder E,N) steht allein, an der Stelle des Reiters: wie eine offene
   // Kalkulation, und «Zurück» schliesst sie samt den dazugenommenen Nachbarn (?dazu=).
   const { studie, schliessen: studieSchliessen } = useStudieInAdresse();
+  // Der Bericht steht wie die Studie allein; «Zurück» schliesst ihn mit einem Schritt im Verlauf.
+  const [bericht] = useUrlWert('bericht');
+  const berichtSchliessen = useSchliessen('bericht');
+  // Über einer offenen Studie steht der Bericht (aus ihr geöffnet): «Zurück» führt in die Studie.
+  const offen = bericht ?? studie;
   // Sie beginnt oben: wer weit unten in einer Kalkulation «Studie» tippt, stünde sonst mitten in der Studie.
-  useEffect(() => { if (studie) window.scrollTo({ top: 0 }); }, [studie]);
+  useEffect(() => { if (offen) window.scrollTo({ top: 0 }); }, [offen]);
   const [mehrAuf, setMehrAuf] = useState(false);
   const { current: kantonJetzt } = useCanton();
   const [wisch, setWisch] = useState<{ x: number; y: number } | null>(null);
@@ -180,7 +187,7 @@ export default function Index() {
   // stört es das Scrollen. Auf der Karte nicht: dort wischt man die Karte.
   const wischEnde = (e: React.TouchEvent) => {
     // In der Studie auch nicht: wer über den Lageplan wischt, will nicht den Reiter wechseln und sie damit schliessen.
-    if (!wisch || active === 'karte' || studie) return;
+    if (!wisch || active === 'karte' || offen) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - wisch.x, dy = t.clientY - wisch.y;
     setWisch(null);
@@ -191,7 +198,7 @@ export default function Index() {
     if (j >= 0 && j < WISCH_REITER.length) geheHaupt(WISCH_REITER[j].id);
   };
   // Die Karten füllen den Bildschirm: ohne Kopfzeile und Ränder.
-  const karteAktiv = !studie && (active === 'karte' || active === 'karte3d');
+  const karteAktiv = !offen && (active === 'karte' || active === 'karte3d');
   // Der gewählte Punkt steht nie halb am Rand der Leiste (22. November,
   // Julian: «abgehackt»): ist die Leiste niedriger als ihr Inhalt, rollt
   // sie ihn ganz ins Bild. Nur die Leiste rollt, nicht die Seite.
@@ -257,7 +264,7 @@ export default function Index() {
               <span className="grid h-9 w-9 place-items-center rounded-[3px] bg-foreground text-background lg:hidden">
                 <Building2 className="h-5 w-5" />
               </span>
-              <span className="min-w-0 shrink truncate text-lg font-semibold lg:hidden">{studie ? 'Auitekt' : titel}</span>
+              <span className="min-w-0 shrink truncate text-lg font-semibold lg:hidden">{bericht ? 'Aui-Bericht' : studie ? 'Auitekt' : titel}</span>
               <div className="relative hidden h-11 w-[380px] lg:block">
                 <div className="absolute inset-x-0 top-0 z-40"><Parzellensuche kanton={kantonJetzt} /></div>
               </div>
@@ -290,7 +297,7 @@ export default function Index() {
         )}
 
         <div className={karteAktiv ? 'flex-1' : `w-full flex-1 overflow-x-clip px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 lg:px-10 lg:pb-12 lg:pt-4 animate-fade-in`} key={active}>
-          {studie && (
+          {studie && !bericht && (
             <Auffang key={studie} bereich="Auitekt">
               <Suspense fallback={<div className="space-y-4"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-64 w-full" /></div>}>
                 <Studie wert={studie} onZurueck={studieSchliessen} />
@@ -299,8 +306,15 @@ export default function Index() {
           )}
           {/* Unter der Studie bleibt nur CALC bestehen, unsichtbar: dort stehen Eingaben von Hand, die sonst beim
               Zurückkommen weg wären. Jeder andere Reiter wird abgebaut (die 3D-Karte zeichnete sonst weiter). */}
-          {(!studie || active === 'calc') && (
-          <div className={studie ? 'hidden' : 'contents'}>
+          {bericht && (
+            <Auffang key={`bericht-${bericht}`} bereich="Aui-Bericht">
+              <Suspense fallback={<div className="space-y-4"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-64 w-full" /></div>}>
+                <Bericht wert={bericht} onZurueck={berichtSchliessen} />
+              </Suspense>
+            </Auffang>
+          )}
+          {(!offen || active === 'calc') && (
+          <div className={offen ? 'hidden' : 'contents'}>
           {/* Ein Hauptreiter mit mehreren Bereichen zeigt sie oben (die Karten füllen den Schirm und haben ihr «Zurück»). */}
           {!karteAktiv && haupt.eintraege.length > 1 && <Unterreiter eintraege={haupt.eintraege.map(mitSymbol)} aktiv={active} gehe={gehe} />}
           <Auffang key={active} bereich={titel}>

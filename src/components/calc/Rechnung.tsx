@@ -29,7 +29,7 @@ import { chf } from '@/lib/machbarkeit';
 import { bzoArealMin, bzoFuer, bzoZone } from '@/lib/bzo';
 import { grundlageLaden } from '@/lib/machbarkeit-daten';
 import { wohnungText, type Wert } from '@/lib/preise';
-import { useUrlWert } from '@/hooks/use-url-wert';
+import { useUrlSetzen, useUrlWert } from '@/hooks/use-url-wert';
 import { studieWert } from '@/components/architekt/adresse';
 
 /**
@@ -140,6 +140,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [, setStudie] = useUrlWert('studie');
+  const urlSetzen = useUrlSetzen();
   const setze = (teil: Partial<CalcAnnahmen>) => setAnnahmen(a => ({ ...a, ...teil }));
   const vonHand = (teil: Partial<VonHand>) => setHand(h => ({ ...h, ...teil }));
   // Gelesen wird im Browser (gutachten-pdf.ts): die Datei nennt Eigentümer und geht an keinen Server.
@@ -443,7 +444,13 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
       {basis.luecken.length > 0 && <p className="text-sm text-destructive">{basis.luecken.join(' ')}</p>}
       <ProjektAusschreibung projekt={basis.projekt} parzelleId={basis.parzelleId} egrid={basis.egrid} kanton={basis.kanton} gemeinde={basis.gemeinde} wo="Die Kalkulation" />
       {/* Die Studie zeichnet, was hier gerechnet wird: Lageplan, Baufeld, Häuser. Vorerst nur, wo der Kanton Zürich die Lage liefert. */}
-      {studieZiel && <div className="print:hidden"><button type="button" className={KNOPF} onClick={() => setStudie(studieZiel)}>Auitekt</button></div>}
+      {studieZiel && (
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <button type="button" className={KNOPF} onClick={() => setStudie(studieZiel)}>Auitekt</button>
+          {/* Mit gespeicherter Kalkulation rechnet der Bericht mit ihren Eingaben, sonst mit den Vorgaben von CALC. */}
+          <button type="button" className={KNOPF} onClick={() => urlSetzen({ bericht: studieZiel, kalkulation: entwurf?.id ?? null })}>Aui-Bericht</button>
+        </div>
+      )}
       {zonenplanAus && (
         <button type="button" className={KNOPF} disabled={objekt.isFetching} onClick={() => void objekt.refetch()}>
           {objekt.isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : null} Zonenplan noch einmal fragen

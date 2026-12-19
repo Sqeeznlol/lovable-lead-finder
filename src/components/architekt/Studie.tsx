@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, ChevronDown, ExternalLink, Loader2, Printer } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ExternalLink, FileText, Loader2, Printer } from 'lucide-react';
 import { Abschnitt, KNOPF, Leer, Reiter, Seite } from '@/components/rahmen';
 import { Lageplan } from '@/components/architekt/Lageplan';
 import { Schnitt } from '@/components/architekt/Schnitt';
@@ -102,6 +102,7 @@ export function Studie({ wert, onZurueck }: {
   const [dazuWert, setDazuWert] = useUrlWert('dazu', '');
   const dazu = useMemo(() => (dazuWert ?? '').split(',').map(x => x.trim()).filter(Boolean), [dazuWert]);
   const [wahl, setWahl] = useState<Variante['art'] | null>(null);
+  const [, setBericht] = useUrlWert('bericht');
 
   const grundlage = useQuery({
     queryKey: ['studie-grundlage', wert],
@@ -265,7 +266,11 @@ export function Studie({ wert, onZurueck }: {
           fnz ? { titel: 'Flächennutzungsziffer', wert: recht.ziffer ? recht.ziffer.wert.toFixed(2) : '–' }
             : { titel: `Zulässige ${az ? 'Ausnützungsziffer' : 'Baumassenziffer'}`, wert: recht.ziffer ? (az ? `${de(recht.ziffer.wert * 100)} %` : `${de(recht.ziffer.wert, 2)} m³/m²`) : '–' },
         ]}
-        aktionen={<button type="button" className={`${KNOPF} print:hidden`} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Als PDF</button>}>
+        aktionen={<div className="flex flex-wrap gap-2 print:hidden">
+          {/* Der Aui-Bericht: Studie und CALC als Entwicklungsdossier (docs/aui-bericht.md). */}
+          <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> Aui-Bericht</button>
+          <button type="button" className={KNOPF} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Als PDF</button>
+        </div>}>
         {rechnet && laeuft}
 
         {/* Während neu gerechnet wird, bleibt die bisherige Studie stehen, damit die Kästchen der Nachbarn nicht

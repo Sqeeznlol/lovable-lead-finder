@@ -1,0 +1,126 @@
+/**
+ * Der Aui-Bericht an den Prüffällen: er übernimmt CALC unverändert, jede neue Zahl ist gekennzeichnet,
+ * und gedruckt stehen weder der Name aus Aurora noch ein Angebot da.
+ */
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { auftragRechnen } from '@/components/architekt/plan';
+import { bewerten } from '@/lib/calc';
+import { fall } from '@/lib/architekt/__tests__/faelle';
+import { berichtModell, kernsatz, nachweisJeGeschoss, SEITEN, type Bericht } from '@/lib/bericht';
+import { eingabeAusStudie } from '@/lib/bericht/eingabe';
+import { geschossFaktor, preisliste } from '@/lib/bericht/preisliste';
+import { bkp } from '@/lib/bericht/bkp';
+import { bauzeit, bauWochen } from '@/lib/bericht/bauzeit';
+
+const cache = new Map<string, Bericht>();
+function bericht(name: 'lindengarten' | 'neubrunnen'): Bericht {
+  if (cache.has(name)) return cache.get(name)!;
+  const f = fall(name);
+  const r = auftragRechnen({ lage: f.lage, zone: f.zone, dazu: [] });
+  if (!r.studie) throw new Error(r.fehler ?? 'keine Studie');
+  const { eingabe, luecken } = eingabeAusStudie({ studie: r.studie, variante: null, zone: f.zone, reihen: null });
+  const b = berichtModell({ studie: r.studie, projekte: r.projekte, szenarien: r.szenarien, eingabe, luecken, kalkulation: null, datum: new Date('2026-12-19') });
+  cache.set(name, b);
+  return b;
+}
+
+describe('Aui-Bericht', () => {
+  it('hat zwanzig Seiten in der Folge des Plans', () => {
+    expect(SEITEN).toHaveLength(20);
+    expect(SEITEN[0]).toBe('Titel');
+    expect(SEITEN[1]).toBe('Kernaussage');
+    expect(SEITEN[19]).toBe('Quellen');
+  });
+
+  for (const name of ['lindengarten', 'neubrunnen'] as const) {
+    describe(name, () => {
+      it('übernimmt die Bewertung aus CALC unverändert', () => {
+        const b = bericht(name);
+        expect(b.bewertung).toEqual(bewerten(b.eingabe));
+        expect(b.bewertung.neubau).not.toBeNull();
+      });
+
+      it('Preisliste ergibt genau den Erlös aus CALC', () => {
+        const b = bericht(name);
+        expect(b.preise.length).toBeGreaterThan(0);
+        expect(b.preise.reduce((s, z) => s + z.preis, 0)).toBe(Math.round(b.bewertung.neubau!.erloes));
+      });
+
+      it('Grobkosten nach BKP ergeben genau die Baukosten aus CALC', () => {
+        const b = bericht(name);
+        const summe = b.kosten.reduce((s, z) => s + z.betrag, 0);
+        expect(Math.abs(summe - b.bewertung.neubau!.baukosten)).toBeLessThan(1e-6);
+      });
+
+      it('die Mitte der Sensitivität ist der Wert aus CALC', () => {
+        const b = bericht(name);
+        expect(b.sensitivitaet!.feld[1][1]).toBe(b.bewertung.wert);
+        expect(b.sensitivitaet!.baukosten[1]).toBe(b.bewertung.wert);
+        // Mehr Preis bringt mehr, höhere Baukosten weniger.
+        expect(b.sensitivitaet!.feld[1][2]!).toBeGreaterThanOrEqual(b.sensitivitaet!.feld[1][0]!);
+        expect(b.sensitivitaet!.baukosten[2]!).toBeLessThanOrEqual(b.sensitivitaet!.baukosten[0]!);
+      });
+
+      it('jede Kennzahl der Kernaussage hat eine Herkunft', () => {
+        const b = bericht(name);
+        expect(b.kennzahlen.map(k => k.titel)).toEqual(['Wohnungen', 'Hauptnutzfläche', 'Kaufpreisempfehlung', 'Landwert je m²']);
+        for (const k of b.kennzahlen) {
+          expect(['amtlich', 'berechnet', 'annahme']).toContain(k.herkunft.art);
+          expect(k.herkunft.quelle.length).toBeGreaterThan(5);
+        }
+      });
+
+      it('der Nachweis je Geschoss summiert die erreichte Ziffer', () => {
+        const b = bericht(name);
+        const v = b.variante!;
+        if (v.ziffer.art === 'AZ') expect(Math.abs(b.nachweis.reduce((s, z) => s + z.anrechenbar, 0) - v.ziffer.erreicht)).toBeLessThan(1);
+        expect(nachweisJeGeschoss(v).length).toBe(v.koerper.reduce((s, k) => s + k.geschosse.length, 0));
+      });
+
+      it('nennt Tim als den, der den Preis festlegt, und kein Angebot', () => {
+        const b = bericht(name);
+        expect(b.kernsatz).toMatch(/Tim legt ihn fest/);
+        expect(JSON.stringify([b.kernsatz, b.freigabe, b.annahmen, b.kennzahlen])).not.toMatch(/Aui-Bericht|Angebot(?!\.)/);
+      });
+    });
+  }
+
+  it('Geschossfaktor: Parterre günstiger, Attika am teuersten', () => {
+    expect(geschossFaktor('Erdgeschoss')).toBeCloseTo(0.97);
+    expect(geschossFaktor('2. Obergeschoss')).toBeCloseTo(1.02);
+    expect(geschossFaktor('Attika')).toBeCloseTo(1.1);
+    const w = (geschoss: string) => ({ nr: geschoss, haus: 'A', geschoss, zimmer: 3.5, raeume: [], hnf: 80, nnf: 8, vf: 5, balkon: 10, ausrichtung: [], fluchtweg: 10 });
+    const p = preisliste([w('Erdgeschoss'), w('1. Obergeschoss'), w('Attika')], 3_000_001);
+    expect(p.reduce((s, z) => s + z.preis, 0)).toBe(3_000_001);
+    expect(p[2].preis).toBeGreaterThan(p[1].preis);
+    expect(p[1].preis).toBeGreaterThan(p[0].preis);
+  });
+
+  it('BKP ohne Zuschläge bei Baukosten von Hand', () => {
+    const z = bkp({ baukosten: 5_500_000, hnf: 724, kosten: { grund: 7597, hang: 0, zuerich: 0, klein: 0, jeM2: 7597, vonHand: true } }, false);
+    expect(z.every(x => x.bkp !== 'Z')).toBe(true);
+    expect(z.reduce((s, x) => s + x.betrag, 0)).toBe(5_500_000);
+  });
+
+  it('Bauzeit: ein Haus 52 Wochen, ab 48 Wohnungen 28 Monate, dazwischen wachsend', () => {
+    expect(bauWochen(6)).toBe(52);
+    expect(bauWochen(60)).toBe(Math.round(28 * 4.33));
+    expect(bauWochen(30)).toBeGreaterThan(52);
+    const p = bauzeit({ wohnungen: 6, geschosse: 4, untergeschoss: true, sondernutzung: false });
+    expect(p.bauWochen).toBe(52);
+    expect(p.balken.some(b => b.name === 'Gebäude dicht')).toBe(true);
+  });
+
+  it('Kernsatz ohne Variante', () => {
+    expect(kernsatz({ variante: null, projekt: null, bewertung: bericht('lindengarten').bewertung })).toMatch(/kein Haus/);
+  });
+
+  it('kein Feld für Eigentümer in den Typen des Berichts', () => {
+    for (const datei of ['index.ts', 'eingabe.ts', 'preisliste.ts', 'bkp.ts', 'bauzeit.ts', 'sensitivitaet.ts']) {
+      const text = readFileSync(join(__dirname, '..', datei), 'utf8');
+      expect(text, datei).not.toMatch(/eigentuemer|owner/i);
+    }
+  });
+});

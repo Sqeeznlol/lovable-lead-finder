@@ -467,9 +467,10 @@ describe('Studie: wie sie geöffnet wird', () => {
     expect(index).toContain('const { studie, schliessen: studieSchliessen } = useStudieInAdresse();');
     expect(index).toMatch(/<Auffang key=\{studie\} bereich="Auitekt">\s*<Suspense[^]*?<Studie wert=\{studie\} onZurueck=\{studieSchliessen\} \/>/);
     // Unter der Studie bleibt nur CALC bestehen (Eingaben von Hand), unsichtbar; die Karten füllen den Schirm nicht mehr.
-    expect(index).toContain("{(!studie || active === 'calc') && (");
-    expect(index).toContain("<div className={studie ? 'hidden' : 'contents'}>");
-    expect(index).toContain("const karteAktiv = !studie && (active === 'karte' || active === 'karte3d');");
+    // Der Aui-Bericht steht wie die Studie allein (offen = bericht ?? studie).
+    expect(index).toContain("{(!offen || active === 'calc') && (");
+    expect(index).toContain("<div className={offen ? 'hidden' : 'contents'}>");
+    expect(index).toContain("const karteAktiv = !offen && (active === 'karte' || active === 'karte3d');");
     // Der Rahmen der Seite zieht die Rechnung nicht nach: sie hängt nur an der Studie.
     // (Kommentare dürfen sie nennen; importiert wird von dort nichts.)
     expect(readFileSync('src/components/architekt/adresse.ts', 'utf8')).not.toMatch(/from '[^']*(lib\/architekt|polygon)/);

@@ -75,7 +75,7 @@ const WAND_KURZ: Record<WandArt, string> = { putz: 'Putz', holz: 'Holz', klinker
 const TON: Record<WandArt, string> = { putz: 'hsl(40 20% 92%)', holz: 'hsl(30 35% 72%)', klinker: 'hsl(12 35% 52%)' };
 const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', holz: 'hsl(30 25% 50%)', klinker: 'hsl(12 30% 40%)' };
 
-function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
+export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   const id = useId().replace(/:/g, '');
   // Links und rechts Platz für Baum und Figur als Massstab; oben für die Krone.
   const x0 = -7.5, x1 = a.breite + 7.5, yo = -(Math.max(a.dach, ...a.baeume.map(b => b.hoehe)) + 1.2), yu = -(a.unten - 1.5), yb = yu + 1.4;
@@ -162,7 +162,7 @@ function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   );
 }
 
-function Axonometrie({ s, f: fa, grundstueck }: { s: Szenario; f: Fassade; grundstueck: Variante['baufeld']['grundstueck'] }) {
+export function Axonometrie({ s, f: fa, grundstueck }: { s: Szenario; f: Fassade; grundstueck: Variante['baufeld']['grundstueck'] }) {
   const { flaechen, rahmen } = axonometrie(fa.projekt, fa.dicke, grundstueck);
   const [x0, y0, x1, y1] = rahmen, rand = 2;
   const fill = (art: string) => art === 'grundstueck' ? 'rgb(36 161 90 / 0.12)' : art === 'schatten' ? 'hsl(var(--foreground) / 0.16)' : art === 'laibung' ? TON_DUNKEL[fa.wand.art] : art === 'dach' ? 'hsl(var(--muted))' : art === 'wand' ? TON[fa.wand.art] : art === 'wandSchatten' ? TON_DUNKEL[fa.wand.art] : art === 'fenster' ? 'hsl(210 20% 35%)' : 'hsl(220 10% 24%)';
@@ -177,7 +177,7 @@ function Axonometrie({ s, f: fa, grundstueck }: { s: Szenario; f: Fassade; grund
 }
 
 /** Der Wandaufbau als Horizontalschnitt 1:20, innen links, aussen rechts. */
-function WandDetail({ w, u }: { w: Wandaufbau; u: number }) {
+export function WandDetail({ w, u }: { w: Wandaufbau; u: number }) {
   const id = useId().replace(/:/g, '');
   const d = wandDicke(w), H = 0.3;
   let x = 0;
