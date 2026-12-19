@@ -76,7 +76,7 @@ describe('Baurecht: was die Zone für die Hülle verlangt, mit Fundstelle', () =
   });
 
   it('eine Gemeinde, deren Bauordnung nicht gelesen ist: kantonales Mindestmass, als Annahme, und die Studie sagt es', () => {
-    const r = baurecht(zone({ gemeinde: 'Uster', abkuerzung: 'W3', az: 0.7, vollgeschosse: 3 }), 'ZH');
+    const r = baurecht(zone({ gemeinde: 'Dübendorf', abkuerzung: 'W3', az: 0.7, vollgeschosse: 3 }), 'ZH');
     expect(r.erlass).toBeNull();
     expect(r.abstaendeGelesen).toBe(false);
     expect(r.grundabstand).toMatchObject({ wert: 3.5, herkunft: { art: 'annahme' } });
@@ -87,7 +87,7 @@ describe('Baurecht: was die Zone für die Hülle verlangt, mit Fundstelle', () =
     expect(r.bonus).toBeNull();
     // Die Fassung liest sie am Zonenplan ab: eine Fassadenhöhe gibt es nur nach der Harmonisierung.
     expect(r.fassung).toBe('alt');
-    expect(baurecht(zone({ gemeinde: 'Uster', hoeheArt: 'Fassadenhöhe' }), 'ZH').fassung).toBe('neu');
+    expect(baurecht(zone({ gemeinde: 'Dübendorf', hoeheArt: 'Fassadenhöhe' }), 'ZH').fassung).toBe('neu');
   });
 
   it('eine Zone der gelesenen Gemeinde, deren Abstände fehlen (Kernzone): ebenfalls nicht eingelesen', () => {

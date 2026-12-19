@@ -24,12 +24,12 @@ describe('Bauordnungen als Daten', () => {
     expect(gemeindeStatus(53)).toMatchObject({ stufe: 'gegengeprueft', angaben: 162, pbg: 'alt' });
     expect(gemeindeStatus(195)).toMatchObject({ stufe: 'gegengeprueft', angaben: 77, pbg: 'neu' });
     expect(gemeindeStatus(261)).toMatchObject({ stufe: 'gegengeprueft', angaben: 45, pbg: 'alt' });
-    expect(gemeindeStatus(198)).toMatchObject({ stufe: 'eingelesen', pbg: 'alt' });
+    expect(gemeindeStatus(198)).toMatchObject({ stufe: 'gegengeprueft', angaben: 150, pbg: 'alt' });
     expect(gemeindeStatus(191).stufe).toBe('nicht eingelesen');
   });
 
   it('die Tafel BZO kommt unverändert aus den Dateien', () => {
-    expect(Object.keys(BZO).sort()).toEqual(['ZH:bülach', 'ZH:kloten', 'ZH:maur']);
+    expect(Object.keys(BZO).sort()).toEqual(['ZH:bülach', 'ZH:kloten', 'ZH:maur', 'ZH:uster']);
     expect(bzoFuer('ZH', 'Kloten')?.huelle?.mehrlaenge ?? BZO['ZH:kloten'].huelle?.zonen).toBeTruthy();
     // 1/3 der Mehrlänge übersteht JSON genau.
     const ml = Object.values(BZO['ZH:kloten'].huelle!.zonen).flatMap((z) => z.mehrlaenge ?? []);
