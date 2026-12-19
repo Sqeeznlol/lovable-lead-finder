@@ -93,6 +93,11 @@ export interface Bericht {
   weg: Weg | null;
   /** Der andere Neubauweg als ein Satz, nie als Kennzahl. */
   andererWeg: string | null;
+  /**
+   * Der Schritt vom Wert zur Empfehlung, wie CALC ihn rechnet: Abschlag auf den Wert, auf CHF 10'000 abgerundet
+   * (Jury 19. Dezember: Landwert 4.71 und Empfehlung 4.24 Mio. standen ohne Erklärung nebeneinander).
+   */
+  zurEmpfehlung: { satz: string; herkunft: string } | null;
   quellen: Herkunft[];
   luecken: string[];
   kalkulation: BerichtEingang['kalkulation'];
@@ -147,7 +152,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
   const { szenarien, szenario, projekt, grund } = projektVon(e, v);
   const b = bewerten(e.eingabe);
   const n = b.neubau;
-  const CALC: Herkunft = { art: 'berechnet', quelle: 'CALC YOU LATER, Julians Formel' };
+  const CALC: Herkunft = { art: 'berechnet', quelle: 'CALC YOU LATER, Praxisformel' };
   const m = b.neubauMiete;
   const mieteZaehlt = !!m && (b.massgebend === 'miete' || (b.massgebend === 'bestand' && m.landwert > (n?.landwert ?? 0)));
   const weg: Weg | null = mieteZaehlt && m
@@ -160,6 +165,13 @@ export function berichtModell(e: BerichtEingang): Bericht {
     ? `${weg.art === 'miete' ? 'Verkaufen' : 'Vermieten'} ergäbe einen Landwert von ${mio(anderer.landwert)}.`
     : `${weg.art === 'miete' ? 'Verkaufen' : 'Vermieten'} ergäbe keinen Landwert: Baukosten und Gewinn übersteigen ${weg.art === 'miete' ? 'den Erlös' : 'den Wert beim Anleger'}.`;
   const landJeM2 = weg && weg.landwert > 0 ? weg.jeM2 : null;
+  const abschlag = e.eingabe.annahmen.abschlag;
+  const zurEmpfehlung = b.empfehlung != null && b.wert != null ? {
+    satz: b.empfehlung === b.empfehlungAllein
+      ? `${b.massgebend === 'bestand' ? 'Wert des Bestands' : 'Landwert'} ${mio(b.wert)}, abzüglich ${de(abschlag * 100)} % Abschlag, abgerundet: Empfehlung ${mio(b.empfehlung)}`
+      : `Mit den Nachbarparzellen: Anteil am gemeinsamen Projekt, abzüglich ${de(abschlag * 100)} % Abschlag: Empfehlung ${mio(b.empfehlung)}`,
+    herkunft: `Annahme: Abschlag auf den Wert ${de(abschlag * 100)} %, Vorgabe in CALC (Praxisformel); auf CHF 10’000 abgerundet`,
+  } : null;
   const tg = projekt?.garage ?? null;
   const mittel = projekt && projekt.wohnungen.length ? projekt.flaechen.HNF / projekt.wohnungen.length : null;
   const kennzahlen: Kennzahl[] = [
@@ -167,7 +179,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
       unter: projekt ? projekt.mix.map(m => `${m.anzahl} × ${de(m.zimmer, 1)} Zi.`).join(', ') : undefined },
     { titel: 'Hauptnutzfläche', wert: projekt ? projekt.flaechen.HNF : v?.hnf ?? null, einheit: 'm2', herkunft: { art: 'berechnet', quelle: projekt ? 'Grundrisse nach SIA 416' : 'Volumenstudie, Fläche innen mal Anteil HNF (Annahme)' },
       unter: mittel != null ? `im Mittel ${de(mittel)} m² je Wohnung` : undefined },
-    { titel: 'Kaufpreisempfehlung', wert: b.empfehlung, einheit: 'chf', herkunft: { ...CALC, quelle: `${CALC.quelle}, ${b.massgebend ? WEG[b.massgebend] : 'kein Weg'}${e.kalkulation ? '' : ', Vorgaben ohne gespeicherte Kalkulation'}; Tim legt den Preis fest` },
+    { titel: 'Kaufpreisempfehlung', wert: b.empfehlung, einheit: 'chf', herkunft: { ...CALC, quelle: `${CALC.quelle}, ${b.massgebend ? WEG[b.massgebend] : 'kein Weg'}${e.kalkulation ? '' : ', Vorgaben ohne gespeicherte Kalkulation'}; Kaufpreis nach Prüfung festzulegen` },
       unter: b.massgebend ? `über den ${WEG[b.massgebend]}` : undefined },
     { titel: 'Parkplätze', wert: tg && tg.plaetze > 0 ? tg.plaetze : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: tg ? `Tiefgarage des Bauprojekts; ${tg.satz}` : 'Bauprojekt des Auitekts' },
       unter: tg ? (tg.plaetze > 0 ? `${tg.noetig} nötig` : `keine eigenen Plätze, ${tg.noetig} nötig`) : projekt ? 'keine Tiefgarage geplant' : undefined },
@@ -188,9 +200,9 @@ export function berichtModell(e: BerichtEingang): Bericht {
     { titel: 'Energie', wert: 'nicht geprüft', quelle: 'Kein Energienachweis und keine Heizung im Auitekt; die Aussenwand hält U 0.15 W/m²K' },
   ];
   // Kosten der Abklärungen: keine Quelle im Repository; als Annahme gekennzeichnet, vor dem Auftrag Offerte einholen.
-  const RICHT = 'Annahme: Richtwert, nicht nachgesehen und von Julian nicht bestätigt; vor dem Auftrag Offerte einholen';
+  const RICHT = 'Annahme: Richtwert, nicht nachgesehen und nicht bestätigt; vor dem Auftrag Offerte einholen';
   const freigabe: Freigabe[] = [
-    { titel: 'Preis', rolle: 'Entscheid (Rolle «visum»)', kosten: null, kostenHerkunft: null, text: 'Tim legt den Preis fest. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.' },
+    { titel: 'Preis', rolle: 'Entscheid (Rolle «visum»)', kosten: null, kostenHerkunft: null, text: 'Kaufpreis nach Prüfung festzulegen. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.' },
     { titel: 'Grundbuch und Dienstbarkeiten', rolle: 'Projektleitung', kosten: [50, 200], kostenHerkunft: `${RICHT} (Gebühr des Grundbuchamts)`, text: 'Grundbuchauszug beim Grundbuchamt bestellen: Dienstbarkeiten, Anmerkungen, Pfandrechte.' },
     { titel: 'Baugrund', rolle: 'Geologe, extern', kosten: [3_000, 10_000], kostenHerkunft: RICHT, text: 'Baugrund, Grundwasser und Altlasten prüfen lassen.' },
     { titel: 'Energie', rolle: 'Energieplaner, extern', kosten: [2_000, 6_000], kostenHerkunft: RICHT, text: 'Energienachweis und Heizung; im Auitekt nicht geprüft.' },
@@ -210,7 +222,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
   return {
     studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
     kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, bauzeit: plan,
-    sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, landJeM2, weg, andererWeg, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
+    sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, landJeM2, weg, andererWeg, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
     parzellen: [e.studie.lage.parzelle.nummer, ...e.studie.dazu],
   };
 }

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { fussnoten, istHerkunft, kuerzen, Seiten, woerter } from '@/components/bericht/Seiten';
+import { druckText, fussnoten, INTERN, istHerkunft, kuerzen, Seiten, woerter } from '@/components/bericht/Seiten';
 import { AUI_CSS } from '@/components/bericht/stil';
 import { auftragRechnen } from '@/components/architekt/plan';
 import { fall } from '@/lib/architekt/__tests__/faelle';
 import { berichtModell, type Bericht } from '@/lib/bericht';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
-import { INVESTOREN, PREISE_AUF_ANFRAGE, VERKAUF, WOERTER, ZEILEN_HAUPT, verkaufBlaetter } from '@/lib/bericht/fassung';
+import { INVESTOREN, PREISE_AUF_ANFRAGE, VISUALISIERUNG_IM_BERICHT, VERKAUF, WOERTER, ZEILEN_HAUPT, verkaufBlaetter } from '@/lib/bericht/fassung';
 
 /**
  * Das Druckbild der Aui-Marke (docs/aui-marke.md, von Julian am 19. Dezember bestätigt): je Fassung eine feste
@@ -140,4 +140,56 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(istHerkunft('Art. 23 · mindestens 3 Wohnungen')).toBe(false);
     expect(kuerzen(['eins zwei', 'drei vier fünf'], 3)).toEqual(['eins zwei']);
   });
+
+  /** Was gedruckt steht: ohne die Teile nur für den Schirm, mit den Fussnoten im Wortlaut. */
+  const gedruckt = (d: Element) => { const c = d.cloneNode(true) as HTMLElement; c.querySelectorAll('.nur-schirm, .nur-schirm-inline').forEach(x => x.remove()); c.querySelectorAll('[title]').forEach(x => x.removeAttribute('title')); return c; };
+
+  it('gedruckt kein Vorname einer internen Person und keine «Julians Formel» (19. Dezember)', () => {
+    for (const name of ['lindengarten', 'neubrunnen', 'maurHang'] as const) for (const frei of [false, true]) for (const f of ['investoren', 'verkauf', 'nachweise'] as const) {
+      const d = html(bericht(name, frei), f);
+      const t = gedruckt(d).textContent!;
+      expect(t, `${name} ${f}`).not.toMatch(INTERN);
+      expect(t).not.toMatch(/Julians Formel/);
+      for (const sup of d.querySelectorAll('sup[title]')) expect(sup.getAttribute('title')).not.toMatch(INTERN);
+    }
+    // Am Schirm in Aurora steht, wer den Preis festlegt; gedruckt der neutrale Satz.
+    const w = html(bericht('lindengarten'), 'investoren').querySelector('[data-kapitel="Wirtschaftlichkeit"]')!;
+    expect(w.querySelector('.nur-schirm-inline')!.textContent).toMatch(/Tim legt den Preis fest/);
+    expect(gedruckt(w).textContent).toMatch(/Kaufpreis nach Prüfung festzulegen/);
+    expect(druckText('CALC, unter CHF 10 Mio. Baukosten (Julian, 18. November)')).toBe('CALC, unter CHF 10 Mio. Baukosten');
+    expect(druckText('CALC YOU LATER, Julians Formel')).toBe('CALC YOU LATER, Praxisformel');
+    expect(druckText('wirtschaftlich zu begründen, Tim und Julian entscheiden).')).toBe('wirtschaftlich zu begründen, zu entscheiden).');
+  }, 120000);
+
+  it('Fussnoten werden nie mit «…» abgeschnitten', () => {
+    expect(AUI_CSS).not.toMatch(/aui-noten[^}]*text-overflow: ellipsis/);
+    expect(AUI_CSS).not.toMatch(/\.aui-noten \{[^}]*max-height/);
+  });
+
+  it('Wirtschaftlichkeit zeigt den Schritt vom Wert zur Empfehlung (Abschlag aus CALC)', () => {
+    const b = bericht('lindengarten');
+    const z = b.zurEmpfehlung!;
+    const a = b.eingabe.annahmen.abschlag;
+    expect(z.satz).toMatch(new RegExp(`abzüglich ${Math.round(a * 100)} % Abschlag`));
+    expect(Math.floor((b.bewertung.wert! * (1 - a)) / 10000) * 10000).toBe(b.bewertung.empfehlung);
+    expect(z.herkunft).toMatch(/^Annahme/);
+    const w = html(b, 'investoren').querySelector('[data-kapitel="Wirtschaftlichkeit"] [data-zur-empfehlung]');
+    expect(w?.textContent).toContain('Empfehlung');
+  }, 60000);
+
+  it('ohne Weiche kein Bild der Visualisierung: Titel Luftbild, sonst Axonometrie oder Lageplan', () => {
+    expect(VISUALISIERUNG_IM_BERICHT).toBe(false);
+    const bilder = { garten: 'blob:g', vogel: 'blob:v', abend: 'blob:a' };
+    for (const f of ['investoren', 'verkauf'] as const) {
+      const d = document.createElement('div');
+      d.innerHTML = renderToStaticMarkup(<Seiten b={bericht('lindengarten')} ort="Ort" fassung={f} bilder={bilder} />);
+      expect(d.querySelector('.aui-vis, [data-titelbild="visualisierung"]')).toBeNull();
+      expect(d.innerHTML).not.toMatch(/blob:/);
+      expect(d.querySelector('[data-titelbild="luftbild"]')).not.toBeNull();
+    }
+    // Mit der Weiche kommt sie wieder.
+    const d = document.createElement('div');
+    d.innerHTML = renderToStaticMarkup(<Seiten b={bericht('lindengarten')} ort="Ort" fassung="verkauf" bilder={bilder} mitVisualisierung />);
+    expect(d.querySelector('[data-titelbild="visualisierung"]')).not.toBeNull();
+  }, 60000);
 });

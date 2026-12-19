@@ -55,3 +55,10 @@ export const QUELLEN_JE_BLATT = 24;
 
 /** So viele Blätter hat der Verkauf: acht, mit Tims Freigabe dazu die Preisliste. */
 export const verkaufBlaetter = (b: Pick<Bericht, 'kalkulation'>) => VERKAUF.length - (preisFreigegeben(b) ? 0 : 1);
+
+/**
+ * Bilder der Visualisierung (`src/lib/architekt/visualisierung/`) im Bericht. Aus seit dem 19. Dezember (Julian:
+ * «Bilder vorerst weglassen»): die 3D-Bilder sehen noch nach Modell aus. Titel ist dann das Luftbild mit der
+ * Parzelle, die übrigen Stellen Axonometrie oder Lageplan. Auf `true`, sobald die Visualisierung trägt.
+ */
+export const VISUALISIERUNG_IM_BERICHT = false;

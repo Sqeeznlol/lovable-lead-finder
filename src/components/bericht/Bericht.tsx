@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AUI_CSS } from './stil';
-import { FASSUNGEN, type Fassung } from '@/lib/bericht/fassung';
+import { FASSUNGEN, VISUALISIERUNG_IM_BERICHT, type Fassung } from '@/lib/bericht/fassung';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Printer } from 'lucide-react';
 import { KNOPF, KNOPF_HAUPT, Leer } from '@/components/rahmen';
@@ -68,12 +68,12 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
     });
   }, [fertig, zone, reihen.isLoading, reihen.data, kalkulation.data, wartetKalk]);
 
-  // Die Visualisierung des Projekts als Titelbild (src/lib/architekt/visualisierung/), gezeichnet neben der Seite;
+  // Die Visualisierung des Projekts (src/lib/architekt/visualisierung/), nur mit VISUALISIERUNG_IM_BERICHT;
   // bis sie fertig ist (oder wenn das Gerät kein WebGL hat), stehen Axonometrie und Luftbild da.
   const [bilder, setBilder] = useState<BerichtBilder>({});
   useEffect(() => {
     const p = modell?.projekt, v = modell?.variante;
-    if (!p || !v) return;
+    if (!VISUALISIERUNG_IM_BERICHT || !p || !v) return;
     let aus = false; const urls: string[] = [];
     void (async () => {
       try {

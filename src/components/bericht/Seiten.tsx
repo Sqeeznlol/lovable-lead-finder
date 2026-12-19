@@ -11,7 +11,7 @@ import { himmelsrichtung } from '@/lib/architekt/projekt/ort';
 import { schwerpunkt } from '@/lib/architekt/geometrie';
 import { luftbildLv95 } from '@/lib/luftbild';
 import { DRUCK_NAME, FUSS_SATZ, HINWEIS, WEG, type Bericht, type Kennzahl } from '@/lib/bericht';
-import { ANHANG, FASSUNGEN, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preisFreigegeben, preisGerundet, stuecke, type Fassung } from '@/lib/bericht/fassung';
+import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preisFreigegeben, preisGerundet, stuecke, type Fassung } from '@/lib/bericht/fassung';
 import { GENAUIGKEIT } from '@/lib/bericht/bkp';
 import { SCHRITTE } from '@/lib/bericht/sensitivitaet';
 import type { Herkunft } from '@/lib/architekt/typen';
@@ -42,9 +42,27 @@ export const woerter = (t: string) => t.split(/\s+/).filter(w => /[\p{L}\d]/u.te
 /** Herkunft als Fussnote: die Nummer steht bei der Zahl, der Wortlaut unten auf dem Blatt und gesammelt im Anhang «Quellen». */
 export function fussnoten() {
   const liste: string[] = [];
-  const nr = (text: string) => { let i = liste.indexOf(text); if (i < 0) { liste.push(text); i = liste.length - 1; } return i + 1; };
-  const marke = (text: string, blatt?: number[]) => { const n = nr(text); if (blatt && !blatt.includes(n)) blatt.push(n); return <sup className="aui-fn" title={text}>{n}</sup>; };
+  const nr = (roh: string) => { const text = druckText(roh); let i = liste.indexOf(text); if (i < 0) { liste.push(text); i = liste.length - 1; } return i + 1; };
+  const marke = (text: string, blatt?: number[]) => { const n = nr(text); if (blatt && !blatt.includes(n)) blatt.push(n); return <sup className="aui-fn" title={liste[n - 1]}>{n}</sup>; };
   return { liste, nr, marke };
+}
+/**
+ * Wer den Preis festlegt, steht nur am Schirm in Aurora; gedruckt kein Vorname einer internen Person (Julian,
+ * 19. Dezember: interne Wörter nicht ins Dokument).
+ */
+export function Preisentscheid() {
+  return <> <span className="nur-schirm-inline">Tim legt den Preis fest.</span><span className="nur-druck-inline">Kaufpreis nach Prüfung festzulegen.</span></>;
+}
+/** Interne Namen und Wörter, die gedruckt nicht stehen; Fussnoten laufen durch `druckText`. */
+export const INTERN = /\b(Julian|Julians|Tim|Tims|David|Davids)\b/;
+export function druckText(t: string): string {
+  return t
+    .replace(/\b(?:Julian|Tim|David)(?: und (?:Julian|Tim|David))* entscheide[nt]\b/g, 'zu entscheiden')
+    .replace(/\s*\((?:Julian|Tim|David)[^)]*\)/g, '')
+    .replace(/\b(?:Julians|Tims) (Formel|Praxisformel)/g, 'Praxisformel')
+    .replace(/\b(?:Julians|Tims|Davids) (Vorgaben?|Urteile?|Prüfung)/g, '$1')
+    .replace(/\s*(?:von|laut|nach) (?:Julian|Tim|David)\b/g, '')
+    .replace(/\b(?:Julian|Tim|David)\b:?\s*/g, '');
 }
 /** Ist der Satz ein Herkunftsnachweis (dann Fussnote) oder ein Inhalt (dann bleibt er stehen)? */
 export const istHerkunft = (t: unknown): t is string => typeof t === 'string' && /^(amtlich|berechnet|Annahme)\b/.test(t);
@@ -90,10 +108,10 @@ function Blatt({ r, nr, kapitel, aussage, unter, noten, deck = false, anhang = f
   );
 }
 
-function Tabelle({ kopf, zeilen, rechts = [], fuss }: { kopf: string[]; zeilen: ReactNode[][]; rechts?: number[]; fuss?: ReactNode[] }) {
+function Tabelle({ kopf, zeilen, rechts = [], fuss, gross = false }: { kopf: string[]; zeilen: ReactNode[][]; rechts?: number[]; fuss?: ReactNode[]; /** Grösser gesetzt, wo die Tabelle das Blatt allein trägt. */ gross?: boolean }) {
   const k = (i: number) => (rechts.includes(i) ? 'r' : undefined);
   return (
-    <table className="aui-tabelle">
+    <table className={`aui-tabelle${gross ? ' aui-gross' : ''}`}>
       <thead><tr>{kopf.map((x, i) => <th key={i} scope="col" className={k(i)}>{x}</th>)}</tr></thead>
       <tbody>{zeilen.map((z, j) => <tr key={j}>{z.map((c, i) => <td key={i} data-titel={kopf[i]} className={k(i)}>{c}</td>)}</tr>)}</tbody>
       {fuss && <tfoot><tr>{fuss.map((c, i) => <td key={i} data-titel={kopf[i]} className={k(i)}>{c}</td>)}</tr></tfoot>}
@@ -140,7 +158,9 @@ export const SCHNITT_MASSSTAEBE = [100, 200, 250, 500, 1000];
 /** Bilder der Visualisierung (`src/lib/architekt/visualisierung/`) als Adressen, sobald gezeichnet; sonst Axonometrie und Luftbild. */
 export interface BerichtBilder { garten?: string; vogel?: string; abend?: string }
 
-export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektname }: { b: Bericht; ort: string; fassung?: Fassung; bilder?: BerichtBilder; projektname?: string | null }) {
+export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {}, projektname, mitVisualisierung = VISUALISIERUNG_IM_BERICHT }: { b: Bericht; ort: string; fassung?: Fassung; bilder?: BerichtBilder; projektname?: string | null; mitVisualisierung?: boolean }) {
+  // Ohne die Weiche kein Bild der Visualisierung, auch wenn eines gezeichnet ist (Julian, 19. Dezember: «Bilder vorerst weglassen»).
+  const bilder: BerichtBilder = mitVisualisierung ? bilderEin : {};
   const s = b.studie, v = b.variante, p = b.projekt, bw = b.bewertung, n = bw.neubau;
   const recht = s.recht, lage = s.lage;
   const fn = fussnoten();
@@ -174,10 +194,11 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
   const kurzAussage = v && p
     ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}${attika ? ' mit Attika' : ''}`
     : v ? `${m2(v.hnf)} Hauptnutzfläche in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}` : 'Hier lässt die Studie kein Haus zu';
-  const luftbild = (bildLabel: string) => (
-    <figure className="relative overflow-hidden rounded-[3px] bg-muted">
-      <img src={luftbildLv95(e0, n0, breite, 1600)} alt={bildLabel} className="block aspect-[16/9] w-full object-cover" crossOrigin="anonymous" />
-      <svg viewBox="0 0 1600 900" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
+  /** Luftbild mit der Parzelle; `voll` füllt das ganze Feld (Titel), Bild und Umriss gleich beschnitten, die Parzelle in der Mitte. */
+  const luftbild = (bildLabel: string, voll = false) => (
+    <figure className={`relative overflow-hidden bg-muted ${voll ? 'h-full w-full' : 'rounded-[3px]'}`}>
+      <img src={luftbildLv95(e0, n0, breite, 1600)} alt={bildLabel} className={`block w-full object-cover ${voll ? 'h-full' : 'aspect-[16/9]'}`} style={voll ? { maxHeight: 'none' } : undefined} crossOrigin="anonymous" />
+      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
         {umrisse.flatMap((f, i) => f.map((vv, j) => <path key={`${i}-${j}`} d={`M${vv[0].map(zuBild).join('L')}Z`} fill="rgb(200 105 60 / 0.28)" stroke="#F6F3EE" strokeWidth="5" />))}
       </svg>
       <figcaption className="absolute bottom-1 right-2 text-[10px] text-white/90 print:text-[6.5pt]">Luftbild SWISSIMAGE © swisstopo</figcaption>
@@ -191,17 +212,19 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
       <figcaption className="absolute bottom-1 right-2 text-[10px] text-white/90 print:text-[6.5pt]">Visualisierung aus dem Projekt</figcaption>
     </figure>
   );
+  /** Das Projekt als Bild ohne Visualisierung: Axonometrie auf Sand, ohne Projekt der Lageplan (Marke 5: keine erfundenen Bilder). */
+  const bauBild = (klasse = 'aui-bild') => b.szenario && fassade && v
+    ? <div className={klasse} data-bild="axonometrie" style={{ background: 'var(--aui-sand)' }}><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} /></div>
+    : <div className={klasse} data-bild="lageplan"><Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={s.dazu} titel={`Lageplan ${b.parzellen.join(', ')}`} /></div>;
   /**
-   * Titelbild: die Visualisierung des Projekts (`visualisierungBilder`, Bild «garten»), solange sie nicht gezeichnet
-   * ist die Axonometrie auf Sand, ohne Projekt das Luftbild (Marke 5: keine erfundenen Bilder).
+   * Titelbild: mit der Weiche die Visualisierung (Bild «garten»), sonst das Luftbild SWISSIMAGE mit der Parzelle,
+   * wie die bestätigte Probe vom 19. Dezember.
    */
   const titelbild = bilder.garten
     ? <div className="aui-bild" data-titelbild="visualisierung">{visBild(bilder.garten, `Visualisierung ${titel}`, 'h-full')}</div>
-    : b.szenario && fassade && v
-      ? <div className="aui-bild" data-titelbild="axonometrie" style={{ background: 'var(--aui-sand)' }}><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} /></div>
-      : <div className="aui-bild" data-titelbild="luftbild">{luftbild(luftLabel)}</div>;
-  /** Das zweite grosse Bild (Kernaussage, Projekt im Verkauf): Vogelschau, sonst Luftbild. */
-  const zweitbild = bilder.vogel ? visBild(bilder.vogel, `Vogelschau ${titel}`, 'aui-voll') : luftbild(luftLabel);
+    : <div className="aui-bild" data-titelbild="luftbild">{luftbild(luftLabel, true)}</div>;
+  /** Das zweite grosse Bild (Kernaussage, Projekt im Verkauf): Vogelschau mit der Weiche, sonst Axonometrie oder Lageplan. */
+  const zweitbild = bilder.vogel ? <div className="aui-bild aui-fuellbild">{visBild(bilder.vogel, `Vogelschau ${titel}`, 'aui-voll')}</div> : bauBild();
 
   const lagepunkte: { titel: string; wert: string; h?: string }[] = v?.ort ? [
     { titel: 'Strasse', wert: v.ort.laerm != null ? `Zugang und Lärm von ${himmelsrichtung(v.ort.laerm)}` : 'keine Strasse am Grundstück' },
@@ -300,7 +323,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
           <div className="grid gap-4 sm:grid-cols-2 print:grid-cols-2">
             {absaetze.map(a => <div key={a.t}><p className="aui-abschnitt">{a.t}</p><p className="aui-text">{a.s}</p></div>)}
           </div>
-          <div className="aui-bild aui-fuellbild">{zweitbild}</div>
+          {zweitbild}
         </div>
       </Blatt>
     );
@@ -328,7 +351,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten}
              aussage={recht.ziffer ? `${recht.kuerzel || recht.zone}: ${recht.ziffer.art === 'BMZ' ? `Baumassenziffer ${de(recht.ziffer.wert, 2)}` : `Ausnützung ${proz(recht.ziffer.wert)}`}` : `${recht.zone || 'Zone'} ohne Ziffer`}
              unter={recht.erlass ? `${recht.erlass.titel}, Stand ${recht.erlass.stand}` : 'Bauordnung nicht eingelesen: kantonales Recht'}>
-        <Tabelle kopf={['Regel', 'Wert']} rechts={[1]} zeilen={zeilen.map(z => [<>{z.titel}{fn.marke(herkunft(z.herkunft), x.noten)}</>, z.wert])} />
+        <Tabelle gross kopf={['Regel', 'Wert']} rechts={[1]} zeilen={zeilen.map(z => [<>{z.titel}{fn.marke(herkunft(z.herkunft), x.noten)}</>, z.wert])} />
         {s.zeilen.length > ZEILEN_HAUPT && <p className="aui-uz">Weitere {s.zeilen.length - ZEILEN_HAUPT} Regeln im Anhang.</p>}
       </Blatt>
     );
@@ -378,10 +401,21 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
       ...projektVarianten.filter(y => y !== empfohlen).map(y => [`Projekt «${y.name}»`, m2(y.hnf), `${y.wohnungen} Whg.`, y.gegen || '–']),
     ].slice(0, ZEILEN_HAUPT);
     const nichtZaehlend = (b.szenarien?.szenarien.length ?? 0) - projektVarianten.length;
+    // Dieselben Varianten als Balken der Hauptnutzfläche: das Blatt stand halb leer (19. Dezember), ohne neuen Text.
+    const balken = [
+      ...volumen.map(y => ({ titel: y.titel, hnf: y.hnf, akzent: y === v })),
+      ...projektVarianten.filter(y => y !== empfohlen).map(y => ({ titel: `Projekt «${y.name}»`, hnf: y.hnf, akzent: false })),
+    ].slice(0, ZEILEN_HAUPT);
+    const hnfMax = Math.max(1, ...balken.map(y => y.hnf));
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `Empfohlen: «${v.titel}»` : 'Keine Variante lässt ein Haus zu'}
              unter={nichtZaehlend > 0 ? `${nichtZaehlend} weitere Projektvarianten unterscheiden sich kaum und stehen nicht da.` : undefined}>
-        <Tabelle kopf={['Variante', 'HNF', 'Häuser / Wohnungen', 'Ziffer / Unterschied']} rechts={[1, 2]} zeilen={zeilen} />
+        <Tabelle gross kopf={['Variante', 'HNF', 'Häuser / Wohnungen', 'Ziffer / Unterschied']} rechts={[1, 2]} zeilen={zeilen} />
+        {balken.length > 1 && (
+          <figure className="aui-variantenbalken space-y-2" aria-label="Hauptnutzfläche je Variante" data-variantenbalken>
+            {balken.map(y => <Balken key={y.titel} titel={y.titel} wert={y.hnf} max={hnfMax} text={m2(y.hnf)} akzent={y.akzent} />)}
+          </figure>
+        )}
         {b.szenarien && b.szenarien.nichtErreicht.length > 0 && <p className="aui-uz">Hier nicht erreichbar: {b.szenarien.nichtErreicht.map(y => `«${y.name}»`).join(', ')}.</p>}
       </Blatt>
     );
@@ -496,14 +530,14 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
       ...(w.abbruch > 0.5 ? [{ titel: 'Abbruch', wert: -w.abbruch, art: 'ab' as const }] : []), { titel: 'Gewinn', wert: -w.gewinn, art: 'ab' as const },
       { titel: 'Landwert', wert: w.landwert, art: 'summe' as const }] : [];
     const max = Math.max(...schritte.map(y => Math.abs(y.wert)), 1);
-    const CALC = `berechnet · CALC YOU LATER, Julians Formel, ${w?.art === 'miete' ? 'Neubau zum Vermieten' : 'Neubau zum Verkauf'}`;
+    const CALC = `berechnet · CALC YOU LATER, Praxisformel, ${w?.art === 'miete' ? 'Neubau zum Vermieten' : 'Neubau zum Verkauf'}`;
     /** Ein negativer Betrag steht nie ohne Wort da: «kein Landwert». */
     const betrag = (y: number) => (y < 0 ? 'kein Landwert' : geld(y, true).replace(/^CHF /, ''));
     const bestandZaehlt = bw.massgebend === 'bestand';
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten}
              aussage={bw.empfehlung != null ? `Kaufpreisempfehlung ${geld(bw.empfehlung, true)}` : 'CALC findet keine Empfehlung'}
-             unter={massgebend ? `Den Preis bestimmt der ${massgebend}${bestandZaehlt && w ? `; der Neubau unten bewertet das Land` : ''}. Tim legt den Preis fest.` : undefined}>
+             unter={massgebend ? <>{`Den Preis bestimmt der ${massgebend}${bestandZaehlt && w ? `; der Neubau unten bewertet das Land` : ''}.`}<Preisentscheid /></> : undefined}>
         <div className="aui-kennzahlen">
           <Zahl titel={`${w?.wertTitel ?? 'Erlös'}, CHF`} wert={w ? betrag(w.wert) : '–'} note={fn.marke(`${CALC}; ${w?.wertQuelle ?? ''}`, x.noten)} />
           <Zahl titel="Baukosten, CHF" wert={w ? betrag(w.baukosten) : '–'} note={fn.marke(CALC, x.noten)} />
@@ -526,6 +560,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
             }); })()}
           </figure>
         )}
+        {b.zurEmpfehlung && <p className="aui-text" data-zur-empfehlung>{b.zurEmpfehlung.satz}{fn.marke(b.zurEmpfehlung.herkunft, x.noten)}</p>}
         {b.andererWeg && <p className="aui-text">{b.andererWeg}</p>}
       </Blatt>
     );
@@ -548,7 +583,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
     const x = blatt(kapitel, { anhang: true });
     blaetter.push(<Blatt key={`${x.nr}-${kapitel}`} r={r} nr={x.nr} kapitel={kapitel} noten={x.noten} anhang aussage={aussage ?? kapitel}>{inhalt(x.noten)}</Blatt>);
   };
-  const satzliste = (l: string[]) => <ul className="aui-satzliste">{l.map((t, i) => <li key={i}>{t}</li>)}</ul>;
+  const satzliste = (l: string[]) => <ul className="aui-satzliste">{l.map((t, i) => <li key={i}>{druckText(t)}</li>)}</ul>;
 
   // ---------------------------------------------------------------- Verkauf
   const projektBlatt = () => {
@@ -557,8 +592,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={kurzAussage} bildHoehe={130}>
         <div className="aui-spalten aui-7-5">
-          {bilder.vogel ? <div className="aui-bild aui-fuellbild">{zweitbild}</div>
-            : b.szenario && fassade && v ? <div className="aui-bild"><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} /></div> : <div className="aui-bild">{luftbild(luftLabel)}</div>}
+          {zweitbild}
           <div className="aui-kennzahlen aui-stapel">
             <Zahl titel="Wohnungen" wert={p ? de(p.wohnungen.length) : '–'} unter={b.kennzahlen[0].unter} />
             <Zahl titel="Zimmer" wert={zim.length ? (zim.length > 1 ? `${de(zim[0], 1)} bis ${de(zim[zim.length - 1], 1)}` : de(zim[0], 1)) : '–'} />
@@ -633,7 +667,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
               zeilen={typen.slice(0, ZEILEN_HAUPT).map(t => [`${de(t.zimmer, 1)} Zimmer`, String(t.anzahl), spanne(t.hnfMin, t.hnfMax), t.preisAb != null ? chf(preisGerundet(t.preisAb)) : '–'])} />}
         <p className="aui-uz">Preise gerundet{fn.marke('Annahme: Erlös aus CALC nach Geschoss verteilt (Parterre −3 %, je Obergeschoss +1 %, Attika +10 %), auf CHF 10’000 gerundet', x.noten)}.</p>
         </div>
-        <div className="aui-bild aui-fuellbild">{bilder.garten ? visBild(bilder.garten, `Visualisierung ${titel}`, 'aui-voll') : luftbild(luftLabel)}</div>
+        {bilder.garten ? <div className="aui-bild aui-fuellbild">{visBild(bilder.garten, `Visualisierung ${titel}`, 'aui-voll')}</div> : bauBild()}
         </div>
       </Blatt>
     );
@@ -655,7 +689,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} bildHoehe={150}>
         <div className="aui-spalten aui-7-5 flex-1">
-          <div className="aui-bild aui-fuellbild">{bilder.abend ? visBild(bilder.abend, `Abendbild ${titel}`, 'aui-voll') : luftbild(luftLabel)}</div>
+          {bilder.abend ? <div className="aui-bild aui-fuellbild">{visBild(bilder.abend, `Abendbild ${titel}`, 'aui-voll')}</div> : bauBild()}
           <div className="flex flex-col items-start justify-center gap-5">
             <Wortzeichen className="h-20 w-auto print:h-[26mm]" />
             <p className="aui-abschnitt">{titel}</p>
@@ -698,7 +732,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder = {}, projektnam
       : <p className="aui-text">{b.ohneProjekt ?? 'Kein Bauprojekt.'}</p>);
     for (const teil of stuecke(b.preise, ZEILEN_ANHANG)) anhang(ANHANG[3], noten => teil.length
       ? <><Tabelle kopf={['Wohnung', 'Preis', 'Geschoss', 'Zimmer', 'HNF', 'je m²']} rechts={[1, 3, 4, 5]} zeilen={teil.map(z => [z.nr, chf(z.preis), z.geschoss, de(z.zimmer, 1), m2(z.hnf), de(z.jeM2)])} />
-        <p className="aui-uz">Der Erlös aus CALC auf die Wohnungen verteilt{fn.marke('Annahme: Parterre −3 %, je Obergeschoss +1 %, Attika +10 %; Summe = Erlös aus CALC', noten)}; kein Angebot, Tim legt den Preis fest.</p></>
+        <p className="aui-uz">Der Erlös aus CALC auf die Wohnungen verteilt{fn.marke('Annahme: Parterre −3 %, je Obergeschoss +1 %, Attika +10 %; Summe = Erlös aus CALC', noten)}; kein Angebot.<Preisentscheid /></p></>
       : <p className="aui-text">Ohne Bauprojekt keine Verteilung.</p>);
     anhang(ANHANG[4], () => (
       <div className="aui-spalten">

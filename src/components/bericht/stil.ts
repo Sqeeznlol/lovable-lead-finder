@@ -59,7 +59,8 @@ ${SCHRIFT_CSS}
 .aui .aui-noten { font-size: 11px; color: var(--aui-grau); margin-top: auto; padding-top: 6px; display: grid; gap: 1px 18px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) { .aui .aui-noten { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .aui .aui-noten li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); line-height: 1.3; }
-.aui .aui-noten li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Fussnoten brechen um, nie mit «…» abgeschnitten (19. Dezember). */
+.aui .aui-noten li > span { overflow-wrap: anywhere; }
 .aui .aui-fn-nr { color: var(--aui-akzent-text); font-variant-numeric: tabular-nums; font-weight: 600; }
 .aui .aui-rot { color: var(--aui-akzent-text); font-size: 15px; }
 .aui .aui-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -91,6 +92,7 @@ ${SCHRIFT_CSS}
 .aui .aui-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--aui-grau); }
 .aui .aui-legende i { display: inline-block; width: 14px; height: 8px; margin-right: 5px; vertical-align: 0; }
 .aui .nur-druck { display: none; }
+.aui .nur-druck-inline { display: none; }
 .aui .aui-fuellbild { min-height: 220px; }
 .aui .aui-fuellbild > figure { height: 100%; }
 .aui .aui-fuellbild img { height: 100%; object-fit: cover; }
@@ -107,6 +109,8 @@ ${SCHRIFT_CSS}
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .aui .nur-druck { display: block; }
   .aui .nur-schirm { display: none !important; }
+  .aui .nur-druck-inline { display: inline; }
+  .aui .nur-schirm-inline { display: none !important; }
   .aui .aui-blaetter { display: block !important; }
   .aui .aui-blatt { width: 297mm; height: 210mm; position: relative; border: 0; border-radius: 0; padding: 0; margin: 0 !important;
     break-after: page; break-inside: avoid; overflow: hidden; display: block; }
@@ -135,11 +139,16 @@ ${SCHRIFT_CSS}
   .aui .aui-bild img { max-height: var(--bild-hoehe, 118mm); object-fit: cover; }
   .aui .aui-muster > div { font-size: 9.5pt; } .aui .aui-muster i { width: 100%; height: 38mm; }
   .aui .aui-entwurf { font-size: 150pt; }
-  .aui .aui-noten { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3mm 8mm; max-height: 17mm; overflow: hidden; }
+  .aui .aui-noten { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3mm 8mm; }
   /* Füllbild: nimmt den Rest des Blatts (Jury 19. Dezember: Blätter halb leer). */
   .aui .aui-fuellbild { min-height: 0; height: var(--bild-hoehe, 92mm); overflow: hidden; }
   .aui .aui-fuellbild img { max-height: none; height: 100%; }
-  .aui .aui-wasserfall > div { font-size: 10pt; } .aui .aui-wasserfall .h-5 { height: 7mm; }
+  /* Blätter, die eine Tabelle oder Grafik allein tragen, grösser und ruhiger gesetzt (19. Dezember: halb leer). */
+  .aui .aui-tabelle.aui-gross { font-size: 12pt; } .aui .aui-tabelle.aui-gross td.r { white-space: nowrap; } .aui .aui-tabelle.aui-gross thead th { font-size: 9pt; padding: 2.4mm 3mm; } .aui .aui-tabelle.aui-gross td { padding: 3.2mm 3mm; }
+  .aui .aui-wasserfall { margin-top: 3mm; } .aui .aui-wasserfall.space-y-2 > * + * { margin-top: 4mm; }
+  .aui .aui-wasserfall > div { font-size: 12pt; grid-template-columns: 42mm minmax(0, 1fr) 32mm; } .aui .aui-wasserfall .h-5 { height: 13mm; }
+  .aui .aui-variantenbalken { margin-top: 4mm; } .aui .aui-variantenbalken > div { font-size: 11pt; grid-template-columns: 60mm minmax(0, 1fr) 28mm; }
+  .aui .aui-variantenbalken .aui-balken { height: 7mm; }
   .aui .aui-deck .aui-inhalt { top: 0; left: 0; right: 0; bottom: 0; gap: 0; }
   .aui .aui-deck .aui-bild { height: 148mm; overflow: hidden; background: var(--aui-sand); display: flex; align-items: center; justify-content: center; }
   .aui .aui-deck .aui-bild svg, .aui .aui-deck .aui-bild img { max-height: 148mm; height: 148mm; width: 100%; border-radius: 0; }

@@ -32,7 +32,7 @@ export function bkp(n: Pick<Neubau, 'baukosten' | 'hnf' | 'kosten'>, mitGarage: 
     if (hang > 0.5) zeilen.push({ bkp: 'Z', titel: `Zuschlag Hang ${Math.round(k.hang * 100)} %`, betrag: hang, art: 'berechnet', text: 'CALC, Steigung des Geländes' });
     if (zuerich > 0.5) zeilen.push({ bkp: 'Z', titel: `Zuschlag Nähe zu Zürich ${Math.round(k.zuerich * 100)} %`, betrag: zuerich, art: 'berechnet', text: 'CALC, Luftlinie zum Hauptbahnhof' });
     // Der Zuschlag für kleine Projekte nimmt auch das Runden der Baukosten je m² in CALC auf.
-    if (Math.abs(klein) > 0.5) zeilen.push({ bkp: 'Z', titel: k.klein > 0 ? `Zuschlag kleines Projekt ${Math.round(k.klein * 100)} %` : 'Rundung CALC', betrag: klein, art: 'berechnet', text: 'CALC, unter CHF 10 Mio. Baukosten (Julian, 18. November)' });
+    if (Math.abs(klein) > 0.5) zeilen.push({ bkp: 'Z', titel: k.klein > 0 ? `Zuschlag kleines Projekt ${Math.round(k.klein * 100)} %` : 'Rundung CALC', betrag: klein, art: 'berechnet', text: 'CALC, Praxisformel: unter CHF 10 Mio. Baukosten' });
   }
   const teile = BKP_ANTEILE.filter(t => mitGarage || !('garage' in t));
   const summe = teile.reduce((s, t) => s + t.anteil, 0);
