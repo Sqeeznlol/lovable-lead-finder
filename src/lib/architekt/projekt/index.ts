@@ -28,7 +28,7 @@ import type { Bauprojekt, Befund, Flaechen, Grundriss, Haus, Kern, ProjektErgebn
 export type { Bauprojekt, ProjektErgebnis } from './typen';
 
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: s });
-const BUCHSTABEN = 'ABCDEFGH';
+const BUCHSTABEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** Tiefe von der inneren Rückwand bis zur Vorderkante des Treppenhauses: Zimmer 3.94, Wand, Korridor 1.20. */
 export const KERN_TIEFE = MASSE.zimmerTiefe + MASSE.wandLeicht + MASSE.korridor;
 
@@ -101,7 +101,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       // Über Eck: beim Einspänner kommt das Treppenhaus an die Stirnseite mit weniger Sonne, die Wohnung an die andere.
       const spiegeln = ueberEck && !!v.ort && sonnenAnteil(winkel('anfang'), v.ort) > sonnenAnteil(winkel('ende'), v.ort) + 1e-9;
       const zmMax = Math.max(0, Math.min(4, Math.round((wahl.zimmerMax ?? 5.5) - 1.5)));
-      const bel = belegen(w, L - w, lageRegel, kerneMin, kb, spiegeln, wahl.mix, wahl.mixGewicht, zmMax, wahl.kernKosten);
+      // Ein Haus mit Grenze der Wohnungen (Lachen W2) bekommt eine Wohnung je Geschoss neben dem Treppenhaus.
+      const bel = belegen(w, L - w, lageRegel, kerneMin, kb, spiegeln, wahl.mix, wahl.mixGewicht, k.wohnungenHoechstens ? 4 : zmMax, wahl.kernKosten, !!k.wohnungenHoechstens);
       if (!bel) { offenH.push(`${name}: mit ${de(L, 1)} × ${de(T, 1)} m lässt sich neben einem Treppenhaus von ${de(kb, 2)} m keine Wohnung planen, die alle Mindestmasse hält.`); return null; }
       const ueberEingang = k.geschosse.filter(g => g.art !== 'unter').length - 1, unterEingang = k.geschosse.filter(g => g.art === 'unter').length;
       const trage = ueberEingang > 5 || unterEingang > 5;

@@ -80,7 +80,12 @@ export interface Abstandslinie {
 
 /** Eine Fläche, in der nicht gebaut wird (festgelegter Gewässerraum). */
 export interface Sperrflaeche {
-  art: 'gewaesserraum';
+  /** `zone`: eine Zone mit Bauverbot (Uferschutzzone in Schwyz), mit ihrem Abstand zur Zonengrenze. */
+  art: 'gewaesserraum' | 'zone';
+  /** Woher das Verbot kommt; fehlt beim Gewässerraum (Art. 41c GSchV). */
+  quelle?: string;
+  /** Abstand zur Grenze der Fläche, Meter, wo das Recht einen verlangt. */
+  abstand?: number;
   text: string;
   umriss: Flaeche;
   dokument: string | null;
@@ -103,6 +108,8 @@ export interface Hoehenpunkt { punkt: Punkt; hoehe: number }
 export interface RegisterGebaeude { egid: number; punkt: Punkt; geschosse: number | null }
 
 export interface Lage {
+  /** Kanton, aus dessen Diensten die Lage stammt; fehlt: Zürich (alle Prüffälle vor dem 19. Dezember 2026). */
+  kanton?: string;
   /** Wann abgefragt, JJJJ-MM-TT. */
   stand: string;
   /** Umkreis um die Parzelle, in dem Nachbarn, Boden und Linien geholt sind, Meter. */
@@ -197,6 +204,8 @@ export interface Baurecht {
   nichtbauzone: Mass | null;
   /** Rücksprung des Attikageschosses an den Traufseiten, als Anteil seiner Höhe: 1 (alt, 45°-Profil) oder 0.5 (neu). */
   attikaRuecksprung: Mass;
+  /** Höchster Anteil des Attikas am Geschoss darunter, sonst zählt es als Vollgeschoss (Schwyz: Art. 9 Abs. 2 PBR Lachen, 60 %). */
+  attikaHoechstAnteil?: Mass | null;
   /**
    * Was die Bauordnung auf die Grundziffer gibt (0.1 = 10 %): für Familienwohnungen und für die Arealüberbauung
    * ab der Arealfläche `arealAb`. Null: keiner, oder die Bauordnung ist nicht eingelesen.
@@ -206,6 +215,8 @@ export interface Baurecht {
   hauptseite: string | null;
   /** Was der Erlass sonst sagt und die Studie nennen muss. */
   hinweise: string[];
+  /** Höchstens so viele Wohneinheiten je Baute «in der Regel» (Schwyz, Lachen W2: Art. 19 Abs. 3 PBR). Fehlt: keine Grenze. */
+  wohneinheitenJeBaute?: Mass | null;
   /** Was nicht eingelesen oder nicht gerechnet ist, je ein Satz. */
   offen: string[];
 }
@@ -288,6 +299,10 @@ export interface Baukoerper {
   hang?: { fall: number; unterschied: number; talGelaende: number | null } | null;
   /** Wie der Grundriss dem Ort folgt (projekt/ort.ts, `grundrissAmOrt`): durchgesteckt, über Eck, am Hang …. */
   grundriss?: 'durchgesteckt' | 'abgewandt' | 'ueberEck' | 'hang' | 'sonne';
+  /** Kürzel der Zone, in der das Haus steht, wo eine Parzelle je Zone gerechnet ist (Schwyz). */
+  zone?: string;
+  /** Höchstens so viele Wohnungen in diesem Haus (Lachen W2: Art. 19 Abs. 3 PBR); das Projekt plant dann eine Wohnung je Geschoss. */
+  wohnungenHoechstens?: number;
 }
 
 export interface Annahme { titel: string; wert: string; herkunft: Herkunft }
@@ -328,4 +343,11 @@ export interface Variante {
   /** Der Ort, aus dem gesetzt ist (projekt/ort.ts), und was er an der Setzung geändert hat. */
   ort?: Ort;
   setzung?: string[];
+  /**
+   * Gilt nur unter einem Vorbehalt, nie als Empfehlung: z. B. Mehrfamilienhäuser in der Lachner W2, die das Reglement
+   * nur mit Gestaltungsplan oder Arealüberbauung zulassen könnte (Art. 14, 19 Abs. 3 und 28 PBR). Bewilligung offen.
+   */
+  vorbehalt?: string;
+  /** Wo die Parzelle je Zone gerechnet ist (Schwyz): der Beitrag jeder Zone, mit eigener Ziffer und eigenem Baufeld. */
+  teile?: { zone: string; kuerzel: string; flaeche: number; zulaessig: number; erreicht: number; haeuser: number; baufeldM2: number; zifferText: string; satz: string; grund?: string }[];
 }

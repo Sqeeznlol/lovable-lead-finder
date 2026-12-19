@@ -410,13 +410,20 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
   const strasse = fest.filter((g): g is Grenzstueck => !!g && g.abstand > 0);
   if (strasse.length) rest = schritt(abzuegeFest, rest, 'Abstand zu Strassen und Wegen ohne Baulinie', strasse[0].herkunft, mitAbstand(rest, zusammenfassen(strasse)));
   for (const s of lage.sperrflaechen) {
+    if (s.art === 'zone') {
+      let neu = ohne(rest, s.umriss);
+      if (s.abstand) for (const v of s.umriss) for (const r of v) neu = mitAbstand(neu, kanten(r).map(k => ({ a: k.a, b: k.b, abstand: s.abstand! })));
+      rest = schritt(abzuegeFest, rest, s.text, { art: 'amtlich', quelle: s.quelle ?? 'Zonenplan' }, neu);
+      continue;
+    }
     rest = schritt(abzuegeFest, rest, !s.text ? 'Gewässerraum' : /^Gewässerraum/i.test(s.text) ? s.text : `Gewässerraum ${s.text}`, { art: 'amtlich', quelle: 'Gewässerraum im ÖREB-Kataster (Art. 41c GSchV)' }, ohne(rest, s.umriss));
   }
   // Ist kein Gewässerraum festgelegt, gilt der Uferstreifen der Übergangsbestimmungen zur Gewässerschutzverordnung
   // (Änderung vom 4. Mai 2011): beidseits 8 m plus die Breite der Gerinnesohle, über 12 m Breite 20 m; an stehenden
   // Gewässern 8 m, über einer halben Hektare 20 m (§ 213 WsV). Die Breite wird aus der Bodenbedeckung geschätzt
   // (zweimal Fläche durch Umfang), darum als Annahme. Vorher ging an einem Bach ohne Gewässerraum nichts ab.
-  if (!lage.sperrflaechen.length) {
+  // Ausserhalb Zürichs nicht geschätzt: in Schwyz gilt ohne Gewässerraum kein Gewässerabstand (§ 66 Abs. 2 PBG SZ); in Lachen führt der ÖREB-Kataster den Gewässerraum (Parzelle 151 nicht betroffen). Wo er fehlt, gälten die Übergangsbestimmungen der GSchV des Bundes: dann Lücke, nicht null.
+  if (!lage.sperrflaechen.length && (lage.kanton ?? 'ZH') === 'ZH') {
     let neu = rest;
     for (const b of lage.boden) {
       if (b.art !== 'gewaesser') continue;

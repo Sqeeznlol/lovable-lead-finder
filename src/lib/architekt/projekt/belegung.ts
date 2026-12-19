@@ -40,8 +40,9 @@ export function wohnungsKosten(p: WohnungsPlan | { grund: string }, mix: Record<
 }
 
 /** Die Muster, die für diese Länge in Frage kommen: Zweispänner mit 1 bis 6 Kernen, dann der Einspänner. */
-function muster(kerneMin: number, kb: number, spiegeln: boolean): Teil[][] {
+function muster(kerneMin: number, kb: number, spiegeln: boolean, nurEinspaenner = false): Teil[][] {
   const aus: Teil[][] = [];
+  if (nurEinspaenner) return [spiegeln ? [{ art: 'wohnung', vorKern: kb, s: -1 }, { art: 'kern' }] : [{ art: 'kern' }, { art: 'wohnung', vorKern: kb, s: 1 }]];
   for (let nk = Math.max(1, kerneMin); nk <= 6; nk++) {
     const t: Teil[] = [];
     for (let i = 0; i < nk; i++) t.push({ art: 'wohnung', vorKern: kb, s: -1 }, { art: 'kern' }, { art: 'wohnung', vorKern: 0, s: 1 });
@@ -56,7 +57,7 @@ function muster(kerneMin: number, kb: number, spiegeln: boolean): Teil[][] {
  * Die beste Belegung für ein Geschoss von `x0` bis `x1` (innen). `lage` ist das Regelgeschoss, an dem geplant
  * wird. `kerneMin`: so viele Treppenhäuser mindestens (VKF, 900 m²).
  */
-export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false, mix: Record<number, number> = MIX, gewicht = 0.5, zimmerMax = 4, kernKosten = 0.3): Belegung | null {
+export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false, mix: Record<number, number> = MIX, gewicht = 0.5, zimmerMax = 4, kernKosten = 0.3, nurEinspaenner = false): Belegung | null {
   const Li = x1 - x0;
   const merk = new Map<string, number>();
   const kosten = (B: number, vk: number) => {
@@ -70,7 +71,7 @@ export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: nu
   };
   const MIN = 3.0, MAX = 14.0;
   let beste: Belegung | null = null;
-  for (const t of muster(kerneMin, kb, spiegeln)) {
+  for (const t of muster(kerneMin, kb, spiegeln, nurEinspaenner)) {
     const nk = t.filter(x => x.art === 'kern').length;
     const wohnungen = t.filter((x): x is Extract<Teil, { art: 'wohnung' }> => x.art === 'wohnung');
     const R = Li - nk * kb - (t.length - 1) * WT;

@@ -725,6 +725,21 @@ seit dem 15. November der Typ der Machbarkeit.
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.
+  * Kanton Schwyz (19. Dezember, Julian: «Zürcherstrasse 16, Lachen SZ … mach
+    das in Auitekt»): führt der Kanton Zürich am Ort keine Parzelle, fragt die
+    Studie die Amtliche Vermessung aller Kantone (geodienste.ch `av_0`, RESF
+    und LCSF; `Kanton` sagt, welches Recht gilt) und den Zonenplan
+    (`npl_nutzungsplanung_v1_2_0`, grundnutzung), übersetzt in die Zürcher
+    Feldnamen (`schwyz-daten.ts`). Der ÖREB-Auszug geht über `api/oereb-sz.js`
+    (nur map.geo.sz.ch, nur EGRID oder Punkt). Schwyzer Recht in `schwyz.ts`:
+    Ziffer = FNZ × BGZ, Attika frei bis 60 %, Untergeschoss bis 80 % frei
+    (Art. 9 PBR), Abstand max(5 m Art. 7, halbe Gebäudehöhe ≥ 3 m § 60 PBG),
+    grosser Abstand 150 % und Strassenabstand nur als Annahme (Strassengesetz
+    nicht gelesen), Mehrlänge nur in W, Uferschutzzone gesperrt mit 1.50 m
+    (§ 67a), kein Zürcher Uferstreifen; W2 höchstens 3 Wohneinheiten je
+    Baute, Abstellplätze, Gestaltungsplanpflicht als Befunde am Projekt.
+    Eingelesen nur Lachen (PBR, RRB 59/2026). Prüffall Parzelle 151:
+    `lachen.test.ts`.
 
 ## 3D-Karte
 

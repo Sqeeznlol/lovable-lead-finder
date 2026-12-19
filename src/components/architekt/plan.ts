@@ -4,6 +4,7 @@
  * Geschosses, und die Lage, mit der die Seite rechnen lässt.
  */
 import { rahmen, type Flaeche } from '@/lib/architekt/geometrie';
+import { szProjektBefunde, szProjektUmschreiben } from '@/lib/architekt/schwyz';
 import { lageKuerzen } from '@/lib/architekt/lage';
 import { volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Geschoss, Lage } from '@/lib/architekt/typen';
@@ -47,7 +48,8 @@ export function lageZumRechnen(lage: Lage, dazu: string[] = []): Lage {
 }
 
 /** Was gerechnet werden soll: die Lage, wie sie vom Kanton kommt, ihre Zone und die dazugenommenen Nachbarn. */
-export interface Auftrag { lage: Lage; zone: ZonenRegeln; dazu: string[]; zonen?: StudieWahl['zonen'] }
+/** `ohneSzenarien`: nur Studie und Projekte (Tests; die Szenarien rechnen das Projekt je Variante drei- bis viermal). */
+export interface Auftrag { lage: Lage; zone: ZonenRegeln; dazu: string[]; zonen?: StudieWahl['zonen']; ohneSzenarien?: boolean }
 /** `projekte`: zu jeder rechenbaren Variante das Bauprojekt (Grundrisse, Wohnungen), in derselben Reihenfolge. */
 /** `szenarien`: zu jeder Variante drei bis vier ganze Projekte (projekt/szenarien.ts), in derselben Reihenfolge. */
 export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; fehler: null } | { studie: null; projekte: []; szenarien: []; fehler: string };
@@ -55,17 +57,27 @@ export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; sze
 /** Die Studie rechnen. Wirft nie: ein Fehler der Rechnung kommt als Meldung zurück, damit die Seite ihn zeigen kann. */
 export function auftragRechnen(a: Auftrag): Ergebnis {
   try {
-    // Die Dienste hinter der Lage führt nur der Kanton Zürich; der Name der Gemeinde kommt aus dem Zonenplan.
-    const studie = volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, 'ZH', a.zone.gemeinde, { dazu: a.dazu, zonen: a.zonen });
+    // Der Kanton kommt mit der Lage (ohne Angabe Zürich); der Name der Gemeinde aus dem Zonenplan.
+    const studie = volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde, { dazu: a.dazu, zonen: a.zonen });
     // Das Bauprojekt rechnet im selben Programmteil neben der Seite: je Variante 5 bis 75 ms an den Prüffällen.
     const projekte = studie.varianten.map(v => {
       if ('grund' in v) return { variante: v.art, grund: v.grund };
-      try { return bauprojekt(v, studie.recht); } catch (x) { return { variante: v.art, grund: `Das Bauprojekt liess sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
+      try {
+        const p = bauprojekt(v, studie.recht);
+        // Schwyz prüft am Projekt, was Zürich nicht kennt (Wohneinheiten je Baute, Abstellplätze; schwyz.ts).
+        if (a.lage.kanton === 'SZ' && !('grund' in p)) { szProjektUmschreiben(p); p.befunde.push(...szProjektBefunde(studie.recht, v, p)); }
+        return p;
+      } catch (x) { return { variante: v.art, grund: `Das Bauprojekt liess sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
     });
     // Die Szenarien rechnen je Variante drei- bis viermal das Projekt: an den Prüffällen 30 bis 420 ms.
     const szenarienJe = studie.varianten.map(v => {
-      if ('grund' in v) return null;
-      try { return szenarien(v, studie.recht); } catch { return null; }
+      if ('grund' in v || a.ohneSzenarien) return null;
+      try {
+        const sz = szenarien(v, studie.recht);
+        // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht.
+        if (a.lage.kanton === 'SZ') for (const x of sz.szenarien) { szProjektUmschreiben(x.projekt); x.projekt.befunde.push(...szProjektBefunde(studie.recht, v, x.projekt)); }
+        return sz;
+      } catch { return null; }
     });
     return { studie, projekte, szenarien: szenarienJe, fehler: null };
   } catch (x) {

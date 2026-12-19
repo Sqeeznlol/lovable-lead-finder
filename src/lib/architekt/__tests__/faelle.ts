@@ -10,6 +10,9 @@ export const FAELLE = {
   buelach: 'buelach-alte-winterthurerstrasse-5', maur: 'maur-kehlhofstrasse-22', lindengarten: 'kloten-lindengartenstrasse-6', maurHang: 'maur-taegernhuegel-7',
 } as const;
 
+/** Prüffälle ausserhalb Zürichs: eigenes Format (Kanton, Zonen mit Anteil), eigene Tests (lachen.test.ts). */
+export const FAELLE_AUSSER_ZH = { lachen: 'lachen-zuercherstrasse-16' } as const;
+
 export function fall(name: keyof typeof FAELLE) {
   const f = JSON.parse(readFileSync(join(__dirname, 'faelle', `${FAELLE[name]}.json`), 'utf8')) as { adresse: string; zone: Record<string, unknown>; lage: Lage };
   const zone = regelnAusZh(f.zone);

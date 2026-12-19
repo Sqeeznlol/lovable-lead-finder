@@ -24,6 +24,7 @@
 import { bzoFuer, bzoZone, type Bzo } from '@/lib/bzo';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import type { Baurecht, Fassung, Herkunft, Mass, Mehrlaenge } from '@/lib/architekt/typen';
+import { baurechtSz } from '@/lib/architekt/schwyz';
 
 const PBG_ALT = 'PBG in der Fassung bis 28. Februar 2017';
 
@@ -42,6 +43,8 @@ function fassungAusZone(z: ZonenRegeln): { wert: Fassung; herkunft: Herkunft } {
 }
 
 export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, gemeinde?: string | null): Baurecht {
+  // Schwyz rechnet mit Baugeschosszahl und Flächennutzungsziffer, nicht mit dem Zürcher Recht (schwyz.ts).
+  if (kanton === 'SZ') return baurechtSz(zone, gemeinde);
   const ort = gemeinde ?? zone.gemeinde ?? '';
   const b: Bzo | null = bzoFuer(kanton, ort);
   const bz = bzoZone(b, zone.abkuerzung);

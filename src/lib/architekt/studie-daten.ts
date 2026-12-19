@@ -10,9 +10,11 @@ import { abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, groesstesRechtec
 import { LAGE_UMKREIS, lageLaden, zonenHolen, type LageZiel } from '@/lib/architekt/lage-daten';
 import { flaecheAus, mitte, type Roh } from '@/lib/architekt/lage';
 import type { Lage } from '@/lib/architekt/typen';
+import { liegenschaftAv, lageSzLaden } from '@/lib/architekt/schwyz-daten';
 
 /** Eine Zone und der Teil der Parzelle, der in ihr liegt (0 bis 1). */
-export interface ZonenAnteil { regeln: ZonenRegeln; anteil: number }
+/** `umriss`: der Teil der Parzelle in der Zone (nur Schwyz, dort schneidet die Studie das Baufeld je Zone). */
+export interface ZonenAnteil { regeln: ZonenRegeln; anteil: number; umriss?: Flaeche }
 
 export interface StudieGrundlage {
   lage: Lage;
@@ -20,6 +22,8 @@ export interface StudieGrundlage {
   zone: ZonenRegeln | null;
   /** Alle Zonen der Parzelle mit ihrem Anteil, die grösste zuerst. Fehlt, wenn die Zone nur an einem Punkt gelesen werden konnte. */
   zonen?: ZonenAnteil[];
+  /** Der Kanton, aus dessen Diensten die Lage kommt: ZH oder SZ. */
+  kanton?: 'ZH' | 'SZ';
   /** Warum die Zone fehlt: der Dienst antwortete nicht, oder er führt an diesem Punkt keine. Null, wenn sie da ist. */
   ohneZone: 'antwortet-nicht' | 'keine' | null;
 }
@@ -88,10 +92,22 @@ export function hauptzone(zonen: ZonenAnteil[]): ZonenRegeln | null {
   return (bau ?? zonen[0])?.regeln ?? null;
 }
 
-/** Null: an diesem Ort führt der Kanton Zürich keine Parzelle. */
+/**
+ * Null: an diesem Ort führen weder der Kanton Zürich noch der Kanton Schwyz eine Parzelle. Welcher Kanton gilt,
+ * sagt die Lage: zuerst der Dienst des Kantons Zürich; führt er dort nichts, die Amtliche Vermessung aller Kantone
+ * (geodienste.ch), deren Liegenschaft ihren Kanton nennt. Gerechnet wird nur Zürich und Schwyz.
+ */
 export async function grundlageLaden(ziel: LageZiel, signal?: AbortSignal, umkreis?: number): Promise<StudieGrundlage | null> {
   const lage = await lageLaden(ziel, { signal, umkreis });
-  if (!lage) return null;
+  if (!lage) {
+    const av = await liegenschaftAv(ziel, undefined, signal);
+    if (!av || av.properties?.Kanton !== 'SZ') return null;
+    const sz = await lageSzLaden(av, { signal, umkreis });
+    if (!sz) return null;
+    if (sz.zonen === null) return { lage: sz.lage, zone: null, ohneZone: 'antwortet-nicht', kanton: 'SZ' };
+    if (!sz.zonen.length) return { lage: sz.lage, zone: null, zonen: [], ohneZone: 'keine', kanton: 'SZ' };
+    return { lage: sz.lage, zone: hauptzone(sz.zonen), zonen: sz.zonen, ohneZone: null, kanton: 'SZ' };
+  }
   // Zuerst über die ganze Parzelle; antwortet der Dienst darauf nicht, an einem Punkt in ihr.
   const zonen = await zonenHolen(lage.parzelle.umriss, ZONEN_EBENE, signal).then(f => zonenAnteile(lage.parzelle.umriss, f)).catch(() => null);
   if (signal?.aborted) throw new DOMException('Abgebrochen.', 'AbortError');

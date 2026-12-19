@@ -252,11 +252,11 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
           {fall != null && <Zeichen was="Gefälle"><path d="M1,6H15M11,3L15,6L11,9" fill="none" className="stroke-foreground" strokeWidth={1.25} /></Zeichen>}
           {schnitt && <Zeichen was="Schnitt A–A"><path d="M0,6H18" className="stroke-foreground" strokeWidth={1} strokeDasharray={SCHNITTLINIE} /></Zeichen>}
           {teile.zeigt.baulinien && <Zeichen was="Verkehrsbaulinie"><path d="M0,6H18" className="stroke-destructive" strokeWidth={1.25} strokeDasharray="6 4" /></Zeichen>}
-          {teile.zeigt.gewaesserraum && <Zeichen was="Gewässerraum"><rect x={1} y={1} width={16} height={10} fill={WASSER} stroke={WASSER_LINIE} strokeWidth={1} strokeDasharray="2 3" /></Zeichen>}
+          {teile.zeigt.gewaesserraum && <Zeichen was={lage.sperrflaechen.some(s => s.art === 'zone') ? 'Uferschutzzone' : 'Gewässerraum'}><rect x={1} y={1} width={16} height={10} fill={WASSER} stroke={WASSER_LINIE} strokeWidth={1} strokeDasharray="2 3" /></Zeichen>}
           {teile.zeigt.wald && <Zeichen was="Wald"><rect x={0} y={1} width={18} height={10} fill={WALD} /></Zeichen>}
           {teile.zeigt.strassen && <Zeichen was="Strasse, Weg"><rect x={0} y={1} width={18} height={10} className="fill-foreground/[0.09]" /></Zeichen>}
         </ul>
-        <p>Norden oben. Quelle: Amtliche Vermessung, Kanton Zürich, Stand {lage.stand.split('-').reverse().join('.')}.</p>
+        <p>Norden oben. Quelle: Amtliche Vermessung, Kanton {lage.kanton === 'SZ' ? 'Schwyz' : 'Zürich'}, Stand {lage.stand.split('-').reverse().join('.')}.</p>
       </figcaption>
     </figure>
   );
