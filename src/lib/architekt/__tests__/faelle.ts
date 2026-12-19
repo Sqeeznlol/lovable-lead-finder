@@ -8,6 +8,7 @@ import type { Lage } from '@/lib/architekt/typen';
 export const FAELLE = {
   dietliker50: 'kloten-dietlikerstrasse-50', dietliker52: 'kloten-dietlikerstrasse-52', neubrunnen: 'kloten-neubrunnenstrasse-15',
   buelach: 'buelach-alte-winterthurerstrasse-5', maur: 'maur-kehlhofstrasse-22', lindengarten: 'kloten-lindengartenstrasse-6', maurHang: 'maur-taegernhuegel-7',
+  winterthur: 'winterthur-strittackerstrasse-29',
 } as const;
 
 /** Prüffälle ausserhalb Zürichs: eigenes Format (Kanton, Zonen mit Anteil), eigene Tests (lachen.test.ts). */

@@ -5,10 +5,10 @@
   "dokumentId": 8208,
   "pbgFassung": "neu",
   "status": {
-    "stufe": "eingelesen",
-    "angaben": 0,
-    "geltung": "Wohnzonen W2 bis W4, Zentrumszonen Z3 bis Z7, Quartiererhaltungszonen; Kernzonen nur als Grundsätze; W2G/W3G/W4G ohne Grundziffer (steht nur im Zonenplan)",
-    "quelle": "ein Leser, 19. Dezember 2026, alle 42 Seiten; zweiter Leser fehlt"
+    "stufe": "gegengeprueft",
+    "angaben": 131,
+    "geltung": "Wohnzonen W2/1.0 bis W4/3.4 (CALC und Studie); Zentrumszonen Z3 bis Z7 und Quartiererhaltungszonen gegengeprüft, aber nur zum Nachlesen («ohneHuelle»); Kernzonen nur als Grundsätze; W2G/W3G/W4G ohne Grundziffer (steht nur im Zonenplan)",
+    "quelle": "erster Leser und zweiter Leser, 19. Dezember 2026: 131 Zahlen (119 in «zonen», 11 in «huelle.zonen», arealMin) und 11 Fundstellen am Text von Dokument 8208 gefunden; Tabelle Art. 54 und 46 Zelle für Zelle, Aufhebungen im Änderungsverzeichnis (S. 33 bis 42)"
   },
   "titel": "Bau- und Zonenordnung der Stadt Winterthur (BZO) vom 3. Oktober 2000",
   "stand": "15. Oktober 2026",
@@ -25,6 +25,7 @@
     "Baumassenausgleich: begehbare Räume unter Sattel- und Walmdach über den Vollgeschossen erhöhen die Baumassenziffer um 0.2 (Art. 54 Abs. 2).",
     "Je 3.3 m weniger traufseitige Fassadenhöhe darf der Grenzabstand um 1 m sinken, nur bis zum kantonalen Mindestmass (Art. 54 Abs. 3).",
     "Wohnzonen mit Gewerbeerleichterung (W2G, W3G, W4G im Zonenplan): mässig störende Betriebe; für dauernd gewerblich genutzte Gebäude(teile) +20 % der Grundziffer an Baumasse (Art. 57 Abs. 1 lit. c). Welche Grundziffer gilt, nennt der Zonenplan des Kantons nicht (nur Vollgeschosse); darum nicht in «zonen».",
+    "Kleinbauten und Anbauten bis zusammen 10 % der anrechenbaren Grundstücksfläche zählen nicht zur Baumassenziffer (Art. 73 Abs. 1, Fussnote 2 zu Art. 54).",
     "Arealüberbauung: in allen Wohnzonen (ausser W2/1.0) und in Z3, Z4; ab 3'000 m² in zweigeschossigen Zonen, sonst ab 6'000 m² (Art. 63). +1 Vollgeschoss, ab 8'000 m² in drei- und viergeschossigen Zonen +2; Gebäudelänge frei; Baumassengrundziffer +10 % (Art. 64), dann mindestens SIA-Effizienzpfad 2040 oder Minergie-P (Art. 76a).",
     "Zentrumszonen: Ausnützungsziffer nur in Z5 (200 %) und Z7 (250 %); Z3, Z4, Z6 ohne Ziffer, begrenzt durch Höhe und Geschosse (Art. 46). Gebäude auf die Verkehrsbaulinien, sonst auf die bestehenden Baufluchten (Art. 47). Teils Gestaltungsplanpflicht (Art. 2a, 48, 49). Z3 «Oberer Deutweg»: mindestens 20 % Gewerbe (Art. 53a).",
     "Quartiererhaltungszonen: das Bauvolumen richtet sich nach dem Bestand der Parzelle (Art. 38 Abs. 2), erhöhbar bis zum quartierüblichen Mass (Abs. 3); kantonale Mindestabstände; Baubereich 14 m ab Baulinie in Inneres Lind, Eichliacker, Mühlebrücke, Ruhtal und Vogelsang (Art. 39).",
@@ -110,85 +111,91 @@
       "areal": 0.1,
       "gewerbe": 0,
       "arealMin": 6000
-    },
-    "Z3": {
-      "az": null,
-      "vollgeschosse": 3,
-      "dachgeschosse": 2,
-      "attika": 1,
-      "untergeschosse": 1,
-      "gebaeudehoehe": 13.5,
-      "familie": 0,
-      "areal": 0.1,
-      "gewerbe": 0,
-      "arealMin": 6000
-    },
-    "Z4": {
-      "az": null,
-      "vollgeschosse": 4,
-      "dachgeschosse": 2,
-      "attika": 1,
-      "untergeschosse": 1,
-      "gebaeudehoehe": 17.5,
-      "familie": 0,
-      "areal": 0.1,
-      "gewerbe": 0,
-      "arealMin": 6000
-    },
-    "Z5": {
-      "az": 2.0,
-      "vollgeschosse": 5,
-      "dachgeschosse": 1,
-      "attika": 1,
-      "untergeschosse": 1,
-      "gebaeudehoehe": 21.5,
-      "familie": 0,
-      "areal": 0,
-      "gewerbe": 0
-    },
-    "Z6": {
-      "az": null,
-      "vollgeschosse": 6,
-      "dachgeschosse": 2,
-      "attika": 1,
-      "untergeschosse": 1,
-      "gebaeudehoehe": 25,
-      "familie": 0,
-      "areal": 0,
-      "gewerbe": 0
-    },
-    "Z7": {
-      "az": 2.5,
-      "vollgeschosse": 7,
-      "dachgeschosse": 2,
-      "attika": 1,
-      "untergeschosse": 1,
-      "gebaeudehoehe": 25,
-      "familie": 0,
-      "areal": 0,
-      "gewerbe": 0
-    },
-    "QEZ2": {
-      "az": null,
-      "vollgeschosse": 2,
-      "dachgeschosse": 1,
-      "attika": 1,
-      "untergeschosse": 1,
-      "gebaeudehoehe": 8.1,
-      "familie": 0,
-      "areal": 0,
-      "gewerbe": 0
-    },
-    "QEZ3": {
-      "az": null,
-      "vollgeschosse": 3,
-      "dachgeschosse": 1,
-      "attika": 1,
-      "untergeschosse": 1,
-      "gebaeudehoehe": 11.4,
-      "familie": 0,
-      "areal": 0,
-      "gewerbe": 0
+    }
+  },
+  "ohneHuelle": {
+    "fund": "Art. 46 (S. 20), Art. 39 (S. 17), Art. 63 (S. 27)",
+    "grundsatz": "Zentrums- und Quartiererhaltungszonen, gegengeprüft, aber nicht in «zonen»: Z3, Z4 und Z6 haben keine Ziffer, Z5 und Z7 keinen Grenzabstand in der BZO (Bauen auf Baulinie oder Bauflucht, Art. 47), die Quartiererhaltungszonen richten das Volumen nach dem Bestand (Art. 38). CALC und Studie rechnen dort nicht; die Zahlen stehen hier zum Nachlesen.",
+    "zonen": {
+      "Z3": {
+        "az": null,
+        "vollgeschosse": 3,
+        "dachgeschosse": 2,
+        "attika": 1,
+        "untergeschosse": 1,
+        "gebaeudehoehe": 13.5,
+        "familie": 0,
+        "areal": 0.1,
+        "gewerbe": 0,
+        "arealMin": 6000
+      },
+      "Z4": {
+        "az": null,
+        "vollgeschosse": 4,
+        "dachgeschosse": 2,
+        "attika": 1,
+        "untergeschosse": 1,
+        "gebaeudehoehe": 17.5,
+        "familie": 0,
+        "areal": 0.1,
+        "gewerbe": 0,
+        "arealMin": 6000
+      },
+      "Z5": {
+        "az": 2.0,
+        "vollgeschosse": 5,
+        "dachgeschosse": 1,
+        "attika": 1,
+        "untergeschosse": 1,
+        "gebaeudehoehe": 21.5,
+        "familie": 0,
+        "areal": 0,
+        "gewerbe": 0
+      },
+      "Z6": {
+        "az": null,
+        "vollgeschosse": 6,
+        "dachgeschosse": 2,
+        "attika": 1,
+        "untergeschosse": 1,
+        "gebaeudehoehe": 25,
+        "familie": 0,
+        "areal": 0,
+        "gewerbe": 0
+      },
+      "Z7": {
+        "az": 2.5,
+        "vollgeschosse": 7,
+        "dachgeschosse": 2,
+        "attika": 1,
+        "untergeschosse": 1,
+        "gebaeudehoehe": 25,
+        "familie": 0,
+        "areal": 0,
+        "gewerbe": 0
+      },
+      "QEZ2": {
+        "az": null,
+        "vollgeschosse": 2,
+        "dachgeschosse": 1,
+        "attika": 1,
+        "untergeschosse": 1,
+        "gebaeudehoehe": 8.1,
+        "familie": 0,
+        "areal": 0,
+        "gewerbe": 0
+      },
+      "QEZ3": {
+        "az": null,
+        "vollgeschosse": 3,
+        "dachgeschosse": 1,
+        "attika": 1,
+        "untergeschosse": 1,
+        "gebaeudehoehe": 11.4,
+        "familie": 0,
+        "areal": 0,
+        "gewerbe": 0
+      }
     }
   },
   "huelle": {
@@ -203,7 +210,7 @@
     },
     "mehrlaenge": [],
     "hinweise": [
-      "Mehrlängenzuschlag und Höchstmass des Grenzabstands sind aufgehoben (CRS 2026-13, in Kraft 15. Oktober 2026): es gilt nur der Grundabstand.",
+      "Mehrlängenzuschlag ab 14 m und Höchstmass des Grenzabstands (Tabelle Art. 54 lit. i und j) sind aufgehoben (CRS 2026-13, in Kraft 15. Oktober 2026; Änderungsverzeichnis S. 37 und 41): es gilt nur der Grundabstand.",
       "Ein Strassenabstand steht in der BZO nur für Kernzonen KIII (3.5 m, Art. 24); sonst gilt das kantonale Recht.",
       "W2/1.0: nur freistehende Einfamilienhäuser, kein Grenzbau (Art. 55); in den übrigen zweigeschossigen Zonen Grenzbau nur an ein bestehendes Gebäude oder mit Zustimmung des Nachbarn (Art. 56).",
       "Kleinbauten und Anbauten bis 3.5 m Gesamthöhe und 3 m Fassadenhöhe dürfen seitlich und rückwärtig an die Grenze, auf höchstens einem Drittel der Grenze ohne Zustimmung (Art. 73 Abs. 2).",
@@ -265,6 +272,6 @@
     "19. Dezember 2026, Julian: «beginne mit Zürich für den Architekt». Dokument 8208 nennt der Zonenplan des Kantons für alle 914 Zonenflächen Winterthurs; Stand 15. Oktober 2026.",
     "PBG-Fassung «neu»: die Teilrevision CRS 2025-33 (beschlossen 25. August 2025, in Kraft 1. Oktober 2026) benennt alle Grundmasse in die harmonisierten Begriffe um (traufseitige Fassadenhöhe, Kleinbauten und Anbauten). Beim Kanton (Stand der Harmonisierung) noch nachzusehen.",
     "Tabelle Art. 54 am Bild der Seite 23 nachgesehen: W2/1.0 ohne Gebäudelänge, Grenzabstand 7 m; W2/2.0 4 m.",
-    "In BAUORDNUNGEN eingetragen (Übersicht), aber nicht in der Tafel BZO: bzo.ts nimmt nur «gegengeprueft», CALC und Studie rechnen erst nach dem zweiten Leser damit."
+    "Zweiter Leser 19. Dezember 2026: jede Zahl in «zonen» und «huelle.zonen» am Text (Art. 39, 46, 54, 63, 64) und jede Fundstelle an ihrer Seite gefunden; keine Zahl berichtigt. Ergänzt: Art. 73 Abs. 1 (Kleinbauten ausserhalb der Baumasse), Fundstelle der Aufhebung von Mehrlängenzuschlag und Höchstmass. Der Zonenplan des Kantons nennt dieselben Kürzel (W2/2.0 …), Baumassenziffern und Vollgeschosse (200 Flächen um die Altstadt am 19. Dezember abgeglichen). Seither rechnen CALC und Auitekt damit. Zentrums- und Quartiererhaltungszonen vom zweiten Leser aus «zonen» nach «ohneHuelle» verschoben: ohne Ziffer bzw. ohne Abstand der BZO hätte die Tafel BZO dort gerechnet (bzo.test.ts verlangt je Zone eine Ziffer, baurecht.test.ts je Zone eine Hülle)."
   ]
 }
