@@ -13,6 +13,9 @@ export const FAELLE = {
 /** Prüffälle ausserhalb Zürichs: eigenes Format (Kanton, Zonen mit Anteil), eigene Tests (lachen.test.ts). */
 export const FAELLE_AUSSER_ZH = { lachen: 'lachen-zuercherstrasse-16' } as const;
 
+/** Zonen ohne Ziffer in der Stadt Zürich (Quartiererhaltungszone QIII/5a), am 19. Dezember 2026 geholt: zuerich-q.test.ts. */
+export const FAELLE_OHNE_ZIFFER = { schoenegg: 'zuerich-schoeneggstrasse-18', iq5373: 'zuerich-industrie-iq5373' } as const;
+
 export function fall(name: keyof typeof FAELLE) {
   const f = JSON.parse(readFileSync(join(__dirname, 'faelle', `${FAELLE[name]}.json`), 'utf8')) as { adresse: string; zone: Record<string, unknown>; lage: Lage };
   const zone = regelnAusZh(f.zone);

@@ -23,7 +23,7 @@
  * das Baufeld ist an den Ecken darum eine Spur zu klein, nie zu gross.
  */
 import {
-  abstandPunktStrecke, enthaelt, flaecheMass, kanten, mitAbstand, ohne, rahmen, ringUmfang, zusammenlegen,
+  abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, kanten, mitAbstand, ohne, rahmen, ringUmfang, streifen, vereint, zusammenlegen,
   type Flaeche, type Punkt, type Ring, type Sperre,
 } from '@/lib/architekt/geometrie';
 import { ringDuenner } from '@/lib/architekt/lage';
@@ -367,7 +367,7 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
 
   // Wie weit die Bauflucht an jedem Strassenstück hinter der Grenze liegt: die Baulinie, sonst der Strassen- oder Wegabstand.
   const flucht = roh.map((r, i) => art[i].an === 'nachbar' ? null
-    : { r, tief: art[i].linie?.d ?? (art[i].an === 'strasse' ? recht.strasse.wert : recht.weg.wert) });
+    : { r, tief: art[i].linie?.d ?? (recht.bauweise ? 0 : art[i].an === 'strasse' ? recht.strasse.wert : recht.weg.wert) });
   const fluchten = flucht.filter((x): x is NonNullable<typeof x> => !!x);
   const hinterFlucht = (p: Punkt): number => Math.min(Infinity, ...fluchten.map(x => abstandPunktStrecke(p, x.r.a, x.r.b) - x.tief));
 
@@ -377,6 +377,8 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
     const basis = { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar };
     if (linie != null) return { ...basis, baulinie: true, abstand: 0, grund: 'Verkehrsbaulinie tritt an die Stelle des Abstands',
       herkunft: { art: 'amtlich', quelle: '§ 264 PBG; Baulinien im ÖREB-Kataster' } };
+    // Quartiererhaltungszone: gebaut wird auf die vorherrschende Bauflucht, ohne Strassenabstand (BZO Zürich Art. 24o Abs. 6).
+    if (recht.bauweise) return { ...basis, baulinie: false, abstand: 0, grund: 'auf die Bauflucht (an der Strassengrenze angenommen)', herkunft: recht.bauweise.aufFlucht };
     const mass = an === 'strasse' ? recht.strasse : recht.weg;
     return { ...basis, baulinie: false, abstand: mass.wert, grund: `${an === 'strasse' ? 'Strasse' : 'Weg'} ohne Baulinie ${m(mass.wert)}`, herkunft: mass.herkunft };
   };
@@ -391,6 +393,7 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
     return !!nah && Math.abs(nah.r.aussen[0] * r.aussen[0] + nah.r.aussen[1] * r.aussen[1]) < 0.7;
   });
 
+  const tiefsteNachbar = Math.max(0, ...tiefe.filter((t, i) => art[i].an === 'nachbar' && Number.isFinite(t)));
   const abzuegeFest: Abzug[] = [];
   let rest = grundstueck;
   const schritt = (liste: Abzug[], von: Flaeche, titel: string, herkunft: Herkunft, neu: Flaeche): Flaeche => {
@@ -481,6 +484,20 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
   }
   if (lage.boden.some(b => b.art === 'bahn')) offen.push('Im Umkreis liegt Bahngebiet: Baulinien und Abstände der Bahn führt der Bund, sie sind nicht eingerechnet.');
   if (recht.nichtbauzone) offen.push(`Gegenüber einer Nichtbauzone verlangt die Bauordnung ${m(recht.nichtbauzone.wert)} ab der Zonengrenze (${recht.nichtbauzone.herkunft.quelle}): die Zonengrenzen der Nachbarn sind nicht eingerechnet.`);
+  // Bautiefe der Zone ohne Ziffer: gebaut wird nur bis zu dieser Tiefe hinter der Bauflucht (BZO Zürich Art. 24o Abs. 5).
+  const bautiefe = recht.bauweise?.bautiefe ?? null;
+  if (bautiefe && fluchten.length) {
+    const baender: Sperre[] = [];
+    for (const x of fluchten) {
+      const d = x.tief + bautiefe.wert, v = baender[baender.length - 1];
+      const gerade = v && Math.hypot(v.b[0] - x.r.a[0], v.b[1] - x.r.a[1]) < 1e-6 && Math.abs(v.abstand - d) < 1e-9
+        && Math.abs(Math.sin(Math.atan2(v.b[1] - v.a[1], v.b[0] - v.a[0]) - x.r.richtung)) < 1e-4;
+      if (gerade) v.b = x.r.b; else baender.push({ a: x.r.a, b: x.r.b, abstand: d });
+    }
+    let innen: Flaeche = [];
+    for (const bd of baender) innen = innen.length ? vereint(innen, [[streifen(bd.a, bd.b, bd.abstand)]]) : [[streifen(bd.a, bd.b, bd.abstand)]];
+    rest = schritt(abzuegeFest, rest, `Hinter der Bautiefe von ${m(bautiefe.wert)}`, bautiefe.herkunft, gemeinsam(rest, innen));
+  } else if (bautiefe) offen.push('Ohne erkannte Strassengrenze ist die Bautiefe nicht abgezogen: das Baufeld ist eher zu gross.');
   const restFest = rest;
   const offenFest = [...new Set(offen)];
 
@@ -516,6 +533,14 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
       if (abstand < mindest) {
         abstand = mindest; herkunft = mindest > MINDESTABSTAND ? { art: 'amtlich', quelle: '§ 270 Abs. 2 PBG' } : KANTON;
         text = mindest > MINDESTABSTAND ? `kantonaler Mindestabstand ${m(mindest)} wegen der Höhe über 12 m` : `kantonaler Mindestabstand ${m(mindest)}`;
+      }
+      // Geschlossene Bauweise (Quartiererhaltungszone): seitlich innerhalb der Bautiefe an die Grenze, ohne Abstand.
+      const bw = recht.bauweise;
+      // Ein Versatz in der seitlichen Grenze (kurzes Stück parallel zur Strasse, mitten in der Tiefe) ist keine
+      // rückwärtige Grenze: rückwärtig ist nur, was zuhinterst liegt (Schöneggstrasse 18: 1.5 m Versatz bei AU1348).
+      const hinten = !seitlich[i] && tiefe[i] >= Math.min(bw?.bautiefe?.wert ?? Infinity, tiefsteNachbar) - 2;
+      if (bw?.geschlossen.erlaubt && !hinten && tiefe[i] <= (bw.bautiefe?.wert ?? 0) + 1e-9) {
+        return { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false, abstand: 0, grund: 'geschlossene Bauweise, an die Grenze', herkunft: bw.geschlossen.herkunft };
       }
       return { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false, abstand, grund: text, herkunft };
     });

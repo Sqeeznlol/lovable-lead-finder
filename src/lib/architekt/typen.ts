@@ -222,6 +222,13 @@ export interface Baurecht {
   hinweise: string[];
   /** Höchstens so viele Wohneinheiten je Baute «in der Regel» (Schwyz, Lachen W2: Art. 19 Abs. 3 PBR). Fehlt: keine Grenze. */
   wohneinheitenJeBaute?: Mass | null;
+  /**
+   * Zonen ohne Ziffer (Quartiererhaltungszonen der Stadt Zürich): die Hülle bestimmt, wie viel gebaut wird
+   * (zuerich-q.ts). Fehlt: die Zone rechnet mit einer Ziffer.
+   */
+  bauweise?: import('@/lib/architekt/zuerich-q').Bauweise | null;
+  /** Kernzone ohne Ziffer: nur Befund, kein Volumen (Ortsbild, Bewilligung offen). */
+  kernzone?: boolean;
   /** Was nicht eingelesen oder nicht gerechnet ist, je ein Satz. */
   offen: string[];
 }
@@ -330,8 +337,10 @@ export interface Variante {
   /**
    * Was die Ziffer zulässt und was die Häuser davon brauchen: m² anrechenbare Fläche (AZ) oder m³ Baumasse (BMZ).
    * `flaeche`: die Grundstücksfläche, auf die die Ziffer gerechnet ist (ohne den Teil in einer anderen Zone).
+   * `huelle`: die Zone hat keine Ziffer; `zulaessig` ist dann, was die Hülle (Geschosse, Bautiefe, Abstände) hergibt,
+   * und die Ausnützung (`erreicht` ÷ `flaeche`) ist ein Ergebnis, keine Grenze.
    */
-  ziffer: { art: 'AZ' | 'BMZ'; flaeche: number; zulaessig: number; erreicht: number; bonus: number; bonusText: string | null; grundflaeche?: boolean };
+  ziffer: { art: 'AZ' | 'BMZ'; flaeche: number; zulaessig: number; erreicht: number; bonus: number; bonusText: string | null; grundflaeche?: boolean; huelle?: boolean };
   /** Was begrenzt: die Ziffer (sie ist ausgeschöpft) oder das Baufeld (mehr bringt die Studie mit ihren Rechtecken zwischen den Abständen nicht unter). */
   begrenzt: 'ziffer' | 'baufeld';
   /** Geschossfläche über Boden nach SIA 416, mit Aussenwand. */
