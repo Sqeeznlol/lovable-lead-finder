@@ -413,3 +413,273 @@ PWG = <https://www.pwg.ch/fileadmin/user_upload/Sch%C3%BCrgistrasse_60__62_Juryb
 - Wände als Mittellinie mit Dicke und «tragend»; Grundriss, Schnitt, 3D und IFC lesen nur diesen Typ (Praxis; Hypar StandardWall). Umsetzung: Typ `Wand {achse, dicke, tragend}`.
 - Vorprojekt als IFC (Geschosse, Wände, Decken, Räume) für Architekt und Statiker (Praxis; web-ifc, IfcOpenShell). Umsetzung: im Browser schreiben, auf dem Runner Elemente zählen.
 - Varianten nach Besonnung je Wohnung und Schatten auf Nachbarn bewerten (Praxis; SunCalc). Umsetzung: Sonnenvektor an Stichtagen, Dachkanten aufs Gelände projizieren.
+
+## Aus echten Plänen (19. Dezember)
+
+Gelesen: sechs echte Planunterlagen, fünf Schulbauten und ein Wohn- und
+Geschäftshaus: Bauprojekt-Broschüre 1:200 (8 S.), Bauprojektbeschrieb mit
+Plänen, BKP und Kostenvoranschlag (48 S.), Richtprojekt-Dossier Wohnbau 1:500
+(27 S.), Vorprojekt-Dossier (6 S.), Baueingabepläne 1:500/1:100/1:200 (9
+Blätter), Bauprojekt-Planbeilagen 1:100/1:50/1:20 (38 S.). Die PDFs selbst
+kommen nie ins Repository; Namen von Büros, Personen und Bauherrschaften
+stehen hier nicht. Belege kurz: **BP200** Broschüre, **BPB** Bauprojektbeschrieb,
+**RP** Richtprojekt Wohnbau, **VP** Vorprojekt, **BB** Baueingabe, **BP100**
+Planbeilagen. «Wohnbau» sagt, ob und wie die Regel für ein Mehrfamilienhaus gilt.
+
+### Planset und Planköpfe (9)
+
+1. Reihenfolge: Inhaltsverzeichnis, Situation/Kataster, Grundrisse von unten
+   nach oben (UG, EG, OG, Attika, Dachaufsicht), Schnitte, Ansichten,
+   Fassadenschnitt/Details, Umgebung, Kennzahlen, Baubeschrieb, Kosten.
+   Beleg: BPB S. 2-3, 18-27; BP200 S. 2-8; BP100 S. 2; VP S. 1-6. Wohnbau: gilt.
+2. Inhaltsseite mit Gruppen (Architektur, Details, Termine, Konzepte), jede
+   Zeile mit Massstab, Schemata «o. M.». Beleg: BP100 S. 2. Wohnbau: gilt.
+3. Plannummer Projekt.Haus.Phase.Typ+Lauf, Typ-Hunderter fest (1 Grundriss,
+   2 Schnitt, 3 Ansicht, 4 Detail, 8 Raumblatt), Phase nach SIA (31, 32, 33),
+   Revisionsbuchstabe. Beleg: BB alle Blätter (…/33/B/000.102.B); BP100
+   S. 4-27. Wohnbau: gilt, Haus A, B statt Trakt.
+4. Plankopf mit festen Feldern: Phase, Objekt mit Adresse, Planinhalt,
+   Massstab, Plannummer, Erstellt und Revision, Planformat, Höhenbezug
+   «±0.00 = … m ü. M.», Kataster-Nr., leere Unterschriftsfelder. Beleg: BB
+   S. 2-9; BP100 S. 4. Wohnbau: gilt; Bauherrschaft bleibt leer.
+5. Im Vorprojekt/Richtprojekt genügt eine einheitliche Fusszeile: links
+   Projekt, Ort, Datum (Monat Jahr); rechts Planinhalt und Massstab; keine
+   Plannummer. Beleg: RP S. 2-27; VP S. 1-6. Wohnbau: gilt.
+6. Revisionstabelle (Ä-ID, Beschreibung, Kürzel, Datum) über dem Plankopf.
+   Beleg: BP100 S. 16-25. Wohnbau: gilt, Rolle statt Name.
+7. Schlüsselplan im Kopf: Situation klein, dargestelltes Haus gefüllt,
+   Schnitt- und Ansichtspfeile. Beleg: BB S. 2-8; BP100 S. 4-25. Wohnbau: bei
+   mehreren Häusern.
+8. Optionales (2. UG, Einstellhalle) heisst «(optional)» und hat in den
+   Kennzahlen eine eigene Spalte. Beleg: BP200 S. 2, 7, 8. Wohnbau: Tiefgarage.
+9. Etappen- und Perimeterlinie, wo die Eingabe Teil eines Areals ist. Beleg:
+   BB S. 3, 7-9. Wohnbau: Arealüberbauung, Etappen.
+
+### Darstellung (13)
+
+1. Grafische Massstabsleiste unter bzw. neben jeder Zeichnung (0-5-25 m
+   1:500, 0-5-10 m 1:100/1:200, 0-1-5 m bzw. 0-3 m 1:50), nicht die Zahl
+   allein: Dossiers werden verkleinert gedruckt. Beleg: BP200 S. 2-5; BPB
+   S. 18-26; VP S. 2-5; BP100 S. 4, 21. Wohnbau: gilt.
+2. Nordpfeil als Kreis mit Nadel unten rechts, nur auf Grundrissen und
+   Situation, nicht auf Schnitt und Ansicht. Grundrisse folgen der
+   Gebäudeachse, der Pfeil ist gedreht; alle Geschosse gleich gedreht und
+   deckungsgleich auf dem Blatt. Beleg: BPB S. 19-21; RP S. 18-27; BP100 S. 4.
+   Wohnbau: gilt.
+3. Plantitel fett bzw. in Versalien unter der Zeichnung. Beleg: BP200 S. 2-5;
+   VP S. 1-5. Wohnbau: gilt.
+4. Strichhierarchie drei Stufen: geschnitten ~0.5 mm schwarz gefüllt,
+   Ansicht ~0.18-0.25 mm, Möbel und Umgebung ~0.13 mm; verdeckt und darüber
+   Liegendes (Vordach, Balkone, Unterfahrt) gestrichelt. Beleg: BP200 S. 2-5;
+   RP S. 13-17; BP100 S. 4, 7; BPB S. 19, 22. Wohnbau: gilt.
+5. Poché nach Tragfunktion: Beton und Kern schwarz, Stützen als schwarze
+   Quadrate, leichte Wände dünn. Beleg: BPB S. 19-21; BB S. 2-5. Wohnbau: gilt.
+6. Schwarzweiss mit Grau; Farbe nur für rechtliche Linien (Baulinie,
+   Parzelle) und Bauzustand. Beleg: RP S. 18; BP200 S. 2-5. Wohnbau: gilt.
+7. Bauzustand: Bestand grau, Neu rot, Abbruch gelb, mit Legende, in
+   Grundriss, Schnitt, Ansicht und Situation gleich. Beleg: BPB S. 18; BB
+   S. 1-4; BP100 S. 4-16. Wohnbau: bei Ersatzneubau und Umbau.
+8. Situation: Neubau dunkel, Nachbarn hell oder nur als Umriss mit
+   Dachdiagonalen, Strassen beschriftet, Bäume. Beleg: BP200 S. 2; RP S. 18;
+   VP S. 1. Wohnbau: gilt.
+9. Situationsplan Baueingabe: Parzellen- und Versicherungsnummern,
+   Verkehrsbaulinien mit Quelle, Abstandslinien mit Paragraph, alle Grenz-
+   und Gebäudeabstände vermasst. Beleg: BB S. 1. Wohnbau: gilt.
+10. Parzellengrenze strichpunktiert, auch im UG, mit kürzestem Mass zur
+    Grenze. Beleg: RP S. 26-27; BB S. 7-8. Wohnbau: gilt.
+11. Erdreich im Schnitt mit 45°-Schraffur über die ganze Blattbreite. Beleg:
+    BP100 S. 16-19. Wohnbau: gilt.
+12. Ab 1:50 Baustoff-Schraffuren mit Legende (Beton Kreuz, Mauerwerk
+    Diagonale, Dämmung Welle, Leichtbau leer). Beleg: BP100 S. 21-27.
+    Wohnbau: gilt.
+13. Vorprojekt-Modus «Nutzung»: Pastellflächen je Nutzung mit Legende.
+    Beleg: VP S. 2-4. Wohnbau: Farbe je Wohnungstyp, Erschliessung, Keller.
+
+### Grundriss und Erschliessung (17)
+
+1. Möblierung in jedem Raum, auch 1:500, als Nachweis der Nutzbarkeit;
+   Raum ohne Möbel ist ein Befund. Beleg: BP200 S. 4-5; RP S. 19-25; VP S. 2.
+   Wohnbau: Bett 1.60×2.00, Esstisch, Sofa, Küche.
+2. Raumstempel je Phase: Richtprojekt Wohnungstyp und Fläche («3.5 ZiWo
+   69.1 m²»); Bauprojekt Nummer (Geschoss.Lauf), Name, Fläche mit Stellen;
+   Baueingabe zusätzlich FF (Fensterfläche) und RH (lichte Höhe). Belag erst
+   im Raumblatt. Beleg: RP S. 18, 26; BPB S. 19-21; BP100 S. 5, 7; BB S. 3-4.
+   Wohnbau: Wohnungsnummer voran; FF/BF ≥ 10 % prüfbar.
+3. Auch Treppenhaus, Lift, Steigzone und Schächte haben Stempel mit Fläche.
+   Beleg: BPB S. 19-21; BP100 S. 7. Wohnbau: gilt.
+4. Kern (Treppe, Lift, Steigzone, Nasszellen) in allen Geschossen
+   deckungsgleich, massiv durch alle Geschosse; Abweichung ist ein Befund.
+   Beleg: BPB S. 13-21; BB S. 3-5. Wohnbau: streng, Bäder übereinander.
+5. Hauseingang gedeckt (Vordach/Vorhalle), am Treppenhaus, Treppenhaus
+   belichtet. Beleg: BP200 S. 1, 3; BB S. 7-8. Wohnbau: gilt.
+6. Jeder Zugang im EG mit gefülltem Dreieck und Text; Tiefgarage mit Pfeil
+   und Rampe, Velo-Eingang markiert. Beleg: RP S. 18, 26; VP S. 2. Wohnbau: gilt.
+7. EG-Grundriss mit Umgebung (Strasse, Bäume, Nachbarn, Grenze), Obergeschosse
+   ohne. Beleg: RP S. 18-25; VP S. 2; BP200 S. 3. Wohnbau: gilt.
+8. Lange Baukörper: alle 25-30 m ein Kern mit Treppe und Lift; Laubengang als
+   Variante; tiefe Körper (> 14 m) zweibündig oder mit Lichthof. Beleg: RP
+   S. 18-25; BP200 S. 3-5; VP S. 5. Wohnbau: Bautiefe 12-14 m bevorzugt.
+9. Gewerbesockel an Hauptstrasse/Bahn, Wohnen ab 1. OG, Hofgarten darüber.
+   Beleg: RP S. 18-19, 26. Wohnbau: Variante an lauten Lagen.
+10. Wohnungsmix Mietwohnbau: 1.5 Zi ~41 m², 2.5 Zi 40-60 m², 3.5 Zi 69-90 m².
+    Beleg: RP S. 18, 26-27. Wohnbau: Prüfspanne, ausserhalb Befund.
+11. UG: Technik je Gewerk mit Fläche, Waschküche, Keller je Wohnung,
+    Schutzraum, Velo ~2 m² je Platz, Einstellhalle ~25 m² je Platz; RH UG
+    2.40-2.50 m; Liftunterfahrt gezeichnet. Beleg: RP S. 26-27; BB S. 2;
+    BP100 S. 4. Wohnbau: gilt.
+12. Treppe zweiläufig mit Podest, Lauflinie, Steigungszahl, beidseitigem
+    Handlauf; Lift als Schacht mit Kreuz/Kabine. Beleg: BPB S. 27, 31; VP
+    S. 2, 5; BP100 S. 7. Wohnbau: gilt.
+13. Loggien, Balkone, Terrassen mit Nummer und Fläche, grau oder gerastert.
+    Beleg: BB S. 4-5; RP S. 19-25. Wohnbau: gilt (Verkauf).
+14. Lufträume beschriftet und nicht gezählt. Beleg: VP S. 2-4. Wohnbau:
+    Galerien.
+15. Raumblatt/Musterraum 1:50 mit vier Wandabwicklungen, Belag, Möbeln,
+    Türbreiten, Figur. Beleg: BP200 S. 5; BP100 S. 21-25. Wohnbau: Küche und
+    Bad der Musterwohnung.
+16. Brandschutz in Plan und Text: EI30-Türen und R60 beschriftet,
+    Fluchtwege, im Baubeschrieb je BKP. Beleg: BP100 S. 4, 10, 27; BPB S. 29-31.
+    Wohnbau: EI30-Wohnungstüren, meist ein Treppenhaus genügt (VKF).
+17. Hindernisfrei: Türen licht ≥ 0.80 m bemasst, stufenloser Zugang und
+    Fluchtweg im Umgebungsplan, Lift in allen Geschossen. Beleg: BPB S. 27;
+    BB S. 3, 5; BP100 S. 21. Wohnbau: SIA 500 anpassbar, Lift § 239b PBG.
+
+### Bemassung und Beschriftung (4)
+
+1. Aussen zwei bis drei Massketten je Seite (gesamt, Achsen/Vorsprünge,
+   Öffnungen), innen eine Kette quer durch Wände und Räume. m mit zwei
+   Stellen, unter 1 m in cm, halbe cm hochgestellt (2.49⁵). Beleg: BB S. 4;
+   BP100 S. 4-7. Wohnbau: gilt.
+2. ±0.00 einmal mit Meereshöhe, alles andere relativ («OG1 +3.45»);
+   Dachrand und Zugang doppelt (relativ = absolut); Fixpunkt. Beleg: BPB
+   S. 22-25; RP S. 10, 13; BP100 S. 4, 16. Wohnbau: gilt.
+3. Bodenkoten «FB +3.35» im Grundriss an Podesten und Niveauwechseln,
+   Aussenkoten in m ü. M. mit Dreieck. Beleg: BB S. 2-5. Wohnbau: gilt.
+4. Achsraster mit Buchstaben/Zahlen und Achsmassen hinterlegt, im
+   Präsentationsplan ausblendbar. Beleg: VP S. 2 (Textebene). Wohnbau:
+   Raster 5.4-6.6 m.
+
+### Schnitt (8)
+
+1. Gelände über die ganze Blattbreite bis zu den Nachbarbauten, Bäume,
+   Strasse; UG im Erdreich mit Nutzung (Autos, Velos). Beleg: BP200 S. 3, 6;
+   RP S. 13-17; BPB S. 22-23. Wohnbau: gilt (schon so im Auitekt).
+2. Gelände doppelt: «Terrain gew.» und «Terrain proj.», beschriftet. Beleg:
+   BB S. 7-8. Wohnbau: massgebend für Höhe und UG.
+3. Grenzen strichpunktiert, beidseits mit Nachbarparzellen-Nummer. Beleg:
+   BB S. 7-8. Wohnbau: gilt.
+4. Mindestens zwei Schnitte rechtwinklig, einer durch das Treppenhaus; bei
+   mehreren Häusern je Haus einer; Schnittmarken mit Buchstabe/Nummer und
+   Blickpfeil auf jedem Grundriss gleich. Beleg: BPB S. 19-23; RP S. 13-17;
+   VP S. 3, 5; BB S. 2-7; BP100 S. 4-9. Wohnbau: gilt.
+5. Geschnitten schwarz, dahinter dünn in Ansicht (Fassade, Treppenläufe).
+   Beleg: BP200 S. 3, 6; RP S. 13-17. Wohnbau: gilt.
+6. Vertikale Massketten je Geschoss: aussen Brüstung-Fenster-Sturz, innen
+   Rohdecke und lichte Höhe, dazu Gesamthöhe. Beleg: BP100 S. 16-17; BB S. 7;
+   BPB S. 26. Wohnbau: Decke 24-28 cm, licht ≥ 2.40 m.
+7. Geschosslinien beidseits herausgezogen mit Name und m ü. M. Beleg: BB
+   S. 7. Wohnbau: gilt.
+8. Geschosshöhen: Wohnen 2.90-3.05 m (Richtprojekt 2.90), Gewerbe-EG
+   4.0-4.5 m, Schule 3.45-3.85 m (nicht übernehmen). Beleg: RP S. 10-13; BPB
+   S. 22; BB S. 7. Wohnbau: 2.90-3.05 m.
+
+### Fassade und Ansicht (12)
+
+1. Vier Ansichten nach Himmelsrichtung benannt. Beleg: BPB S. 24-25; RP
+   S. 10-12; BB S. 7-8; BP100 S. 10-15. Wohnbau: gilt.
+2. Fenster auf einem Achsraster, geschossweise exakt übereinander, Abweichung
+   nur im EG. Beleg: BP200 S. 6, 8; BPB S. 24-26; VP S. 2, 4; BP100 S. 11, 22.
+   Wohnbau: Achsen aus Zimmerbreiten, 0.9-1.5 m.
+3. Deckenbänder/Brüstungsbänder je Geschoss kräftig, geschlossene Felder grau.
+   Beleg: RP S. 10-12; VP S. 2, 4; BB S. 7-8. Wohnbau: auch Balkonbänder.
+4. Zurückliegende Ebenen heller (Tiefe ohne Schatten), Attika und Aufbauten
+   zurückversetzt mit Rücksprungmass. Beleg: RP S. 10-11; VP S. 2, 4.
+   Wohnbau: Attika.
+5. UG unter Terrain gestrichelt, Terrain gefüllt, Bäume hell transparent davor,
+   Figur als Massstab, Nachbarn und Grenzen. Beleg: VP S. 2, 4; BB S. 7-8; RP
+   S. 10-12; BP100 S. 12, 14. Wohnbau: gilt.
+6. Sonnenschutz integriert: Storenkasten/Sturzband über jedem Fenster,
+   Lamellen als Schraffur in einem Teil der Fenster. Beleg: BP200 S. 8; BPB
+   S. 14, 29; RP S. 10-12. Wohnbau: gilt.
+7. Bodentiefe Fenster mit Geländer ≥ 1.00 m davor statt Brüstung. Beleg:
+   BP200 S. 5, 8; BPB S. 26. Wohnbau: Wohnzimmer.
+8. Sockel 30-50 cm in anderem Material, Unterkante folgt dem Gelände.
+   Beleg: BP200 S. 8; BP100 S. 11, 27. Wohnbau: gilt.
+9. Fensterflügel-Symbol (Dreieck/Kreuz) und Material in Grautönen mit
+   Fugenraster. Beleg: BP100 S. 11. Wohnbau: gilt.
+10. Treppenhaus in der Ansicht anders ablesbar (Glasband oder geschlossen mit
+    Schalung), Haupteingang mit Vordach. Beleg: BB S. 7-8; BP100 S. 11.
+    Wohnbau: gilt.
+11. Fassadenausschnitt farbig vom Sockel bis Dach je Material. Beleg: BP200
+    S. 8. Wohnbau: je Aussenwand Putz, Holz, Klinker.
+12. Variante «vertikale Holz-/Metallschalung mit hellen Deckenbändern,
+    Balkone zum Hof, verglaster Gewerbesockel». Beleg: RP S. 1, 4. Wohnbau: gilt.
+
+### Konstruktion und Aufbauten (8)
+
+1. Fassadenschnitt 1:20/1:50 mit Bruchlinien gestapelt, daneben Ansicht und
+   Horizontalschnitt; Koten fertig und roh. Beleg: BPB S. 26; BP100 S. 27.
+   Wohnbau: gilt.
+2. Jeder Aufbau als Schichtliste aussen nach innen, Material und mm,
+   Gesamtdicke; im 1:100-Plan nur als Poché. Beleg: BPB S. 26; BP100 S. 27;
+   BB S. 2-7. Wohnbau: gilt.
+3. Aussenwand hinterlüftet Holz ~490 mm (Schalung 30, Hinterlüftung 80,
+   Dämmung 100 + 200, Platten); hinterlüftet auf Beton ~400-450 mm (Beton
+   150-190, Dämmung 200, Hinterlüftung 50, Platte). Beleg: BPB S. 26; BP100
+   S. 27. Wohnbau: Dämmung ≥ 200 mm.
+4. Decken: Holz ~0.58 m (Rippen, Splitt für Schall), Beton 300 mm + Bodenaufbau
+   ~0.42 m; Geschosshöhe aus lichter Höhe + Decke. Beleg: BPB S. 22, 26.
+   Wohnbau: Beton 24-28 cm.
+5. Flachdach: begrünt (Substrat ≥ 10-20 cm) mit PV, Gefälledämmung min-max,
+   Terrasse mit Platten; Dachrand mit Absturzsicherung 1.00 m. Beleg: BPB
+   S. 21, 26; BB S. 6; BP100 S. 27. Wohnbau: Attika-Terrasse.
+6. Dachaufsicht als eigenes Blatt: PV-Reihen, Begrünung, Gehweg, Abläufe,
+   Notüberlauf, Ausstieg. Beleg: BB S. 6; BPB S. 21. Wohnbau: gilt.
+7. Gegen Erdreich: Wand Beton 250 + Dämmung 160 + Sickerplatte (~0.47 m),
+   Bodenplatte 300. Beleg: BPB S. 26. Wohnbau: gilt.
+8. Wandstärken: tragend 25 cm, leicht 12.5-15 cm, Wohnungstrennwand 25 cm
+   Beton; Aussenwand im Grundriss als Doppellinie (Tragschicht + Dämmung).
+   Beleg: BP100 S. 5-8; RP S. 19-25. Wohnbau: gilt.
+
+### Baubeschrieb und Kennzahlen (7)
+
+1. Kennzahlen SIA 416: GSF, GGF, BUF, GF, NGF, HNF, GV, Aussenwand- und
+   Dachfläche; Varianten als Spalten; Kennwerte CHF/m² GF und CHF/m³ GV.
+   Beleg: BP200 S. 8; BPB S. 44. Wohnbau: dazu Wohnungen und HNF/GF.
+2. Baubeschrieb nach BKP dreistellig (211 Baumeister, 214 Holzbau, 22
+   Hülle, 23-25 Haustechnik, 261 Aufzüge, 27/28 Ausbau, 4 Umgebung, 5
+   Nebenkosten). Beleg: BPB S. 28-33. Wohnbau: 3 entfällt meist.
+3. Kostenvoranschlag ±10 % nach BKP-Hauptgruppen inkl. MWST. Beleg: BPB
+   S. 34-44. Wohnbau: gilt (ab Bauprojekt).
+4. Projekttext in Kapiteln: Ort/Städtebau, innere Organisation,
+   Tragkonstruktion und Material, Fassade, Landschaft, Parkierung. Beleg:
+   BP200 S. 2-8; BPB S. 12-17. Wohnbau: gilt.
+5. Soll/Ist-Tabelle (Raumprogramm). Beleg: BPB S. 10-11. Wohnbau:
+   Wohnungsspiegel Soll/Ist.
+6. Phasenstaffelung: Richtprojekt nur Volumen, Nutzung, Flächen, Höhen;
+   Bauprojekt mit Aufbauten, Brandschutz, Baubeschrieb, Kosten. Beleg: RP
+   ganz; VP ganz; BPB. Wohnbau: gilt.
+7. Visualisierung mit einem Satz zur Idee, Schlüsselwort fett; Modell im
+   Kontext: Projekt weiss, Bestand grau, Vogel aus vier Richtungen und
+   Augenhöhe. Beleg: VP S. 6; RP S. 1-9. Wohnbau: gilt.
+
+### Umgebung und Sonstiges (6)
+
+1. Umgebungsplan 1:200: Kotenpaare bestehend schwarz / projektiert rot,
+   Gefälle in % mit Pfeil (≤ 6 % hindernisfrei), Bäume bestehend/neu,
+   Beläge mit Aufbau, Velo- und Autoplätze gezählt, Feuerwehrzufahrt. Beleg:
+   BB S. 9; BP100 S. 33; BP200 S. 7. Wohnbau: dazu Spielfläche nach BZO.
+2. Entwässerungskonzept 1:500: Flächen nach Ableitung, Abfluss l/s,
+   Versickerung zuerst. Beleg: BP100 S. 34. Wohnbau: gilt.
+3. Haustechnik in der Studie: Technikraum und Steigzonen mit Fläche. Beleg:
+   BP100 S. 7, 36. Wohnbau: Steigzone je Wohnung übereinander.
+4. Grobterminplan: Vorprojekt, Bauprojekt, Baugesuch, Ausschreibung,
+   Ausführung nach BKP-Gruppen mit Reserve. Beleg: BP100 S. 29-30. Wohnbau:
+   ohne Kredite.
+5. Fachdisziplinen am Schluss, die noch prüfen müssen (Statik, Bauphysik,
+   Brandschutz, HLKS, Elektro), ohne Namen. Beleg: BP200 S. 1. Wohnbau: gilt.
+6. Ein Satz zur Idee je Blatt, optional. Beleg: VP S. 5. Wohnbau: gilt.
+
+Nicht in diesen Unterlagen und darum nicht als Regel erfunden: Brandschutzpläne
+mit Brandabschnitten, hindernisfreie Masse im Detail, Wandaufbauten in 1:100-
+Plänen.

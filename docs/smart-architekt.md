@@ -704,3 +704,81 @@ Zweite Jury vom 19. Dezember («Sockel liegt talseitig nicht frei»):
     das Zimmer vor dem Treppenhaus liegt hinter einem langen Gang (Schall
     nach SIA 181 nicht geprüft); 3.5 statt 4.5 Zimmer ist eine Annahme
     (15 % Fläche), die Tim und Julian entscheiden.
+
+## Lücken zu echten Plänen (19. Dezember)
+
+Abgleich der Regeln aus `docs/architekt-wissen.md` («Aus echten Plänen») mit
+dem Stand von `src/components/architekt/` (Grundriss.tsx, Schnitt.tsx,
+Lageplan.tsx, Varianten.tsx mit den Ansichten, planset.ts) und
+`src/lib/architekt/projekt/` (ansicht.ts, wand.ts). Nachgesehen per Suche im
+Code: es gibt keine Möbel, keinen Plankopf, keine Plannummer, keine
+Dachaufsicht, keine Storen, keinen zweiten Schnitt, kein BKP. Nach Wirkung
+geordnet:
+
+1. **Möblierung fehlt.** Nur Küchenzeile, Wanne, Dusche, WC. Betten,
+   Esstisch, Sofa, Schrank je Raumtyp setzen; Raum, in den das Bett 1.60×2.00
+   mit 0.60 m Umgang nicht passt, als Befund. Dateien: neues
+   `projekt/moebel.ts`, Grundriss.tsx, planset.ts.
+2. **Nur ein Schnitt.** Zweiter Schnitt B-B rechtwinklig durch das
+   Treppenhaus, je Haus einer; Schnittmarken mit Buchstabe und Blickpfeil auf
+   jedem Grundriss gleich. Dateien: schnitt-daten.ts, Schnitt.tsx,
+   Grundriss.tsx, planset.ts.
+3. **Plankopf und Plannummer fehlen.** PDF hat nur Titel und Hinweiszeile.
+   Plankopf unten rechts: Phase (SIA 31 Vorprojekt), Objekt/Adresse,
+   Planinhalt, Massstab, Nummer `P-A.31.101` (1 Grundriss, 2 Schnitt, 3
+   Ansicht, 4 Detail), Datum, Format, «±0.00 = … m ü. M.», Kataster-Nr.;
+   Bauherrschaft leer. Inhaltsseite mit Massstäben. Datei: planset.ts.
+4. **Planset unvollständig und anders geordnet.** Heute Übersicht, je Geschoss
+   Grundriss + Schnitt. Soll: Inhalt, Situation, UG bis Attika, Dachaufsicht,
+   Schnitte, vier Ansichten, Fassadenschnitt, Umgebung, Kennzahlen. Ansichten
+   und Wandaufbau fehlen im PDF ganz (nur auf der Seite). Datei: planset.ts.
+5. **Ansichten zu nackt.** Fehlend: Storenkasten/Sturzband und Lamellen,
+   Sockel in anderem Ton der Unterkante des Geländes nach (heute fix 0.30 m),
+   UG gestrichelt unter Terrain, Bäume und Figur als Massstab, Nachbarn,
+   zurückliegende Ebenen (Attika) heller, Fensterflügel-Symbol,
+   Materialfugen je Aussenwand, Koten mit m ü. M. Dateien: projekt/ansicht.ts,
+   Varianten.tsx.
+6. **Wandaufbau nicht als Fassadenschnitt.** Schichten stehen in wand.ts,
+   aber kein Fassadenschnitt 1:20/1:50 mit Decke, Sturz, Sockel, Dachrand,
+   Schraffuren und Legende Baustoffe; Decken- und Dachaufbau fehlen. Dateien:
+   projekt/wand.ts (Decke, Dach, gegen Erdreich ergänzen), neues
+   `Fassadenschnitt.tsx`, planset.ts.
+7. **Raumstempel zu knapp.** Heute Name und Fläche. Soll: Raumnummer
+   (Wohnung.Raum), Fläche mit zwei Stellen, FF (Fensterfläche) und RH;
+   Prüfung FF/BF ≥ 10 % sichtbar. Auch Treppe, Lift, Schacht mit Fläche.
+   Dateien: Grundriss.tsx, planset.ts, projekt/regeln.ts.
+8. **Bemassung im Grundriss nur aussen.** Fehlt: Innenkette quer durch Wände
+   und Räume, Kette der Öffnungen, Format «2.49⁵», Bodenkote «FB +x.xx» und
+   Eingangskote in m ü. M., Abstand zur Grenze. Datei: Grundriss.tsx.
+9. **Schnitt ohne vertikale Ketten und Erdreich-Schraffur über die Breite.**
+   Fehlt: je Geschoss Brüstung-Fenster-Sturz aussen, Decke und lichte Höhe
+   innen; «Terrain gew./proj.»; Nachbar-Parzellennummern an den Grenzen;
+   ±0.00 einmal absolut, sonst relativ. Datei: Schnitt.tsx, schnitt-daten.ts.
+10. **Kennzahlen SIA 416 unvollständig, kein Baubeschrieb.** GSF, GGF, BUF,
+    GF, NGF, HNF, GV, Aussenwand- und Dachfläche je Variante als Spalten,
+    Tiefgarage als Option in eigener Spalte; Baubeschrieb nach BKP und
+    Projekttext in sechs Kapiteln aus Daten; Fachdisziplinen, die prüfen
+    müssen. Dateien: Bauprojekt.tsx, planset.ts, neues
+    `projekt/baubeschrieb.ts`.
+11. **EG ohne Umgebung, Eingänge ohne Dreieck.** EG-Grundriss mit Strasse,
+    Grenze strichpunktiert, Bäumen; jeder Zugang mit gefülltem Dreieck und
+    Text, Velo und Tiefgarage mit Pfeil; Balkone der OG gestrichelt. Datei:
+    Grundriss.tsx.
+12. **Nordpfeil und Massstab uneinheitlich.** Grundriss: Nordpfeil oben
+    rechts, Massstab unten links; soll beides unten rechts, Leiste mit
+    Teilung, Titel fett darunter, alle Geschosse deckungsgleich. Kein
+    Nordpfeil auf Schnitt/Ansicht. Dateien: Grundriss.tsx, Lageplan.tsx,
+    planset.ts.
+13. **Keine Dachaufsicht.** PV-Reihen, Begrünung, Dachrand, Abläufe,
+    Ausstieg, Attika-Terrasse. Neues `Dachaufsicht.tsx`, planset.ts.
+14. **Untergeschoss ohne Programm.** Keller je Wohnung, Waschküche, Technik je
+    Gewerk, Velo 2 m²/Platz, Einstellhalle 25 m²/Platz, Liftunterfahrt.
+    Dateien: projekt/garage.ts, projekt/raeume.ts, Grundriss.tsx.
+15. **Umgebungsplan fehlt.** Garten, Sitzplatz, Spielfläche, Bäume, Beläge,
+    Velo- und Autoplätze gezählt, Kotenpaare, Gefälle. Lageplan.tsx erweitern.
+16. **Wohnungsmix ohne Prüfspanne.** 1.5 Zi ~41, 2.5 Zi 40-60, 3.5 Zi 69-90
+    m² als Befund ausserhalb. Datei: projekt/regeln.ts.
+17. **3D/Axonometrie:** Projekt weiss, Bestand grau, feste Blicke aus vier
+    Richtungen und Augenhöhe. Datei: projekt/axonometrie.ts.
+18. **Bauzustand grau/rot/gelb** erst bei Ersatzneubau nötig (Bestand aus
+    Bodenbedeckung als Abbruch gelb im Lageplan). Datei: Lageplan.tsx.
