@@ -24,7 +24,8 @@ describe('Bauordnungen als Daten', () => {
     expect(gemeindeStatus(53)).toMatchObject({ stufe: 'gegengeprueft', angaben: 162, pbg: 'alt' });
     expect(gemeindeStatus(195)).toMatchObject({ stufe: 'gegengeprueft', angaben: 77, pbg: 'neu' });
     expect(gemeindeStatus(261)).toMatchObject({ stufe: 'gegengeprueft', angaben: 45, pbg: 'alt' });
-    expect(gemeindeStatus(198).stufe).toBe('nicht eingelesen');
+    expect(gemeindeStatus(198)).toMatchObject({ stufe: 'eingelesen', pbg: 'alt' });
+    expect(gemeindeStatus(191).stufe).toBe('nicht eingelesen');
   });
 
   it('die Tafel BZO kommt unverändert aus den Dateien', () => {
