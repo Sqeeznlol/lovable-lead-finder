@@ -29,7 +29,7 @@ describe('Bauordnungen als Daten', () => {
   });
 
   it('die Tafel BZO kommt unverändert aus den Dateien', () => {
-    expect(Object.keys(BZO).sort()).toEqual(['ZH:bülach', 'ZH:kloten', 'ZH:maur', 'ZH:uster']);
+    expect(Object.keys(BZO).sort()).toEqual(['ZH:bülach', 'ZH:kloten', 'ZH:maur', 'ZH:stäfa', 'ZH:uster']);
     expect(bzoFuer('ZH', 'Kloten')?.huelle?.mehrlaenge ?? BZO['ZH:kloten'].huelle?.zonen).toBeTruthy();
     // 1/3 der Mehrlänge übersteht JSON genau.
     const ml = Object.values(BZO['ZH:kloten'].huelle!.zonen).flatMap((z) => z.mehrlaenge ?? []);

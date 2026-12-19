@@ -5,22 +5,22 @@
   "dokumentId": 6111,
   "pbgFassung": "alt",
   "status": {
-    "stufe": "eingelesen",
-    "angaben": 0,
-    "geltung": "Kern-, Zentrums- und Wohnzonen (KA, KB, KS, Z, W2, W3, W3*, WG3); Gegenprüfung durch einen zweiten Leser steht aus",
-    "quelle": "tools/bzo-einlesen; Zonenebene des Kantons verweist für alle Wohn- und Kernzonen auf docid 3197 (Genehmigungsverfügung 1999, 2 Seiten Scan ohne Text); der Wortlaut der geltenden BZO steht in docid 6111 (31 Seiten: Synopse Moritzberg 2024, Änderung Mehrwertausgleich 2021, BZO vom 30. März/6. April 2009 S. 10 bis 27)"
+    "stufe": "gegengeprueft",
+    "angaben": 114,
+    "geltung": "Kern-, Zentrums- und Wohnzonen (KA, KB, KS, Z, W2, W3, W3*, WG3); Quartiererhaltungszone Q Kreuzstrasse nicht eingelesen",
+    "quelle": "tools/bzo-einlesen; Zonenebene des Kantons verweist für alle Wohn- und Kernzonen auf docid 3197 (Genehmigungsverfügung 1999, 2 Seiten Scan ohne Text); der Wortlaut der geltenden BZO steht in docid 6111 (31 Seiten: Synopse Moritzberg 2024, Änderung Mehrwertausgleich 2021, BZO vom 30. März/6. April 2009 S. 10 bis 27); Gegenprüfung durch einen zweiten Leser am 19. Dezember 2026: 114 Angaben am Text von docid 6111, alle bestätigt, zwei Seitenangaben berichtigt (Art. 3 Abs. 3 steht auf S. 12); Grundmasse zudem mit allen Wohn-, Kern- und Zentrumszonen der Zonenebene des Kantons gleich"
   },
   "titel": "Bau- und Zonenordnung der Gemeinde Stäfa, festgesetzt am 30. März und 6. April 2009, genehmigt am 5. März 2010 (BDV 19/2010)",
-  "stand": "mit Änderung Mehrwertausgleich (Art. 41b, festgesetzt 29. November 2021) und Teilrevision Moritzberg (Art. 1 und 18, nur Gewerbezone G 5.0, festgesetzt 17. Juni 2024)",
+  "stand": "Änderung Mehrwertausgleich (Art. 41b) vom 29. November 2021 und Teilrevision Moritzberg (Art. 1 und 18, nur Gewerbezone G 5.0) vom 17. Juni 2024",
   "url": "https://oerebdocs.zh.ch/getDoc?docid=6111",
   "gelesen": "2026-12-19",
   "artikel": {
-    "grundmasse": "Art. 1 (S. 10), Art. 3 Abs. 3 (S. 11 und 12), Art. 10 (S. 15) und Art. 13 (S. 16 und 17)",
+    "grundmasse": "Art. 1 (S. 10), Art. 3 Abs. 3 (S. 12), Art. 10 (S. 15) und Art. 13 (S. 16 und 17)",
     "areal": "Art. 22 bis 24 (S. 19 und 20)"
   },
   "arealMin": 3000,
   "hinweise": [
-    "Die Bauordnung rechnet mit Baumassenziffer, Vollgeschossen und Gebäudehöhe (nicht nach IVHB harmonisiert): pbgFassung «alt» aus dem Text gefolgert, beim Kanton (AreIVHBZH) noch nicht nachgesehen.",
+    "Die Bauordnung rechnet mit Baumassenziffer, Vollgeschossen und Gebäudehöhe (nicht nach IVHB harmonisiert). Laut Kanton (AreIVHBZH, 19. Dezember 2026) ist die harmonisierte Bauordnung am 5. Oktober 2026 genehmigt (KS-0182/26, Vorlage docid 15434), aber noch nicht in Kraft: bis zur Inkraftsetzung gilt diese Bauordnung mit dem PBG in der alten Fassung. Tritt sie in Kraft, ist Stäfa neu einzulesen.",
     "bmz ist die Grundziffer BZ(G); für Hauptbauten mit mindestens 22.5° Dachneigung gilt BZ(S), je 0.1 m³/m² mehr (Art. 1 Abs. 2, Art. 13 Abs. 1).",
     "Zweigeschossige Wohnzonen: neben 2 Vollgeschossen höchstens ein anrechenbares Untergeschoss ODER ein anrechenbares Dachgeschoss; mit Dachgeschoss Gebäudehöhe 7.5 m, mit Untergeschoss 8.5 m und Gesamthöhe 11 m (Art. 13 Abs. 2). Hier steht die Fassung mit Untergeschoss, wie im Zonenplan des Kantons (8.5 m).",
     "W3/2.4 und WG3/2.4: neben 3 Vollgeschossen ein anrechenbares Untergeschoss (Gebäudehöhe 11.5 m, Gesamthöhe 14 m) oder ein Dachgeschoss (10.5 m) (Art. 13 Abs. 3). Hier die Fassung mit Untergeschoss wie im Zonenplan.",
@@ -190,11 +190,11 @@
   },
   "huelle": {
     "fassung": "alt",
-    "stand": "aus dem Text gefolgert (Baumassenziffer, Vollgeschosse, Gebäudehöhe); Auskunft des Kantons nicht eingeholt",
+    "stand": "Kanton (AreIVHBZH, 19. Dezember 2026): «harmonisierte Bauordnung nach IVHB genehmigt» am 5. Oktober 2026 (KS-0182/26), ohne Datum der Inkraftsetzung: bis dahin gilt die alte Fassung",
     "gelesen": "2026-12-19",
     "seiten": 31,
     "fund": {
-      "grundmasse": "Art. 3 Abs. 3 (S. 11 und 12), Art. 10 (S. 15) und Art. 13 (S. 16)",
+      "grundmasse": "Art. 3 Abs. 3 (S. 12), Art. 10 (S. 15) und Art. 13 (S. 16)",
       "abstand": "Art. 13 (S. 16)",
       "mehrlaenge": "Art. 14a (S. 17)",
       "laenge": "Art. 13 (S. 16)",
