@@ -11,6 +11,7 @@ import { himmelsrichtung } from '@/lib/architekt/projekt/ort';
 import { schwerpunkt } from '@/lib/architekt/geometrie';
 import { luftbildLv95 } from '@/lib/luftbild';
 import { DRUCK_NAME, FUSS_SATZ, HINWEIS, WEG, type Bericht, type Kennzahl } from '@/lib/bericht';
+import { BEWILLIGUNG_QUELLE } from '@/lib/bericht/bauzeit';
 import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preisFreigegeben, preisGerundet, stuecke, type Fassung } from '@/lib/bericht/fassung';
 import { WUERDIGUNG_FOLGE } from '@/lib/bericht/zusammenfassung';
 import { GENAUIGKEIT } from '@/lib/bericht/bkp';
@@ -547,21 +548,55 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
             );
           })() : <p className="aui-text">CALC rechnet hier keinen Neubau.</p>}
           {b.bauzeit && (
-            <ol className="space-y-1.5" aria-label="Bauzeitenplan">
-              {b.bauzeit.balken.slice(0, 10).map(y => (
-                <li key={y.name} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-3 text-sm">
-                  <span className="min-w-0 truncate">{y.name}</span>
+            <ol className="space-y-1.5" aria-label="Bauzeitenplan" data-terminband>
+              {b.bauzeit.balken.map(y => (
+                <li key={y.name} className="grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)] items-center gap-3 text-sm" data-balken={y.art} data-risiko={y.risiko}>
+                  <span className="min-w-0 truncate" style={y.risiko === 'hoch' ? { color: 'var(--aui-akzent-text)' } : undefined}>{y.name}{y.risiko && y.risiko !== 'gering' ? ` · ${y.risiko}` : ''}</span>
                   <span className="relative block h-3">
                     {y.art === 'meilenstein'
                       ? <span className="absolute top-0 h-3 w-3 -translate-x-1/2 rotate-45" style={{ left: `${(y.von / wochen) * 100}%`, background: 'var(--aui-akzent)' }} />
-                      : <span className="absolute inset-y-0 rounded-[1px]" style={{ left: `${(y.von / wochen) * 100}%`, width: `${Math.max(0.6, (y.dauer / wochen) * 100)}%`, background: y.art === 'bau' ? 'var(--aui-grund)' : 'var(--aui-linie)' }} />}
+                      : <>
+                          <span className="absolute inset-y-0 rounded-[1px]" style={{ left: `${(y.von / wochen) * 100}%`, width: `${Math.max(0.6, ((y.spanne ? y.spanne[0] : y.dauer) / wochen) * 100)}%`, background: y.art === 'bau' ? 'var(--aui-grund)' : y.art === 'bewilligung' ? 'var(--aui-akzent)' : 'var(--aui-linie)' }} />
+                          {y.spanne && <span className="absolute inset-y-0 rounded-[1px]" style={{ left: `${((y.von + y.spanne[0]) / wochen) * 100}%`, width: `${((y.spanne[1] - y.spanne[0]) / wochen) * 100}%`, background: 'var(--aui-akzent)', opacity: 0.35 }} />}
+                        </>}
                   </span>
                 </li>
               ))}
             </ol>
           )}
         </div>
-        {b.bauzeit && <p className="aui-uz">Bauzeit{fn.marke('Annahme: Vorlauf 12 Monate, Planung und Bewilligung 6 Monate, Bau nach Bauzeitenplan eines Wohnhauses', x.noten)} · Grobkosten SIA 102{fn.marke('Annahme: Grobkostenschätzung ±25 % nach SIA 102, Richtanteile nach BKP', x.noten)}</p>}
+        {b.bauzeit && <p className="aui-uz">Termine ohne Einsprachen; eine Einsprache verlängert die Bewilligung um eine nicht abschätzbare Zeit{fn.marke(`Annahme: Vorlauf 12 Monate; ${BEWILLIGUNG_QUELLE}; Bau nach Bauzeitenplan eines Wohnhauses`, x.noten)} · Grobkosten SIA 102{fn.marke('Annahme: Grobkostenschätzung ±25 % nach SIA 102, Richtanteile nach BKP', x.noten)}</p>}
+      </Blatt>
+    );
+  };
+
+  const risikoBlatt = () => {
+    // Risiken mit Umfang und Wahrscheinlichkeit (Lücke 4, Regeln 86 bis 89 und 107); «offen» heisst: Grundlage fehlt.
+    const x = blatt('Risiken');
+    const rs = b.risiken;
+    const hoch = rs.filter(y => y.umfang === 'hoch' || y.wahrscheinlichkeit === 'hoch');
+    const offenN = rs.filter(y => y.wahrscheinlichkeit === 'offen').length;
+    const stufe = (t: string) => <span style={t === 'hoch' ? { color: 'var(--aui-akzent-text)' } : undefined}>{t}</span>;
+    return (
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten}
+             aussage={hoch.length ? `${hoch.length === 1 ? 'Ein Risiko' : `${zahlwort(hoch.length)} Risiken`} hoch: ${hoch.slice(0, 2).map(y => y.titel).join(', ')}` : 'Kein Risiko hoch'}
+             unter={offenN ? `${zahlwort(offenN)} Wahrscheinlichkeit${offenN > 1 ? 'en' : ''} offen: ohne Sondierung und Radonkarte nicht abschätzbar.` : undefined}>
+        <Tabelle kopf={['Risiko', 'Umfang', 'Wahrscheinlichkeit', 'Massnahme']}
+          zeilen={rs.slice(0, ZEILEN_HAUPT).map(y => [<>{y.titel}{fn.marke(`${y.grund} ${y.quelle}`, x.noten)}</>, stufe(y.umfang), stufe(y.wahrscheinlichkeit), druckText(y.massnahme)])} />
+      </Blatt>
+    );
+  };
+
+  const energieBlatt = () => {
+    // Energie (Lücke 5, Regeln 109 bis 113): Konzept mit Zahlen aus dem Volumen, Recht je Kanton.
+    const x = blatt('Energie');
+    const e = b.energie;
+    return (
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten}
+             aussage={e ? `${de(e.pvKwp)} kWp auf ${m2(e.dach)} Dach` : 'Energie'}
+             unter={e ? (e.kanton === 'ZH' ? 'Konzept nach Energierecht des Kantons Zürich; der Nachweis ist Arbeit des Energieplaners.' : `Energierecht des Kantons ${e.kanton === 'SZ' ? 'Schwyz' : e.kanton} nicht eingelesen; Konzept nach Praxis.`) : undefined}>
+        {e ? <Tabelle kopf={['Thema', 'Konzept', 'Was']} zeilen={e.zeilen.map(z => [<>{z.titel}{fn.marke(z.quelle, x.noten)}</>, z.wert, druckText(z.text)])} />
+           : <p className="aui-text">Ohne Haus kein Energiekonzept.</p>}
       </Blatt>
     );
   };
@@ -753,12 +788,12 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     blaetter.push(umgebung(), kontakt());
   } else if (fassung === 'investoren') {
     blaetter.push(deckblatt(false), kernaussage(), lageBlatt(false), baurecht(), setzung(), ausnuetzung(), variantenBlatt(), wuerdigungBlatt(), schnittBlatt(),
-      ansichtenBlatt(), wohnungenBlatt(), kennzahlenBlatt(), regelBlatt(), kostenBlatt(), wirtschaft(), freigabeBlatt());
+      ansichtenBlatt(), wohnungenBlatt(), kennzahlenBlatt(), regelBlatt(), kostenBlatt(), risikoBlatt(), energieBlatt(), wirtschaft(), freigabeBlatt());
   } else {
     blaetter.push(deckblatt(false));
     // Die Blätter der Investorenfassung einmal bauen (die Fussnoten werden beim Bauen vergeben), nicht zeigen: so tragen die Fussnoten dieselben Nummern wie dort,
     // und die Quellen am Schluss gelten für beide Dokumente.
-    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, schnittBlatt, ansichtenBlatt, wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, wirtschaft, freigabeBlatt]
+    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, schnittBlatt, ansichtenBlatt, wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt]
       .forEach(f => void f());
 
     // A: Baurecht im Einzelnen (alle Regeln, ÖREB, Festlegungen).

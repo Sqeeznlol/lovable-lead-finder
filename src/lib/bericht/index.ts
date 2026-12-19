@@ -17,8 +17,10 @@ import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenar
 import { preisliste, PREISLISTE_QUELLE, type PreisZeile } from './preisliste';
 import { bkp, BKP_QUELLE, type KostenZeile } from './bkp';
 import { kostentafel, type KostenTafel } from './kostentafel';
-import { bauzeit, BAUZEIT_QUELLE, type Bauzeit } from './bauzeit';
+import { bauzeit, BAUZEIT_QUELLE, BEWILLIGUNG_QUELLE, type Bauzeit } from './bauzeit';
 import { sensitivitaet, type Sensitivitaet } from './sensitivitaet';
+import { risiken as risikenRechnen, verfahrensrisiko, type Risiko } from './risiken';
+import { energie as energieRechnen, type Energie } from './energie';
 import { kennwerte, leitidee, weiterbearbeitung, wuerdigen, zusammenfassung, type Kennwert, type Wuerdigung, type Zusammenfassung } from './zusammenfassung';
 
 /** Auf dem Schirm in Aurora. */
@@ -110,6 +112,10 @@ export interface Bericht {
   wuerdigungen: Wuerdigung[];
   /** 3 bis 5 Punkte «in der Weiterbearbeitung prüfen» zur einen Empfehlung. */
   weiterbearbeitung: string[];
+  /** Risiken mit Umfang und Wahrscheinlichkeit (Lücke 4). */
+  risiken: Risiko[];
+  /** Wärme, Hülle, PV, Sommer, Regenwasser (Lücke 5); null ohne Haus. */
+  energie: Energie | null;
   quellen: Herkunft[];
   luecken: string[];
   kalkulation: BerichtEingang['kalkulation'];
@@ -202,14 +208,17 @@ export function berichtModell(e: BerichtEingang): Bericht {
     ? bkp({ baukosten: m.baukosten, hnf: m.hnf, kosten: { ...n.kosten, grund: m.baukostenJeM2, jeM2: m.baukostenJeM2, vonHand: true } }, !!projekt?.garage)
     : n ? bkp(n, !!projekt?.garage) : [];
   const voll = v ? Math.max(...v.koerper.map(k => k.geschosse.filter(g => g.art !== 'unter').length)) : 0;
-  const plan = v && projekt ? bauzeit({ wohnungen: projekt.wohnungen.length, geschosse: voll, untergeschoss: v.koerper.some(k => k.geschosse.some(g => g.art === 'unter')) || !!projekt.garage, sondernutzung: !!v.vorbehalt }) : null;
+  const rs = risikenRechnen({ studie: e.studie, variante: v, projekt });
+  const hang = !!v?.ort?.gelaende && v.ort.gelaende.spanne > 3;
+  const plan = v && projekt ? bauzeit({ wohnungen: projekt.wohnungen.length, geschosse: voll, untergeschoss: v.koerper.some(k => k.geschosse.some(g => g.art === 'unter')) || !!projekt.garage, sondernutzung: !!v.vorbehalt, verfahrensrisiko: verfahrensrisiko(rs), hang }) : null;
+  const en = energieRechnen({ variante: v, projekt, kanton: e.studie.lage.kanton ?? 'ZH', u: szenario?.u ?? null });
   const annahmen: Annahme[] = [
     ...(v?.annahmen ?? []).map(a => ({ titel: a.titel, wert: a.wert, quelle: a.herkunft.quelle })),
     ...(projekt?.annahmen ?? []).map(a => ({ titel: a.titel, wert: a.wert, quelle: a.herkunft.quelle })),
     ...(preise.length ? [{ titel: 'Preisliste je Wohnung', wert: 'Geschossfaktor', quelle: PREISLISTE_QUELLE }] : []),
     ...(kosten.length ? [{ titel: 'Grobkosten nach BKP', wert: '±25 %', quelle: BKP_QUELLE }] : []),
-    ...(plan ? [{ titel: 'Bauzeit', wert: `${Math.round(plan.bauWochen / 4.33)} Monate Bau`, quelle: BAUZEIT_QUELLE }] : []),
-    { titel: 'Energie', wert: 'nicht geprüft', quelle: 'Kein Energienachweis und keine Heizung im Auitekt; die Aussenwand hält U 0.15 W/m²K' },
+    ...(plan ? [{ titel: 'Bauzeit', wert: `${Math.round(plan.bauWochen / 4.33)} Monate Bau`, quelle: BAUZEIT_QUELLE }, { titel: 'Bewilligung', wert: 'ohne Einsprachen', quelle: BEWILLIGUNG_QUELLE }] : []),
+    ...(en ? en.zeilen.filter(z => /Richtwert/.test(z.quelle)).map(z => ({ titel: `Energie, ${z.titel}`, wert: z.wert, quelle: z.quelle.replace(/^berechnet · /, '') })) : [{ titel: 'Energie', wert: 'nicht geprüft', quelle: 'Ohne Haus kein Energiekapitel' }]),
   ];
   // Kosten der Abklärungen: keine Quelle im Repository; als Annahme gekennzeichnet, vor dem Auftrag Offerte einholen.
   const RICHT = 'Annahme: Richtwert, nicht nachgesehen und nicht bestätigt; vor dem Auftrag Offerte einholen';
@@ -217,7 +226,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
     { titel: 'Preis', rolle: 'Entscheid (Rolle «visum»)', kosten: null, kostenHerkunft: null, text: 'Kaufpreis nach Prüfung festzulegen. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.' },
     { titel: 'Grundbuch und Dienstbarkeiten', rolle: 'Projektleitung', kosten: [50, 200], kostenHerkunft: `${RICHT} (Gebühr des Grundbuchamts)`, text: 'Grundbuchauszug beim Grundbuchamt bestellen: Dienstbarkeiten, Anmerkungen, Pfandrechte.' },
     { titel: 'Baugrund', rolle: 'Geologe, extern', kosten: [3_000, 10_000], kostenHerkunft: RICHT, text: 'Baugrund, Grundwasser und Altlasten prüfen lassen.' },
-    { titel: 'Energie', rolle: 'Energieplaner, extern', kosten: [2_000, 6_000], kostenHerkunft: RICHT, text: 'Energienachweis und Heizung; im Auitekt nicht geprüft.' },
+    { titel: 'Energie', rolle: 'Energieplaner, extern', kosten: [2_000, 6_000], kostenHerkunft: RICHT, text: 'Energienachweis, Wärmeerzeugung (Fernwärme oder Erdsonde) und PV bestätigen; der Bericht zeigt nur das Konzept.' },
     { titel: 'Bauamt', rolle: 'Projektleitung mit Architekt', kosten: null, kostenHerkunft: 'nach Gebührenordnung der Gemeinde, nicht nachgesehen', text: 'Vorabklärung beim Bauamt mit Lageplan und Schnitt dieser Studie.' },
     ...(v?.vorbehalt ? [{ titel: 'Vorbehalt', rolle: 'Projektleitung', kosten: null, kostenHerkunft: null, text: v.vorbehalt }] : []),
   ];
@@ -239,12 +248,14 @@ export function berichtModell(e: BerichtEingang): Bericht {
   const wuerdigungen = v && szenarien && emp ? [emp, ...szenarien.szenarien.filter(x => x !== emp && (x.wohnungen !== emp.wohnungen || Math.abs(x.hnf - emp.hnf) > 0.03 * Math.max(emp.hnf, 1)))]
     .slice(0, 3).map(x => wuerdigen(x, v, x === emp)) : [];
   kw.forEach(k => dazu({ art: /^Annahme/.test(k.quelle) ? 'annahme' : 'berechnet', quelle: `${k.titel}: ${k.quelle.replace(/^(berechnet · |Annahme: )/, '')}` }));
+  rs.forEach(x => dazu({ art: 'annahme', quelle: `Risiko ${x.titel}: ${x.quelle}` }));
+  en?.zeilen.forEach(z => dazu({ art: /^berechnet/.test(z.quelle) ? 'berechnet' : 'amtlich', quelle: `Energie, ${z.titel}: ${z.quelle.replace(/^berechnet · /, '')}` }));
   if (zf.bezugQuelle) dazu({ art: 'annahme', quelle: `Bezug: ${zf.bezugQuelle.replace(/^Annahme: /, '')}` });
   return {
     studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
     kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: tafel, bauzeit: plan,
     zusammenfassung: zf, kennwerte: kw, wuerdigungen, weiterbearbeitung: weiterbearbeitung({ variante: v, projekt, szenario, kennwerte: kw }),
-    sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, landJeM2, weg, andererWeg, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
+    sensitivitaet: sensitivitaet(e.eingabe, b), risiken: rs, energie: en, annahmen, freigabe, landJeM2, weg, andererWeg, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
     parzellen: [e.studie.lage.parzelle.nummer, ...e.studie.dazu],
   };
 }
