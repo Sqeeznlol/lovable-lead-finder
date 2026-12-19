@@ -814,15 +814,44 @@ Register, Sonnenstand). Jedes Bild als PNG.
     des Aufbaus), Fensterrahmen in Bronze, Glas spiegelt den Himmel, Sonne
     für Ort, Datum und Uhrzeit (Ortszeit mit Sommerzeit), am Abend leuchten
     einige Fenster. Güte nach `karte3d-guete.ts`: auf dem Handy halbe
-    Schattenkarte und Luftbild, 1200 px Breite; je Bild ein Zeichnen, mit
-    Pause dazwischen.
+    Schattenkarte und Luftbild, einfache Grösse ohne Umgebungsverdeckung,
+    1200 px Breite; je Bild ein Zeichnen, mit Pause dazwischen. Auf dem
+    Prüfrechner ohne Grafikkarte rund 45 Sekunden für drei Bilder.
   * Für den Aui-Bericht (Titelbild): `visualisierungBilder({ projekt,
     variante }, { nur: ['garten'], breite: 2400 })` aus
     `@/lib/architekt/visualisierung/bilder` gibt `VisBild[]` mit `png`
     (Blob), `titel`, `unterschrift` und `sonne`. Nur im Browser (WebGL);
     dynamisch importieren. Die Unterschrift gehört unter jedes Bild.
-  * Angesehen an Lachen 151 (vom See) und Lindengartenstrasse 6 (Putz und
-    Holz). Offen: Bestandesbäume ausserhalb von Wald kennt die Vermessung
-    nicht als Fläche; das Gelände ist eine Ebene, kein Höhenmodell; die
-    Häuser des Bundes in 3D sind noch nicht eingesetzt (Nachbarn als
-    Kuben aus Umriss und Geschossen).
+  * Nach der Jury (19. Dezember: «Look eines Arbeitsmodells», vier Bilder
+    angesehen): Himmel selbst gemalt als Rundbild (Verlauf Zenit bis
+    Horizont, Glut um die Sonne, Wolken, ferne Hügel), zugleich Umgebung
+    für Glas und Wasser; kräftige Sonne, wenig Himmelslicht, ACES-Tonwerte.
+    Abend: Sonne 3000 K, Himmel orange am Horizont, Räume hinter dem Glas
+    warm. Bäume aus Blattkarten mit Durchsicht (Laubbaum, Birke,
+    Säulenform), Normalen von der Kronenmitte weg, keine Kugeln. Glas
+    durchsichtig mit Fresnel (ior 1.52), dahinter ein Raum mit Vorhang;
+    Geländer aus Klarglas mit Handlauf. Putz, Naturstein, Holz (vergraut
+    lasiert) und Klinker mit Relief (Normalenkarte), Rahmen Bronze #6b5034,
+    7 cm. Umgebungsverdeckung N8AO (CC0) und doppelte Grösse verkleinert,
+    nur auf grossen Geräten. Augenhöhe: Kamera über Eck (30 bis 40° zur
+    Fassade, 1.6 m, waagrecht mit Shift, 68° waagrecht ≈ 26 mm), so nah,
+    dass das Haus mit seinen Nachbarn im Projekt (26 m) das Bild füllt; ein
+    Nachbarhaus im Bildfeld vor dem Haus schliesst den Standort aus. Am See
+    steht das Auge im Wasser nahe am Ufer; Böschung mit Steinen und Schilf,
+    Wasser mit Spiegelung (`Water`). Rasen auf Augenhöhe, das Luftbild nur in
+    der Vogelschau (dort Sonne 11:30, wie die Befliegung, Nachbarn ohne
+    Schatten und halb durchsichtig). Menschen als gedeckte Silhouetten.
+  * Abgeglichen mit `ansicht.ts`: die Fenster des Attikas haben dieselbe
+    Höhe (Fläche ÷ Breite, Sturz 0.50 m), ihre «Oberlicht»-Wirkung kam vom
+    milchigen Geländer davor. Das «Geländer über die ganze Fassade» war ein
+    Fehler: jede Geschossdecke bekam Dachrand und Geländer; jetzt nur das
+    oberste Dach und die Terrasse vor einem kleineren Attika
+    (`dachFlaechen`, getestet). Die schwebende Linie auf dem Attikadach war
+    dieser Rand.
+  * Ehrlich offen: die Bilder bestehen neben einer Wettbewerbsvisualisierung
+    nicht ganz. Was fehlt, ist Rechenarbeit, die im Browser nicht geht
+    (Strahlverfolgung, globale Beleuchtung, Laub aus Tausenden Blättern,
+    Fotomaterial in hoher Auflösung). Das Gelände ist eine Ebene, kein
+    Höhenmodell; Nachbarn bleiben Kuben (Dachformen des Bundes nicht
+    eingesetzt); Bestandesbäume nur aus Wald der Vermessung.
+

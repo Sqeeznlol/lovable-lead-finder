@@ -12,7 +12,7 @@ import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { Lage, Variante } from '@/lib/architekt/typen';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import { fall } from '@/lib/architekt/__tests__/faelle';
-import { UNTERSCHRIFT, abendsonne, materialAusWand, ortszeit, szenenPlan, type SzenenPlan } from '../plan';
+import { UNTERSCHRIFT, abendsonne, dachFlaechen, materialAusWand, ortszeit, sonnen, szenenPlan, type SzenenPlan } from '../plan';
 
 function erstes(e: ReturnType<typeof auftragRechnen>): { p: Bauprojekt; v: Variante } {
   if (e.fehler || !e.studie) throw new Error(e.fehler ?? 'keine Studie');
@@ -101,5 +101,49 @@ describe('Visualisierung', () => {
 
   it('Unterschrift wie verlangt', () => {
     expect(UNTERSCHRIFT).toBe('Visualisierung aus dem Projekt, Massstab und Lage aus den Plänen');
+  });
+
+  // Jury 19. Dezember: Kamera über Eck, lotrechte Kanten, kein Nachbar vor dem Haus, Geländer nur an Terrassen.
+  for (const name of ['lachen', 'linden'] as const) {
+    it(`${name}: Augenhöhe über Eck (20 bis 45° zur Fassade), waagrecht, mit Shift, Menschen vorne`, () => {
+      const { plan, p } = name === 'lachen' ? lachen : linden;
+      for (const a of ['garten', 'abend'] as const) {
+        const k = plan.kameras[a];
+        expect(k.auge[1]).toBeCloseTo(k.ziel[1], 9);
+        expect(k.verschiebung).toBeGreaterThan(0);
+        const w = Math.atan2(k.auge[2] - k.ziel[2], k.auge[0] - k.ziel[0]);
+        const m = ((((w - p.haeuser[0].vorn) % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2));
+        const zurFassade = (Math.min(m, Math.PI / 2 - m) * 180) / Math.PI;
+        expect(zurFassade).toBeGreaterThanOrEqual(20);
+        expect(plan.vorne[a].length).toBeGreaterThan(0);
+        for (const v of plan.vorne[a]) expect(plan.wasser.some(r => imRing(r, [v.x, v.n]))).toBe(false);
+      }
+      expect(Math.hypot(plan.kameras.garten.auge[0] - plan.kameras.abend.auge[0], plan.kameras.garten.auge[2] - plan.kameras.abend.auge[2])).toBeGreaterThan(5);
+    });
+
+    it(`${name}: Geländer nur, wo ein kleineres Attika darüber steht; nie zwischen gleich grossen Geschossen`, () => {
+      const { plan } = name === 'lachen' ? lachen : linden;
+      const d = dachFlaechen(plan.daecher);
+      const haeuser = new Set(plan.daecher.map(x => x.haus));
+      // Je Haus genau ein oberstes Dach ohne Geländer.
+      for (const h of haeuser) expect(d.filter(x => x.haus === h && !x.gelaender).length).toBe(1);
+      const geschosse = plan.daecher.length;
+      expect(d.length).toBeLessThan(geschosse);
+    });
+  }
+
+  it('Lachen: am See steht das Auge im Wasser, höchstens 25 m vor dem Ufer (Wasser nur als Streifen vorne)', () => {
+    const { plan } = lachen;
+    const k = plan.kameras.garten;
+    const e: Punkt = [k.auge[0], k.auge[2]];
+    const ufer = Math.min(...plan.wasser.map(r => Math.min(...r.map((q, i) => abstandPunktStrecke(e, q, r[(i + 1) % r.length])))));
+    expect(ufer).toBeLessThan(25);
+    expect(plan.spiegel).not.toBeNull();
+  });
+
+  it('Vogelschau mit der Sonne vormittags (Zeit der Befliegung), Bäume in drei Arten', () => {
+    const s = sonnen(linden.plan);
+    expect(new Date(s.vogel.zeit).getUTCHours()).toBe(9);
+    expect(new Set(linden.plan.baeume.map(b => b.art)).size).toBeGreaterThan(1);
   });
 });

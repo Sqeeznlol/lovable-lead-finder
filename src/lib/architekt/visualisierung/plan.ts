@@ -35,10 +35,16 @@ export const BILD_TITEL: Record<BildArt, string> = {
   abend: 'Abendlicht',
 };
 
-export interface Kamera { auge: [number, number, number]; ziel: [number, number, number]; sichtwinkel: number }
+/**
+ * `sichtwinkel` waagrecht in Grad. `verschiebung`: Verschiebung des Bildausschnitts nach oben (Anteil der halben
+ * Bildhöhe), wie ein Shift-Objektiv: auf Augenhöhe schaut die Kamera waagrecht, damit Hauskanten lotrecht bleiben.
+ */
+export interface Kamera { auge: [number, number, number]; ziel: [number, number, number]; sichtwinkel: number; verschiebung: number }
 /** Richtung zur Sonne: Azimut (0 = Nord, im Uhrzeigersinn) und Höhe, Bogenmass. */
 export interface Sonne { azimut: number; hoehe: number; zeit: string }
-export interface Baum { x: number; n: number; hoehe: number; krone: number; bestand: boolean; ton: number }
+/** Baumart der Darstellung: Laubbaum mit runder Krone, Säulenform (Hainbuche, Pappel), Birke (licht). */
+export type BaumArt = 'laub' | 'saeule' | 'birke';
+export interface Baum { x: number; n: number; hoehe: number; krone: number; bestand: boolean; ton: number; art: BaumArt }
 export interface Busch { x: number; n: number; r: number; ton: number }
 export interface Mensch { x: number; n: number; blick: number; ton: number }
 export interface Teil { haus: number; q: Quader; gelaender: boolean }
@@ -61,6 +67,10 @@ export interface SzenenPlan {
   baeume: Baum[];
   buesche: Busch[];
   menschen: Mensch[];
+  /** Menschen als Massstab im Vordergrund der Bilder auf Augenhöhe. */
+  vorne: Record<'garten' | 'abend', Mensch[]>;
+  /** Wasserspiegel (Höhe wie die Häuser), null ohne Wasser. */
+  spiegel: number | null;
   /** Gefälle der Ebene als Vektor (Höhe je Meter nach Ost und nach Nord). */
   hang: [number, number];
   kameras: Record<BildArt, Kamera>;
@@ -186,7 +196,9 @@ export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?:
       if (baeume.length >= 36) break;
       if (!frei(k.p, 7)) continue;
       const z = zufall(k.p[1], k.p[0]);
-      baeume.push({ x: k.p[0], n: k.p[1], hoehe: 7 + z * 6, krone: 2.2 + z * 1.6, bestand: false, ton: zufall(k.p[0] * 3, k.p[1]) });
+      const wahlArt = zufall(k.p[0] * 5, k.p[1] * 3);
+      const art: BaumArt = wahlArt < 0.55 ? 'laub' : wahlArt < 0.8 ? 'birke' : 'saeule';
+      baeume.push({ x: k.p[0], n: k.p[1], hoehe: (art === 'saeule' ? 9 : 7) + z * 6, krone: (art === 'saeule' ? 1.5 : art === 'birke' ? 2 : 2.6) + z * 1.4, bestand: false, ton: zufall(k.p[0] * 3, k.p[1]), art });
     }
   }
   // Bestandesbäume: wo die Vermessung Wald oder bestockte Fläche führt.
@@ -196,7 +208,7 @@ export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?:
       const q: Punkt = [x + (zufall(x, y) - 0.5) * 3, y + (zufall(y, x) - 0.5) * 3];
       if (baeume.length >= 120 || !inRing(r, q) || imHaus(q) || zuHaus(q) < 4) continue;
       const z = zufall(q[1], q[0]);
-      baeume.push({ x: q[0], n: q[1], hoehe: 12 + z * 8, krone: 3 + z * 2, bestand: true, ton: z });
+      baeume.push({ x: q[0], n: q[1], hoehe: 12 + z * 8, krone: 3 + z * 2, bestand: true, ton: z, art: 'laub' });
     }
   }
 
@@ -230,50 +242,152 @@ export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?:
     menschen.push({ x: m[0], n: m[1], blick: zufall(m[0], m[1]) * Math.PI * 2, ton: menschen.length });
   }
 
-  // Kameras: zum Garten (oder zum See), Vogelschau, Abend etwas seitlich.
+  // Kameras: zum Garten (oder zum See) über Eck auf Augenhöhe, Vogelschau, Abend über die andere Ecke zur Sonne.
   const hb = bbox(daecher.flatMap(d => d.ring));
   const ziel: Punkt = [(hb.x0 + hb.x1) / 2, (hb.y0 + hb.y1) / 2];
   const hoehe = Math.max(...daecher.map(d => d.hoehe), 3);
   const ausdehnung = Math.max(hb.x1 - hb.x0, hb.y1 - hb.y0, 12);
-  let blickRichtung = p.haeuser[0].vorn; // vom Haus weg zum Garten
-  let seeAbstand: number | null = null;
+  const boden = (x: number, n: number) => hang[0] * x + hang[1] * n;
+  let wasserRichtung: number | null = null;
   if (wasser.length) {
     let best: Punkt | null = null, d = Infinity;
     for (const r of wasser) for (const q of r) { const e = Math.hypot(q[0] - ziel[0], q[1] - ziel[1]); if (e < d) { d = e; best = q; } }
-    if (best && d < 250) {
-      blickRichtung = Math.atan2(best[1] - ziel[1], best[0] - ziel[0]);
-      // Wo auf dieser Linie das Wasser beginnt: von dort 12 bis 18 m hinaus, wie aus einem Boot.
-      for (let a = 0; a < 400; a += 1) if (imWasser([ziel[0] + Math.cos(blickRichtung) * a, ziel[1] + Math.sin(blickRichtung) * a])) { seeAbstand = a; break; }
-    }
+    if (best && d < 250) wasserRichtung = Math.atan2(best[1] - ziel[1], best[0] - ziel[0]);
   }
-  const boden = (x: number, n: number) => hang[0] * x + hang[1] * n;
-  const kamera = (w: number, abstand: number, hoeheUeber: number, zielHoehe: number, sicht: number, amUfer = false): Kamera => {
-    // Nicht in einem Haus oder einem Baum stehen, auf Augenhöhe nicht im Wasser: so lange näher, bis frei.
-    let a = abstand;
-    for (; a > Math.min(abstand / 2, 12); a -= 1) {
-      const q: Punkt = [ziel[0] + Math.cos(w) * a, ziel[1] + Math.sin(w) * a];
-      if (amUfer && imWasser(q)) continue;
-      if (!imHaus(q) && baeume.every(b => Math.hypot(b.x - q[0], b.n - q[1]) > b.krone + 1.5)) break;
-    }
-    const q: Punkt = [ziel[0] + Math.cos(w) * a, ziel[1] + Math.sin(w) * a];
-    const g0 = imWasser(q) ? Math.min(boden(q[0], q[1]), -1.2) + 0.3 : boden(q[0], q[1]);
-    return { auge: [q[0], g0 + hoeheUeber, q[1]], ziel: [ziel[0], boden(ziel[0], ziel[1]) + zielHoehe, ziel[1]], sichtwinkel: sicht };
+  // Der Wasserspiegel: 0.6 m unter dem Gelände am nächsten Ufer.
+  let spiegel: number | null = null;
+  if (wasser.length) {
+    let d = Infinity;
+    for (const r of wasser) for (const q of r) { const e = Math.hypot(q[0] - ziel[0], q[1] - ziel[1]); if (e < d) { d = e; spiegel = boden(q[0], q[1]) - 0.6; } }
+  }
+  // Auf Augenhöhe zeigt das Bild ein Haus und seine nächsten Nachbarn im Projekt, nicht die ganze Überbauung (sonst
+  // stünde die Kamera weit draussen und die Häuser wären klein, Jury). Am See das Haus, das dem Wasser am nächsten ist.
+  const hausMitte = p.haeuser.map((_, i) => { const r = daecher.filter(d => d.haus === i).flatMap(d => d.ring); const b = bbox(r); return [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2] as Punkt; });
+  const amWasser = (q: Punkt) => wasser.length ? Math.min(...wasser.map(r => abstandZuRing(q, r))) : 0;
+  const haupt = hausMitte.reduce((best, q, i) => (amWasser(q) < amWasser(hausMitte[best]) ? i : best), 0);
+  const gruppe = new Set(hausMitte.map((q, i) => i).filter(i => Math.hypot(hausMitte[i][0] - hausMitte[haupt][0], hausMitte[i][1] - hausMitte[haupt][1]) < 26));
+  const nahB = bbox(daecher.filter(d => gruppe.has(d.haus)).flatMap(d => d.ring));
+  const zN: Punkt = [(nahB.x0 + nahB.x1) / 2, (nahB.y0 + nahB.y1) / 2];
+  const ecken = daecher.filter(d => gruppe.has(d.haus)).flatMap(d => d.ring.flatMap(q => [[q[0], q[1], boden(q[0], q[1])], [q[0], q[1], d.hoehe + 1.1]] as [number, number, number][]));
+  const ufer = (w: number) => { for (let a = 0; a < 400; a += 0.5) if (imWasser([zN[0] + Math.cos(w) * a, zN[1] + Math.sin(w) * a])) return a; return null; };
+  if (wasser.length) {
+    let best: Punkt | null = null, d = Infinity;
+    for (const r of wasser) for (const q of r) { const e = Math.hypot(q[0] - zN[0], q[1] - zN[1]); if (e < d) { d = e; best = q; } }
+    if (best && d < 250) wasserRichtung = Math.atan2(best[1] - zN[1], best[0] - zN[0]);
+  }
+  const AUG = 1.6, H_SICHT = 68, FORMAT = 1.6, SHIFT = 0.24;
+  const tanH = Math.tan((H_SICHT * Math.PI) / 360), tanV = tanH / FORMAT;
+  // Passt das Haus aus dieser Richtung und diesem Abstand ins Bild (waagrecht 82 %, oben 12 % Luft nach der Verschiebung)?
+  const passt = (w: number, d: number, y0: number) => {
+    const e: Punkt = [zN[0] + Math.cos(w) * d, zN[1] + Math.sin(w) * d];
+    const f: Punkt = [-Math.cos(w), -Math.sin(w)], rechts: Punkt = [f[1], -f[0]];
+    return ecken.every(([x, n, h]) => {
+      const z = (x - e[0]) * f[0] + (n - e[1]) * f[1];
+      if (z < 1) return false;
+      const sx = ((x - e[0]) * rechts[0] + (n - e[1]) * rechts[1]) / (z * tanH), sy = (h - y0) / (z * tanV);
+      return Math.abs(sx) <= 0.82 && sy - SHIFT <= 0.78;
+    });
   };
-  const augAbstand = ausdehnung * 0.95 + 14;
+  // Steht ein Nachbarhaus zwischen Auge und Haus im Bild? Jede Ecke eines Nachbarn vor dem Haus und im Bildfeld zählt.
+  const sichtVerdeckt = (w: number, d: number) => {
+    const e: Punkt = [zN[0] + Math.cos(w) * d, zN[1] + Math.sin(w) * d];
+    const f: Punkt = [-Math.cos(w), -Math.sin(w)], rechts: Punkt = [f[1], -f[0]];
+    const naechstes = Math.min(...ecken.map(([x, n]) => (x - e[0]) * f[0] + (n - e[1]) * f[1]));
+    return nachbarn.some(nb => nb.ring.some((q, i) => {
+      const r = nb.ring[(i + 1) % nb.ring.length];
+      if (schneiden(e, zN, q, r)) return true;
+      for (let t = 0; t <= 1; t += 0.25) {
+        const x = q[0] + (r[0] - q[0]) * t, n = q[1] + (r[1] - q[1]) * t;
+        const z = (x - e[0]) * f[0] + (n - e[1]) * f[1];
+        if (z < 0.3 || z > naechstes) continue;
+        if (Math.abs(((x - e[0]) * rechts[0] + (n - e[1]) * rechts[1]) / (z * tanH)) < 0.95) return true;
+      }
+      return false;
+    }));
+  };
+  const augenKamera = (bevorzugt: number, sonnenRichtung: number | null, seeVorn: boolean, meide: number | null): Kamera => {
+    let best: { k: Kamera; kosten: number } | null = null;
+    for (let gr = -180; gr < 180; gr += 5) {
+      const w = bevorzugt + (gr * Math.PI) / 180;
+      // Über Eck: 30 bis 40° zur nächsten Fassade des ersten Hauses.
+      const m = ((((w - p.haeuser[0].vorn) % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2));
+      const eck = Math.abs(Math.min(m, Math.PI / 2 - m) - (35 * Math.PI) / 180);
+      let kosten = eck * 4 + Math.abs(gr) / 80 + (Math.abs(gr) > 80 ? 1.5 : 0);
+      if (sonnenRichtung != null) kosten += (1 - Math.cos(w - sonnenRichtung)) * 1.2;
+      if (meide != null) kosten += Math.max(0, 1 - Math.abs(Math.atan2(Math.sin(w - meide), Math.cos(w - meide))) / 0.6) * 2;
+      const u = seeVorn ? ufer(w) : null;
+      if (seeVorn && u == null) continue;
+      let d = 8;
+      for (; d < 260; d += 1) {
+        const e: Punkt = [zN[0] + Math.cos(w) * d, zN[1] + Math.sin(w) * d];
+        const nass = imWasser(e);
+        const y0 = (nass ? (spiegel ?? boden(e[0], e[1])) : boden(e[0], e[1])) + AUG;
+        if (!passt(w, d, y0)) continue;
+        if (imHaus(e) || baeume.some(b => Math.hypot(b.x - e[0], b.n - e[1]) < b.krone + 1)) continue;
+        if (seeVorn) { if (d < u! + 3) continue; } else if (nass) continue;
+        break;
+      }
+      if (d >= 260) continue;
+      const e: Punkt = [zN[0] + Math.cos(w) * d, zN[1] + Math.sin(w) * d];
+      if (seeVorn) kosten += Math.max(0, d - u! - 6) / 6;
+      if (sichtVerdeckt(w, d)) kosten += 8;
+      kosten += d / 200;
+      const nass = imWasser(e);
+      const y0 = (nass ? (spiegel ?? boden(e[0], e[1])) : boden(e[0], e[1])) + AUG;
+      const k: Kamera = { auge: [e[0], y0, e[1]], ziel: [zN[0], y0, zN[1]], sichtwinkel: H_SICHT, verschiebung: SHIFT };
+      if (!best || kosten < best.kosten) best = { k, kosten };
+    }
+    if (best) return best.k;
+    // Kein freier Standort über Eck: frontal aus Abstand, wie bisher.
+    const d = ausdehnung * 1.4 + 14;
+    const e: Punkt = [zN[0] + Math.cos(bevorzugt) * d, zN[1] + Math.sin(bevorzugt) * d];
+    const y0 = boden(e[0], e[1]) + AUG;
+    return { auge: [e[0], y0, e[1]], ziel: [zN[0], y0, zN[1]], sichtwinkel: H_SICHT, verschiebung: SHIFT };
+  };
+  const abendSonne = abendsonne([o[0], o[1]], wahl.tag ?? '2026-09-15');
+  // Azimut 0 = Nord im Uhrzeigersinn; im Landesnetz ist der Winkel ab Ost im Gegenuhrzeigersinn.
+  const sonnenWinkel = Math.PI / 2 - abendSonne.azimut;
+  const see = wasserRichtung != null;
+  const garten = augenKamera(wasserRichtung ?? p.haeuser[0].vorn, null, see, null);
+  const gartenW = Math.atan2(garten.auge[2] - garten.ziel[2], garten.auge[0] - garten.ziel[0]);
   const kameras: Record<BildArt, Kamera> = {
-    garten: seeAbstand != null
-      ? kamera(blickRichtung, Math.max(seeAbstand + 14, augAbstand * 0.8), 1.8, hoehe * 0.7, 62)
-      : kamera(blickRichtung, augAbstand, 1.65, hoehe * 0.7, 62, true),
-    vogel: kamera(blickRichtung + 0.75, ausdehnung * 1.1 + 38, ausdehnung * 1.05 + 42, 2, 42),
-    abend: kamera(blickRichtung - 0.5, augAbstand * 1.05, 1.65, hoehe * 0.7, 60, true),
+    garten,
+    vogel: (() => {
+      const w = (wasserRichtung ?? p.haeuser[0].vorn) + 0.75, a = ausdehnung * 1.1 + 38;
+      const q: Punkt = [ziel[0] + Math.cos(w) * a, ziel[1] + Math.sin(w) * a];
+      return { auge: [q[0], boden(q[0], q[1]) + ausdehnung * 1.05 + 42, q[1]], ziel: [ziel[0], boden(ziel[0], ziel[1]) + 2, ziel[1]], sichtwinkel: 42, verschiebung: 0 } as Kamera;
+    })(),
+    // Abends die andere Ecke, zur Sonne hin: die Fassaden im Streiflicht.
+    abend: augenKamera(wasserRichtung ?? p.haeuser[0].vorn, sonnenWinkel, see, gartenW),
   };
 
-  // Bäume zwischen Auge und Haus nähme der Blick weg: sie fallen weg (nur auf den Bildern auf Augenhöhe).
+  // Bäume zwischen Auge und Haus nähmen den Blick weg: sie fallen weg (nur auf den Bildern auf Augenhöhe).
   const imBlick = (b: Baum) => (['garten', 'abend'] as const).some(a => {
     const k = kameras[a];
-    return abstandPunktStrecke([b.x, b.n], [k.auge[0], k.auge[2]], [k.ziel[0], k.ziel[2]]) < b.krone + 2.5;
+    const e: Punkt = [k.auge[0], k.auge[2]];
+    if (abstandPunktStrecke([b.x, b.n], e, [k.ziel[0], k.ziel[2]]) < b.krone + 2.5) return true;
+    return daecher.some(d => d.ring.some(q => abstandPunktStrecke([b.x, b.n], e, q) < b.krone + 1));
   });
   for (let i = baeume.length - 1; i >= 0; i--) if (imBlick(baeume[i])) baeume.splice(i, 1);
+  for (let i = buesche.length - 1; i >= 0; i--) {
+    const b = buesche[i];
+    if ((['garten', 'abend'] as const).some(a => Math.hypot(kameras[a].auge[0] - b.x, kameras[a].auge[2] - b.n) < 12)) buesche.splice(i, 1);
+  }
+
+  // Menschen im Vordergrund: 7 bis 14 m vor dem Auge, seitlich versetzt, auf festem Boden, nicht im Haus.
+  const vorne = { garten: [] as Mensch[], abend: [] as Mensch[] };
+  for (const a of ['garten', 'abend'] as const) {
+    const k = kameras[a];
+    const e: Punkt = [k.auge[0], k.auge[2]];
+    const w = Math.atan2(k.ziel[2] - e[1], k.ziel[0] - e[0]);
+    for (const [tief, seit] of [[8, -3.2], [11, 2.6], [13.5, 3.6], [9.5, 4.5], [12, -5]] as const) {
+      if (vorne[a].length >= 3) break;
+      const q: Punkt = [e[0] + Math.cos(w) * tief - Math.sin(w) * seit, e[1] + Math.sin(w) * tief + Math.cos(w) * seit];
+      if (imWasser(q) || wasser.some(r => abstandZuRing(q, r) < 3.5) || imHaus(q) || zuHaus(q) < 2 || baeume.some(b => Math.hypot(b.x - q[0], b.n - q[1]) < 1.2)) continue;
+      if (vorne[a].some(m => Math.hypot(m.x - q[0], m.n - q[1]) < 1.5)) continue;
+      vorne[a].push({ x: q[0], n: q[1], blick: zufall(q[0], q[1]) * Math.PI * 2, ton: vorne[a].length + (a === 'abend' ? 3 : 0) });
+    }
+  }
 
   const rand = Math.max(45, ausdehnung * 0.9);
   const ab = bbox([...alle.map(q => [q[0] + o[0], q[1] + o[1]] as Punkt), [o[0] + kameras.garten.auge[0], o[1] + kameras.garten.auge[2]], [o[0] + kameras.vogel.auge[0], o[1] + kameras.vogel.auge[2]]]);
@@ -283,9 +397,15 @@ export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?:
   return {
     ursprung: o, kote: k0,
     ausschnitt: [mx - halb, my - halb, mx + halb, my + halb],
-    teile, daecher, grundstueck, wasser, nachbarn, wege, sitzplaetze, baeume, buesche, menschen, hang, kameras,
+    teile, daecher, grundstueck, wasser, nachbarn, wege, sitzplaetze, baeume, buesche, menschen, vorne, spiegel, hang, kameras,
     material: wahl.material ?? materialAusWand(p.wand),
   };
+}
+
+/** Schneiden sich die Strecken a–b und c–d? */
+function schneiden(a: Punkt, b: Punkt, c: Punkt, d: Punkt): boolean {
+  const k = (p: Punkt, q: Punkt, r: Punkt) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return k(a, b, c) * k(a, b, d) < 0 && k(c, d, a) * k(c, d, b) < 0;
 }
 
 /** Achssystem eines Hauses ins Landesnetz (wie `achsen` in projekt/index.ts, mit der Wohnseite des Hauses). */
@@ -306,9 +426,27 @@ export function materialAusWand(dicke: number | undefined): WandArt {
   return 'putz';
 }
 
+/**
+ * Welche Geschossdecken als Dach sichtbar sind: das oberste Geschoss jedes Hauses (Flachdach) und ein Geschoss, über
+ * dem ein kleineres Attika steht (Dachterrasse, mit Geländer an der Kante wie in ansicht.ts). Zwischen zwei gleich
+ * grossen Geschossen gibt es weder Dachrand noch Geländer (Jury 19. Dezember: «Geländer über die ganze Fassade»).
+ */
+export function dachFlaechen(daecher: SzenenPlan['daecher']): (SzenenPlan['daecher'][number] & { gelaender: boolean })[] {
+  const flaeche = (r: Ring) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);
+  const aus: (SzenenPlan['daecher'][number] & { gelaender: boolean })[] = [];
+  for (const d of daecher) {
+    const darueber = daecher.filter(x => x.haus === d.haus && x.hoehe > d.hoehe + 0.5).sort((x, y) => x.hoehe - y.hoehe)[0];
+    if (darueber && flaeche(darueber.ring) > flaeche(d.ring) - 2) continue;
+    aus.push({ ...d, gelaender: !!darueber });
+  }
+  return aus;
+}
+
 /** Die Sonne der drei Bilder. */
 export function sonnen(plan: Pick<SzenenPlan, 'ursprung'>, wahl: PlanWahl = {}): Record<BildArt, Sonne> {
   const tag = wahl.tag ?? '2026-09-15';
   const tag0 = sonneAm(plan.ursprung, ortszeit(tag, wahl.uhrzeit ?? '15:00'));
-  return { garten: tag0, vogel: tag0, abend: abendsonne(plan.ursprung, tag) };
+  // Die Vogelschau liegt auf dem Luftbild: Sonne um die Zeit der Befliegung (vormittags), sonst stehen die Schatten
+  // des Fotos und die gezeichneten in zwei Richtungen.
+  return { garten: tag0, vogel: sonneAm(plan.ursprung, ortszeit(tag, '11:30')), abend: abendsonne(plan.ursprung, tag) };
 }

@@ -722,6 +722,13 @@ seit dem 15. November der Typ der Machbarkeit.
     (`kettenTexte`); Podestfenster zwischen den Decken ohne Storen; Attikaglas über dem Geländer; der
     Fassadenschnitt liegt durch ein Fenster mit Bodenplatte, Sockel, Sturz, Storenkasten, Dachrand und
     Positionsnummern (`plaene.test.ts`, «Jury 19. Dezember»).
+  * Visualisierung (19. Dezember, Julian: «das auch von den Häusern richtig
+    schön»; Jury: «Look eines Arbeitsmodells»): drei Bilder aus dem Projekt
+    mit Three.js, Himmel und Abendlicht selbst gemalt, Bäume aus Blattkarten,
+    Glas mit Raum dahinter, Kamera über Eck mit lotrechten Kanten, Luftbild
+    nur in der Vogelschau. Geländer nur an Loggien und vor einem kleineren
+    Attika (`dachFlaechen`); Bilder vor dem Push ansehen
+    (`docs/smart-architekt.md`, «Visualisierung»).
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.
