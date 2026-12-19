@@ -142,7 +142,8 @@ export interface Bzo {
  * ihren Prüfstand: ihre Q-Zonen rechnet `architekt/zuerich-q.ts`, nicht diese Tafel.
  */
 export const BZO: Record<string, Bzo> = Object.fromEntries(
-  BAUORDNUNGEN.filter((o) => Object.keys(o.zonen).length > 0)
+  // Gerechnet wird nur mit Gegengeprüftem (CLAUDE.md): eine Datei «eingelesen» zählt in der Übersicht, nicht in CALC.
+  BAUORDNUNGEN.filter((o) => o.status.stufe === 'gegengeprueft' && Object.keys(o.zonen).length > 0)
     .map((o) => [`${o.kanton}:${o.gemeinde.toLowerCase()}`, o as Bzo]),
 );
 
