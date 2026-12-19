@@ -129,9 +129,10 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     });
   }
   if (!aus.length) return null;
-  // «Ruhig» heisst es nur, wenn es wirklich die wenigsten Zimmer an der Strasse hat; sonst ist es der Grundmix am Ort.
+  // «Ruhig» heisst es nur, wenn kein Zimmer an der Strasse liegt oder es deutlich die wenigsten hat; sonst ist es der
+  // Grundmix am Ort. In Lachen stand «Ruhig empfohlen: 47 Zimmer an der Strasse» (Julians PDF, 19. Dezember).
   const r = aus.find(a => a.id === 'ruhig');
-  if (r && aus.some(a => a.zimmerStrasse < r.zimmerStrasse)) { r.name = 'Ausgewogen'; r.ziel = 'Grundmix 20 % 2.5, 45 % 3.5, 35 % 4.5 Zimmer, Grundriss nach dem Ort'; }
+  if (r && !ruhigVerdient(r, aus)) { r.name = 'Ausgewogen'; r.ziel = 'Grundmix 20 % 2.5, 45 % 3.5, 35 % 4.5 Zimmer, Grundriss nach dem Ort'; }
   const sortiert = [...aus].sort((a, b) => a.rot.length - b.rot.length || a.zimmerStrasse - b.zimmerStrasse || b.hnf - a.hnf);
   const e = sortiert[0];
   for (const a of aus) if (a !== e) {
@@ -149,6 +150,13 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   const tausch = mehr ? ` «${mehr.name}» brächte ${de(mehr.hnf - e.hnf)} m² Hauptnutzfläche mehr${mehr.zimmerStrasse > e.zimmerStrasse ? `, dafür ${mehr.zimmerStrasse - e.zimmerStrasse} Zimmer mehr an der Strasse` : ''}${mehr.rot.length > e.rot.length ? ` und ${mehr.rot.length - e.rot.length} verletzte Regeln mehr` : ''}; den Wert der Fläche rechnet CALC.` : '';
   const grund = `«${e.name}» empfohlen: ${e.rot.length ? `${e.rot.length} verletzte ${e.rot.length === 1 ? 'Regel' : 'Regeln'}` : 'keine verletzte Regel'}, ${e.zimmerStrasse ? `${e.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse'}, ${de(e.hnf)} m² Hauptnutzfläche (Regel: erst wenige Verstösse, dann ruhige Zimmer, dann Fläche).${tausch}`;
   return { szenarien: aus, empfohlen: e.id, grund, nichtErreicht };
+}
+
+/** Ob die Variante «Ruhig» heissen darf: kein Zimmer an der Strasse, oder höchstens halb so viele wie jede andere. */
+export function ruhigVerdient(r: Pick<Szenario, 'zimmerStrasse'>, alle: Pick<Szenario, 'zimmerStrasse'>[]): boolean {
+  if (r.zimmerStrasse === 0) return true;
+  const andere = alle.filter(a => a !== r);
+  return andere.length > 0 && andere.every(a => r.zimmerStrasse * 2 <= a.zimmerStrasse);
 }
 
 /**

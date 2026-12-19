@@ -742,7 +742,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     ));
     anhang(ANHANG[5], () => fassade && p ? (
       <div className="aui-bild aui-fassadenschnitt" style={{ '--bild-hoehe': '118mm' } as CSSProperties}>
-        <Fassadenschnitt w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} geschosse={p.haeuser[0].koerper.geschosse.filter(y => y.art === 'voll').length} kote={p.haeuser[0].koerper.kote} />
+        <Fassadenschnitt w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} geschosse={p.haeuser[0].koerper.geschosse.filter(y => y.art === 'voll').length} kote={p.haeuser[0].koerper.kote} attika={p.haeuser[0].koerper.geschosse.some(y => y.art === 'attika')} />
       </div>
     ) : <p className="aui-text">Ohne Bauprojekt kein Wandaufbau.</p>, fassade ? `Fassadenschnitt 1:20, ${fassade.wand.name}` : undefined);
     anhang(ANHANG[6], () => (

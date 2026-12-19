@@ -173,6 +173,18 @@ export interface VolumenWahl {
 }
 
 /** Warum sich nichts rechnen lässt, in einem Satz; oder die Variante. */
+/**
+ * Was die Setzung zur Hauptwohnseite dazusagt. Über Eck bleibt die Sonnenseite die Hauptwohnseite (Wohnen/Essen an
+ * der Stirnseite zur Sonne, nur die Zimmer schauen nach hinten): dort stand «der Grundriss wendet die Wohnseite nach
+ * Norden», und im Plan «Wohnseite N» (Julians PDF von Lachen). Nur wo das Wohnen wirklich auf die andere Seite geht,
+ * ist mit der Gemeinde zu klären, welche als Hauptwohnseite gilt.
+ */
+export function hauptseiteKlammer(hauptseite: number, gr: { vorn: number; typ: string }): string {
+  if (winkelZwischen(hauptseite, gr.vorn) <= 0.1) return '';
+  if (gr.typ === 'ueberEck') return ` (Wohnen/Essen über Eck zur Sonne, die Zimmer nach ${himmelsrichtung(gr.vorn)})`;
+  return ` (der Grundriss wendet die Wohnseite nach ${himmelsrichtung(gr.vorn)}: welche Seite als Hauptwohnseite gilt, mit der Gemeinde klären)`;
+}
+
 export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl: VolumenWahl = {}): Variante | { grund: string } {
   const a = { ...VOLUMEN_ANNAHMEN, ...wahl.annahmen };
   const dazu = wahl.dazu ?? [];
@@ -734,7 +746,7 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const ws = wohnseiteAmOrt(hauptseiteFuer(h.richtung), ort);
     const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, koerper[i]?.hang ? koerper[i].hang!.fall : null);
     setzung.push(`${name}: ${gr.grund}.`);
-    setzung.push(`${name}: Hauptwohnseite für den Grundabstand nach ${himmelsrichtung(ws.vorn)}${winkelZwischen(ws.vorn, gr.vorn) > 0.1 ? ` (der Grundriss wendet die Wohnseite nach ${himmelsrichtung(gr.vorn)}: welche Seite als Hauptwohnseite gilt, mit der Gemeinde klären)` : ''}; dort am 20. März ${de(w.sonne * 100)} % der Sonnenstunden${ort.nachbarhaeuser.length ? ` (ohne die Nachbarhäuser ${de(w.ohne * 100)} %)` : ''}.`);
+    setzung.push(`${name}: Hauptwohnseite für den Grundabstand nach ${himmelsrichtung(ws.vorn)}${hauptseiteKlammer(ws.vorn, gr)}; dort am 20. März ${de(w.sonne * 100)} % der Sonnenstunden${ort.nachbarhaeuser.length ? ` (ohne die Nachbarhäuser ${de(w.ohne * 100)} %)` : ''}.`);
     if (w.sonneBest > w.sonne + 0.05) setzung.push(`${name}: eine Lage mit ${de(w.sonneBest * 100)} statt ${de(w.sonne * 100)} % der Sonnenstunden auf der Wohnseite brächte ${de(w.verlust)} ${az ? 'm²' : 'm³'} weniger; gewählt ist die Ausnützung.`);
   });
   return {

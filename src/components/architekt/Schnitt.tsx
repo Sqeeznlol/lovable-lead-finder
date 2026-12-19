@@ -56,6 +56,9 @@ const KURZ = (g: { art: string; name: string }) => (g.art === 'attika' ? 'Attika
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const breiteVon = (t: string) => t.length * ZEICHEN;
 
+/** Name eines Hauses wie im Bauprojekt und in der Volumenstudie: A, B, … (vorher hier 1, 2, …). */
+export function hausBuchstabe(i: number): string { return 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i] ?? String(i + 1); }
+
 function T({ children, ...p }: SVGProps<SVGTextElement> & { children: ReactNode }) {
   return <text fontSize={SCHRIFT} {...p}>{children}</text>;
 }
@@ -446,9 +449,9 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
       </svg>
       <figcaption className="space-y-1 text-xs text-muted-foreground">
         <p>
-          Schnitt A–A quer durch {koerper.length > 1 ? 'das erste Haus' : 'das Haus'}, {blickText(achse.blick)}.
+          Schnitt A–A quer durch {koerper.length > 1 ? 'Haus A' : 'das Haus'}, {blickText(achse.blick)}.
           {null0 != null && <> ±0.00 = {null0.toFixed(2)} m ü. M., der Erdgeschossboden auf dem mittleren Gelände unter dem Haus.</>}
-          {ansicht.length > 0 && <> Dahinter in Ansicht: {ansicht.length === 1 ? `Haus ${ansicht[0].index + 1}` : `die Häuser ${ansicht.map(h => h.index + 1).join(' und ')}`} der Variante.</>}
+          {ansicht.length > 0 && <> Dahinter in Ansicht: {ansicht.length === 1 ? `Haus ${hausBuchstabe(ansicht[0].index)}` : `die Häuser ${ansicht.map(h => hausBuchstabe(h.index)).join(' und ')}`} der Variante.</>}
         </p>
         <p>
           Gelände: {bundDa ? 'swissALTI3D entlang der Linie, © swisstopo'

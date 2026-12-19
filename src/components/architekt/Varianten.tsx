@@ -260,7 +260,7 @@ export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: Sz
         <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
           <p className={ETIKETT}>Aussenwand</p>
           <WandDetail w={fa.wand} u={fa.u} />
-          <Fassadenschnitt w={fa.wand} geschosshoehe={(() => { const g = haus.koerper.geschosse.find(x => x.art === 'voll'); return g ? g.bis - g.von : 3; })()} geschosse={haus.koerper.geschosse.filter(x => x.art === 'voll').length} kote={haus.koerper.kote == null ? null : haus.koerper.kote + (haus.koerper.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0)} />
+          <Fassadenschnitt w={fa.wand} geschosshoehe={(() => { const g = haus.koerper.geschosse.find(x => x.art === 'voll'); return g ? g.bis - g.von : 3; })()} geschosse={haus.koerper.geschosse.filter(x => x.art === 'voll').length} kote={haus.koerper.kote == null ? null : haus.koerper.kote + (haus.koerper.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0)} attika={haus.koerper.geschosse.some(x => x.art === 'attika')} />
           <p className="text-xs text-muted-foreground">Die Wand nimmt Fläche: {de(fa.projekt.flaechen.KF)} m² Konstruktionsfläche. Eine Holzrahmenwand (rund 35 bis 40 cm bei U 0.15, Annahme) gäbe etwas mehr Wohnfläche; über die Ziffer wird trotzdem nicht gebaut.</p>
         </div>
       </Abschnitt>

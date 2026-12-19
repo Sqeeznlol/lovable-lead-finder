@@ -19,7 +19,7 @@ import { belegen } from './belegung';
 import { tiefgarage } from './garage';
 import { aussenraum } from './aussen';
 import { himmelsrichtung, nachNorden, sonnenAnteil, winkelZwischen, zurStrasse } from './ort';
-import { KERN_BREITE, KERN_BREITE_OHNE_LIFT, LIFT_AB_WOHNUNGEN, MASSE, MASSE_QUELLE, MIX_QUELLE, Q, WEK_QUELLE } from './katalog';
+import { KERN_BREITE, KERN_BREITE_OHNE_LIFT, LIFT_AB_WOHNUNGEN, MASSE, MASSE_QUELLE, MIX_QUELLE, Q, WEK_QUELLE, kantonsRecht } from './katalog';
 import { kern, kernRaeume } from './kern';
 import { musterFuer, planeWohnung, type Lage } from './raeume';
 import { ring, raum, rechteckM2, umrisseSetzen } from './raum';
@@ -66,7 +66,8 @@ export interface ProjektWahl {
   kernKosten?: number;
 }
 
-export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'> & Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand'>>, wahl: ProjektWahl = {}): ProjektErgebnis {
+export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'> & Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand'>> & { kanton?: string }, wahl: ProjektWahl = {}): ProjektErgebnis {
+  const kr = kantonsRecht(recht?.kanton);
   const kernzone = !!recht && /kern|zentrum/i.test(`${recht.zone} ${recht.kuerzel}`);
   const haeuser: Haus[] = [];
   const offen: string[] = [];
@@ -77,7 +78,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   v.koerper.forEach((k, hi) => {
     const name = v.koerper.length > 1 ? `Haus ${BUCHSTABEN[hi]}` : 'Haus';
     const kurzHaus = BUCHSTABEN[hi];
-    // Erst ohne Lift; hat das Haus dann fünf Wohnungen oder mehr, mit Lift (§ 239b PBG ZH).
+    // Erst ohne Lift; hat das Haus dann fünf Wohnungen oder mehr, mit Lift (Schwelle je Kanton: kantonsRecht).
     const planeHaus = (mitLift: boolean) => {
       const offenH: string[] = [], befundeH: Befund[] = [];
       const kb = mitLift ? KERN_BREITE : KERN_BREITE_OHNE_LIFT;
@@ -266,7 +267,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const tragend = traeger.length ? gemeinsam(waende, vereint(...traeger)) : [];
         return { geschoss: g, kurz, innen: innenF, aussen: aussenF, band, kerne, wohnungen, frei, waende, tragend, tueren, hinweise };
       });
-      const ohneLift = mitLift ? '' : ', ohne Lift (unter fünf Wohnungen, § 239b PBG)';
+      const ohneLift = mitLift ? '' : `, ohne Lift (unter fünf Wohnungen, ${kr.lift})`;
       const haus: Haus = {
         name, koerper: k, typ: bel.muster, vorn,
         typText: (bel.muster === 'einspaenner' ? 'Einspänner: eine Wohnung je Geschoss neben dem Treppenhaus'
@@ -294,11 +295,11 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   const mix = [...new Set(wohnungen.map(x => x.zimmer))].sort((a, b) => a - b).map(z => ({ zimmer: z, anzahl: wohnungen.filter(x => x.zimmer === z).length }));
   const garage = tiefgarage(v, haeuser, wohnungen);
   const aussen = aussenraum(v, haeuser, wohnungen, flaechen.HNF, recht);
-  const befunde = [...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage), ...aussen.befunde, ...ortBefunde(v, haeuser), moebelBefund(wohnungen)];
+  const befunde = befundeBuendeln([...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage, kr), ...aussen.befunde, ...ortBefunde(v, haeuser), moebelBefund(wohnungen)]);
   for (const h of haeuser) for (const g of h.grundrisse) offen.push(...g.hinweise.map(s => `${h.name}, ${s}`));
   const annahmen: Annahme[] = [
     { titel: 'Wände', wert: `leicht 0.12 m, tragend 0.25 m, Treppenhaus 0.20 m, aussen ${de(w, 2)} m`, herkunft: { art: 'annahme', quelle: MASSE_QUELLE.text } },
-    { titel: 'Treppenhaus', wert: `${de(KERN_BREITE, 2)} × ${de(KERN_TIEFE, 2)} m mit Lift ab ${LIFT_AB_WOHNUNGEN} Wohnungen, sonst ${de(KERN_BREITE_OHNE_LIFT, 2)} m ohne Lift`, herkunft: { art: 'annahme', quelle: 'Annahme: zwei Läufe 1.20 m, Lift 1.60 × 2.10 m im Schacht, Vorplatz 1.60 m; Lift nach § 239b PBG erst ab fünf Wohnungen' } },
+    { titel: 'Treppenhaus', wert: `${de(KERN_BREITE, 2)} × ${de(KERN_TIEFE, 2)} m mit Lift ab ${LIFT_AB_WOHNUNGEN} Wohnungen, sonst ${de(KERN_BREITE_OHNE_LIFT, 2)} m ohne Lift`, herkunft: { art: 'annahme', quelle: `Annahme: zwei Läufe 1.20 m, Lift 1.60 × 2.10 m im Schacht, Vorplatz 1.60 m; Lift erst ab fünf Wohnungen (${kr.lift})` } },
     { titel: 'Wohnen/Essen/Küche', wert: '28, 32, 36 m² für 2.5, 3.5, 4.5 Zimmer', herkunft: { art: 'annahme', quelle: WEK_QUELLE.text } },
     { titel: 'Mix', wert: '20 % 2.5, 45 % 3.5, 35 % 4.5 Zimmer', herkunft: { art: 'annahme', quelle: MIX_QUELLE.text } },
     { titel: 'Fenster', wert: '2.00 m hoch', herkunft: { art: 'annahme', quelle: FENSTER_QUELLE.text } },
@@ -307,7 +308,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   // Haustyp, Dach und Fassade je Haus (Julian 19. Dezember: «die Häuser sehen immer gleich aus»).
   const sprache = architektursprache(haeuser, recht ?? null, v.ort ?? null);
   haeuser.forEach((h, i) => { h.gestalt = sprache.haeuser[i]; });
-  return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, aussen, befunde, annahmen, offen, wand: w, sprache };
+  return { variante: v.art, haeuser, wohnungen, flaechen, mix, garage, aussen, befunde, annahmen, offen: offenZusammenfassen(offen), wand: w, sprache };
 }
 
 /** Wie tief Wohnen/Essen im Sockel von der Talseite her reicht (Annahme: was tiefer im Hang liegt, hat kein Licht). */
@@ -377,6 +378,75 @@ export function flaechenVon(haeuser: Haus[]): Flaechen {
 }
 
 /** Je Regel ein Befund über alle Wohnungen: der schlechteste Fall steht da. */
+/**
+ * Gleiche Befunde (Regel, Ergebnis und Quelle) stehen einmal, mit den Orten dahinter. In Lachen stand «Hauseingang
+ * mit Vorplatz» achtmal mit derselben Norm, je Haus eine Zeile (Julians PDF, 19. Dezember).
+ */
+/**
+ * Fast gleiche Zeilen in «Was das Projekt offen lässt» stehen einmal, mit den Wohnungen oder Häusern dahinter.
+ * In Lachen standen zwanzig Zeilen «Haus A, A 1.OG-1: ohne Loggia: …» untereinander (Julians PDF, 19. Dezember).
+ */
+export function offenZusammenfassen(zeilen: string[]): string[] {
+  const B = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const gruppen = new Map<string, { orte: string[]; wohnungen: boolean }>();
+  for (const z of zeilen) {
+    const m = /^(Haus(?: [A-Z])?)[,:] (?:((?:[A-Z] )?[^\s:,]+-\d+): )?(.+)$/.exec(z);
+    const text = m ? m[3] : z;
+    const ort = m ? m[2] ?? m[1] : '';
+    const g = gruppen.get(text) ?? { orte: [], wohnungen: !!m?.[2] };
+    if (ort && !g.orte.includes(ort)) g.orte.push(ort);
+    gruppen.set(text, g);
+  }
+  // «Haus B, Haus C, … Haus H» wird «Haus B bis H».
+  const haeuser = (o: string[]) => {
+    const n = o.map(x => B.indexOf(x.slice(5)));
+    if (o.length > 2 && o.every(x => /^Haus [A-Z]$/.test(x)) && n.every((x, i) => i === 0 || x === n[i - 1] + 1)) return `${o[0]} bis ${o[o.length - 1].slice(5)}`;
+    return o.join(', ');
+  };
+  return [...gruppen.entries()].map(([text, g]) => {
+    if (g.orte.length === 0) return text;
+    if (g.orte.length === 1) return zeilen.find(z => z.endsWith(text) && z.includes(g.orte[0])) ?? `${g.orte[0]}: ${text}`;
+    const satz = text.charAt(0).toUpperCase() + text.slice(1);
+    return g.wohnungen ? `${satz.replace(/\.$/, '')} (${g.orte.length} Wohnungen: ${g.orte.join(', ')}).` : `${haeuser(g.orte)}: ${text}`;
+  });
+}
+
+/**
+ * Sätze, die sich nur in einer Zahl unterscheiden («Weg 10 m zur Strasse», «Weg 62 m zur Strasse»), als einer mit
+ * der Spanne: «Weg 10 bis 87 m zur Strasse». null, wenn sie sich anders unterscheiden.
+ */
+export function spanne(saetze: string[]): string | null {
+  const zahl = /-?\d[\d']*(?:\.\d+)?/g;
+  const geruest = saetze.map(x => x.replace(zahl, '#'));
+  if (new Set(geruest).size !== 1) return null;
+  const werte = saetze.map(x => x.match(zahl) ?? []);
+  const anders = werte[0].map((_, i) => new Set(werte.map(w => w[i])).size > 1);
+  if (anders.filter(Boolean).length !== 1) return null;
+  const i = anders.indexOf(true);
+  const zahlen = werte.map(w => Number(w[i].replace(/'/g, '')));
+  const lo = werte[zahlen.indexOf(Math.min(...zahlen))][i], hi = werte[zahlen.indexOf(Math.max(...zahlen))][i];
+  let n = -1;
+  return saetze[0].replace(zahl, m => (++n === i ? `${lo} bis ${hi}` : m));
+}
+
+export function befundeBuendeln(b: Befund[]): Befund[] {
+  const schluessel = (x: Befund) => `${x.regel}|${x.ok}|${x.hart}|${x.quelle.text}`;
+  const gruppen = new Map<string, Befund[]>();
+  for (const x of b) gruppen.set(schluessel(x), [...(gruppen.get(schluessel(x)) ?? []), x]);
+  return [...gruppen.values()].map(g => {
+    if (g.length === 1) return g[0];
+    const ist = [...new Set(g.map(x => x.ist))];
+    const soll = [...new Set(g.map(x => x.soll))];
+    const wo = g.map(x => x.wo).filter((w): w is string => !!w);
+    return {
+      ...g[0],
+      ist: ist.length === 1 ? ist[0] : spanne(ist) ?? (wo.length === g.length ? g.map(x => `${x.wo}: ${x.ist}`).join('; ') : ist.join('; ')),
+      soll: soll.join('; '),
+      wo: wo.length ? [...new Set(wo)].join(', ') : undefined,
+    };
+  });
+}
+
 function zusammenfassen(b: Befund[], anzahl: number): Befund[] {
   const regeln = [...new Set(b.map(x => x.regel))];
   return regeln.map(r => {
@@ -392,7 +462,7 @@ function zusammenfassen(b: Befund[], anzahl: number): Befund[] {
   });
 }
 
-function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage']): Befund[] {
+function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage'], kr: ReturnType<typeof kantonsRecht>): Befund[] {
   const b: Befund[] = [];
   const k = haeuser[0].grundrisse[0].kerne[0];
   b.push({ regel: 'Treppe 1.20 m breit', hart: true, ok: true, ist: `zwei Läufe zu ${de(MASSE.laufBreite, 2)} m`, soll: '≥ 1.20 m', quelle: Q.treppe });
@@ -410,14 +480,14 @@ function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage
   b.push({
     regel: 'Lift', hart: true, ok: !ohneLiftZuViele,
     ist: alleMitLift ? 'Lift in jedem Treppenhaus, alle Geschosse' : `ohne Lift: ${haeuser.map((h, i) => (h.grundrisse[0].kerne.some(c => !c.lift) ? `${h.name} mit ${jeHaus[i]} Wohnungen` : '')).filter(Boolean).join(', ')}`,
-    soll: mehrAls8 ? 'alle Wohnungen zugänglich (mehr als 8)' : 'ab 5 Wohnungen ein Geschoss zugänglich, darunter kein Lift verlangt', quelle: mehrAls8 ? Q.zugang : Q.zugang5,
+    soll: mehrAls8 ? 'alle Wohnungen zugänglich (mehr als 8)' : 'ab 5 Wohnungen ein Geschoss zugänglich, darunter kein Lift verlangt', quelle: mehrAls8 ? kr.zugang : kr.zugang5,
   });
   const hoch = haeuser.some(h => h.grundrisse.filter(g => g.geschoss.art !== 'unter').length - 1 > 5);
   b.push({ regel: 'Lift für Krankentrage', hart: true, ok: true, ist: hoch ? 'Kabine 1.10 × 2.10 m' : 'nicht verlangt (höchstens fünf Geschosse über dem Eingang)', soll: 'über fünf Geschosse 2.10 × 1.10 m', quelle: Q.liftGross });
   if (alleMitLift || haeuser.some(h => h.grundrisse[0].kerne.some(c => c.lift))) b.push({ regel: 'Vorplatz vor dem Lift', hart: true, ok: MASSE.vorplatz >= 1.4 && KERN_BREITE - 2 * MASSE.laufBreite - MASSE.auge >= 1.7, ist: `${de(MASSE.vorplatz, 2)} × ${de(KERN_BREITE - 2 * MASSE.laufBreite - MASSE.auge, 2)} m`, soll: '≥ 1.40 × 1.70 m', quelle: Q.vorLift });
   const ueber = haeuser.some(h => h.grundrisse.some(g => g.hinweise.some(s => /Rücksprung/.test(s))));
   if (haeuser.some(h => h.grundrisse.some(g => g.geschoss.art === 'attika'))) {
-    b.push({ regel: 'Treppenhaus im Attika', hart: false, ok: !ueber, ist: ueber ? 'reicht über den Rücksprung' : 'im Attika', soll: 'innerhalb des Attikas', quelle: { art: 'Annahme', text: 'Annahme: ein Treppenhausaufbau über dem Rücksprung ist nicht geprüft (Bauordnung und § 292 PBG)' } });
+    b.push({ regel: 'Treppenhaus im Attika', hart: false, ok: !ueber, ist: ueber ? 'reicht über den Rücksprung' : 'im Attika', soll: 'innerhalb des Attikas', quelle: { art: 'Annahme', text: `Annahme: ein Treppenhausaufbau über dem Rücksprung ist nicht geprüft (Bauordnung und ${kr.attika})` } });
   }
   if (haeuser.some(h => h.grundrisse.some(g => g.geschoss.art === 'unter'))) {
     // Im Sockel am Hang ist es geprüft: bergseitig zählt kein Fenster, jeder Wohnraum hat seine Fenster talseitig.

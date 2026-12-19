@@ -9,7 +9,7 @@ import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
 import { studieRechnen } from '@/components/architekt/rechnen';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
-import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
+import { HINWEIS, gezeichneteHnf, hauptvariante, hnfFuerSeite, type Volumenstudie } from '@/lib/architekt/studie';
 import { bewertungsBefund } from '@/lib/architekt/bewertung';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
@@ -236,7 +236,13 @@ export function Studie({ wert, onZurueck }: {
   const attiken = (x: Variante) => x.koerper.filter(k => k.geschosse.some(s => s.art === 'attika')).length;
   const geschossText = (x: Variante) => `${x.vollgeschosse} ${x.vollgeschosse === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${attiken(x) === x.koerper.length ? ' und Attika' : ''}`;
   // Der Satz oben gehört der gewählten Variante (roter Faden, Paket 8): wer «Maximal» wählt, liest oben dessen Zahl.
-  const satzVon = (x: Variante) => `${m2(x.hnf)} Hauptnutzfläche in ${haeuser(x.koerper.length)} mit ${geschossText(x)}`;
+  const projekt = v ? meine?.projekte.find(x => x.variante === v.art) ?? null : null;
+  const fertigesProjekt = projekt && !('grund' in projekt) ? projekt : null;
+  const szenarienHier = v && meine?.studie ? meine.szenarien?.[meine.studie.varianten.findIndex(x => x.art === v.art)] ?? null : null;
+  // Eine Hauptnutzfläche je Seite: ist das Projekt gezeichnet, gilt seine; die Schätzung der Volumenstudie (77 %) steht
+  // nur noch unter «Wie gezählt» (Julians PDF von Lachen: 3'147 oben, 2'819 im Projekt).
+  const hnfSeite = (x: Variante) => hnfFuerSeite(x, x === v ? gezeichneteHnf(szenarienHier, fertigesProjekt) : null);
+  const satzVon = (x: Variante) => `${m2(hnfSeite(x).wert)} Hauptnutzfläche in ${haeuser(x.koerper.length)} mit ${geschossText(x)}`;
   const titel = v ? satzVon(v) : haupt ? 'In dieser Variante lässt sich kein Haus rechnen' : 'Kein Haus lässt sich rechnen';
   const grund = (x: Volumenstudie['varianten'][number]) => ('grund' in x ? x.grund : null);
   const unter = v ? v.satz : grund(gewaehlt);
@@ -259,9 +265,6 @@ export function Studie({ wert, onZurueck }: {
     return { a: aufAchse(a, g[0] - 4), b: aufAchse(a, g[1] + 4), blick: a.blick };
   })();
   const laeuft = <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Rechnet …{lange ? ` ${DAUERT}` : ''}</p>;
-  const projekt = v ? meine?.projekte.find(x => x.variante === v.art) ?? null : null;
-  const fertigesProjekt = projekt && !('grund' in projekt) ? projekt : null;
-  const szenarienHier = v && meine?.studie ? meine.szenarien?.[meine.studie.varianten.findIndex(x => x.art === v.art)] ?? null : null;
   const offenAnzahl = pruefen.length + lage.festlegungen.length + (fertigesProjekt ? fertigesProjekt.befunde.filter(b => !b.ok).length + fertigesProjekt.offen.length : 0);
   const umschalten = (nr: string, an: boolean) => setDazuWert((an ? [...dazu.filter(x => x !== nr), nr] : dazu.filter(x => x !== nr)).join(','));
 
@@ -344,7 +347,7 @@ export function Studie({ wert, onZurueck }: {
                   {v.vorbehalt && <p className={`${TAFEL} border-destructive/50 p-4 text-sm text-destructive`} data-teil="vorbehalt">Keine Empfehlung. {v.vorbehalt}</p>}
                   {/* Offen nur drei Zeilen; wie gezählt wird, steht eingeklappt darunter (roter Faden, Paket 8). */}
                   <dl className={`divide-y ${TAFEL}`}>
-                    <Zeile titel="Hauptnutzfläche" wert={m2(v.hnf)} />
+                    <Zeile titel="Hauptnutzfläche" wert={m2(hnfSeite(v).wert)} herkunft={hnfSeite(v).herkunft} />
                     <Zeile titel="Vollgeschosse" wert={`${v.vollgeschosse}${attikaText}${mitUnter ? ', dazu ein Untergeschoss' : ''}`} />
                     {v.teile?.map(t => (
                       <Zeile key={t.kuerzel} titel={`${t.zone || t.kuerzel}, ${m2(t.flaeche)}`}
@@ -358,7 +361,7 @@ export function Studie({ wert, onZurueck }: {
                   </dl>
                   <Aufklappbar titel="Wie gezählt">
                     <dl className="-mx-4 -my-4 divide-y">
-                      <Zeile titel="Hauptnutzfläche" wert="" herkunft={annahme('Hauptnutzfläche') ? `Annahme · ${annahme('Hauptnutzfläche')!.wert}` : 'Annahme'} />
+                      <Zeile titel={hnfSeite(v).gezeichnet ? 'Hauptnutzfläche, Schätzung der Volumenstudie' : 'Hauptnutzfläche'} wert={hnfSeite(v).gezeichnet ? m2(v.hnf) : ''} herkunft={annahme('Hauptnutzfläche') ? `Annahme · ${annahme('Hauptnutzfläche')!.wert}` : 'Annahme'} />
                       {(recht.vollgeschosse || annahme('Vollgeschosse')) && (
                         <Zeile titel="Vollgeschosse" wert=""
                           herkunft={recht.vollgeschosse ? herkunftText(recht.vollgeschosse.herkunft)

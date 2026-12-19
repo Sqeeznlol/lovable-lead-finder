@@ -17,7 +17,7 @@ import { studieRechnen } from '@/components/architekt/rechnen';
 import { Schnitt } from '@/components/architekt/Schnitt';
 import { achseDurch, blickText, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { rahmen } from '@/lib/architekt/geometrie';
-import { hauptvariante } from '@/lib/architekt/studie';
+import { gezeichneteHnf, hauptvariante, hnfFuerSeite } from '@/lib/architekt/studie';
 import { grundlageLaden, umkreisFuer, zielAus, zielText, type StudieGrundlage } from '@/lib/architekt/studie-daten';
 import type { Lage, Variante } from '@/lib/architekt/typen';
 import { FENSTER } from '@/lib/fenster';
@@ -43,6 +43,12 @@ const KLOTEN = 'kloten-neubrunnenstrasse-15', BUELACH = 'buelach-alte-winterthur
 /** Was die Seite rechnen lässt: dieselbe Lage, dieselbe Zone, dieselben Nachbarn. */
 const rechnen = (name: string, dazu: string[] = []) => { const g = fall(name); return auftragRechnen({ lage: g.lage, zone: g.zone!, dazu }).studie!; };
 const de = (n: number) => n.toLocaleString('de-CH', { maximumFractionDigits: 0 });
+/** Die Hauptnutzfläche, die die Seite nennt: die des gezeichneten Projekts, sonst die Schätzung (Julians PDF von Lachen). */
+const hnfAufSeite = (name: string, art: Variante['art'], dazu: string[] = []) => {
+  const g = fall(name), e = auftragRechnen({ lage: g.lage, zone: g.zone!, dazu });
+  const i = e.studie!.varianten.findIndex(x => x.art === art), p = e.projekte[i];
+  return hnfFuerSeite(e.studie!.varianten[i] as Variante, gezeichneteHnf(e.szenarien[i], p && !('grund' in p) ? p : null)).wert;
+};
 const variante = (s: ReturnType<typeof rechnen>, art: Variante['art']) => s.varianten.find(x => x.art === art && !('grund' in x)) as Variante;
 const laden = vi.mocked(grundlageLaden);
 
@@ -100,7 +106,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     const soll = rechnen(KLOTEN), haupt = hauptvariante(soll)!;
     const titel = screen.getByRole('heading', { level: 1 }).textContent!;
     expect(titel).toMatch(/^[\d']+ m² Hauptnutzfläche in (einem Haus|zwei Häusern|drei Häusern) mit \d+ Vollgeschoss(en)?( und Attika)?$/);
-    expect(titel.startsWith(`${m2(haupt.hnf)} Hauptnutzfläche`)).toBe(true);
+    expect(titel.startsWith(`${m2(hnfAufSeite(KLOTEN, haupt.art))} Hauptnutzfläche`)).toBe(true);
     expect(titel).toContain(`mit ${haupt.vollgeschosse} Vollgeschoss`);
     expect(text()).toContain(haupt.satz);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
@@ -145,7 +151,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(m2(max.hnf)).not.toBe(m2(real.hnf));
     const anteil = (v: Variante) => `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m²`;
     expect(zeile('Ausnützung genutzt')).toBe(anteil(real));
-    expect(text()).toContain(`Hauptnutzfläche${m2(real.hnf)}`);
+    expect(text()).toContain(`Hauptnutzfläche${m2(hnfAufSeite(KLOTEN, 'realistisch'))}`);
     expect(kennzahl('Grundstück')).toBe(m2(soll.lage.parzelle.flaeche));
     expect(zeile('Geschossfläche über Boden nach SIA 416')).toBe(m2(real.gf));
     expect(screen.getByRole('tab', { name: 'Realistisch' })).toHaveAttribute('aria-selected', 'true');
@@ -153,14 +159,14 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(!!document.querySelector('[data-teil="unter"]')).toBe(mitUnter(real));
 
     fireEvent.click(screen.getByRole('tab', { name: 'Maximal' }));
-    expect(text()).toContain(`Hauptnutzfläche${m2(max.hnf)}`);
+    expect(text()).toContain(`Hauptnutzfläche${m2(hnfAufSeite(KLOTEN, 'maximal'))}`);
     expect(zeile('Ausnützung genutzt')).toBe(anteil(max));
     expect(zeile('Geschossfläche über Boden nach SIA 416')).toBe(m2(max.gf));
     expect(text()).toContain(max.satz);
     // Der Schnitt zeigt das Untergeschoss unter der Bodenlinie.
     expect(!!document.querySelector('[data-teil="unter"]')).toBe(mitUnter(max));
     // Der Satz oben gehört der gewählten Variante (roter Faden, Paket 8).
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m2(max.hnf));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m2(hnfAufSeite(KLOTEN, 'maximal')));
   }, 20000);
 
   it('roter Faden, Paket 8: drei Kennzahlen, die Geschossfläche einmal hinter «Wie gezählt», am Schluss genau zwei Aufklapper', async () => {
@@ -179,7 +185,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     const varianten = screen.getByRole('heading', { level: 2, name: 'Varianten' }).closest('section')!;
     const offen = varianten.querySelector(':scope dl:not(details dl)')!;
     expect([...offen.querySelectorAll(':scope > div > dt')].map(d => d.textContent)).toEqual(['Hauptnutzfläche', 'Vollgeschosse', 'Ausnützung genutzt']);
-    expect(offen.textContent).toContain(`Hauptnutzfläche${m2(real.hnf)}`);
+    expect(offen.textContent).toContain(`Hauptnutzfläche${m2(hnfAufSeite(KLOTEN, 'realistisch'))}`);
     // Eingeklappt: die Grenze Stück um Stück und der Erklärsatz der Nachbarn.
     expect(screen.getByText('Die Grenze, Stück um Stück').closest('details')).not.toBeNull();
     expect(screen.getByText(/^Rechnet, als gehörten die Parzellen zusammen/).closest('details')).not.toBeNull();
@@ -208,7 +214,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(text()).toContain('Rechnet, als gehörten die Parzellen zusammen: die Grenze dazwischen fällt weg.');
     // Titel und Grundstück gelten jetzt für beide Parzellen zusammen.
     const zusammen = hauptvariante(rechnen('kloten-dietlikerstrasse-50', ['2056']))!;
-    expect(screen.getByRole('heading', { level: 1 }).textContent!.startsWith(`${m2(zusammen.hnf)} Hauptnutzfläche`)).toBe(true);
+    expect(screen.getByRole('heading', { level: 1 }).textContent!.startsWith(`${m2(hnfAufSeite('kloten-dietlikerstrasse-50', zusammen.art, ['2056']))} Hauptnutzfläche`)).toBe(true);
     expect(screen.getAllByText('Grundstück')[0].parentElement!.textContent).toBe(`Grundstück${m2(zusammen.grundstueckM2)}`);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
   }, 20000);

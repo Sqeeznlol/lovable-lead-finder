@@ -21,9 +21,9 @@ function Muster({ id, stoff }: { id: string; stoff: Baustoff }) {
   return <pattern id={id} patternUnits="userSpaceOnUse" width="1" height="1"><rect width="1" height="1" fill="hsl(var(--card))" /></pattern>;
 }
 
-export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote }: { w: Wandaufbau; geschosshoehe: number; geschosse?: number; kote?: number | null }) {
+export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika }: { w: Wandaufbau; geschosshoehe: number; geschosse?: number; kote?: number | null; attika?: boolean }) {
   const id = useId().replace(/:/g, '');
-  const f = fassadenschnitt(w, geschosshoehe, { geschosse, kote });
+  const f = fassadenschnitt(w, geschosshoehe, { geschosse, kote, attika });
   const [x0, z0, x1, z1] = f.rahmen;
   const rand = 0.15;
   const Y = (z: number) => -z;

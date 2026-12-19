@@ -37,6 +37,14 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei', 'Keller und Technik (Haus)': 'Keller', 'Gang (Haus)': 'Gang', Schacht: 'Sch.' };
 
+/**
+ * Was die untere Seite des Plans ist. Über Eck liegt Wohnen/Essen an der Stirnseite zur Sonne, unten sind die Zimmer:
+ * dort stand «Wohnseite N» neben «Hauptwohnseite nach Süden» in der Setzung (Julians PDF von Lachen).
+ */
+export function seitenText(grundriss: string | undefined, richtung: string): string {
+  return grundriss === 'ueberEck' ? `Zimmerseite ${richtung}, Wohnen über Eck zur Sonne` : `Wohnseite ${richtung}`;
+}
+
 export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken = [], breite = 340 }: {
   haus: Haus; geschoss: GrundrissDaten; titel: string;
   /** Schnittmarken A–A und B–B (schnitt-b.ts), auf jedem Geschoss gleich. */
@@ -278,7 +286,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
         <g data-teil="massstab" className="stroke-foreground" strokeWidth={1.25} fill="none">
           <path d={`M${RAND.l},${r2(unten - 4)}v4h${r2(m * k)}v-4`} />
           <path d={`M${r2(RAND.l + (m / 2) * k)},${r2(unten)}v-3`} />
-          <text x={r2(RAND.l + m * k + 5)} y={r2(unten)} fontSize={SCHRIFT} className="fill-foreground" stroke="none">{`${m} m · Wohnseite ${himmel(vorn)}`}</text>
+          <text x={r2(RAND.l + m * k + 5)} y={r2(unten)} fontSize={SCHRIFT} className="fill-foreground" stroke="none">{`${m} m · ${seitenText(haus.koerper.grundriss, himmel(vorn))}`}</text>
         </g>
       </svg>
     </div>

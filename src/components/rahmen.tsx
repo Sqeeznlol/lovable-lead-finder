@@ -226,13 +226,20 @@ export function Strichbalken({ anteil, farbe = 'heiss', titel }: { anteil: numbe
  * feine Linien getrennt, je Titel, grosse Zahl und eine Marke. Ein Tipp
  * führt dorthin, wo man die Zahl abarbeitet.
  */
+/** Spalten der Kennzahlenleiste je Zahl der Werte, als feste Klassen (Tailwind findet nur ausgeschriebene). */
+const KENNZAHL_SPALTEN: Record<number, string> = {
+  1: 'lg:grid-cols-1 print:grid-cols-1', 2: 'lg:grid-cols-2 print:grid-cols-2', 3: 'lg:grid-cols-3 print:grid-cols-3', 4: 'lg:grid-cols-4 print:grid-cols-4',
+};
+
 export function Kennzahlen({ werte }: { werte: { titel: string; wert: string; marke?: ReactNode; onClick?: () => void; an?: boolean }[] }) {
   return (
-    <div className={`grid grid-cols-2 overflow-hidden rounded border bg-card lg:grid-cols-4 ${AUF}`} style={verz(1)}>
+    <div className={`grid grid-cols-2 overflow-hidden rounded border bg-card ${KENNZAHL_SPALTEN[Math.min(4, Math.max(1, werte.length))]} ${AUF}`} style={verz(1)} data-kennzahlen={werte.length}>
       {werte.map((w, i) => {
-        // Trennlinien wie in der Vorlage: senkrecht zwischen Spalten,
-        // auf dem Handy (2 Spalten) auch waagrecht zwischen den Reihen.
-        const linie = `${i % 2 === 1 ? 'border-l' : ''} ${i >= 2 ? 'border-t lg:border-t-0' : ''} ${i % 4 !== 0 ? 'lg:border-l' : ''}`;
+        // Eine Leiste, Spalten durch Linien getrennt (DESIGN.md): auf dem breiten Schirm und im Druck alle Zahlen in einer
+        // Reihe. Vorher stand im Druck bei drei Zahlen ein Raster aus Kästen mit leerem Feld (Julians PDF von Lachen).
+        // Auf dem Handy zwei Spalten; eine ungerade letzte Zahl geht über beide.
+        const n = Math.min(4, werte.length);
+        const linie = `${i % 2 === 1 ? 'border-l' : ''} ${i >= 2 ? 'border-t lg:border-t-0 print:border-t-0' : ''} ${i % n !== 0 ? 'lg:border-l print:border-l' : 'lg:border-l-0 print:border-l-0'} ${i === werte.length - 1 && i % 2 === 0 ? 'col-span-2 lg:col-span-1 print:col-span-1' : ''}`;
         const inhalt = (
           <>
             <span className="flex items-center gap-1.5 text-sm text-muted-foreground">

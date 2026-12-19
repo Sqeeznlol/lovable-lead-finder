@@ -86,7 +86,8 @@ describe('2. Grundrisstypen nach Ort', () => {
     expect(p.befunde.find(b => b.regel === 'Grundriss folgt dem Ort')).toMatchObject({ ok: true });
     expect(p.befunde.find(b => b.regel === 'Lärmseite')).toMatchObject({ ok: true });
     // Ein Zimmer weniger als das gewohnte Muster: gesagt, nicht verborgen.
-    expect(p.offen.join(' ')).toContain('über Eck mit 3.5 statt 4.5 Zimmern');
+    // Gleiche Sätze stehen seit Julians PDF von Lachen zusammengefasst, dann gross am Anfang.
+    expect(p.offen.join(' ')).toMatch(/[üÜ]ber Eck mit 3\.5 statt 4\.5 Zimmern/);
   });
 
   it('durchgesteckt (Strasse gegenüber der Sonne): Nebenraumschicht an der Strasse, Zimmer und Wohnen zur Sonne', () => {

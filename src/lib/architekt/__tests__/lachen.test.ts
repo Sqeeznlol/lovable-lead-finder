@@ -240,6 +240,25 @@ describe('Lachen SZ, Parzelle 151', () => {
     expect(baurecht(regelnAusSz({ typ_kommunal_bezeichnung: 'Wohngewerbezone 3', hauptnutzung_code: 13 }, 'Lachen'), 'SZ', 'Lachen').wohneinheitenJeBaute).toBeNull();
   });
 
+  it('Julians PDF: Häuser der Studie heissen wie im Bauprojekt, Attika und Lift nach Schwyzer Recht', () => {
+    const s = rechnen().studie!;
+    for (const [i, v] of s.varianten.entries()) {
+      if ('grund' in v) continue;
+      const p = rechnen().projekte[i];
+      const inSetzung = new Set((v.setzung ?? []).map(x => /^(?:[A-Z0-9]+, )?(Haus [A-Z]|Das Haus):/.exec(x)?.[1]).filter(Boolean));
+      if (!('grund' in p) && v.koerper.length > 1) {
+        expect(inSetzung.has('Das Haus')).toBe(false);
+        for (const n of inSetzung) expect(p.haeuser.map(h => h.name).concat(v.koerper.map((_, k) => `Haus ${'ABCDEFGHIJKLMNOP'[k]}`))).toContain(n);
+        expect(inSetzung.size).toBe(v.koerper.length);
+      }
+      if ('grund' in p) continue;
+      expect(p.befunde.find(b => b.regel === 'Treppenhaus im Attika')?.quelle.text ?? '').not.toMatch(/§ 292/);
+      expect(p.annahmen.find(a => a.titel === 'Treppenhaus')?.herkunft.quelle).not.toMatch(/§ 239b/);
+      // Fast gleiche offene Punkte stehen einmal.
+      expect(p.offen.filter(o => /ohne Loggia: das Wohnen wäre sonst weniger als 3\.00 m tief/.test(o)).length).toBeLessThanOrEqual(1);
+    }
+  });
+
   it('Bauprojekt in Schwyz: keine Zürcher Paragraphen als Schwyzer Recht', () => {
     for (const p of rechnen().projekte) {
       if ('grund' in p) continue;

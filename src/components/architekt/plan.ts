@@ -63,7 +63,7 @@ export function auftragRechnen(a: Auftrag): Ergebnis {
     const projekte = studie.varianten.map(v => {
       if ('grund' in v) return { variante: v.art, grund: v.grund };
       try {
-        const p = bauprojekt(v, studie.recht);
+        const p = bauprojekt(v, { ...studie.recht, kanton: a.lage.kanton ?? 'ZH' });
         // Schwyz prüft am Projekt, was Zürich nicht kennt (Wohneinheiten je Baute, Abstellplätze; schwyz.ts).
         if (a.lage.kanton === 'SZ' && !('grund' in p)) { szProjektUmschreiben(p); p.befunde.push(...szProjektBefunde(studie.recht, v, p)); }
         return p;
@@ -73,7 +73,7 @@ export function auftragRechnen(a: Auftrag): Ergebnis {
     const szenarienJe = studie.varianten.map(v => {
       if ('grund' in v || a.ohneSzenarien) return null;
       try {
-        const sz = szenarien(v, studie.recht);
+        const sz = szenarien(v, { ...studie.recht, kanton: a.lage.kanton ?? 'ZH' });
         // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht.
         if (a.lage.kanton === 'SZ') for (const x of sz.szenarien) { szProjektUmschreiben(x.projekt); x.projekt.befunde.push(...szProjektBefunde(studie.recht, v, x.projekt)); }
         return sz;

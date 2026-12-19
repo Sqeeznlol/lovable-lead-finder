@@ -422,7 +422,7 @@ function detailSeite(doc: jsPDF, { p, haus }: Kontext) {
   const wand = Object.values(WANDAUFBAUTEN).find(w => Math.abs(wandDicke(w) - (p.wand ?? 0)) < 0.005) ?? WANDAUFBAUTEN.putz;
   const g = haus.koerper.geschosse.find(x => x.art === 'voll');
   const eg = haus.koerper.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0;
-  const f = fassadenschnitt(wand, g ? g.bis - g.von : 3, { geschosse: haus.koerper.geschosse.filter(x => x.art === 'voll').length, kote: haus.koerper.kote == null ? null : haus.koerper.kote + eg });
+  const f = fassadenschnitt(wand, g ? g.bis - g.von : 3, { geschosse: haus.koerper.geschosse.filter(x => x.art === 'voll').length, kote: haus.koerper.kote == null ? null : haus.koerper.kote + eg, attika: haus.koerper.geschosse.some(x => x.art === 'attika') });
   const [fx0, fz0, , fz1] = f.rahmen;
   // 1:20: ein Meter sind 50 mm; zu hoch für das Blatt: verkleinert.
   const s = Math.min(50, (H - OBEN - RAND - 30) / (fz1 - fz0));

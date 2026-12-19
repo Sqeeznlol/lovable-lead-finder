@@ -35,7 +35,7 @@ export const SCHNITT_ANNAHMEN = { bruestung: 1.0, sturz: 0.5, storen: 0.2, socke
 const INNEN = 1.1, AUSSEN = 0.75, LUECKE = 0.9, RAHMEN = 0.08;
 
 /** `geschosse`: Vollgeschosse (für die Kote des obersten), `kote`: EG-Boden in m ü. M. */
-export function fassadenschnitt(w: Wandaufbau, geschosshoehe: number, opt: { geschosse?: number; kote?: number | null } = {}): Fassadenschnitt {
+export function fassadenschnitt(w: Wandaufbau, geschosshoehe: number, opt: { geschosse?: number; kote?: number | null; attika?: boolean } = {}): Fassadenschnitt {
   const H = geschosshoehe, A = SCHNITT_ANNAHMEN;
   const s: SchnittSchicht[] = [];
   const add = (q: SchnittSchicht) => { if (q.x1 - q.x0 > 1e-6 && q.z1 - q.z0 > 1e-6) s.push(q); };
@@ -148,7 +148,9 @@ export function fassadenschnitt(w: Wandaufbau, geschosshoehe: number, opt: { ges
   const fbOben = (n - 1) * H;
   const kt = (rel: number, zr0: number, was: string) => ({ z: zPos(zr0), text: `${was} ${Math.abs(rel) < 0.005 ? '±0.00' : `${rel > 0 ? '+' : '−'}${Math.abs(rel).toFixed(2)}`}${kote != null ? ` = ${(kote + rel).toFixed(2)} m ü. M.` : ''}` });
   const koten = [
-    kt(oberkante - fbO + fbOben, oberkante, 'OK Dachrand'),
+    // Steht ein Attika darüber, ist das der Dachrand vor der Dachterrasse, nicht der oberste des Hauses: sonst stand
+    // «OK Dachrand +9.31» hier und «+12.30» in den Ansichten (Julians PDF von Lachen).
+    kt(oberkante - fbO + fbOben, oberkante, opt.attika ? 'OK Dachrand vor dem Attika' : 'OK Dachrand'),
     kt(0 + fbOben, fbO, `FB ${n - 1}. OG`),
     kt(0, 0, 'FB EG'),
     kt(gel, gel, 'Terrain'),

@@ -149,8 +149,9 @@ function jeZoneSzReihe(lage: Lage, teile: SzTeil[], art: Variante['art'], o: Stu
     pruefen: [...new Set([
       `Die Parzelle ist je Bauzone gerechnet: ${ergebnisse.map(e => `${e.t.recht.kuerzel} ${de(e.t.anteil * lage.parzelle.flaeche)} m² (${'grund' in e.v ? 'nichts gesetzt' : `${de(e.v.ziffer.erreicht)} von ${de(e.v.ziffer.zulaessig)} m²`})`).join(', ')}; zusammen ${de(erreicht)} von ${de(zulaessig)} m²${haupt.ziffer.grundflaeche ? ' Innengrundfläche (Art. 11 Abs. 1 PBR)' : ''}. Jede Zone hat ihr Baufeld, an der Zonengrenze 1.50 m (§ 67a Abs. 1 PBG Schwyz).`,
       ...gut.flatMap(e => e.v.pruefen)])],
-    // Jede Zone nennt ihre Häuser A, B, …: die Sätze zu einem Haus tragen darum das Kürzel der Zone.
-    setzung: [...new Set(gut.flatMap(e => (e.v.setzung ?? []).map(x => (/^(Haus [A-Z]|Das Haus)/.test(x) ? `${e.t.recht.kuerzel}, ${x}` : x))))],
+    // Die Häuser heissen über alle Zonen durchgehend A, B, … wie im Bauprojekt (dort stand «Haus H», in der Studie
+    // nur «WG3, Das Haus» und «W2, Haus A» bis «G»: Julians PDF von Lachen); das Kürzel sagt die Zone dazu.
+    setzung: [...new Set(gut.flatMap((e, ei) => hausNamenVerschieben(e.v.setzung ?? [], gut.slice(0, ei).reduce((t, x) => t + x.v.koerper.length, 0), gut.reduce((t, x) => t + x.v.koerper.length, 0)).map(x => (/^Haus [A-Z]/.test(x) ? `${e.t.recht.kuerzel}, ${x}` : x))))],
     ...(vorbehalt ? { vorbehalt } : {}),
     teile: ergebnisse.map(e => ({
       zone: e.t.recht.zone, kuerzel: e.t.recht.kuerzel, flaeche: e.t.anteil * lage.parzelle.flaeche,
@@ -159,6 +160,20 @@ function jeZoneSzReihe(lage: Lage, teile: SzTeil[], art: Variante['art'], o: Stu
       zifferText: e.t.recht.ziffer?.herkunft.quelle ?? '', satz: 'grund' in e.v ? e.v.grund : e.v.satz, ...('grund' in e.v ? { grund: e.v.grund } : {}),
     })),
   };
+}
+
+/**
+ * Benennt die Häuser einer Zone um, die ab `versatz` in der ganzen Anlage stehen: «Haus A» wird «Haus C», «Das Haus»
+ * wird «Haus C», sobald die Anlage mehr als ein Haus hat. Nur am Satzanfang, wo `volumen.ts` den Namen setzt.
+ */
+export function hausNamenVerschieben(saetze: string[], versatz: number, gesamt: number): string[] {
+  const B = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  if (gesamt <= 1) return saetze;
+  // In einem Zug: sonst verschöbe der zweite Schritt den eben gesetzten Namen noch einmal.
+  return saetze.map(x => x.replace(/^(?:Das Haus|Haus ([A-Z]))(?=:)/, (_, c?: string) => {
+    const i = versatz + (c ? B.indexOf(c) : 0);
+    return `Haus ${B[i] ?? i + 1}`;
+  }));
 }
 
 export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | null | undefined, gemeinde?: string | null, o: StudieWahl = {}): Volumenstudie {
@@ -253,4 +268,23 @@ export function hauptvariante(s: Volumenstudie): Variante | null {
   // Eine Variante unter Vorbehalt (Bewilligung offen) ist nie die Empfehlung.
   // Unter den übrigen die ausgewogenste nach den fünf Kriterien der Jury (bewertung.ts).
   return ausgewogenste(s.varianten.filter((v): v is Variante => !('grund' in v) && !v.vorbehalt));
+}
+
+/** Die Hauptnutzfläche des gezeichneten Projekts: der empfohlenen Projektvariante, sonst des Bauprojekts; null: keines. */
+export function gezeichneteHnf(
+  sz: { szenarien: { id: string; hnf: number }[]; empfohlen: string } | null | undefined,
+  projekt: { flaechen: { HNF: number } } | null | undefined,
+): number | null {
+  const e = sz?.szenarien.find(x => x.id === sz.empfohlen);
+  return e ? e.hnf : projekt ? projekt.flaechen.HNF : null;
+}
+
+/**
+ * Welche Hauptnutzfläche die Seite oben und in der Tafel nennt: eine einzige. Ist ein Projekt gezeichnet, dessen
+ * Summe der Wohnungen (SIA 416); sonst die Schätzung der Volumenstudie mit ihrem Anteil an der Fläche innerhalb der
+ * Aussenwand. Vorher standen auf derselben Seite 3'147 m² (Schätzung) und 2'819 m² (gezeichnet), Lachen.
+ */
+export function hnfFuerSeite(v: Pick<Variante, 'hnf'>, gezeichnet: number | null): { wert: number; herkunft: string; gezeichnet: boolean } {
+  if (gezeichnet != null && gezeichnet > 0) return { wert: gezeichnet, gezeichnet: true, herkunft: 'berechnet · Summe der Wohnungen der empfohlenen Projektvariante (SIA 416)' };
+  return { wert: v.hnf, gezeichnet: false, herkunft: 'Annahme · Schätzung der Volumenstudie, bis das Projekt gezeichnet ist' };
 }

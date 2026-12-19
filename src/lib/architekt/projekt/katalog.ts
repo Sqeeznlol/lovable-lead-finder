@@ -46,6 +46,27 @@ export const Q = {
   steigzone: { art: 'Praxis', text: 'Praxis im Wohnungsbau: Nasszellen übereinander an durchgehenden Steigzonen, tragende Wände übereinander (nicht gelesen)' },
 } satisfies Record<string, Quelle>;
 
+const PBG_SZ = 'https://www.lexfind.ch/tolv/259256/de';
+
+/**
+ * Das Recht, das je Kanton hinter Lift, Zugänglichkeit und Attika steht. Zürich: PBG ZH. Schwyz: was dort gelesen
+ * ist (§ 57 Abs. 3 und § 60 Abs. 3 lit. c PBG Schwyz); die Schwelle von fünf Wohnungen bleibt dort Annahme nach
+ * Zürcher Praxis und sagt es. Vorher stand «§ 239b PBG ZH» fest im Code und erst ein Umschreiben danach machte
+ * daraus Schwyzer Recht (Gegenprüfung Lachen, 19. Dezember).
+ */
+export function kantonsRecht(kanton: string | undefined): { lift: string; attika: string; zugang: Quelle; zugang5: Quelle } {
+  if (kanton === 'SZ') {
+    const sz = (t: string): Quelle => ({ art: 'Gesetz', text: `§ 57 Abs. 3 PBG Schwyz: Mehrfamilienhäuser ab sechs Wohneinheiten anpassbar für Menschen mit Behinderungen; ${t}: Annahme (Zürcher Praxis)`, url: PBG_SZ });
+    return {
+      lift: 'Schwelle nach Zürcher Praxis, in Schwyz Annahme',
+      attika: '§ 60 Abs. 3 lit. c PBG Schwyz',
+      zugang: sz('alle Wohnungen zugänglich ab mehr als acht'),
+      zugang5: sz('die Schwelle der Zugänglichkeit und des Lifts'),
+    };
+  }
+  return { lift: '§ 239b PBG ZH', attika: '§ 292 PBG ZH', zugang: Q.zugang, zugang5: Q.zugang5 };
+}
+
 /** Wände und Raster, Meter. */
 export const MASSE = {
   /** Leichte Trennwand. */
