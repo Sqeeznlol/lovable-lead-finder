@@ -741,6 +741,20 @@ seit dem 15. November der Typ der Machbarkeit.
     Eingelesen nur Lachen (PBR, RRB 59/2026). Prüffall Parzelle 151:
     `lachen.test.ts`.
 
+
+## Aui-Bericht
+
+Je Parzelle ein Entwicklungsdossier aus Auitekt und CALC (`?bericht=`,
+`src/lib/bericht/`, `src/components/bericht/`; Knopf «Aui-Bericht» in Studie
+und CALC). Gedruckt heisst er «Entwicklungsdossier». Nach der Jury vom
+19. Dezember (Julian: «so viel Text unübersichtlich», «Erst eigenes 3D-Bild»):
+jede Seite genau ein Blatt A4 quer (feste Höhe, abgeschnitten statt
+umgebrochen), Deckblatt ohne Kopf und Nummer mit dem Projekt in 3D, Luftbild
+des Bestands beim Standort, Herkunft als Fussnotennummer gesammelt unter
+«Quellen», der Kernsatz verkauft (Wohnungen, Fläche, Empfehlung; keine interne
+Sprache, Tim nur bei den Freigabepunkten), Wasserfall und Tornado bei der
+Wirtschaftlichkeit (`druck.test.tsx`). CALC wird nur übernommen, nie neu gerechnet.
+
 ## 3D-Karte
 
 Am 17. November (Julian: «die 3D-Ansicht ist mega langsam und dann stockt

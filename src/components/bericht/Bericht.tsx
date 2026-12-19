@@ -8,7 +8,7 @@ import { grundlageLaden, zielAus } from '@/lib/architekt/studie-daten';
 import { hauptvariante } from '@/lib/architekt/studie';
 import { reihenLaden } from '@/lib/preis-herleitung';
 import { kalkulationLaden, phase, phaseText } from '@/lib/calc-ablauf';
-import { berichtModell, DRUCK_NAME, HINWEIS, NAME, type Bericht as Modell } from '@/lib/bericht';
+import { berichtModell, DRUCK_NAME, NAME, type Bericht as Modell } from '@/lib/bericht';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { drucken } from '@/lib/drucken';
@@ -26,21 +26,27 @@ import { Seiten } from '@/components/bericht/Seiten';
  * Gedruckt: A4 quer, je Seite ein Blatt, Kopf «Entwicklungsdossier», Fuss mit
  * dem Hinweis der Studie, immer hell. «Aui-Bericht» steht nur auf dem Schirm.
  */
-const DRUCK = `
+export const DRUCK = `
 @page { size: A4 landscape; margin: 12mm 12mm 14mm; }
 @media print {
   .dossier { font-size: 10pt; color-scheme: light;
     --background: 0 0% 100%; --foreground: 0 0% 7%; --card: 0 0% 100%; --card-foreground: 0 0% 7%;
-    --muted: 0 0% 96%; --muted-foreground: 220 9% 40%; --border: 0 0% 0% / 0.14; --secondary: 0 0% 95%;
+    --muted: 0 0% 96%; --muted-foreground: 220 9% 30%; --border: 0 0% 0% / 0.14; --secondary: 0 0% 95%;
     background: white; color: hsl(0 0% 7%); }
-  .dossier .dossier-seite { break-after: page; border-top: 0 !important; padding-top: 0 !important; }
+  /* Ein Blatt je Seite, fest: 210 mm minus Ränder. Was nicht passt, wird abgeschnitten statt umzubrechen
+     (Jury 19. Dezember: 20 Seiten ergaben 33 Blätter, das Deckblatt brach auf zwei). */
+  .dossier .dossier-seite { break-after: page; break-inside: avoid; height: 182mm; overflow: hidden; position: relative;
+    border-top: 0 !important; padding-top: 0 !important; padding-bottom: 7mm !important; }
+  .dossier .dossier-fuss { position: absolute; left: 0; right: 0; bottom: 0; }
+  .dossier .dossier-deckblatt .dossier-bild svg { max-height: 125mm; }
+  .dossier .dossier-luftbild img { max-height: 55mm; }
   .dossier .dossier-seite:last-child { break-after: auto; }
   .dossier .dossier-seite > * + * { margin-top: 3mm !important; }
   .dossier .space-y-12 > * + * { margin-top: 0 !important; }
   .dossier figure, .dossier tr, .dossier dl > div, .dossier li { break-inside: avoid; }
-  .dossier svg { max-height: 120mm; }
+  .dossier svg { max-height: 105mm; }
   .dossier img { max-height: 150mm; }
-  .dossier-kopf, .dossier-fuss { display: flex !important; }
+  .dossier-fuss { display: flex !important; }
 }
 `;
 
@@ -112,9 +118,7 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
       {kopf(ort, `${modell.kennzahlen[0].wert ?? '–'} Wohnungen${emp != null ? `, Kaufpreisempfehlung CHF ${(emp / 1e6).toLocaleString('de-CH', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} Mio.` : ''}. ${modell.kalkulation ? `Mit der gespeicherten Kalkulation (${modell.kalkulation.phase}).` : 'Ohne gespeicherte Kalkulation: Vorgaben von CALC.'}`)}
       <div className="print:hidden"><button type="button" className={KNOPF_HAUPT} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Drucken / PDF</button></div>
       <div className="dossier bericht-druck">
-        <div className="dossier-kopf hidden justify-between border-b pb-1 text-[8pt] text-muted-foreground"><span>{DRUCK_NAME} · {ort}</span><span>{modell.datum.toLocaleDateString('de-CH')}</span></div>
         <Seiten b={modell} ort={ort} />
-        <div className="dossier-fuss hidden justify-between border-t pt-1 text-[8pt] text-muted-foreground"><span>{HINWEIS} Grobkostenschätzung ±25 % (SIA 102).</span><span>{DRUCK_NAME}</span></div>
       </div>
     </div>
   );

@@ -92,12 +92,12 @@ export function kernsatz(a: { variante: Variante | null; projekt: Bauprojekt | n
   const teile: string[] = [];
   const wohnungen = p ? p.wohnungen.length : null;
   teile.push(`Auf ${de(v.grundstueckM2)} m² Grundstück ${wohnungen != null ? `entstehen ${wohnungen} Wohnungen mit` : 'entstehen'} ${de(p ? p.flaechen.HNF : v.hnf)} m² Hauptnutzfläche in ${haeuser(v.koerper.length)}`);
-  teile.push(v.begrenzt === 'ziffer' ? 'die Ziffer ist ausgeschöpft' : 'mehr bringt die Studie mit rechteckigen Häusern im Baufeld nicht unter');
+  if (v.begrenzt === 'ziffer') teile.push('die Ziffer ist ausgeschöpft');
   const satz1 = `${teile.join('; ')}.`;
   const weg = b.massgebend ? WEG[b.massgebend] : null;
-  const satz2 = b.empfehlung != null && weg ? ` Den Preis bestimmt der ${weg}: Kaufpreisempfehlung ${mio(b.empfehlung)}, Tim legt ihn fest.` : ' CALC findet keine Empfehlung.';
-  const rot = p ? p.befunde.filter(x => !x.ok && x.hart).length : 0;
-  const satz3 = v.vorbehalt ? ` Unter Vorbehalt: ${v.vorbehalt}` : rot ? ` ${rot} ${rot === 1 ? 'Befund verletzt' : 'Befunde verletzt'} eine Regel.` : '';
+  const satz2 = b.empfehlung != null && weg ? ` Kaufpreisempfehlung ${mio(b.empfehlung)} über den ${weg}.` : ' CALC findet keine Empfehlung.';
+  // Der Kernsatz verkauft: interne Befunde der Jury stehen auf der Seite «Befunde», nicht hier (Jury 19. Dezember).
+  const satz3 = v.vorbehalt ? ` Unter Vorbehalt: ${v.vorbehalt}` : '';
   return satz1 + satz2 + satz3;
 }
 

@@ -79,9 +79,11 @@ describe('Aui-Bericht', () => {
         expect(nachweisJeGeschoss(v).length).toBe(v.koerper.reduce((s, k) => s + k.geschosse.length, 0));
       });
 
-      it('nennt Tim als den, der den Preis festlegt, und kein Angebot', () => {
+      it('Kernsatz verkauft: Wohnungen, Fläche und Empfehlung, keine interne Sprache; Tim nur bei den Freigabepunkten', () => {
         const b = bericht(name);
-        expect(b.kernsatz).toMatch(/Tim legt ihn fest/);
+        expect(b.kernsatz).toMatch(/Wohnungen mit .* m² Hauptnutzfläche/);
+        expect(b.kernsatz).not.toMatch(/Tim|rechteckigen|bringt die Studie|Befund/);
+        expect(b.freigabe.find(f => f.titel === 'Preis')!.text).toMatch(/Tim legt den Preis fest/);
         expect(JSON.stringify([b.kernsatz, b.freigabe, b.annahmen, b.kennzahlen])).not.toMatch(/Aui-Bericht|Angebot(?!\.)/);
       });
     });
