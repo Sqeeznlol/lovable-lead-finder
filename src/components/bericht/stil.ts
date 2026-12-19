@@ -135,6 +135,18 @@ ${SCHRIFT_CSS}
   .aui .aui-satzliste li { font-size: 9.5pt; padding: .8mm 0; }
   .aui .aui-noten { flex: none; }
   .aui .aui-bild svg:not(.h-3) { max-height: var(--bild-hoehe, 118mm) !important; width: 100%; }
+  /* Grundriss mit Planfuss (Kürzel, Schlüsselschnitt, Legende): das Bild lässt ihm 16 mm. */
+  .aui .aui-bild .aui-grundriss svg:not(.h-3) { max-height: calc(var(--bild-hoehe, 118mm) - 16mm) !important; }
+  .aui .aui-bild svg[data-teil="schluesselschnitt"] { width: 9mm !important; height: 11mm !important; max-height: 11mm !important; }
+  .aui .aui-bild [data-teil="planfuss"] { margin-top: 1.5mm; }
+  .aui .aui-bild [data-teil="geschosskuerzel"] { font-size: 16pt; }
+  .aui .aui-bild [data-teil="legende"] { font-size: 8pt; }
+  /* Situation: Legende rechts neben dem Plan, damit er im Massstab 1:500 Platz hat. */
+  .aui .aui-situation figure { display: flex; align-items: flex-start; gap: 6mm; }
+  .aui .aui-situation figcaption { flex: 0 0 70mm; }
+  .aui .aui-situation figcaption ul { flex-direction: column; }
+  /* Pläne im Massstab (Situation 1:500, Übersicht 1:10'000): genau so gross gedruckt, wie der Massstab sagt. */
+  .aui .aui-bild svg.aui-massstaeblich { width: var(--druck-b) !important; height: var(--druck-h) !important; max-height: none !important; max-width: none !important; aspect-ratio: auto !important; }
   .aui sup.aui-fn { font-size: 8pt; vertical-align: 3pt; line-height: 0; }
   .aui .aui-bild img { max-height: var(--bild-hoehe, 118mm); object-fit: cover; }
   .aui .aui-muster > div { font-size: 9.5pt; } .aui .aui-muster i { width: 100%; height: 38mm; }

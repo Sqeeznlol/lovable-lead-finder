@@ -2,6 +2,8 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Lageplan } from '@/components/architekt/Lageplan';
 import { Schnitt } from '@/components/architekt/Schnitt';
 import { Grundriss } from '@/components/architekt/Grundriss';
+import { Uebersicht } from '@/components/architekt/Uebersicht';
+import { schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import { AnsichtBild, Axonometrie, TON, TON_DUNKEL } from '@/components/architekt/Varianten';
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
@@ -155,6 +157,9 @@ const STRUKTUR: Record<'putz' | 'holz' | 'klinker', string> = {
 /** Breite des Schnitts auf dem Blatt in CSS-Bildpunkten: 261 mm Satzspiegel. */
 const SCHNITT_DRUCK = Math.round((261 * 96) / 25.4);
 /** Die Massstäbe, aus denen der Schnitt im Druck wählt. */
+/** Platz des Situationsplans auf dem Blatt «Umgebung», Millimeter: Legende rechts daneben (70 mm), Höhe nach Titel und Satz. */
+const SITUATION = { druck: { b: 185, h: 130 } };
+
 export const SCHNITT_MASSSTAEBE = [100, 200, 250, 500, 1000];
 
 /** Bilder der Visualisierung (`src/lib/architekt/visualisierung/`) als Adressen, sobald gezeichnet; sonst Axonometrie und Luftbild. */
@@ -338,7 +343,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={verkauf ? `Wohnen in ${recht.gemeinde}` : `${m2(v?.grundstueckM2 ?? lage.parzelle.flaeche)} in ${recht.zone || 'der Bauzone'}`} bildHoehe={125}>
         <div className="aui-spalten aui-8-4">
-          <div className="aui-bild">{luftbild(luftLabel)}</div>
+          <div className="aui-bild">{verkauf ? luftbild(luftLabel) : <Uebersicht perimeter={umrisse} titel={`Übersicht 1:10'000 mit ${b.parzellen.length > 1 ? 'den Parzellen' : 'der Parzelle'} ${b.parzellen.join(', ')}`} />}</div>
           <div className="space-y-4">
             {lagepunkte.length ? lagepunkte.map(l => <div key={l.titel}><p className="aui-etikett">{l.titel}{l.h && fn.marke(l.h, x.noten)}</p><p className="aui-text">{l.wert}</p></div>)
               : <p className="aui-text">Der Ort ist ohne Haus nicht gerechnet.</p>}
@@ -514,7 +519,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const x = blatt('Regelgeschoss');
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={regel ? `${regel.h.name}, ${regel.g.geschoss.name}` : 'Regelgeschoss'} bildHoehe={140}>
-        {regel ? <div className="aui-bild"><Grundriss haus={regel.h} geschoss={regel.g} titel={`${regel.h.name} Grundriss ${regel.g.geschoss.name}`} breite={900} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
+        {regel ? <div className="aui-bild"><Grundriss haus={regel.h} geschoss={regel.g} marken={schnittmarken(regel.h, regel.h === p?.haeuser[0])} titel={`${regel.h.name} Grundriss ${regel.g.geschoss.name}`} breite={900} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
       </Blatt>
     );
   };
@@ -693,7 +698,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} bildHoehe={140}
              aussage={t ? `${de(t.zimmer, 1)} Zimmer, ${spanne(t.hnfMin, t.hnfMax)}` : gr ? `Grundriss ${gr.g.geschoss.name}` : 'Wohnungen'}>
         <div className="aui-spalten aui-8-4">
-          {gr ? <div className="aui-bild"><Grundriss haus={gr.h} geschoss={gr.g} titel={`${gr.h.name} Grundriss ${gr.g.geschoss.name}`} sitzplaetze={gr.g.geschoss.name === 'Erdgeschoss'} breite={760} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
+          {gr ? <div className="aui-bild"><Grundriss haus={gr.h} geschoss={gr.g} marken={schnittmarken(gr.h, gr.h === p?.haeuser[0])} titel={`${gr.h.name} Grundriss ${gr.g.geschoss.name}`} sitzplaetze={gr.g.geschoss.name === 'Erdgeschoss'} breite={760} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
           {t ? (
             <div className="aui-kennzahlen aui-stapel">
               <Zahl titel="Anzahl" wert={de(t.anzahl)} />
@@ -756,9 +761,9 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const umgebung = () => {
     const x = blatt('Umgebung');
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={tg && tg.plaetze > 0 ? 'Garten, Zugang und Parkierung' : 'Garten und Zugang'} bildHoehe={115}
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={tg && tg.plaetze > 0 ? 'Garten, Zugang und Parkierung' : 'Garten und Zugang'} bildHoehe={130}
              unter={[lagepunkte[0]?.wert, tg && tg.plaetze > 0 ? `${tg.plaetze} Plätze in der Tiefgarage` : null].filter(Boolean).join(' · ') || undefined}>
-        <div className="aui-bild"><Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={s.dazu} ort={v?.ort} aussen={p?.aussen} titel={`Lageplan ${b.parzellen.join(', ')} mit Garten, Zugang und Parkierung`} /></div>
+        <div className="aui-bild aui-situation"><Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={s.dazu} ort={v?.ort} aussen={p?.aussen} situation={SITUATION} titel={`Situation ${b.parzellen.join(', ')} mit Garten, Zugang und Parkierung`} /></div>
       </Blatt>
     );
   };

@@ -117,10 +117,14 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
   ];
   const kote0 = bodenkote(geschoss, haus);
 
-  const fill = (r: Raum) => (r.art === 'loggia' || r.art === 'frei' ? `url(#${id}-schraffur)` : r.flaechenart === 'VF' ? 'hsl(var(--foreground) / 0.06)' : r.flaechenart === 'NNF' || r.flaechenart === 'FF' ? 'hsl(var(--foreground) / 0.035)' : 'hsl(var(--card))');
+  // Farbe nur für die Botschaft (Plansprache, docs/aui-learnings.md Regel 39): Erschliessung grün, Aussenraum gelb,
+  // Neben- und Funktionsräume grau, Wohnräume weiss. Gedruckt in Graustufen bleiben die Stufen unterscheidbar.
+  const fill = (r: Raum) => (r.art === 'frei' ? `url(#${id}-schraffur)` : r.art === 'loggia' ? AUSSENRAUM : r.flaechenart === 'VF' ? ERSCHLIESSUNG : r.flaechenart === 'NNF' || r.flaechenart === 'FF' ? NEBENRAUM : 'hsl(var(--card))');
+  const legende = LEGENDE.map(l => ({ ...l, da: raeume.some(l.trifft) || (l.was === 'Aussenraum' && sitze.length > 0) }));
+  const mstab = massstabTeile(m);
 
   return (
-    <div ref={huelle} className="w-full">
+    <div ref={huelle} className="aui-grundriss w-full">
       <svg role="img" aria-label={titel} viewBox={`0 0 ${r2(breiteBild)} ${r2(hoeheBild)}`} className="block w-full text-foreground" style={{ maxWidth: `${r2(breiteBild)}px`, aspectRatio: `${r2(breiteBild)} / ${r2(hoeheBild)}` }}>
         <defs>
           <pattern id={`${id}-schraffur`} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -134,7 +138,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
               const m = P([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2 + 0.2]);
               return (
                 <g key={nr}>
-                  <path d={rechteckPfad(r)} fill="rgb(36 161 90 / 0.18)" className="stroke-foreground/40" strokeWidth={0.75} strokeDasharray="3 2" />
+                  <path d={rechteckPfad(r)} fill={AUSSENRAUM} className="stroke-foreground/40" strokeWidth={0.75} strokeDasharray="3 2" />
                   {/* Am Rand des Bildes nie abgeschnitten (Jury 19. Dezember: «Sitzplat»): die Mitte bleibt eine halbe Wortbreite innen. */}
                   <text x={r2(Math.min(breiteBild - 26, Math.max(26, m[0])))} y={r2(m[1])} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>Sitzplatz</text>
                 </g>
@@ -170,7 +174,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
           return (
             <g key={i} data-teil="loggia">
               <path d={rechteckPfad(offen)} fill="hsl(var(--card))" />
-              <path d={rechteckPfad(offen)} fill={`url(#${id}-schraffur)`} />
+              <path d={rechteckPfad(offen)} fill={AUSSENRAUM} />
               {kanten.map(([p, q], j) => { const a = P(p), bb = P(q); return <line key={j} x1={r2(a[0])} y1={r2(a[1])} x2={r2(bb[0])} y2={r2(bb[1])} className="stroke-foreground" strokeWidth={1.25} />; })}
             </g>
           );
@@ -284,12 +288,72 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
         </g>
         <text x={r2(breiteBild - 38)} y={r2(hoeheBild - 17)} textAnchor="end" fontSize={SCHRIFT} fontWeight={600} className="fill-foreground">N</text>
         <g data-teil="massstab" className="stroke-foreground" strokeWidth={1.25} fill="none">
-          <path d={`M${RAND.l},${r2(unten - 4)}v4h${r2(m * k)}v-4`} />
-          <path d={`M${r2(RAND.l + (m / 2) * k)},${r2(unten)}v-3`} />
-          <text x={r2(RAND.l + m * k + 5)} y={r2(unten)} fontSize={SCHRIFT} className="fill-foreground" stroke="none">{`${m} m · ${seitenText(haus.koerper.grundriss, himmel(vorn))}`}</text>
+          {/* Balken 0-1-5-10 m wie im Werkplan (Regel 44): abwechselnd voll und leer, bleibt beim Verkleinern richtig. */}
+          {mstab.felder.map(([a, z], i) => <rect key={i} data-teil="massstab-feld" x={r2(RAND.l + a * k)} y={r2(unten - 4)} width={r2((z - a) * k)} height={4} className={i % 2 ? 'fill-card' : 'fill-foreground'} strokeWidth={0.6} />)}
+          {mstab.marken.filter(t => t !== 1 || k >= 14).map(t => <text key={t} x={r2(RAND.l + t * k)} y={r2(unten - 7)} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" stroke="none">{t}</text>)}
+          <text x={r2(RAND.l + m * k + 5)} y={r2(unten)} fontSize={SCHRIFT} className="fill-foreground" stroke="none">{`m · ${seitenText(haus.koerper.grundriss, himmel(vorn))}`}</text>
         </g>
       </svg>
+      {/* Unter dem Plan wie im Büro: Geschosskürzel gross, Schlüsselschnitt mit dem Geschoss, Legende mit allen Farben;
+          was in diesem Geschoss nicht vorkommt, steht grau statt weggelassen (Regeln 40, 42, 43). */}
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-2" data-teil="planfuss">
+        <div className="flex items-end gap-3">
+          <p data-teil="geschosskuerzel" className="text-2xl font-semibold leading-none tracking-tight text-foreground">{haus.name} · {geschoss.kurz}</p>
+          <Schluesselschnitt haus={haus} geschoss={geschoss} />
+        </div>
+        <ul data-teil="legende" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {legende.map(l => (
+            <li key={l.was} data-da={l.da ? 'ja' : 'nein'} className={`flex items-center gap-1.5 ${l.da ? '' : 'opacity-40'}`}>
+              <svg viewBox="0 0 18 12" aria-hidden className="h-3 w-[18px] shrink-0">
+                <defs><pattern id={`${id}-l-schraffur`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" stroke="hsl(var(--foreground) / 0.35)" strokeWidth="1" /></pattern></defs>
+                <rect x={0.5} y={0.5} width={17} height={11} fill={l.fill === 'schraffur' ? `url(#${id}-l-schraffur)` : l.fill} className="stroke-foreground/40" strokeWidth={0.75} />
+              </svg>
+              {l.was}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
+  );
+}
+
+/** Erschliessung (Treppenhaus, Korridore), Aussenraum (Loggia, Sitzplatz), Nebenräume: die drei Farben des Plans. */
+export const ERSCHLIESSUNG = 'rgb(126 186 120 / 0.42)';
+export const AUSSENRAUM = 'rgb(238 196 72 / 0.42)';
+export const NEBENRAUM = 'hsl(var(--foreground) / 0.07)';
+
+/** Die Legende jedes Grundrisses, immer vollständig (Regel 40). */
+export const LEGENDE: { was: string; fill: string; trifft: (r: Raum) => boolean }[] = [
+  { was: 'Wohnräume', fill: 'hsl(var(--card))', trifft: r => r.flaechenart === 'HNF' && r.art !== 'loggia' },
+  { was: 'Nebenräume, Technik', fill: NEBENRAUM, trifft: r => (r.flaechenart === 'NNF' || r.flaechenart === 'FF') && r.art !== 'loggia' && r.art !== 'frei' },
+  { was: 'Erschliessung', fill: ERSCHLIESSUNG, trifft: r => r.flaechenart === 'VF' && r.art !== 'frei' },
+  { was: 'Aussenraum', fill: AUSSENRAUM, trifft: r => r.art === 'loggia' },
+  { was: 'Nicht geplant', fill: 'schraffur', trifft: r => r.art === 'frei' },
+];
+
+/** Felder des Massstabsbalkens 0-1-5-10 m (bei 5 m: 0-1-2-5 m) und ihre Zahlen. */
+export function massstabTeile(m: number): { felder: [number, number][]; marken: number[] } {
+  const marken = m === 10 ? [0, 1, 5, 10] : [0, 1, 2, 5];
+  return { felder: marken.slice(1).map((z, i) => [marken[i], z]), marken };
+}
+
+/** Mini-Schnitt durch das Haus: jedes Geschoss ein Streifen, das gezeigte schwarz (Regel 43). */
+function Schluesselschnitt({ haus, geschoss }: { haus: Haus; geschoss: GrundrissDaten }) {
+  const gs = [...haus.grundrisse].sort((a, b) => a.geschoss.von - b.geschoss.von);
+  if (gs.length < 2) return null;
+  const von = gs[0].geschoss.von, bis = gs[gs.length - 1].geschoss.bis, H = 40, B = 34;
+  const k = H / Math.max(1, bis - von);
+  const tiefe = (g: GrundrissDaten) => Math.max(0.1, g.band.y1 - g.band.y0);
+  const t0 = Math.max(...gs.map(tiefe));
+  return (
+    <svg data-teil="schluesselschnitt" viewBox={`0 0 ${B} ${H + 2}`} className="h-[42px] w-[34px] shrink-0" aria-label={`Lage im Schnitt: ${geschoss.kurz}`} role="img">
+      {gs.map((g, i) => {
+        const w = (tiefe(g) / t0) * (B - 4), y = H + 1 - (g.geschoss.bis - von) * k, h = Math.max(1.5, (g.geschoss.bis - g.geschoss.von) * k - 0.8);
+        const ich = g === geschoss || g.kurz === geschoss.kurz;
+        return <rect key={i} data-ich={ich ? 'ja' : undefined} x={r2(2 + (B - 4 - w) / 2)} y={r2(y)} width={r2(w)} height={r2(h)} className={ich ? 'fill-foreground' : 'fill-foreground/15'} />;
+      })}
+      <line x1={0} x2={B} y1={r2(H + 1 - (0 - von) * k)} y2={r2(H + 1 - (0 - von) * k)} className="stroke-foreground/60" strokeWidth={0.6} />
+    </svg>
   );
 }
 

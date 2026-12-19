@@ -5,6 +5,7 @@ import type { Baufeld, Baukoerper, Lage } from '@/lib/architekt/typen';
 import type { Ort } from '@/lib/architekt/projekt/ort';
 import type { Aussenraum } from '@/lib/architekt/projekt/aussen';
 import { lageplanAusschnitt } from '@/components/architekt/plan';
+import { namenSetzen, strassenLaden, STRASSEN_QUELLE, type Strasse } from '@/lib/architekt/strassennamen';
 
 /**
  * Der Lageplan der Studie: was amtlich vermessen ist (Strassen, Nachbarn,
@@ -34,7 +35,12 @@ const STRASSENRAUM = new Set(['strasse', 'trottoir', 'verkehrsinsel', 'weg']);
 const zahl = (n: number) => (Math.round(n * 100) / 100).toString();
 const masse = (k: Baukoerper) => `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`;
 
-export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, aussen }: {
+/** Massstab des Situationsplans im Druck: der grösste aus 1:500, 1:1000, 1:2000, bei dem der Ausschnitt aufs Blatt passt. */
+export function situationsMassstab(w: number, h: number, platz: { b: number; h: number }): number | null {
+  return [500, 1000, 2000].find(m => (w * 1000) / m <= platz.b && (h * 1000) / m <= platz.h) ?? null;
+}
+
+export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, aussen, situation }: {
   lage: Lage;
   /** Das Baufeld der gewählten Variante; ohne Variante das Feld mit den Grundabständen. */
   feld: Baufeld;
@@ -49,9 +55,24 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
   ort?: Ort | null;
   /** Hauseingänge mit Vorplatz und Weg, Gärten der Erdgeschosswohnungen. */
   aussen?: Aussenraum | null;
+  /**
+   * Als Situationsplan (Plansprache Regel 50): Perimeter rot, Strassennamen aus dem Verzeichnis des Bundes, Kote EG
+   * an jedem Haus, Balken 0-5-10-25 m; im Druck genau im Massstab `druck` (1:500 …), wo er aufs Blatt passt.
+   */
+  situation?: { druck?: { b: number; h: number }; strassen?: Strasse[] } | null;
 }) {
   const [x0, y0, x1, y1] = useMemo(() => lageplanAusschnitt(feld.grundstueck), [feld.grundstueck]);
   const W = x1 - x0, H = y1 - y0;
+  const [geladen, setGeladen] = useState<Strasse[]>([]);
+  const strassen = situation?.strassen ?? geladen;
+  useEffect(() => {
+    // Im Test nie ins Netz; im Bericht lädt der Plan die Namen selbst.
+    if (!situation || situation.strassen || import.meta.env.MODE === 'test' || typeof fetch === 'undefined') return;
+    const ab = new AbortController();
+    strassenLaden([x0 - 40, y0 - 40, x1 + 40, y1 + 40], ab.signal).then(setGeladen).catch(() => undefined);
+    return () => ab.abort();
+  }, [situation, x0, y0, x1, y1]);
+  const druckMassstab = situation?.druck ? situationsMassstab(W, H, situation.druck) : null;
 
   // Wie gross das Bild auf dem Schirm ist. Ohne Messung (erster Aufbau, Druck) gilt die Breite des iPhones.
   const bild = useRef<SVGSVGElement>(null);
@@ -129,7 +150,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
           x: kp.mitte[0] - x0, y: y1 - kp.mitte[1], grad, laenge: kp.laenge,
           // Wo ein Attika steht, liegt die Schrift darauf: es ist schmaler als das Haus.
           tiefe: attika ? Math.hypot(attika.umriss[2][0] - attika.umriss[1][0], attika.umriss[2][1] - attika.umriss[1][1]) : kp.tiefe,
-          text: masse(kp),
+          text: masse(kp), kote: kp.kote,
         };
       }),
     };
@@ -144,6 +165,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
   // Eine Nummer steht nur, wo sie ganz im Bild liegt und weder den Nordpfeil (oben rechts) noch den Massstab (unten links) trifft.
   const imBild = (x: number, y: number, rand: number) => x >= links + rand && x <= links + breite - rand && y >= oben + rand && y <= oben + hoehe - rand
     && !(x > links + breite - px(46) && y < oben + px(48)) && !(x < links + px(40) + 10 && y > oben + hoehe - px(48));
+  const namen = situation ? namenSetzen(strassen, [x0 + links, y1 - oben - hoehe, x0 + links + breite, y1 - oben], px(30), px(70)) : [];
   const mitAttika = teile.neubau.some(n => n.attika), mitBestand = teile.haeuser.some(g => g.weg);
   const linie = { vectorEffect: 'non-scaling-stroke' as const, strokeLinejoin: 'round' as const };
   // Ein heller Saum um die Schrift: sie liegt auf Linien und Häusern und bleibt so lesbar.
@@ -152,7 +174,9 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
   return (
     <figure className="space-y-2">
       <svg ref={bild} role="img" aria-label={titel} viewBox={`${zahl(links)} ${zahl(oben)} ${zahl(breite)} ${zahl(hoehe)}`} preserveAspectRatio="xMidYMid meet"
-           className="block max-h-[560px] w-full max-w-full rounded-[3px] border bg-secondary/50 print:max-h-[12cm]" style={{ aspectRatio: `${zahl(W)} / ${zahl(H)}` }}>
+           className={`block max-h-[560px] w-full max-w-full rounded-[3px] border bg-secondary/50 print:max-h-[12cm] ${druckMassstab ? 'aui-massstaeblich' : ''}`}
+           data-massstab={druckMassstab ?? undefined}
+           style={{ aspectRatio: `${zahl(W)} / ${zahl(H)}`, ...(druckMassstab ? { '--druck-b': `${zahl((breite * 1000) / druckMassstab)}mm`, '--druck-h': `${zahl((hoehe * 1000) / druckMassstab)}mm` } as React.CSSProperties : {}) }}>
         {teile.strassen && <path data-teil="strassen" d={teile.strassen} fillRule="evenodd" className="fill-foreground/[0.09]" />}
         {teile.wald && <path data-teil="wald" d={teile.wald} fillRule="evenodd" fill={WALD} />}
         {teile.wasser && <path data-teil="wasser" d={teile.wasser} fillRule="evenodd" fill={WASSER} />}
@@ -200,7 +224,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
             </g>
           );
         })()}
-        <path data-teil="grundstueck" d={teile.grundstueck} fillRule="evenodd" fill="none" className="stroke-foreground" strokeWidth={2.25} {...linie} />
+        <path data-teil="grundstueck" d={teile.grundstueck} fillRule="evenodd" fill="none" className={situation ? 'stroke-destructive' : 'stroke-foreground'} strokeWidth={2.25} strokeDasharray={situation ? '8 4' : undefined} {...linie} />
         {teile.nachbarn.filter(n => n.innen && n.zurGrenze * k >= 14 && imBild(n.x, n.y, px(14)) && n.breite * k >= n.nummer.length * 6.5 + 14 && n.hoehe * k >= 22).map(n => (
           <text key={n.nummer} data-teil="nummer" x={n.x} y={n.y} fontSize={px(10)} textAnchor="middle" dominantBaseline="central"
                 className="fill-muted-foreground stroke-secondary" {...saum}>{n.nummer}</text>
@@ -211,7 +235,16 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
             <path d={pfeil(teile.zugang.x + Math.cos(teile.zugang.w) * px(20), teile.zugang.y - Math.sin(teile.zugang.w) * px(20), teile.zugang.w + Math.PI, 18)} fill="none" className="stroke-foreground" strokeWidth={1.75} strokeLinecap="round" {...linie} />
           </g>
         )}
-        {teile.tueren.map((t, i) => <circle key={i} data-teil="eingang" cx={t.x} cy={t.y} r={px(2.5)} className="fill-background stroke-foreground" strokeWidth={1.25} {...linie} />)}
+        {/* Eingänge als schwarze Dreiecke (Regel 50). */}
+        {teile.tueren.map((t, i) => <path key={i} data-teil="eingang" d={`M${zahl(t.x)},${zahl(t.y - px(4.5))}L${zahl(t.x + px(4))},${zahl(t.y + px(3))}L${zahl(t.x - px(4))},${zahl(t.y + px(3))}Z`} className="fill-foreground stroke-background" strokeWidth={0.75} {...linie} />)}
+        {situation && teile.neubau.filter(n => n.kote != null).map((n, i) => (
+          <text key={i} data-teil="kote-eg" x={n.x} y={n.y + px(n.laenge * k >= n.text.length * 6.4 + 10 && n.tiefe * k >= 18 ? 13 : 0)} fontSize={px(10)} textAnchor="middle" dominantBaseline="central"
+                className="fill-foreground stroke-secondary" {...saum}>{`EG ${n.kote!.toFixed(2)}`}</text>
+        ))}
+        {situation && namen.map(nm => (
+          <text key={nm.name} data-teil="strassenname" x={nm.mitte[0] - x0} y={y1 - nm.mitte[1]} transform={`rotate(${zahl(nm.grad)} ${zahl(nm.mitte[0] - x0)} ${zahl(y1 - nm.mitte[1])})`}
+                fontSize={px(11)} fontStyle="italic" textAnchor="middle" dominantBaseline="central" className="fill-foreground stroke-secondary" {...saum}>{nm.name}</text>
+        ))}
         {/* Sonne mittags am 20. März und Gefälle: oben links, neben dem Nordpfeil rechts. */}
         {ort && (
           <g data-teil="ort" transform={`translate(${zahl(links + px(24))} ${zahl(oben + px(24))})`}>
@@ -225,11 +258,17 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
             )}
           </g>
         )}
-        {/* Massstab: zehn Meter. */}
-        <g data-teil="massstab">
+        {/* Massstab: zehn Meter; im Situationsplan 0-5-10-25 m (Regel 44). */}
+        {situation ? (
+          <g data-teil="massstab">
+            {[[0, 5], [5, 10], [10, 25]].map(([a, z], i) => <rect key={i} data-teil="massstab-feld" x={links + px(12) + a} y={oben + hoehe - px(16)} width={z - a} height={px(4)} className={i % 2 ? 'fill-card stroke-foreground' : 'fill-foreground stroke-foreground'} strokeWidth={0.75} {...linie} />)}
+            {[0, 5, 10, 25].map(t => <text key={t} x={links + px(12) + t} y={oben + hoehe - px(20)} fontSize={px(10)} textAnchor="middle" className="fill-foreground stroke-secondary" {...saum}>{t}</text>)}
+            <text x={links + px(12) + 25 + px(6)} y={oben + hoehe - px(12)} fontSize={px(10)} className="fill-foreground stroke-secondary" {...saum}>{druckMassstab ? `m · 1:${druckMassstab.toLocaleString('de-CH')}` : 'm'}</text>
+          </g>
+        ) : <g data-teil="massstab">
           <path d={`M${zahl(links + px(12))},${zahl(oben + hoehe - px(16))}v${zahl(px(5))}h10v${zahl(-px(5))}`} fill="none" className="stroke-foreground" strokeWidth={1.5} {...linie} />
           <text x={links + px(12) + 5} y={oben + hoehe - px(21)} fontSize={px(11)} textAnchor="middle" className="fill-foreground stroke-secondary" {...saum}>10 m</text>
-        </g>
+        </g>}
         {/* Nordpfeil. */}
         <g data-teil="nord" transform={`translate(${zahl(links + breite - px(20))} ${zahl(oben + px(14))})`}>
           <path d={`M0,${zahl(px(22))}V${zahl(px(11))}M${zahl(-px(4.5))},${zahl(px(16))}L0,${zahl(px(10))}L${zahl(px(4.5))},${zahl(px(16))}`} fill="none" className="stroke-foreground" strokeWidth={1.5} {...linie} strokeLinecap="round" />
@@ -238,7 +277,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
       </svg>
       <figcaption className="space-y-1 text-xs text-muted-foreground">
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
-          <Zeichen was="Grundstück"><rect x={1.5} y={1.5} width={15} height={9} className="fill-card stroke-foreground" strokeWidth={2} /></Zeichen>
+          <Zeichen was={situation ? 'Perimeter (Grundstück)' : 'Grundstück'}><rect x={1.5} y={1.5} width={15} height={9} className={situation ? 'fill-card stroke-destructive' : 'fill-card stroke-foreground'} strokeWidth={2} strokeDasharray={situation ? '4 2' : undefined} /></Zeichen>
           <Zeichen was="Baufeld"><rect x={1} y={1} width={16} height={10} className="fill-accent/10 stroke-accent" strokeWidth={1.25} /></Zeichen>
           {teile.neubau.length > 0 && <Zeichen was={mitAttika ? 'Neubau, in der Mitte das Attika' : 'Neubau'}>
             <rect x={1} y={1} width={16} height={10} className="fill-foreground/70 stroke-foreground" strokeWidth={1} />
@@ -246,7 +285,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
           </Zeichen>}
           {mitBestand && <Zeichen was="Bestand, würde abgebrochen"><rect x={1} y={1} width={16} height={10} className="fill-foreground/[0.12] stroke-foreground/60" strokeWidth={1} strokeDasharray="4 3" /></Zeichen>}
           {teile.gaerten && <Zeichen was="Garten, Sitzplatz"><rect x={0} y={1} width={18} height={10} fill={GARTEN} /><rect x={0} y={1} width={18} height={4} className="fill-foreground/[0.14]" /></Zeichen>}
-          {teile.tueren.length > 0 && <Zeichen was="Hauseingang, Vorplatz, Weg"><path d="M2,6H16" className="stroke-foreground/55" strokeWidth={1.5} strokeDasharray="1 3" strokeLinecap="round" /><circle cx={4} cy={6} r={2.5} className="fill-background stroke-foreground" strokeWidth={1.25} /></Zeichen>}
+          {teile.tueren.length > 0 && <Zeichen was="Hauseingang, Vorplatz, Weg"><path d="M2,6H16" className="stroke-foreground/55" strokeWidth={1.5} strokeDasharray="1 3" strokeLinecap="round" /><path d="M4,2L8,10H0Z" className="fill-foreground" /></Zeichen>}
           {teile.zugang && <Zeichen was="Zugang"><path d="M1,6H15M11,3L15,6L11,9" fill="none" className="stroke-foreground" strokeWidth={1.5} /></Zeichen>}
           {ort && <Zeichen was="Sonne mittags (20. März)"><path d="M14,6H3M6,3L3,6L6,9" fill="none" stroke={SONNE} strokeWidth={1.5} /><circle cx={15} cy={6} r={2.5} fill={SONNE} /></Zeichen>}
           {fall != null && <Zeichen was="Gefälle"><path d="M1,6H15M11,3L15,6L11,9" fill="none" className="stroke-foreground" strokeWidth={1.25} /></Zeichen>}
@@ -256,7 +295,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
           {teile.zeigt.wald && <Zeichen was="Wald"><rect x={0} y={1} width={18} height={10} fill={WALD} /></Zeichen>}
           {teile.zeigt.strassen && <Zeichen was="Strasse, Weg"><rect x={0} y={1} width={18} height={10} className="fill-foreground/[0.09]" /></Zeichen>}
         </ul>
-        <p>Norden oben. Quelle: Amtliche Vermessung, Kanton {lage.kanton === 'SZ' ? 'Schwyz' : 'Zürich'}, Stand {lage.stand.split('-').reverse().join('.')}.</p>
+        <p>Norden oben. Quelle: Amtliche Vermessung, Kanton {lage.kanton === 'SZ' ? 'Schwyz' : 'Zürich'}, Stand {lage.stand.split('-').reverse().join('.')}{namen.length ? `; Strassennamen: ${STRASSEN_QUELLE}` : ''}.{situation ? ` EG = Boden Erdgeschoss in m ü. M.; ${druckMassstab ? `gedruckt 1:${druckMassstab.toLocaleString('de-CH')}` : 'verkleinert, ohne Massstab; es gilt der Balken'}.` : ''}</p>
       </figcaption>
     </figure>
   );

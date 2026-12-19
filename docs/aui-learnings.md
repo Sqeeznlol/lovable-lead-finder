@@ -446,11 +446,18 @@ Zusammen 116 Regeln.
 6. **Grundriss-Grafik nach Plansprache**: Raum + m², Farbe nur
    Erschliessung/Aussenraum, Legende ausgegraut, Geschosskürzel,
    Schlüsselschnitt, Massstabsbalken, Schnittmarke, Türaufschläge (39–48).
+   *Gebaut 19. Dezember:* Farbe nur Erschliessung (grün) und Aussenraum (gelb),
+   Legende mit grau Fehlendem, «Haus · 1.OG», Schlüsselschnitt, Balken 0-1-5-10 m,
+   Schnittmarken im Bericht (`Grundriss.tsx`, `plansprache.test.tsx`).
 7. **Leitidee und ehrliche Würdigung je Variante** in fester Reihenfolge,
    genau eine Empfehlung mit 3–5 Punkten zur Weiterbearbeitung (14–17, 33–34).
    *Gebaut 19. Dezember:* Blatt «Würdigung», Punkte auf «Varianten».
 8. **Situation und Übersicht 1:10'000**: Strassennamen, Nachbarparzellen,
    Eingangsdreiecke, Kote EG, Perimeter rot (50–51).
+   *Gebaut 19. Dezember:* Blatt «Umgebung» als Situation (Perimeter rot, Strassennamen
+   aus dem Amtlichen Strassenverzeichnis, Dreiecke, «EG 649.26», Balken 0-5-10-25 m,
+   gedruckt 1:500 oder, wo es nicht passt, 1:1'000/1:2'000 angeschrieben); Blatt «Lage»
+   der Investorenfassung mit der Landeskarte grau 1:10'000 (WMTS Stufe 22, 2.5 m/px).
 9. **Terminband mit Bewilligungsdauer und Verfahrensrisiko**, «ohne
    Einsprachen» (82–85).
 10. **Variante «eingepasst» und Bestand/Weiterbauen** gegen Ersatzneubau,
