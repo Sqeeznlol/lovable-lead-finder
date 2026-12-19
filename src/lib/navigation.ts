@@ -27,8 +27,8 @@ export const HAUPTREITER: Hauptreiter[] = [
   { id: 'finden', label: 'Finden', eintraege: [
     // Ein Satz, eine Liste: «Alle W2 in Dietikon» (Julian, 16. November).
     { id: 'suche', label: 'Suche' },
+    // Karte und 3D-Karte sind ein Eintrag mit Umschalter «2D / 3D» (19. Dezember, Julian: «zusammenlegen»).
     { id: 'karte', label: 'Karte' },
-    { id: 'karte3d', label: '3D-Karte' },
     // Feste Ordner mit Parzellen nach einem Kriterium, mit den Favoriten (19. November).
     { id: 'wunsch', label: 'Parzellen nach Wunsch' },
     { id: 'gelegenheiten', label: 'Gelegenheiten' },
@@ -60,11 +60,17 @@ export const HAUPTREITER: Hauptreiter[] = [
   ] },
 ];
 
+/** Bereiche ohne eigenen Eintrag: sie gehören zum Eintrag, über den man sie umschaltet. Die Adresse /karte3d bleibt gültig. */
+export const UNTERANSICHT: Partial<Record<Tab, Tab>> = { karte3d: 'karte' };
+/** Der Eintrag, der für einen Bereich leuchtet. */
+export const eintragVon = (t: Tab): Tab => UNTERANSICHT[t] ?? t;
+
 export const ALLE_ZIELE: Ziel[] = HAUPTREITER.flatMap(h => h.eintraege);
 
 /** Zu welchem Hauptreiter ein Bereich gehört. */
 export function hauptVon(t: Tab): Hauptreiter {
-  return HAUPTREITER.find(h => h.eintraege.some(e => e.id === t)) ?? HAUPTREITER[0];
+  const e = eintragVon(t);
+  return HAUPTREITER.find(h => h.eintraege.some(x => x.id === e)) ?? HAUPTREITER[0];
 }
 
 /** Wohin ein Tipp auf den Hauptreiter führt: dorthin, wo man zuletzt in ihm war, sonst zum ersten Bereich. */

@@ -297,7 +297,7 @@ interface Treffer { label: string; origin: string; lat: number; lon: number; eig
   /** Ein Eigentümer statt eines Orts: öffnet alle seine Parzellen auf der Karte. */
   eigentuemer?: EigentuemerTreffer }
 
-export function Karte({ onSchliessen }: { onSchliessen?: () => void }) {
+export function Karte({ onSchliessen, umschalter }: { onSchliessen?: () => void; umschalter?: React.ReactNode }) {
   const setzeUrl = useUrlSetzen();
   const navigate = useNavigate();
   // Dorthin, wo man gerade schaut; ist eine eigene Parzelle gewählt, zu ihr.
@@ -865,6 +865,7 @@ export function Karte({ onSchliessen }: { onSchliessen?: () => void }) {
         {onSchliessen && (
           <button type="button" className="rund" onClick={onSchliessen} title="Zurück zu Aurora" aria-label="Zurück">←</button>
         )}
+        {umschalter}
         <div className="suche">
           <span className="lupe">⌕</span>
           <input type="search" value={suche} onChange={e => setSuche(e.target.value)}

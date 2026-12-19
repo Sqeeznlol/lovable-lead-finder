@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALLE_ZIELE, HAUPTREITER, MEHR_ZIELE, TABS, hauptVon, zielVon } from '@/lib/navigation';
+import { ALLE_ZIELE, HAUPTREITER, MEHR_ZIELE, TABS, UNTERANSICHT, eintragVon, hauptVon, zielVon } from '@/lib/navigation';
 
 /**
  * Der rote Faden, Paket 1 (docs/roter-faden.md): fünf Hauptreiter, jeder
@@ -17,7 +17,13 @@ describe('Navigation mit fünf Hauptreitern', () => {
   it('jeder Bereich steht genau einmal und keiner fehlt', () => {
     const ids = ALLE_ZIELE.map(z => z.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect([...ids].sort()).toEqual([...TABS].sort());
+    expect([...ids, ...Object.keys(UNTERANSICHT)].sort()).toEqual([...TABS].sort());
+  });
+
+  it('Karte und 3D-Karte sind ein Eintrag mit Umschalter', () => {
+    expect(ALLE_ZIELE.map(z => z.label)).not.toContain('3D-Karte');
+    expect(eintragVon('karte3d')).toBe('karte');
+    expect(index).toContain('<KartenUmschalter');
   });
 
   it('«Mehr» zeigt kein Ziel, das unten schon steht', () => {

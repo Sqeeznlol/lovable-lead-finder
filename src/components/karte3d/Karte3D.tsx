@@ -102,7 +102,9 @@ interface Auswahl {
  * `markiert` färbt die Häuser bestimmter Parzellen (eigenes Objekt,
  * Fonds) und zieht ihren Umriss am Boden nach.
  */
-export function Karte3D({ ziel: zielVon, markiert: markiertVon = KEINE, legende, faerbungen = FAERBUNGEN.map(f => f.wert), start = 'modell', intern = true, hoehe = 'h-full', onOrt }: {
+export function Karte3D({ ziel: zielVon, markiert: markiertVon = KEINE, legende, faerbungen = FAERBUNGEN.map(f => f.wert), start = 'modell', intern = true, hoehe = 'h-full', onOrt, oben }: {
+  /** Steht über der Suche, etwa der Umschalter «2D / 3D». */
+  oben?: React.ReactNode;
   ziel: { lat: number; lon: number; abstand?: number } | null;
   markiert?: Markierung[];
   /** Ein Ort aus der Suche wurde gewählt -- z.B. um ihn in die Adresse zu schreiben. */
@@ -1007,6 +1009,7 @@ export function Karte3D({ ziel: zielVon, markiert: markiertVon = KEINE, legende,
 
       {/* Oben die Suche, darunter die Färbung als Chips; sie brechen um, eine verdeckt rollende Zeile versteckte «Zonen» (roter Faden, Paket 10). */}
       <div className="absolute left-3 right-16 top-3 z-20 flex flex-col items-start gap-2">
+      {oben}
       <Suche3D onWahl={ortWaehlen} />
       <div className="flex max-w-full flex-wrap gap-1.5" data-testid="faerbung-chips">
         {/* Foto ohne Schlüssel: intern als Hinweis, was fehlt; Fondsleitungen sehen den Chip gar nicht. */}

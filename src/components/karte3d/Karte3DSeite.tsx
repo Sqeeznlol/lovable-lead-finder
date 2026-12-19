@@ -15,7 +15,7 @@ const START = { lat: 47.3790, lon: 8.4880 };
  * sie zu dieser Parzelle, färbt ihre Häuser und zieht den Umriss nach.
  * Nicht "?parzelle": das öffnet überall die Objektansicht.
  */
-export function Karte3DSeite({ onSchliessen }: { onSchliessen?: () => void }) {
+export function Karte3DSeite({ onSchliessen, umschalter }: { onSchliessen?: () => void; umschalter?: React.ReactNode }) {
   const navigate = useNavigate();
   const [objekt] = useUrlWert('objekt');
   const [latW] = useUrlWert('lat');
@@ -66,7 +66,7 @@ export function Karte3DSeite({ onSchliessen }: { onSchliessen?: () => void }) {
       </div>
       <div className="min-h-0 flex-1">
         {/* Ein gesuchter Ort kommt in die Adresse: Neu laden und Teilen zeigen dieselbe Stelle. */}
-        <Karte3D ziel={ziel} markiert={markiert} start={FOTO_MOEGLICH ? 'foto' : 'modell'}
+        <Karte3D oben={umschalter} ziel={ziel} markiert={markiert} start={FOTO_MOEGLICH ? 'foto' : 'modell'}
           onOrt={o => setzen({ lat: o.lat.toFixed(6), lon: o.lon.toFixed(6), objekt: null })} />
       </div>
     </div>

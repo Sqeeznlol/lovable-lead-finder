@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { nachladen } from '@/lib/neue-fassung';
 import { Building2, X, Shield, Share, Plus, Map, Target, BarChart3, Gauge, HardHat, MoreHorizontal, Briefcase, LogOut, Orbit, CalendarDays, Inbox, Combine, Flame, Search, Calculator, FolderOpen, Box } from 'lucide-react';
-import { ALLE_ZIELE, HAUPTREITER, MEHR_ZIELE, hauptVon, istTab, zielVon, type HauptId, type Tab } from '@/lib/navigation';
+import { ALLE_ZIELE, HAUPTREITER, MEHR_ZIELE, hauptVon, eintragVon, istTab, zielVon, type HauptId, type Tab } from '@/lib/navigation';
 import { AuitektSymbol } from '@/components/architekt/AuitektSymbol';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { KontoMenu } from '@/components/KontoMenu';
@@ -80,6 +80,19 @@ function LeistenPunkt({ t, an, onClick, imRollbereich }: { t: Eintrag; an: boole
         {t.label}
       </span>}
     </button>
+  );
+}
+
+/** Karte und 3D-Karte sind ein Eintrag (19. Dezember): «2D / 3D» in der Suchleiste beider Karten, damit er nichts verdeckt. */
+function KartenUmschalter({ aktiv, gehe }: { aktiv: Tab; gehe: (t: Tab) => void }) {
+  const knopf = (t: Tab, label: string) => (
+    <button type="button" onClick={() => gehe(t)} aria-pressed={aktiv === t}
+            className={`min-h-11 min-w-14 px-4 text-sm font-medium ${aktiv === t ? 'bg-[#111] text-white' : 'text-[#111] hover:bg-[#f2f2f2]'}`}>{label}</button>
+  );
+  return (
+    <div role="group" aria-label="Kartenansicht" className="flex shrink-0 overflow-hidden rounded-[3px] border border-[#d8d8d8] bg-white text-[#111]">
+      {knopf('karte', '2D')}{knopf('karte3d', '3D')}
+    </div>
   );
 }
 
@@ -191,7 +204,7 @@ export default function Index() {
     if (n.scrollTop > oben) n.scrollTop = oben;
     else if (n.scrollTop < unten) n.scrollTop = unten;
   }, [active]);
-  const titel = tabs.find(t => t.id === active)?.label ?? '';
+  const titel = tabs.find(t => t.id === eintragVon(active))?.label ?? '';
 
   return (
     <div className="flex min-h-safe-screen bg-background">
@@ -220,7 +233,7 @@ export default function Index() {
               {/* Ein Titel nur, wo er mehr als einen Bereich trägt: «Cockpit» über «Cockpit» stünde doppelt. */}
               {h.eintraege.length > 1 && <p className="hidden px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground xl:block">{h.label}</p>}
               {h.eintraege.map(z => (
-                <LeistenPunkt key={z.id} t={mitSymbol(z)} an={active === z.id} onClick={() => gehe(z.id)} imRollbereich />
+                <LeistenPunkt key={z.id} t={mitSymbol(z)} an={eintragVon(active) === z.id} onClick={() => gehe(z.id)} imRollbereich />
               ))}
             </div>
           ))}
@@ -307,11 +320,11 @@ export default function Index() {
             {active === 'baugesuche' && <Baugesuche />}
             {active === 'leadlisten' && <LeadListen />}
             {active === 'wunsch' && <ParzellenNachWunsch />}
-            {active === 'karte' && <Karte onSchliessen={() => gehe('cockpit')} />}
+            {active === 'karte' && <Karte onSchliessen={() => gehe('cockpit')} umschalter={<KartenUmschalter aktiv={active} gehe={gehe} />} />}
             {active === 'arrondierung' && <Arrondierung />}
             {active === 'gelegenheiten' && <Gelegenheiten />}
             {active === 'kalender' && <Kalender />}
-            {active === 'karte3d' && <Karte3DSeite />}
+            {active === 'karte3d' && <Karte3DSeite umschalter={<KartenUmschalter aktiv={active} gehe={gehe} />} />}
             {active === 'auswertung' && <Auswertung />}
             {active === 'admin' && (
               <AdminZugang>
@@ -354,7 +367,7 @@ export default function Index() {
               <div className="mb-4 grid grid-cols-2 gap-2">
                 {MEHR_ZIELE.map(mitSymbol).map(t => (
                   <button key={t.id} type="button" onClick={() => gehe(t.id)}
-                          className={`flex h-12 min-w-0 items-center gap-3 rounded-[3px] border px-3 text-sm font-medium ${active === t.id ? 'border-foreground bg-foreground text-background' : 'bg-card'}`}>
+                          className={`flex h-12 min-w-0 items-center gap-3 rounded-[3px] border px-3 text-sm font-medium ${eintragVon(active) === t.id ? 'border-foreground bg-foreground text-background' : 'bg-card'}`}>
                     <t.icon className="h-4 w-4 shrink-0" /> <span className="truncate">{t.label}</span>
                   </button>
                 ))}
