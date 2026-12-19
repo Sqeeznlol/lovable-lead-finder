@@ -25,6 +25,7 @@ import { bzoFuer, bzoZone, type Bzo } from '@/lib/bzo';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import type { Baurecht, Fassung, Herkunft, Mass, Mehrlaenge } from '@/lib/architekt/typen';
 import { baurechtSz } from '@/lib/architekt/schwyz';
+import { BZO_ZUERICH, KERNZONE_BEFUND, bauweiseZuerich, istKernzoneZuerich } from '@/lib/architekt/zuerich-q';
 
 const PBG_ALT = 'PBG in der Fassung bis 28. Februar 2017';
 
@@ -72,11 +73,18 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
     art: 'AZ', wert: az, herkunft: grund,
     ...(bz?.azOhneUntergeschoss ? { ohneUntergeschoss: { wert: bz.azOhneUntergeschoss, herkunft: erlass('Art. 34 (S. 12)') } } : {}),
   } : bmz ? { art: 'BMZ', wert: bmz, herkunft: grund } : null;
-  if (!ziffer) offen.push('Die Zone nennt weder Ausnützungs- noch Baumassenziffer: wie viel gebaut werden darf, bestimmen hier Gestaltungsvorschriften und der Einzelfall.');
+  // Zonen ohne Ziffer in der Stadt Zürich: die Hülle rechnet (Quartiererhaltungszonen), die Kernzone ist ein Befund.
+  const bauweise = !ziffer ? bauweiseZuerich(zone.abkuerzung, ort) : null;
+  const kernzone = !ziffer && !bauweise && istKernzoneZuerich(zone.abkuerzung, ort);
+  if (bauweise) offen.push(`Die ${zone.abkuerzung} hat keine Ausnützungs- oder Baumassenziffer: wie viel gebaut wird, folgt aus Geschossen, Höhe, Bautiefe von ${bauweise.bautiefe?.wert ?? '–'} m und ${bauweise.geschlossen.erlaubt ? 'geschlossener Bauweise' : 'Grenzabständen'}; die Ausnützung ist ein Ergebnis. Die Bauflucht ist an der Strassengrenze angenommen (die vorherrschende Flucht der Nachbarn ist nicht gemessen).`);
+  else if (kernzone) offen.push(KERNZONE_BEFUND);
+  else if (!ziffer) offen.push('Die Zone nennt weder Ausnützungs- noch Baumassenziffer: wie viel gebaut werden darf, bestimmen hier Gestaltungsvorschriften und der Einzelfall.');
 
   // ---- Abstände
   let grundabstand: Mass, gross: Mass | null = null, mehrlaenge: Mehrlaenge[] = [];
-  if (h && ha) {
+  if (bauweise) {
+    grundabstand = bauweise.grenzabstand;
+  } else if (h && ha) {
     grundabstand = { wert: ha.klein, herkunft: erlass(h.fund.abstand) };
     gross = ha.gross ? { wert: ha.gross, herkunft: erlass(h.fund.hauptseite ? `${h.fund.abstand}, ${h.fund.hauptseite}` : h.fund.abstand) } : null;
     mehrlaenge = (ha.mehrlaenge ?? h.mehrlaenge).map(r => ({ ab: r.ab, anteil: r.anteil, hoechstens: r.hoechstens ?? null, zuschlagHoechstens: r.zuschlagHoechstens ?? null,
@@ -106,8 +114,9 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
   return {
     gemeinde: ort, kuerzel: zone.abkuerzung ?? '', zone: zone.bezeichnung ?? '',
     fassung: f.wert, fassungHerkunft: f.herkunft,
-    erlass: b ? { titel: b.titel, stand: b.stand, url: b.url, gelesen: h?.gelesen ?? b.gelesen } : null,
-    abstaendeGelesen: !!(h && ha),
+    erlass: b ? { titel: b.titel, stand: b.stand, url: b.url, gelesen: h?.gelesen ?? b.gelesen }
+      : bauweise ? { titel: BZO_ZUERICH.titel, stand: BZO_ZUERICH.stand, url: BZO_ZUERICH.url, gelesen: BZO_ZUERICH.gelesen } : null,
+    abstaendeGelesen: !!(h && ha) || !!bauweise,
     ziffer,
     ueberbauung: mass(zone.uez, plan),
     freiflaeche: frei != null ? { wert: frei, herkunft: grund, name: bz?.gruenflaeche != null && bz?.freiflaeche == null ? 'Grünflächenziffer' : 'Freiflächenziffer' } : null,
@@ -132,7 +141,8 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
       herkunft: erlass([b!.artikel.familie, b!.artikel.areal].filter(Boolean).join(' und ')),
     } : null,
     hauptseite: gross ? h?.hauptseite ?? null : null,
-    hinweise, offen,
+    hinweise: bauweise ? [...hinweise, ...bauweise.hinweise] : hinweise, offen,
+    ...(bauweise ? { bauweise } : {}), ...(kernzone ? { kernzone: true } : {}),
   };
 }
 
@@ -145,6 +155,12 @@ export function baurechtZeilen(r: Baurecht): { gruppe: string; titel: string; we
   if (r.ziffer?.grundflaeche) zeile('Dichte', 'Flächennutzungsziffer (Innengrundfläche)', de(r.ziffer.wert, 2), r.ziffer.herkunft);
   else if (r.ziffer) zeile('Dichte', r.ziffer.art === 'AZ' ? 'Ausnützungsziffer' : 'Baumassenziffer', r.ziffer.art === 'AZ' ? `${de(r.ziffer.wert * 100, 0)} %` : `${de(r.ziffer.wert)} m³/m²`, r.ziffer.herkunft);
   if (r.ziffer?.ohneUntergeschoss) zeile('Dichte', 'Ausnützungsziffer ohne anrechenbares Untergeschoss', `${de(r.ziffer.ohneUntergeschoss.wert * 100, 0)} %`, r.ziffer.ohneUntergeschoss.herkunft);
+  if (!r.ziffer && r.bauweise) {
+    zeile('Dichte', 'Ausnützungs- oder Baumassenziffer', 'keine: die Hülle bestimmt, die Ausnützung ist ein Ergebnis', r.bauweise.aufFlucht);
+    if (r.bauweise.bautiefe) zeile('Dichte', 'Bautiefe ab der Bauflucht', `höchstens ${m(r.bauweise.bautiefe.wert)}`, r.bauweise.bautiefe.herkunft);
+    zeile('Abstände', 'Bauweise', r.bauweise.geschlossen.erlaubt ? (r.bauweise.geschlossen.rueckwaertig ? 'geschlossen: seitlich und, wo der Nachbar angebaut ist, rückwärtig ohne Grenzabstand' : 'geschlossen: seitlich ohne Grenzabstand') : 'offen', r.bauweise.geschlossen.herkunft);
+    zeile('Abstände', 'Zur Strasse', 'auf die vorherrschende Bauflucht', r.bauweise.aufFlucht);
+  }
   if (r.ueberbauung) zeile('Dichte', 'Überbauungsziffer', `${de(r.ueberbauung.wert * 100, 0)} %`, r.ueberbauung.herkunft);
   if (r.freiflaeche) zeile('Dichte', `${r.freiflaeche.name}, mindestens`, `${de(r.freiflaeche.wert * 100, 0)} %`, r.freiflaeche.herkunft);
   if (r.vollgeschosse) zeile('Geschosse und Höhe', 'Vollgeschosse', `höchstens ${de(r.vollgeschosse.wert)}`, r.vollgeschosse.herkunft);
@@ -162,7 +178,7 @@ export function baurechtZeilen(r: Baurecht): { gruppe: string; titel: string; we
       `${bruch} der Fassadenlänge über ${m(ml.ab)}${ml.hoechstens != null ? `, Grenzabstand höchstens ${m(ml.hoechstens)}` : ''}${ml.zuschlagHoechstens != null ? `, höchstens ${m(ml.zuschlagHoechstens)}` : ''}`, ml.herkunft);
   }
   if (r.anStrasse) zeile('Abstände', `Grundabstand entlang der Strasse, bis ${m(r.anStrasse.tiefe)} Bautiefe`, m(r.anStrasse.abstand), r.anStrasse.herkunft);
-  zeile('Abstände', r.plaetzeWieWege ? 'Zu Strassen ohne Baulinie' : 'Zu Strassen und Plätzen ohne Baulinie', m(r.strasse.wert), r.strasse.herkunft);
+  if (!r.bauweise) zeile('Abstände', r.plaetzeWieWege ? 'Zu Strassen ohne Baulinie' : 'Zu Strassen und Plätzen ohne Baulinie', m(r.strasse.wert), r.strasse.herkunft);
   zeile('Abstände', r.plaetzeWieWege ? 'Zu Wegen und Plätzen ohne Baulinie' : 'Zu Wegen ohne Baulinie', m(r.weg.wert), r.weg.herkunft);
   if (r.nichtbauzone) zeile('Abstände', 'Zur Grenze einer Nichtbauzone', m(r.nichtbauzone.wert), r.nichtbauzone.herkunft);
   if (r.gebaeudelaenge) zeile('Abstände', 'Gebäudelänge', `höchstens ${m(r.gebaeudelaenge.wert)}`, r.gebaeudelaenge.herkunft);

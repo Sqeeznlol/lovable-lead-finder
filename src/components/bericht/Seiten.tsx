@@ -207,6 +207,9 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const attika = !!v?.koerper.some(k => k.geschosse.some(g => g.art === 'attika'));
   const massgebend = bw.massgebend ? WEG[bw.massgebend] : null;
   const anteil = v && v.ziffer.zulaessig > 0 ? v.ziffer.erreicht / v.ziffer.zulaessig : null;
+  // Ohne Ziffer (Quartiererhaltungszone) ist die Ausnützung ein Ergebnis der Hülle, kein Anteil an einer zulässigen.
+  const huelle = !!v?.ziffer.huelle;
+  const ergebnis = v && huelle ? `Keine Ziffer: die Hülle ergibt eine Ausnützung von ${proz(v.ziffer.erreicht / Math.max(1, v.ziffer.flaeche))}` : null;
   const kurzAussage = v && p
     ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}${attika ? ' mit Attika' : ''}`
     : v ? `${m2(v.hnf)} Hauptnutzfläche in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}` : 'Hier lässt die Studie kein Haus zu';
@@ -396,15 +399,15 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const x = blatt('Ausnützung');
     const az = v?.ziffer.art !== 'BMZ', e = az ? 'm²' : 'm³';
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={anteil != null ? `${proz(anteil)} der zulässigen ${az ? 'Ausnützung' : 'Baumasse'} genutzt` : 'Keine Ziffer'}
-             unter={v?.begrenzt === 'ziffer' ? 'Die Ziffer ist ausgeschöpft.' : 'Das Baufeld begrenzt; Begründung im Anhang.'}>
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={ergebnis ?? (anteil != null ? `${proz(anteil)} der zulässigen ${az ? 'Ausnützung' : 'Baumasse'} genutzt` : 'Keine Ziffer')}
+             unter={huelle ? 'Geschosse, Höhe, Bautiefe und Abstände begrenzen; Begründung im Anhang.' : v?.begrenzt === 'ziffer' ? 'Die Ziffer ist ausgeschöpft.' : 'Das Baufeld begrenzt; Begründung im Anhang.'}>
         {v && (<>
           <div className="aui-kennzahlen">
-            <Zahl titel="Zulässig" wert={`${de(v.ziffer.zulaessig)} ${e}`} unter={v.ziffer.bonusText ?? undefined} note={recht.ziffer ? fn.marke(herkunft(recht.ziffer.herkunft), x.noten) : undefined} />
+            <Zahl titel={huelle ? 'Aus der Hülle' : 'Zulässig'} wert={`${de(v.ziffer.zulaessig)} ${e}`} unter={v.ziffer.bonusText ?? undefined} note={recht.ziffer ? fn.marke(herkunft(recht.ziffer.herkunft), x.noten) : undefined} />
             <Zahl titel="Genutzt" wert={`${de(v.ziffer.erreicht)} ${e}`} note={fn.marke('berechnet · Volumenstudie, Geschoss für Geschoss (Anhang)', x.noten)} />
           </div>
           <div className="space-y-2">
-            <Balken titel="Zulässig" wert={v.ziffer.zulaessig} max={v.ziffer.zulaessig} text={`${de(v.ziffer.zulaessig)} ${e}`} />
+            <Balken titel={huelle ? 'Aus der Hülle' : 'Zulässig'} wert={v.ziffer.zulaessig} max={v.ziffer.zulaessig} text={`${de(v.ziffer.zulaessig)} ${e}`} />
             <Balken titel="Genutzt" wert={v.ziffer.erreicht} max={v.ziffer.zulaessig} text={`${de(v.ziffer.erreicht)} ${e}`} akzent />
             {az && v.innenFrei >= 0.5 && <Balken titel={freiTitel(kanton)} wert={v.innenFrei} max={v.ziffer.zulaessig} text={m2(v.innenFrei)} />}
           </div>
@@ -416,7 +419,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const variantenBlatt = () => {
     const x = blatt('Varianten');
     const zeilen: ReactNode[][] = [
-      ...volumen.map(y => [`${y.titel}${y === v ? ' · Empfehlung' : ''}`, m2(y.hnf), String(y.koerper.length), y.ziffer.zulaessig > 0 ? proz(y.ziffer.erreicht / y.ziffer.zulaessig) : '–']),
+      ...volumen.map(y => [`${y.titel}${y === v ? ' · Empfehlung' : ''}`, m2(y.hnf), String(y.koerper.length), y.ziffer.huelle ? `${proz(y.ziffer.erreicht / Math.max(1, y.ziffer.flaeche))} (Ergebnis)` : y.ziffer.zulaessig > 0 ? proz(y.ziffer.erreicht / y.ziffer.zulaessig) : '–']),
       ...projektVarianten.filter(y => y !== empfohlen).map(y => [`Projekt «${y.name}»`, m2(y.hnf), `${y.wohnungen} Whg.`, y.gegen || '–']),
     ].slice(0, ZEILEN_HAUPT);
     const nichtZaehlend = (b.szenarien?.szenarien.length ?? 0) - projektVarianten.length;

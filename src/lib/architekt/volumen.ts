@@ -32,10 +32,11 @@
  */
 import { MINDESTABSTAND, baufeldVorbereiten, grenzabstand, grundstueckParzellen } from '@/lib/architekt/baufeld';
 import {
-  enthaelt, flaecheMass, groesstesRechteck, groesstesStueck, hauptrichtungen, mitAbstand, ohne, rechteckMit,
+  enthaelt, flaecheMass, gemeinsam, groesstesRechteck, groesstesStueck, hauptrichtungen, mitAbstand, ohne, rechteckMit,
   type Punkt, type Rechteck, type Vieleck,
 } from '@/lib/architekt/geometrie';
 import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, Variante } from '@/lib/architekt/typen';
+import { KERNZONE_BEFUND } from '@/lib/architekt/zuerich-q';
 import { PARK_ANTEIL, parkAmStueck } from '@/lib/architekt/bewertung';
 import { besonnung, grundrissAmOrt, hangUnterHaus, himmelsrichtung, ortsanalyse, winkelZwischen, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
 
@@ -170,6 +171,8 @@ export interface VolumenWahl {
   /** Die Hauptrichtung der ganzen Anlage (Radiant): die Häuser stehen nur parallel oder rechtwinklig dazu (eine Parzelle
    * in zwei Zonen hat eine Ordnung, Jury zu c50fbe6, Befund 3). */
   richtung?: number;
+  /** Nur intern: die Zone ohne Ziffer wird mit dieser Zahl Vollgeschosse gerechnet (siehe `variante`). */
+  huelleGeschosse?: number;
 }
 
 /** Warum sich nichts rechnen lässt, in einem Satz; oder die Variante. */
@@ -186,16 +189,39 @@ export function hauptseiteKlammer(hauptseite: number, gr: { vorn: number; typ: s
 }
 
 export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl: VolumenWahl = {}): Variante | { grund: string } {
-  const a = { ...VOLUMEN_ANNAHMEN, ...wahl.annahmen };
+  // Zone ohne Ziffer (Quartiererhaltungszone der Stadt Zürich): die Hülle rechnet, die Ausnützung ist ein Ergebnis.
+  const huelle = !recht.ziffer && !!recht.bauweise;
+  const a0 = { ...VOLUMEN_ANNAHMEN, ...wahl.annahmen };
+  // Im geschlossenen Blockrand sind schmale Häuser üblich (Parzellen von 6 bis 8 m Front): kleinstes Haus 6 × 6.5 m.
+  const a = huelle ? { ...a0, mindestLaenge: Math.min(a0.mindestLaenge, 6), mindestTiefe: Math.min(a0.mindestTiefe, 6.5) } : a0;
   const dazu = wahl.dazu ?? [];
   const parzellen = grundstueckParzellen(lage, dazu);
   const F = parzellen.reduce((s, p) => s + p.flaeche, 0);
   // Für die Ziffer zählt, was in der Zone liegt: der Rest der Hauptparzelle (andere Zone, Wald, Landwirtschaft) nicht.
   const inZone = Math.max(0, Math.min(1, wahl.anteilInZone ?? 1));
   const Fz = F - lage.parzelle.flaeche * (1 - inZone);
-  if (!recht.ziffer) return { grund: 'Die Zone nennt weder Ausnützungs- noch Baumassenziffer.' };
+  if (!recht.ziffer && recht.kernzone) return { grund: KERNZONE_BEFUND };
+  if (!recht.ziffer && !huelle) return { grund: 'Die Zone nennt weder Ausnützungs- noch Baumassenziffer.' };
+  // Ohne Ziffer begrenzen Abstände die Höhe: über 12 m wächst der kantonale Mindestabstand rückwärtig, und auf einer
+  // schmalen Parzelle hat das Haus mit allen Geschossen dann keinen Platz mehr. Gerechnet wird darum jede Zahl der
+  // Vollgeschosse bis zur Zone, und es gilt die mit der grössten Fläche (gleich viel: die mit mehr Geschossen).
+  if (huelle && wahl.huelleGeschosse == null && recht.vollgeschosse) {
+    const N = recht.vollgeschosse.wert;
+    let best: Variante | null = null, grund = '';
+    for (let k = N; k >= 1; k--) {
+      const v = variante(lage, recht, art, { ...wahl, huelleGeschosse: k });
+      if ('grund' in v) { grund ||= v.grund; continue; }
+      if (!best || v.innen > best.innen + 0.5) best = v;
+      else break;
+    }
+    if (!best) return { grund };
+    if (best.vollgeschosse < N) best.annahmen.unshift({ titel: 'Vollgeschosse', wert: `${best.vollgeschosse} statt ${N}: mit mehr Geschossen bringt das Haus zwischen den Abständen weniger Fläche (über 12 m Höhe wächst der kantonale Mindestabstand)`, herkunft: { art: 'berechnet', quelle: 'berechnet aus Hülle und Baufeld' } });
+    return best;
+  }
+  if (wahl.huelleGeschosse != null && recht.vollgeschosse) recht = { ...recht, vollgeschosse: { ...recht.vollgeschosse, wert: wahl.huelleGeschosse } };
 
-  const ziffer = recht.ziffer;
+  // Ohne Ziffer eine Ziffer, die nie begrenzt: so füllen die Häuser die Hülle, und gemessen wird, was sie bringen.
+  const ziffer: NonNullable<Baurecht['ziffer']> = recht.ziffer ?? { art: 'AZ', wert: 100, herkunft: recht.bauweise!.aufFlucht };
   const az = ziffer.art === 'AZ';
   // Schwyz: die Flächennutzungsziffer begrenzt die Innengrundfläche, nicht die Geschossfläche (Art. 11 Abs. 1 PBR).
   const grundfl = az && !!ziffer.grundflaeche;
@@ -263,7 +289,9 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const jeBaute = art === 'realistisch' || art === 'villen' ? recht.wohneinheitenJeBaute?.wert ?? null : null;
   // Wie gross ein solches Haus ist, sagt das Reglement nicht: kleine Häuser (Annahme, verstellbar) oder grosse Villen.
   const haus = art === 'villen' ? VILLA : { laenge: a.kleinhausLaenge, tiefe: Math.min(a.kleinhausTiefe, a.tiefeRealistisch) };
-  const tMax = jeBaute ? haus.tiefe : gross ? a.tiefeMaximal : a.tiefeRealistisch;
+  // Ohne Ziffer: das Haus nimmt die Bautiefe der Zone ganz (Randbebauung), realistisch höchstens 15 m.
+  const tMax = huelle ? Math.min(recht.bauweise!.bautiefe?.wert ?? a.tiefeRealistisch, gross ? a.tiefeMaximal : a.tiefeRealistisch)
+    : jeBaute ? haus.tiefe : gross ? a.tiefeMaximal : a.tiefeRealistisch;
   const lMax = jeBaute ? Math.min(haus.laenge, recht.gebaeudelaenge?.wert ?? 60) : recht.gebaeudelaenge?.wert ?? 60;
   const leer = vorbereitet.fuer();
   const aussen = groesstesStueck(leer.grundstueck);
@@ -671,7 +699,7 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (bau.erreicht > zulaessig + 0.5 && mitUnten) { mitUnten = false; bau = bauen(mitUnten, mitAttika); }
   if (bau.erreicht > zulaessig + 0.5 && mitAttika) { mitAttika = false; bau = bauen(mitUnten, mitAttika); }
   const { koerper, alle, summe, volumen, erreicht } = bau;
-  const begrenzt: Variante['begrenzt'] = erreicht >= zulaessig * 0.985 ? 'ziffer' : 'baufeld';
+  const begrenzt: Variante['begrenzt'] = huelle ? 'baufeld' : erreicht >= zulaessig * 0.985 ? 'ziffer' : 'baufeld';
   const innen = summe(g => g.innen);
   const innenFrei = summe(g => g.innen - g.anrechenbar);
   const gf = summe(g => g.gf, 'voll') + summe(g => g.gf, 'attika');
@@ -693,7 +721,9 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   // Was begrenzt, wird gesagt, wie es ist: die Studie setzt wenige Rechtecke und findet nicht jede Lösung, die ein
   // Entwurf fände. («Mehr hat keinen Platz» stand auch da, wo nur die Höchstzahl der Häuser begrenzte.)
   const grenze = ['', 'zwei', 'drei', 'vier', 'fünf'][a.haeuser - 1] ?? String(a.haeuser);
-  const satz = begrenzt === 'ziffer' ? `${was}: die ${dichte} ist ausgeschöpft.`
+  const azErgebnis = Fz > 0 ? erreicht / Fz : 0;
+  const satz = huelle ? `${was}: die Zone hat keine Ziffer, die Hülle aus Geschossen, Bautiefe und ${recht.bauweise!.geschlossen.erlaubt ? 'geschlossener Bauweise' : 'Abständen'} ergibt eine Ausnützung von ${de(azErgebnis * 100)} %.`
+    : begrenzt === 'ziffer' ? `${was}: die ${dichte} ist ausgeschöpft.`
     : `${was}: mehr bringt die Studie mit ${!jeBaute && haeuser.length >= a.haeuser && grenze ? `höchstens ${grenze} ` : ''}rechteckigen Häusern zwischen den Abständen nicht unter, ${anteil} % der ${dichte} sind genutzt.`;
 
   const annahmen: Annahme[] = [
@@ -735,6 +765,23 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (hang != null && hang >= 2) pruefen.push(`Das Gelände fällt über das Grundstück um ${de(hang, 1)} m: die Höhe der Fassade wird talseitig gemessen, die Studie rechnet mit ebenem Boden.`);
   if (recht.freiflaeche) pruefen.push(`${recht.freiflaeche.name} mindestens ${de(recht.freiflaeche.wert * 100)} %: überbaut sind ${de((grundflaeche / F) * 100)} % des Grundstücks; Zufahrten und Plätze sind nicht gezeichnet.`);
 
+  if (huelle) {
+    annahmen.push({ titel: 'Bauflucht', wert: 'an der Strassengrenze; die vorherrschende Flucht der Nachbarhäuser ist nicht gemessen', herkunft: { art: 'annahme', quelle: `Annahme der Volumenstudie; ${recht.bauweise!.aufFlucht.quelle}` } });
+    annahmen.push({ titel: 'Kleinstes Haus', wert: `${de(a.mindestLaenge)} × ${de(a.mindestTiefe)} m: im geschlossenen Blockrand sind schmale Häuser üblich`, herkunft: { art: 'annahme', quelle: 'Annahme der Volumenstudie' } });
+    pruefen.push(`Ausnützung als Ergebnis: ${de(erreicht)} m² anrechenbare Fläche in den Vollgeschossen auf ${de(Fz)} m² Land (${de(azErgebnis * 100)} %); keine Grenze, die Zone nennt keine Ziffer.`);
+    if ((recht.dachgeschosse?.wert ?? 0) >= 2) pruefen.push(`Die Zone lässt ${de(recht.dachgeschosse!.wert)} Dachgeschosse unter einem Dach mit ${recht.dachhoehe ? `${de(recht.dachhoehe.wert, 1)} m Firsthöhe` : 'Firsthöhe'} zu; ${attiken ? 'die Studie zeichnet ein Geschoss darüber (wie ein Attika), das zweite Dachgeschoss ist nicht gerechnet' : 'die Studie rechnet keines (zu wenig Tiefe für ein Attika mit Rücksprung); unter einem Schrägdach brächten sie mehr'}.`);
+    pruefen.push('Liegt der Mindestwohnanteil unter 90 %, ist das Erdgeschoss deutlich höher als die übrigen Geschosse (BZO Stadt Zürich, Art. 24cbis Abs. 5, S. 24): die Studie rechnet gleich hohe Geschosse.');
+  }
+  // Ersatzneubau gegen Bestand: Gebäude auf der Parzelle aus der Vermessung, Geschosse aus dem Gebäuderegister.
+  const bestand = !huelle ? [] : lage.boden.filter(b => b.art === 'gebaeude').map(b => ({ b, m2: flaecheMass(gemeinsam(lage.parzelle.umriss, b.umriss)) })).filter(x => x.m2 > 5);
+  if (bestand.length) {
+    const reg = (lage.register ?? []).filter(g => enthaelt(lage.parzelle.umriss, g.punkt));
+    const geschosse = reg.length ? Math.max(...reg.map(g => g.geschosse ?? 0)) : 0;
+    const fl = bestand.reduce((s, x) => s + x.m2, 0);
+    pruefen.push(geschosse > 0
+      ? `Bestand: ${de(fl)} m² überbaut, ${de(geschosse)} Geschosse laut Gebäuderegister, rund ${de(fl * geschosse)} m² Geschossfläche; der Ersatzneubau hat ${de(gf)} m² (${de((gf / (fl * geschosse)) * 100)} %).`
+      : `Bestand: ${de(fl)} m² überbaut; die Geschosse nennt das Gebäuderegister nicht.`);
+  }
   const setzung = [...ort.saetze];
   if (haeuser.length > 1) setzung.push(ordnungKostet > 0
     ? `Die Häuser stehen frei gedreht: parallel oder rechtwinklig zueinander brächten sie ${de(ordnungKostet)} ${az ? 'm²' : 'm³'} weniger (mehr als ${de(drehSchwelle * 100)} % der Ziffer).`
@@ -752,7 +799,7 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   return {
     art, titel: VARIANTE_TITEL[art], satz, ort, setzung,
     parzellen: parzellen.map(p => p.nummer), grundstueckM2: F, baufeld: feld, koerper, vollgeschosse: n,
-    ziffer: { art: ziffer.art, flaeche: Fz, zulaessig, erreicht, bonus: plus?.wert ?? bonus.wert, bonusText: plus?.text ?? bonus.text, ...(grundfl ? { grundflaeche: true } : {}) },
+    ziffer: { art: ziffer.art, flaeche: Fz, zulaessig: huelle ? erreicht : zulaessig, erreicht, ...(huelle ? { huelle: true } : {}), bonus: plus?.wert ?? bonus.wert, bonusText: plus?.text ?? bonus.text, ...(grundfl ? { grundflaeche: true } : {}) },
     begrenzt, gf, innen, innenFrei, hnf: innen * a.hnfFaktor, volumen, grundflaeche, annahmen, pruefen,
   };
 }

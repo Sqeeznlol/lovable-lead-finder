@@ -1,0 +1,344 @@
+{
+  "bfs": 62,
+  "dokumentId": 5484,
+  "pbgFassung": "alt",
+  "status": {
+    "stufe": "gegengeprueft",
+    "angaben": 194,
+    "geltung": "alle Wohnzonen der Gemeinde",
+    "quelle": "CLAUDE.md, Auitekt: «Kloten 194, Bülach 162, Maur 77 Angaben»"
+  },
+  "kanton": "ZH",
+  "gemeinde": "Kloten",
+  "titel": "Bau- und Zonenordnung der Stadt Kloten vom 15. Juni 2013",
+  "stand": "2. Februar 2019",
+  "url": "https://oerebdocs.zh.ch/getDoc?docid=5484",
+  "gelesen": "2026-12-02",
+  "artikel": {
+    "grundmasse": "Art. 19",
+    "familie": "Art. 23",
+    "areal": "Art. 39 bis 41",
+    "gewerbe": "Art. 22",
+    "attika": "Art. 19 lit. d (S. 10)"
+  },
+  "familieBedingung": "mehr als die Hälfte der Wohnungen hat mindestens 4 Zimmer, und diese Wohnungen machen über 40 % der Nutzfläche aus; unter sichernden Nebenbestimmungen",
+  "familieRegel": {
+    "zimmerAb": 4,
+    "anteilWohnungen": 0.5,
+    "anteilFlaeche": 0.4
+  },
+  "arealMin": 3000,
+  "gewerbeBedingung": "ein bis zwei Drittel der Fläche für Wohnen und Arbeiten sind Gewerbe",
+  "hinweise": [
+    "Gewerbe- und Familienbonus gibt es nicht zusammen (Art. 23 Abs. 2).",
+    "Ob Familien- und Arealbonus zusammen gelten, sagt die Bauordnung nicht: mit der Baupolizei klären.",
+    "Bei einer Arealüberbauung dürfen Vollgeschosszahl und Gebäudehöhe überschritten werden (Art. 42).",
+    "Die Gebäudehöhe kann der Sicherheitszonenplan des Flughafens zusätzlich begrenzen (Art. 19, Fussnote 2).",
+    "Wegen des Fluglärms kann der Zonenplan den Wohnanteil begrenzen (Art. 18 Abs. 4): im ÖREB-Auszug nachsehen.",
+    "Ein Untergeschoss mit Wohnräumen muss mehrheitlich unter dem gewachsenen Boden liegen, sonst entfällt das Dachgeschoss (Art. 58)."
+  ],
+  "zonen": {
+    "L2": {
+      "az": 0.33,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.1,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0
+    },
+    "W2a": {
+      "az": 0.4,
+      "vollgeschosse": 2,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.1,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0
+    },
+    "W2b": {
+      "az": 0.5,
+      "vollgeschosse": 2,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.1,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0
+    },
+    "W2c": {
+      "az": 0.5,
+      "vollgeschosse": 2,
+      "dachgeschosse": 0,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.1,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0
+    },
+    "W3": {
+      "az": 0.65,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 11.4,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0
+    },
+    "W4": {
+      "az": 1,
+      "vollgeschosse": 4,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 14.7,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0
+    },
+    "W5": {
+      "az": 1.2,
+      "vollgeschosse": 5,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 18,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0
+    },
+    "WG2a": {
+      "az": 0.4,
+      "vollgeschosse": 2,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.1,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0.2
+    },
+    "WG2b": {
+      "az": 0.5,
+      "vollgeschosse": 2,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.1,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0.2
+    },
+    "WG3": {
+      "az": 0.65,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 11.4,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0.2
+    },
+    "WG4": {
+      "az": 1,
+      "vollgeschosse": 4,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 2,
+      "gebaeudehoehe": 14.7,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0.1
+    },
+    "WG5": {
+      "az": 1.2,
+      "vollgeschosse": 5,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 2,
+      "gebaeudehoehe": 18,
+      "familie": 0.1,
+      "areal": 0.1,
+      "gewerbe": 0.1
+    }
+  },
+  "belege": [
+    {
+      "zone": "W4",
+      "von": 1.21,
+      "bis": 1.31,
+      "text": "vier Studienaufträge für zwei Parzellen an der Dietlikerstrasse (1’572 m² Land, mit Familienbonus): 1’895 bis 2’058 m² Wohnfläche"
+    }
+  ],
+  "huelle": {
+    "fassung": "alt",
+    "stand": "«harmonisierte Bauordnung nach IVHB vorgeprüft», noch nicht in Kraft",
+    "gelesen": "2026-12-18",
+    "seiten": 19,
+    "fund": {
+      "grundmasse": "Art. 19 (S. 10)",
+      "abstand": "Art. 19 lit. h (S. 10)",
+      "mehrlaenge": "Art. 54 (S. 17)",
+      "anStrasse": "Art. 56 Abs. 1 (S. 17)",
+      "nichtbauzone": "Art. 57 (S. 18)"
+    },
+    "mehrlaenge": [],
+    "anStrasse": {
+      "abstand": 3.5,
+      "tiefe": 14
+    },
+    "nichtbauzone": 3.5,
+    "hinweise": [
+      "Besondere Gebäude zählen weder zur Gebäudelänge noch zur Fassadenlänge (Art. 54 Abs. 4).",
+      "Liegen zwei Hauptgebäude weniger als 7 m auseinander, zählt für den Mehrlängenzuschlag ihre Gesamtlänge (Art. 54 Abs. 5).",
+      "Ob im Streifen von 14 m an der Strasse der Mehrlängenzuschlag entfällt, sagt Art. 56 nicht: gerechnet ist er.",
+      "Im Streifen an der Strasse dürfen Vorsprünge nur 1 m statt 2 m in den Abstand ragen (Art. 56 Abs. 1).",
+      "Grenzbau ist erlaubt; in Wohnzonen mit Zustimmung des Nachbarn, oder wenn an ein bestehendes Gebäude an- oder gleichzeitig gebaut wird (Art. 55).",
+      "Freiflächenziffer mindestens 30 % (Art. 19 lit. i und Art. 48); begrünte Flachdächer zählen zu einem Viertel.",
+      "Ab acht Wohnungen: Spiel- und Erholungsflächen von mindestens 20 % der Wohn- und Arbeitsfläche (Art. 24).",
+      "Abstellplätze regelt das Parkplatzreglement der Stadt Kloten (Art. 62): nicht eingelesen."
+    ],
+    "zonen": {
+      "L2": {
+        "klein": 4.5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 9
+          }
+        ]
+      },
+      "W2a": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W2b": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W2c": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W3": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ],
+        "anStrasse": true
+      },
+      "W4": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ],
+        "anStrasse": true
+      },
+      "W5": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ],
+        "anStrasse": true
+      },
+      "WG2a": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "WG2b": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "WG3": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 14,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ],
+        "anStrasse": true
+      },
+      "WG4": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 14,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ],
+        "anStrasse": true
+      },
+      "WG5": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 14,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ],
+        "anStrasse": true
+      }
+    }
+  },
+  "anmerkungen": [
+    "Art. 19, Tabelle «Grundmasse Wohnzonen»: Ausnützung, Vollgeschosse, anrechenbare Dachgeschosse, anrechenbare Untergeschosse, Gebäudehöhe, Familienbonus, Gewerbebonus. Arealbonus überall 10 %, Attika überall 1.",
+    "Zusammenfassung der Studienaufträge, von Julian am 2. Dezember geschickt: vier Büros, Ausnützung 107 bis 110 %, 20 bis 21 Wohnungen (10 bis 12 mit 4.5 Zimmern), Wohnfläche 1'894.6 bis 2'058.3 m² auf 739 + 833 m² Land.",
+    "Gelesen am 18. Dezember 2026, alle 19 Seiten, von einem zweiten Leser gegengeprüft. Kloten kennt einen einzigen Grundabstand rundum (keinen kleinen und grossen) und kein Höchstmass der Gebäudelänge: die Länge wirkt nur über den Mehrlängenzuschlag. Strassenabstand und unterirdische Bauten regelt der Erlass nicht; zum Attika nennt er die Zahl (Art. 19 lit. d) und die Profillinie (Art. 60 und 61), nicht den Rücksprung."
+  ]
+}

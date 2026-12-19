@@ -12,7 +12,7 @@ import {
   linieDuenner, linieImRahmen, mitte, parzelleAus, sperrflaecheAus, unterirdischAus, type LageRoh, type Roh,
 } from '@/lib/architekt/lage';
 import { LAGE_EBENEN, LAGE_HOEHE, LAGE_REGISTER, LAGE_WFS, lageLaden, registerAus, umkreisFilter, wfsAnfrage } from '@/lib/architekt/lage-daten';
-import { FAELLE as FAELLE_DATEIEN, FAELLE_AUSSER_ZH } from './faelle';
+import { FAELLE as FAELLE_DATEIEN, FAELLE_AUSSER_ZH, FAELLE_GEGENPRUEFT, FAELLE_OHNE_ZIFFER } from './faelle';
 import type { Lage } from '@/lib/architekt/typen';
 
 // Ein Stück Kloten, um einen Ursprung im Landesnetz: Rechtecke genügen für die Übersetzung.
@@ -446,7 +446,7 @@ describe('Prüffälle im Einzelnen', () => {
 
   it('in keiner Datei steht ein Feld oder ein Wort für Eigentümer', () => {
     const dateien = readdirSync(ORDNER).filter(n => n.endsWith('.json'));
-    expect(dateien.sort()).toEqual([...Object.values(FAELLE_DATEIEN), ...Object.values(FAELLE_AUSSER_ZH)].map(f => `${f}.json`).sort());
+    expect(dateien.sort()).toEqual([...Object.values(FAELLE_DATEIEN), ...Object.values(FAELLE_AUSSER_ZH), ...Object.values(FAELLE_OHNE_ZIFFER), ...Object.values(FAELLE_GEGENPRUEFT)].map(f => `${f}.json`).sort());
     const schluessel = new Set<string>();
     const sammeln = (v: unknown): void => {
       if (Array.isArray(v)) v.forEach(sammeln);

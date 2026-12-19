@@ -135,7 +135,7 @@ export function Bauprojekt({ projekt, variante, name, kanton = 'ZH' }: { projekt
           <p className={ETIKETT}>{haus.name} · {geschoss.geschoss.name} · Grundriss</p>
           <p className="text-sm text-muted-foreground">{haus.typText}. Achsen der tragenden Wände {haus.achsen.slice(1).map((x, i) => de(x - haus.achsen[i], 2)).join(' · ')} m.</p>
         </div>
-        <Grundriss haus={haus} geschoss={geschoss} marken={schnittmarken(haus, hausNr === 0)} sitzplaetze={!!geschoss.garten?.length} titel={`Grundriss ${geschoss.geschoss.name}, ${haus.name}: ${geschoss.wohnungen.length} Wohnungen`} kanton={kanton} />
+        <Grundriss haus={haus} geschoss={geschoss} marken={schnittmarken(haus, hausNr === 0)} sitzplaetze={!!geschoss.garten?.length} titel={`Grundriss ${geschoss.geschoss.name}, ${haus.name}: ${geschoss.wohnungen.length} ${geschoss.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'}`} kanton={kanton} />
         {(() => { const b = schnittB(haus); return b ? <SchnittTreppe s={b} titel={`Schnitt B–B durch das Treppenhaus, ${haus.name}`} /> : null; })()}
         {geschoss.hinweise.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{geschoss.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
       </div>

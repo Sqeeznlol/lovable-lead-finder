@@ -31,3 +31,4 @@ test-results/
 
 # Python-Zwischendateien der Werkzeuge
 __pycache__/
+.bzo-text/
