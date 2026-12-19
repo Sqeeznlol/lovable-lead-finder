@@ -87,10 +87,10 @@ function LeistenPunkt({ t, an, onClick, imRollbereich }: { t: Eintrag; an: boole
 function KartenUmschalter({ aktiv, gehe }: { aktiv: Tab; gehe: (t: Tab) => void }) {
   const knopf = (t: Tab, label: string) => (
     <button type="button" onClick={() => gehe(t)} aria-pressed={aktiv === t}
-            className={`min-h-11 min-w-14 px-4 text-sm font-medium ${aktiv === t ? 'bg-[#111] text-white' : 'text-[#111] hover:bg-[#f2f2f2]'}`}>{label}</button>
+            className={`min-h-11 min-w-11 px-3 text-sm font-medium ${aktiv === t ? 'bg-[#111] text-white' : 'text-[#111] hover:bg-[#f2f2f2]'}`}>{label}</button>
   );
   return (
-    <div role="group" aria-label="Kartenansicht" className="flex shrink-0 overflow-hidden rounded-[3px] border border-[#d8d8d8] bg-white text-[#111]">
+    <div role="group" aria-label="Kartenansicht" className="flex shrink-0 rounded-[3px] border border-[#d8d8d8] bg-white text-[#111]">
       {knopf('karte', '2D')}{knopf('karte3d', '3D')}
     </div>
   );
