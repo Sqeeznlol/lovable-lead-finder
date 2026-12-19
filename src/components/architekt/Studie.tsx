@@ -10,6 +10,7 @@ import { studieRechnen } from '@/components/architekt/rechnen';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
 import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
+import { bewertungsBefund } from '@/lib/architekt/bewertung';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { Varianten } from '@/components/architekt/Varianten';
@@ -220,6 +221,8 @@ export function Studie({ wert, onZurueck }: {
   // ---- die Studie
   const { recht, lage } = studie;
   const haupt = hauptvariante(studie);
+  // Hält die Empfehlung einen Mindestwert der Jury nicht, steht das oben rot (bewertung.ts).
+  const befund = bewertungsBefund(haupt);
   const gewaehlt = studie.varianten.find(x => x.art === (wahl ?? haupt?.art ?? 'realistisch')) ?? studie.varianten[0];
   const v = istVariante(gewaehlt) ? gewaehlt : null;
   const nummern = [parzelle.nummer, ...studie.dazu];
@@ -265,6 +268,7 @@ export function Studie({ wert, onZurueck }: {
   return (
     <div ref={blatt} className="bericht-druck studie-druck space-y-3">
       {zurueck}
+      {befund && <p role="alert" className="text-sm text-destructive print:text-black">{befund}</p>}
       <Seite bild={BILD.calc} ueber={ort(nummern)} titel={titel} unter={unter}
         // Drei Kennzahlen, die für jede Variante gleich sind (roter Faden, Paket 8). Geschossfläche und genutzte Ziffer
         // gehören der Variante: sie stehen einmal, bei ihr.

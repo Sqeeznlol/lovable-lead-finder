@@ -81,7 +81,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       const offenH: string[] = [], befundeH: Befund[] = [];
       const kb = mitLift ? KERN_BREITE : KERN_BREITE_OHNE_LIFT;
       const haus = ((): Haus | null => {
-      const { vorn, winkel, ex } = achsen(k);
+      const { vorn, winkel, ex, ey } = achsen(k);
       const L = k.laenge, T = k.tiefe;
       const yKern = w + KERN_TIEFE;
       if (T < 8 || T - 2 * w < KERN_TIEFE + 1.0) { offenH.push(`${name}: mit ${de(T, 1)} m zu wenig tief für Treppenhaus und Wohnungen.`); return null; }
@@ -115,6 +115,12 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         // Ein Attika, das an einer Schmalseite zurückspringt (Terrasse, volumen.ts): sein Band reicht nur so weit. Das
         // Treppenhaus muss darin stehen; liegt es am anderen Ende, kommt die Terrasse dorthin, sonst bleibt es bündig.
         let xa0 = w, xa1 = L - w;
+        // Liegt das Attika in der Tiefe nicht mittig (Terrasse an einer Längsseite tiefer, volumen.ts), folgt das Band.
+        let cy = 0;
+        if (attika) {
+          const c = g.umriss.reduce((a, p) => [a[0] + p[0] / g.umriss.length, a[1] + p[1] / g.umriss.length], [0, 0]);
+          cy = (c[0] - k.mitte[0]) * ey[0] + (c[1] - k.mitte[1]) * ey[1];
+        }
         if (attika) {
           const la = Math.hypot(g.umriss[1][0] - g.umriss[0][0], g.umriss[1][1] - g.umriss[0][1]);
           if (la < L - 0.05) {
@@ -126,7 +132,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             else if (drin(L - a1, L - a0)) { xa0 = L - a1; xa1 = L - a0; offenH.push(`${name}: die Terrasse des Attikas liegt am anderen Ende als in der Studie, weil dort das Treppenhaus steht.`); }
           }
         }
-        const band: Rechteck = { x0: xa0, y0: w + r, x1: xa1, y1: T - w - r };
+        const band: Rechteck = { x0: xa0, y0: w + r + cy, x1: xa1, y1: T - w - r + cy };
         // Das Geschoss mit den Gärten (aussen.ts): der Sockel am Hang, sonst das Erdgeschoss. Dort ersetzt der Sitzplatz
         // die Loggia (Jury 19. Dezember).
         const gartenGeschoss = k.sockel && k.grundriss === 'hang' && k.geschosse.some(x => x.art === 'unter') ? g.art === 'unter' : g.name === 'Erdgeschoss';

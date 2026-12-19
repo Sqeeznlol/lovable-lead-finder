@@ -6,7 +6,7 @@
  * Gemessen wird nur, was die Studie weiss: Richtung und Lage der Häuser, Grundstück, Sonne am 20. März, Gewässer,
  * Ziffer und Volumen. Kein Urteil über Architektur im Einzelnen; die Zahlen sind eine Annahme der Studie.
  */
-import { flaecheMass, groesstesRechteck, groesstesStueck, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { flaecheMass, groesstesRechteck, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { besonnung } from '@/lib/architekt/projekt/ort';
 import type { Variante } from '@/lib/architekt/typen';
 
@@ -31,7 +31,25 @@ export const KRITERIUM_TITEL: Record<Kriterium, string> = {
 };
 
 /** Annahme der Studie: darunter fällt eine Variante beim Kriterium durch. */
-export const MINDEST: Record<Kriterium, number> = { setzung: 60, freiraum: 30, wohnwert: 40, wirtschaftlichkeit: 60, kompaktheit: 50 };
+/** Ein Park ist mindestens so breit (Annahme der Studie, Jury zu c50fbe6). */
+export const PARK_BREITE = 15;
+/** Bis zu dieser Haustiefe gehen die Wohnungen durch (Annahme; durchgesteckter Wohnbereich: docs/architekt-wissen.md, Lärmoptimierter Grundriss). */
+export const DURCHGESTECKT = 14;
+/** Der Park soll mindestens diesen Teil des Baufelds haben (Annahme, Jury zu c50fbe6: «zum Beispiel 25 %»). */
+export const PARK_ANTEIL = 0.25;
+
+/** Das grösste Rechteck ohne Haus auf dem Grundstück, mindestens PARK_BREITE breit, in m²; parallel oder rechtwinklig zur Anlage. */
+export function parkAmStueck(grundstueck: Flaeche, ringe: Punkt[][], richtung: number, breite = PARK_BREITE): number {
+  const frei = ohne(grundstueck, ...ringe.filter(r => r.length).map(r => [[r]] as Flaeche));
+  let m2 = 0;
+  for (const f of frei) for (const r of [richtung, richtung + Math.PI / 2]) {
+    const p = groesstesRechteck([f], r, 400, 400, breite, 0.5);
+    if (p && p.tiefe >= breite - 1e-9 && p.laenge >= breite - 1e-9) m2 = Math.max(m2, p.laenge * p.tiefe);
+  }
+  return m2;
+}
+
+export const MINDEST: Record<Kriterium, number> = { setzung: 60, freiraum: 63, wohnwert: 40, wirtschaftlichkeit: 60, kompaktheit: 50 };
 
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: s, minimumFractionDigits: s });
 const parallel = (a: number, b: number) => Math.abs(Math.sin(2 * (a - b))) < 0.035;
@@ -55,23 +73,28 @@ export function bewerten(v: Variante): Bewertung {
   })).length;
   const setzung = ks.length < 2 ? 100 : Math.round(60 * (gleich / paare) + 40 * (inFlucht / ks.length));
 
-  // ---- Freiraum: das grösste zusammenhängende Rechteck ohne Haus auf dem Grundstück, gemessen am Grundstück
-  // (ab 15 % voll). Reststreifen zwischen verstreuten Häusern zählen nicht.
-  const fuss: Flaeche = ks.map(k => [k.geschosse.find(g => g.art === 'voll')?.umriss ?? []]).filter(x => x[0].length);
-  const frei = ohne(v.baufeld.grundstueck, ...fuss.map(f => [f]));
-  const r0 = ks[0]?.richtung ?? 0;
-  const stueck = groesstesStueck(frei);
-  const park = stueck ? groesstesRechteck([stueck], r0, 400, 400, 6, 0.5) : null;
-  const parkM2 = park ? park.laenge * park.tiefe : 0;
+  // ---- Freiraum: ein Park am Stück, kein Reststreifen (Jury zu c50fbe6, Befund 1): das grösste Rechteck ohne Haus auf
+  // dem Grundstück, mindestens 15 m breit, gemessen am Baufeld. Voll bei 40 % des Baufelds; der Mindestwert verlangt
+  // 25 % (Annahme der Studie, docs/smart-architekt.md).
+  // Ein einzelnes Haus hat keinen Park, sondern einen Garten: dort zählt ein Stück ab 6 m Breite, voll bei 15 % des
+  // Grundstücks (so bis c50fbe6).
+  const anlage = ks.length > 1;
+  const parkM2 = parkAmStueck(v.baufeld.grundstueck, ks.map(k => k.geschosse.find(g => g.art === 'voll')?.umriss ?? []), ks[0]?.richtung ?? 0, anlage ? PARK_BREITE : 6);
   const G = flaecheMass(v.baufeld.grundstueck) || v.grundstueckM2;
-  const freiraum = Math.round(Math.min(100, (parkM2 / G / 0.15) * 100));
+  const B = v.baufeld.m2 || G;
+  const freiraum = Math.round(Math.min(100, (anlage ? parkM2 / B / 0.4 : parkM2 / G / 0.15) * 100));
 
   // ---- Wohnwert: Sonne auf der Hauptwohnseite am 20. März, mit dem Schatten der Nachbarn und der anderen Häuser
   // nicht gerechnet (die Studie kennt dort nur Nachbarhäuser); dazu, wo ein Gewässer nahe ist, der Blick dorthin.
+  // Ein Haus bis 14 m Tiefe hat durchgesteckte Wohnungen (Wohnen von Fassade zu Fassade): es zählt die sonnigere der
+  // beiden Längsseiten. So hat am See eine Wohnung den Blick nach Norden und die Sonne von Süden (Jury, Befund 5).
+  const sonneAn = (k: (typeof ks)[number], w: number) => {
+    const p: Punkt = [k.mitte[0] + Math.cos(w) * k.tiefe / 2, k.mitte[1] + Math.sin(w) * k.tiefe / 2];
+    return besonnung(p, w, v.ort!.sonne.maerz, v.ort!.nachbarhaeuser).anteil;
+  };
   const sonne = v.ort ? ks.map(k => {
     const vorn = k.vorn ?? 0;
-    const p: Punkt = [k.mitte[0] + Math.cos(vorn) * k.tiefe / 2, k.mitte[1] + Math.sin(vorn) * k.tiefe / 2];
-    return besonnung(p, vorn, v.ort!.sonne.maerz, v.ort!.nachbarhaeuser).anteil;
+    return k.tiefe <= DURCHGESTECKT + 1e-9 ? Math.max(sonneAn(k, vorn), sonneAn(k, vorn + Math.PI)) : sonneAn(k, vorn);
   }) : [];
   const sonneMittel = sonne.length ? sonne.reduce((s, x) => s + x, 0) / sonne.length : 0.5;
   const wasser = (v.ort?.wasser ?? []).flatMap(f => f.flatMap(x => x[0]));
@@ -103,7 +126,7 @@ export function bewerten(v: Variante): Bewertung {
   const gesamt = Math.round(0.5 * Math.min(...xs) + 0.5 * (xs.reduce((s, x) => s + x, 0) / xs.length));
   const saetze: Record<Kriterium, string> = {
     setzung: ks.length < 2 ? 'Ein Haus.' : `${gleich} von ${paare} Paaren parallel oder rechtwinklig, ${inFlucht} von ${ks.length} Häusern in einer gemeinsamen Flucht.`,
-    freiraum: `Grösster Freiraum am Stück ${de(parkM2)} m², ${de((parkM2 / G) * 100)} % des Grundstücks.`,
+    freiraum: !anlage ? `Grösster Garten am Stück ${de(parkM2)} m², ${de((parkM2 / G) * 100)} % des Grundstücks.` : parkM2 ? `Park am Stück (mindestens ${PARK_BREITE} m breit) ${de(parkM2)} m², ${de((parkM2 / B) * 100)} % des Baufelds (verlangt ${de(PARK_ANTEIL * 100)} %).` : `Kein Freiraum am Stück, der ${PARK_BREITE} m breit ist: zwischen den Häusern bleiben Streifen.`,
     wohnwert: `Sonne auf den Hauptwohnseiten am 20. März im Mittel ${de(sonneMittel * 100)} %${blick == null ? '' : `; ${de(blick * 100)} % der Häuser schauen zum Wasser`}.`,
     wirtschaftlichkeit: `${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${v.ziffer.art === 'AZ' ? 'm²' : 'm³'} der Ziffer gebaut.`,
     kompaktheit: `${de(A ? V / A : 0, 2)} m³ Volumen je m² Hülle.`,
@@ -113,8 +136,8 @@ export function bewerten(v: Variante): Bewertung {
 
 /**
  * Die Empfehlung unter den rechenbaren Varianten ohne Vorbehalt: die erste (realistische), ausser sie fällt bei einem
- * Kriterium durch und eine andere (nicht «maximal») hält alle und ist ausgewogener, oder eine andere ist ausgewogener
- * um mindestens 10 Punkte.
+ * Kriterium durch und eine andere (nicht «maximal») hält alle (Mindestwerte gehen vor), oder eine andere, die ebenso
+ * viel hält, ist ausgewogener um mindestens 10 Punkte.
  */
 export function ausgewogenste(vs: Variante[]): Variante | null {
   const erste = vs[0];
@@ -124,7 +147,17 @@ export function ausgewogenste(vs: Variante[]): Variante | null {
     const b = v.bewertung, a = best.bewertung;
     // «Maximal» ist die obere Grenze mit Vorbehalten (tiefe Häuser, Untergeschoss mit Wohnräumen), kein Entwurf.
     if (!b || !a || b.unter.length || v.art === 'maximal') continue;
-    if ((a.unter.length && !b.unter.length && b.gesamt > a.gesamt) || b.gesamt >= a.gesamt + 10) best = v;
+    if ((a.unter.length && !b.unter.length) || (a.unter.length === 0) === (b.unter.length === 0) && b.gesamt >= a.gesamt + 10) best = v;
   }
   return best;
+}
+
+/**
+ * Hält die Empfehlung einen Mindestwert nicht, steht das oben als roter Befund (Jury zu c50fbe6, Befund 5): die Studie
+ * empfiehlt dann nicht still, sondern sagt, woran es fehlt und mit welcher Zahl.
+ */
+export function bewertungsBefund(v: Variante | null): string | null {
+  const b = v?.bewertung;
+  if (!b || !b.unter.length) return null;
+  return `Keine Variante ohne Vorbehalt hält alle Mindestwerte der Jury; auch «${v!.titel}» nicht: ${b.unter.map(k => `${KRITERIUM_TITEL[k]} ${b.werte[k]} statt mindestens ${b.mindest[k]} (${b.saetze[k]})`).join('; ')}.`;
 }

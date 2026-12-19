@@ -729,6 +729,13 @@ seit dem 15. November der Typ der Machbarkeit.
     nur in der Vogelschau. Geländer nur an Loggien und vor einem kleineren
     Attika (`dachFlaechen`); Bilder vor dem Push ansehen
     (`docs/smart-architekt.md`, «Visualisierung»).
+  * Formfindung (19. Dezember, Julian zu Lachen 151: «ist das optisch schön,
+    die Häuser?»): eine Richtung für die ganze Parzelle, Reihen nur in
+    gemeinsamen Fluchten oder um genau einen halben Abstand versetzt, und
+    jede Variante bewertet nach fünf Kriterien mit Mindestwerten
+    (`bewertung.ts`, Park am Stück ab 15 m Breite). Hält die Empfehlung einen
+    Mindestwert nicht, steht das oben rot, statt still empfohlen
+    (`setzung.test.ts`, Annahmen in `docs/smart-architekt.md`, Schritt d).
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.

@@ -591,6 +591,33 @@ Offset mit runden Ecken (clipper2) als Gegenprobe zu `baufeld.ts`.
   * Die besten drei mit Kennzahlen; Winkelhaus braucht einen Eckkern
     (zwei Kerne oder Dreispänner in der Ecke, PWG S. 35).
 
+Stand 19. Dezember (Jury zu c50fbe6, Lachen 151), gebaut in `volumen.ts`
+und `bewertung.ts`. Annahmen der Studie, nicht geprüft, Julian oder Tim
+entscheiden:
+
+  * Eine Richtung je Parzelle: die Zone, die zuerst rechnet, gibt sie vor;
+    eine weitere Zone dreht nur frei, wenn die Ordnung dort mehr als 5 %
+    ihrer Ziffer kostet (dann als Satz mit m²).
+  * Kleine Häuser in Reihen nur in zwei Mustern: gemeinsame Querfluchten
+    oder ein Versatz um genau einen halben Abstand. Was bis 3 % der Ziffer
+    weniger bringt, gilt als gleich; dann zählen Blick zum Wasser und der
+    gemessene Park. Frei drehen: ab 2 % Gewinn, bei Villen ab 5 %.
+  * Freiraum einer Anlage: das grösste Rechteck ohne Haus, mindestens
+    15 m breit; voll bei 40 % des Baufelds, Mindestwert 63 (= 25 %). Ein
+    einzelnes Haus misst den Garten (ab 6 m, voll bei 15 % des Grundstücks).
+  * Wohnwert: Häuser bis 14 m Tiefe gelten als durchgesteckt (die sonnigere
+    Längsseite zählt). Mindestwerte: Setzung 60, Freiraum 63, Wohnwert 40,
+    Wirtschaftlichkeit 60, Kompaktheit 50. Eine Variante, die alle hält,
+    geht vor; hält die Empfehlung einen nicht, steht oben ein roter Befund.
+  * Attika in Schwyz: was die 60 % weniger tief machen als beide
+    Rücksprünge, kommt ganz an eine Längsseite (zum Wasser, sonst zur
+    Wohnseite). Ein kleines Haus (12 m tief) hat keinen Spielraum: dort
+    bleiben 3 m an beiden Längsseiten (§ 60 Abs. 3 lit. c PBG).
+  * Offen: Winkel, Hof und Punkthaus sind nicht gebaut; eine Variante
+    «Zeilen am See» auch nicht (in der W2 von Lachen sind Zeilen wegen
+    höchstens drei Wohnungen je Baute nicht zulässig). In Lachen hat neben
+    den sechs W2-Häusern kein Park von 25 % Platz; die Studie sagt das rot.
+
 Test: `volumen.test.ts` hält heute Neubrunnenstrasse 1'830 / 2'230 m² und
 Dietlikerstrasse 50+52 76 / 90 %; fertig, wenn die Dietlikerstrasse 50+52
 näher an die 100 % der Studienaufträge kommt, ohne dass ein Prüffall die

@@ -36,6 +36,7 @@ import {
   type Punkt, type Rechteck, type Vieleck,
 } from '@/lib/architekt/geometrie';
 import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, Variante } from '@/lib/architekt/typen';
+import { PARK_ANTEIL, parkAmStueck } from '@/lib/architekt/bewertung';
 import { besonnung, grundrissAmOrt, hangUnterHaus, himmelsrichtung, ortsanalyse, winkelZwischen, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
 
 export interface VolumenAnnahmen {
@@ -166,6 +167,9 @@ export interface VolumenWahl {
   anteilInZone?: number;
   /** Zuschlag auf die Flächennutzungsziffer (Art. 13 Abs. 3 mit Art. 28 Abs. 1 lit. c PBR Lachen: + 0.1), mit Quelle. */
   zifferPlus?: { wert: number; text: string; herkunft: Herkunft };
+  /** Die Hauptrichtung der ganzen Anlage (Radiant): die Häuser stehen nur parallel oder rechtwinklig dazu (eine Parzelle
+   * in zwei Zonen hat eine Ordnung, Jury zu c50fbe6, Befund 3). */
+  richtung?: number;
 }
 
 /** Warum sich nichts rechnen lässt, in einem Satz; oder die Variante. */
@@ -268,6 +272,10 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     if (!richtungen.some(y => Math.abs(Math.sin(x - y)) < 0.09)) richtungen.push(x);
   }
   if (!richtungen.length) richtungen.push(0, Math.PI / 2);
+  if (wahl.richtung != null) {
+    const x = ((wahl.richtung % Math.PI) + Math.PI) % Math.PI;
+    richtungen.splice(0, richtungen.length, x, (x + Math.PI / 2) % Math.PI);
+  }
 
   // ---- Häuser setzen. Ein grosses Haus braucht wegen des Mehrlängenzuschlags mehr Abstand als zwei kleine: darum
   // wird die Ziffer auch auf zwei und auf drei Häuser verteilt versucht, und der Plan mit der grössten Fläche gilt.
@@ -435,12 +443,15 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   // Hauptwohnseite frei bleibt, ist ein Park am Stück statt Reststreifen zwischen verstreuten Häusern.
   const raster = (): ReturnType<typeof setzen> | null => {
     if (!jeBaute) return null;
-    const L = lMax, T = tMax;
+    const T = tMax;
+    const kandidaten: { haeuser: Rechteck[]; streu: number; weite: number; front: number; blick: number; muster: 'fluchten' | 'versatz'; park: Punkt; erreicht: number; parkM2: number }[] = [];
+    let bestErreicht = 0;
+    // Die Grösse ist eine Annahme mit «höchstens» (kleinhausLaenge): längere Häuser für mehr Park gibt es darum nicht.
+    for (const L of [lMax]) {
     const braucht = r.bedarf(L, T);
-    if (braucht <= 0) return null;
+    if (braucht <= 0) continue;
     const ziel = Math.min(KLEINHAUS.hoechstens, Math.ceil(zulaessig / braucht - 1e-9));
-    if (ziel < 2) return null;
-    let best: { haeuser: Rechteck[]; streu: number; weite: number; front: number; park: Punkt } | null = null;
+    if (ziel < 2) continue;
     for (const richtung of richtungen.slice(0, 4)) {
       const hs = wohnseite(richtung);
       const feld = vorbereitet.fuer({ richtung, laenge: L, tiefe: T, hoehe, hauptseite: hs }).flaeche;
@@ -469,22 +480,26 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         }
         return true;
       };
-      // Jede Reihe darf seitlich rücken (Zeilen mit gemeinsamer Flucht der Längsseiten); bei Gleichstand dorthin, wo die
-      // Reihe davor steht, damit auch die Schmalseiten in einer Flucht stehen.
-      for (let ov = 0; ov < dv; ov += 1) {
+      // Zwei Muster, wie ein Architekt Reihen setzt (Jury zu c50fbe6: «kein Haus steht genau über einem anderen, das
+      // Auge liest Zufall»): gemeinsame Querfluchten (die Spalten stehen genau übereinander) oder ein strenger Versatz
+      // um genau einen halben Abstand. Ein freies Rücken je Reihe gibt es nicht mehr.
+      const gepasst = new Map<string, boolean>();
+      const passtGemerkt = (cu: number, cv: number) => {
+        const k = `${Math.round(cu * 100)}|${Math.round(cv * 100)}`;
+        let x = gepasst.get(k);
+        if (x === undefined) { x = passt(cu, cv); gepasst.set(k, x); }
+        return x;
+      };
+      // Blick zum Wasser: am See steht die Schmalseite zum Wasser (durchgesteckte Wohnungen mit Süd und Seeblick).
+      const zumWasser = nah && nah.d < 300 ? Math.abs(Math.cos(richtung - nah.w)) : 0;
+      for (const muster of ['fluchten', 'versatz'] as const) for (let ov = 0; ov < dv; ov += 1) for (let ou = 0; ou < du; ou += 1) {
         const zellen: { cu: number; cv: number }[] = [];
-        let vorher: number | null = null;
-        for (let cv = v0 + ov + T / 2; cv + T / 2 <= v1 + 1e-9; cv += dv) {
-          let reihe: { ou: number; z: number[] } | null = null;
-          for (let ou = 0; ou < du; ou += 1) {
-            const z: number[] = [];
-            for (let cu = u0 + ou + L / 2; cu + L / 2 <= u1 + 1e-9; cu += du) if (passt(cu, cv)) z.push(cu);
-            const naeher = reihe && vorher != null && z.length === reihe.z.length && Math.abs(ou - vorher) < Math.abs(reihe.ou - vorher);
-            if (!reihe || z.length > reihe.z.length || naeher) reihe = { ou, z };
-          }
-          if (reihe && reihe.z.length) { vorher = reihe.ou; for (const cu of reihe.z) zellen.push({ cu, cv }); }
+        let i = 0;
+        for (let cv = v0 + ov + T / 2; cv + T / 2 <= v1 + 1e-9; cv += dv, i++) {
+          const o = muster === 'versatz' && i % 2 ? (ou + du / 2) % du : ou;
+          for (let cu = u0 + o + L / 2; cu + L / 2 <= u1 + 1e-9; cu += du) if (passtGemerkt(cu, cv)) zellen.push({ cu, cv });
         }
-        if (zellen.length < Math.min(ziel, best?.haeuser.length ?? 2)) continue;
+        if (zellen.length < 2 || Math.min(zulaessig, zellen.length * braucht) < bestErreicht - zulaessig * 0.03) continue;
         // Weg vom Park zuerst, dann der Reihe nach.
         zellen.sort((p, q) => (p.cv - q.cv) * vorn || p.cu - q.cu);
         const haeuser: Rechteck[] = [];
@@ -497,15 +512,28 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         // Wie verstreut: die Spanne der belegten Reihen; weniger Reihen lassen mehr Park am Stück.
         const reihen = new Set(haeuser.map(h => Math.round((h.mitte[0] * vx + h.mitte[1] * vy) * 10))).size;
         // Wie weit die Häuser zum Park reichen: weniger lässt ihn tiefer.
-        const front = Math.max(...haeuser.map(h => (h.mitte[0] * vx + h.mitte[1] * vy) * vorn));
+        const front = Math.max(...haeuser.flatMap(h => h.ring.map(q => q[0] * Math.cos(park) + q[1] * Math.sin(park))));
         // Und wie weit die Anlage reicht: eine dichte Gruppe lässt den Park grösser als eine über das Feld gestreute.
         const xs = haeuser.flatMap(h => h.ring.map(q => q[0])), ys = haeuser.flatMap(h => h.ring.map(q => q[1]));
         const weite = Math.round(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)));
-        const besser = !best || haeuser.length > best.haeuser.length || (haeuser.length === best.haeuser.length && (reihen < best.streu
-          || (reihen === best.streu && (weite < best.weite || (weite === best.weite && front < best.front - 0.01)))));
-        if (besser) best = { haeuser, streu: reihen, weite, front, park: [Math.cos(park), Math.sin(park)] };
+        const blick = zumWasser > 0.7 ? 1 : 0;
+        const erreicht = Math.min(zulaessig, haeuser.length * braucht);
+        if (erreicht < bestErreicht - zulaessig * 0.03) continue;
+        bestErreicht = Math.max(bestErreicht, erreicht);
+        kandidaten.push({ haeuser, streu: reihen, weite, front, blick, muster, park: [Math.cos(park), Math.sin(park)], erreicht, parkM2: 0 });
       }
     }
+    }
+    // Was bis 3 % der Ziffer weniger bringt, gilt als gleich (Annahme): dann zählen Blick und Park. Der Park wird
+    // gemessen (ein Rechteck am Stück, mindestens 15 m breit, bewertung.ts), für die 40 mit der kleinsten Front zum Park.
+    const imBand = kandidaten.filter(k => k.erreicht >= bestErreicht - zulaessig * 0.03)
+      .sort((p, q) => q.blick - p.blick || p.front - q.front || p.streu - q.streu || p.weite - q.weite).slice(0, 40);
+    for (const k of imBand) k.parkM2 = parkAmStueck(leer.grundstueck, k.haeuser.map(h => h.ring), k.haeuser[0].richtung);
+    const parkSoll = PARK_ANTEIL * leer.m2;
+    imBand.sort((p, q) => q.blick - p.blick || Number(q.parkM2 >= parkSoll) - Number(p.parkM2 >= parkSoll)
+      || (p.muster === q.muster ? 0 : p.muster === 'fluchten' ? -1 : 1) * (Math.abs(p.parkM2 - q.parkM2) < 0.05 * parkSoll ? 1 : 0)
+      || q.parkM2 - p.parkM2 || q.erreicht - p.erreicht);
+    const best = imBand[0] ?? null;
     if (!best || best.haeuser.length < 2) return null;
     // Benannt wird von der Parkseite her: Haus A steht vorn am Freiraum, wo man die Anlage zuerst sieht.
     best.haeuser.sort((p, q) => q.mitte[0] * best!.park[0] + q.mitte[1] * best!.park[1] - p.mitte[0] * best!.park[0] - p.mitte[1] * best!.park[1]);
@@ -537,10 +565,12 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (inReihen && inReihen.rest <= plan.rest + zulaessig * 0.05) { reihenKosten = Math.max(0, inReihen.rest - plan.rest); plan = inReihen; gereiht = true; }
   let ordnungKostet = 0;
   // Nur wo die Ordnung mehrere Häuser bindet; ein einzelnes Haus steht ohnehin frei (die Rechnung kostete sonst doppelt).
-  if (!gereiht && plan.haeuser.length > 1 && plan.rest > zulaessig * 0.02) {
+  // Bei Villen erst ab 5 %: wenige grosse Häuser verstreut wirken zufällig, und 2 % sind dort ein Zimmer (Jury, Befund 6).
+  const drehSchwelle = art === 'villen' ? 0.05 : 0.02;
+  if (!gereiht && plan.haeuser.length > 1 && plan.rest > zulaessig * drehSchwelle) {
     // Verglichen wird mit gleich vielen frei gedrehten Häusern (alle Anzahlen frei zu suchen kostete doppelt).
     const los = setzen(plan.haeuser.length, true);
-    if (los.haeuser.length && los.rest < plan.rest - zulaessig * 0.02) { ordnungKostet = plan.rest - los.rest; plan = los; }
+    if (los.haeuser.length && los.rest < plan.rest - zulaessig * drehSchwelle) { ordnungKostet = plan.rest - los.rest; plan = los; }
   }
   const haeuser = plan.haeuser;
   if (!haeuser.length) {
@@ -584,6 +614,15 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
           const ziel = wasserRichtung(h.mitte) ?? ort.aussicht ?? -Math.PI / 2;
           const s = Math.cos(h.richtung - ziel) >= 0 ? 1 : -1;
           att = rechteckMit(h, h.laenge - gh, ta, [h.mitte[0] - s * Math.cos(h.richtung) * gh / 2, h.mitte[1] - s * Math.sin(h.richtung) * gh / 2]);
+          // Was das Attika in der Tiefe weniger hat als die Rücksprünge verlangen (60 %), kommt ganz auf eine Längsseite:
+          // eine tiefe Terrasse zum Wasser, sonst zur Wohnseite, statt zwei gleich schmaler Streifen (Jury, Befund 4).
+          const spiel = h.tiefe - 2 * recht.attikaRuecksprung.wert * gh - ta;
+          if (spiel > 0.25) {
+            const nx = -Math.sin(h.richtung), ny = Math.cos(h.richtung);
+            const zu = wasserRichtung(h.mitte) ?? wohnseite(h.richtung);
+            const t = Math.cos(zu) * nx + Math.sin(zu) * ny >= 0 ? 1 : -1;
+            att = rechteckMit(att, att.laenge, ta, [att.mitte[0] - t * nx * spiel / 2, att.mitte[1] - t * ny * spiel / 2]);
+          }
         }
         geschosse.push({ name: 'Attika', art: 'attika', umriss: att.ring, von: n * gh, bis: (n + 1) * gh, gf: att.laenge * ta, innen: (att.laenge - w2) * (ta - w2), anrechenbar: 0 });
       }
@@ -686,7 +725,7 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
 
   const setzung = [...ort.saetze];
   if (haeuser.length > 1) setzung.push(ordnungKostet > 0
-    ? `Die Häuser stehen frei gedreht: parallel oder rechtwinklig zueinander brächten sie ${de(ordnungKostet)} ${az ? 'm²' : 'm³'} weniger (mehr als 2 % der Ziffer).`
+    ? `Die Häuser stehen frei gedreht: parallel oder rechtwinklig zueinander brächten sie ${de(ordnungKostet)} ${az ? 'm²' : 'm³'} weniger (mehr als ${de(drehSchwelle * 100)} % der Ziffer).`
     : gereiht ? `Die Häuser stehen in Reihen mit gleichen Abständen und gemeinsamen Fluchten, auf der Rückseite des Baufelds: vor den Hauptwohnseiten bleibt der Freiraum am Stück${reihenKosten > 0.5 ? `; frei verstreut brächten sie ${de(reihenKosten)} ${az ? 'm²' : 'm³'} mehr` : ''}.`
     : 'Die Häuser stehen parallel oder rechtwinklig zueinander, wo möglich in gemeinsamen Fluchten: eine Ordnung für die ganze Anlage.');
   haeuser.forEach((h, i) => {

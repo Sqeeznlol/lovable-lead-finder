@@ -99,6 +99,7 @@ function jeZoneSz(lage: Lage, teile: SzTeil[], art: Variante['art'], o: StudieWa
 function jeZoneSzReihe(lage: Lage, teile: SzTeil[], art: Variante['art'], o: StudieWahl): Variante | { grund: string } {
   const ergebnisse: { t: typeof teile[number]; v: Variante | { grund: string } }[] = [];
   const gesetzt: { ring: Punkt[]; abstand: number }[] = [];
+  let richtung: number | null = null;
   for (const t of teile) {
     const andere = zonengrenzen(t, teile);
     const eigen = Math.max(t.recht.grundabstand.wert, t.recht.grundabstandGross?.wert ?? 0);
@@ -107,7 +108,21 @@ function jeZoneSzReihe(lage: Lage, teile: SzTeil[], art: Variante['art'], o: Stu
       quelle: '§ 63 Abs. 1 und 3 PBG Schwyz: Summe der Grenzabstände, wie wenn eine Grenze dazwischen läge (grosser Abstand angenommen)',
     }));
     const lageT: Lage = { ...lage, sperrflaechen: [...lage.sperrflaechen, ...andere, ...haeuser] };
-    const v = variante(lageT, t.recht, art, { dazu: [], annahmen: o.annahmen, anteilInZone: t.anteil, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
+    const wahl = { dazu: [], annahmen: o.annahmen, anteilInZone: t.anteil, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) };
+    // Eine Parzelle, eine Ordnung (Jury zu c50fbe6, Befund 3: «die WG3-Zeile steht auf 21°, die W2-Häuser auf 12°»): die
+    // Häuser der weiteren Zonen stehen parallel oder rechtwinklig zu denen der ersten. Frei gedreht nur, wenn die Ordnung
+    // mehr als 5 % der Ziffer dieser Zone kostet; das steht dann mit dem Verlust als Satz da.
+    let v = variante(lageT, t.recht, art, { ...wahl, ...(richtung != null ? { richtung } : {}) });
+    if (richtung != null) {
+      const frei = variante(lageT, t.recht, art, wahl);
+      const bindung = 'grund' in v ? Infinity : v.ziffer.zulaessig - v.ziffer.erreicht;
+      if (!('grund' in frei) && frei.ziffer.zulaessig - frei.ziffer.erreicht < bindung - frei.ziffer.zulaessig * 0.05) {
+        const verlust = Number.isFinite(bindung) ? Math.round(bindung - (frei.ziffer.zulaessig - frei.ziffer.erreicht)) : null;
+        frei.setzung = [...(frei.setzung ?? []), `Die Häuser der ${t.recht.kuerzel} stehen nicht in der Richtung der ganzen Anlage: parallel oder rechtwinklig dazu ${verlust != null ? `brächten sie ${verlust.toLocaleString('de-CH')} m² weniger` : 'hätte kein Haus Platz'} (mehr als 5 % der Ziffer).`];
+        v = frei;
+      } else if (!('grund' in v)) v.setzung = [...(v.setzung ?? []), `Die Häuser der ${t.recht.kuerzel} stehen parallel oder rechtwinklig zu denen der anderen Zone: eine Richtung für die ganze Parzelle.`];
+    }
+    if (!('grund' in v) && richtung == null && v.koerper[0]) richtung = v.koerper[0].richtung;
     ergebnisse.push({ t, v });
     if (!('grund' in v)) for (const k of v.koerper) gesetzt.push({ ring: k.geschosse[0]?.umriss ?? [], abstand: eigen });
   }
