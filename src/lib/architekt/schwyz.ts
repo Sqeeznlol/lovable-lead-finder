@@ -141,7 +141,7 @@ export function baurechtSz(zone: ZonenRegeln, gemeinde?: string | null): Baurech
   if (z?.gaz) hinweise.push(`Gewerbeanteilziffer höchstens ${z.gaz} (Art. 10 und ${z.artikel} PBR Lachen).`);
   if (z) {
     hinweise.push('Arealüberbauung ab 3\'000 m² Landfläche möglich (Art. 14 PBR Lachen), mit Bonus nach Art. 28: Chance, nicht eingerechnet.');
-    hinweise.push('Über 4\'000 m² besteht Gestaltungsplanpflicht (Art. 4 Abs. 2 PBR Lachen).');
+    hinweise.push('Eine Arealüberbauung über insgesamt 4\'000 m² braucht einen Gestaltungsplan (Art. 4 Abs. 2 PBR Lachen); ohne Arealüberbauung nur, wo der Zonenplan es vorsieht.');
     hinweise.push('Je Wohnung mindestens 1.5 Abstellplätze für Autos und 2 für Velos, dazu Besucherplätze (Art. 34 Abs. 1 lit. a PBR Lachen); bei neuen Mehrfamilienhäusern besonnte Erholungsflächen von mindestens 12 % der anrechenbaren Landfläche (Art. 39 Abs. 2 PBR Lachen).');
     hinweise.push('Zwei Drittel der freizuhaltenden Fläche sind zu begrünen (Art. 11 Abs. 3 PBR Lachen).');
   }
@@ -190,8 +190,8 @@ export function szProjektBefunde(recht: Baurecht, v: Variante, p: Bauprojekt): B
   const je = p.haeuser.map(h => new Set(h.grundrisse.flatMap(g => g.wohnungen.map(w => w.nr))).size);
   const meiste = Math.max(0, ...je);
   if (z.wohneinheiten) {
-    b.push({ regel: `Höchstens ${z.wohneinheiten} Wohneinheiten je Baute`, hart: true, ok: meiste <= z.wohneinheiten, ist: je.map((n, i) => `${p.haeuser[i].name}: ${n}`).join(', '),
-      soll: `≤ ${z.wohneinheiten} (Ein- und Doppeleinfamilienhäuser)`, quelle: pbr('Art. 19 Abs. 3 (W2)') });
+    b.push({ regel: `In der Regel höchstens ${z.wohneinheiten} Wohneinheiten je Baute`, hart: true, ok: meiste <= z.wohneinheiten, ist: je.map((n, i) => `${p.haeuser[i].name}: ${n}`).join(', '),
+      soll: `≤ ${z.wohneinheiten} (Ein- und Doppeleinfamilienhäuser «die Regel»: Abweichung nur mit Begründung, Gestaltungsplan)`, quelle: pbr('Art. 19 Abs. 3 (W2)') });
   } else if (recht.kuerzel.startsWith('WG')) {
     b.push({ regel: 'Wohneinheiten je Baute', hart: false, ok: false, ist: je.join(', '), soll: 'Art. 19 Abs. 3 sinngemäss: mit der Gemeinde klären', quelle: pbr('Art. 20 Abs. 2') });
   }

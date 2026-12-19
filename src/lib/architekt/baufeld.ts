@@ -422,7 +422,7 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
   // (Änderung vom 4. Mai 2011): beidseits 8 m plus die Breite der Gerinnesohle, über 12 m Breite 20 m; an stehenden
   // Gewässern 8 m, über einer halben Hektare 20 m (§ 213 WsV). Die Breite wird aus der Bodenbedeckung geschätzt
   // (zweimal Fläche durch Umfang), darum als Annahme. Vorher ging an einem Bach ohne Gewässerraum nichts ab.
-  // Der Uferstreifen ist Zürcher Recht (§ 213 WsV); in Schwyz gilt ohne Gewässerraum kein Gewässerabstand (§ 66 Abs. 2 PBG SZ).
+  // Ausserhalb Zürichs nicht geschätzt: in Schwyz gilt ohne Gewässerraum kein Gewässerabstand (§ 66 Abs. 2 PBG SZ); in Lachen führt der ÖREB-Kataster den Gewässerraum (Parzelle 151 nicht betroffen). Wo er fehlt, gälten die Übergangsbestimmungen der GSchV des Bundes: dann Lücke, nicht null.
   if (!lage.sperrflaechen.length && (lage.kanton ?? 'ZH') === 'ZH') {
     let neu = rest;
     for (const b of lage.boden) {

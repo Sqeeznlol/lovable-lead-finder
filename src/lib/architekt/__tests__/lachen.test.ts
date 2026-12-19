@@ -101,7 +101,7 @@ describe('Lachen SZ, Parzelle 151', () => {
     const e = rechnen();
     for (const p of e.projekte) {
       if ('grund' in p) continue;
-      const we = p.befunde.find(b => b.regel === 'Höchstens 3 Wohneinheiten je Baute');
+      const we = p.befunde.find(b => b.regel === 'In der Regel höchstens 3 Wohneinheiten je Baute');
       expect(we?.ok).toBe(false);
       expect(we?.quelle.text).toMatch(/Art\. 19 Abs\. 3/);
       expect(p.befunde.find(b => b.regel.startsWith('Gestaltungsplanpflicht'))?.ok).toBe(false);
@@ -122,5 +122,12 @@ describe('Lachen SZ, Parzelle 151', () => {
     expect(zielAdresse({ en: '2706845,1227748' })).toBe('https://map.geo.sz.ch/oereb/getegrid/json/?EN=2706845,1227748');
     expect(zielAdresse({ egrid: 'CH6678&x=1' })).toBeNull();
     expect(zielAdresse({ en: 'evil.com' })).toBeNull();
+  });
+
+  it('Gegenprüfung: Gestaltungsplanpflicht nur für eine Arealüberbauung über 4000 m² (Art. 4 Abs. 2 PBR)', () => {
+    const r = baurecht(w2, 'SZ', 'Lachen');
+    const h = r.hinweise.find(x => x.includes('Art. 4 Abs. 2'));
+    expect(h).toMatch(/Arealüberbauung über insgesamt 4'000 m²/);
+    expect(r.hinweise.some(x => /^Über 4'000 m² besteht Gestaltungsplanpflicht/.test(x))).toBe(false);
   });
 });
