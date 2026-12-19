@@ -1,0 +1,363 @@
+{
+  "bfs": 198,
+  "kanton": "ZH",
+  "gemeinde": "Uster",
+  "dokumentId": 9309,
+  "pbgFassung": "alt",
+  "status": {
+    "stufe": "eingelesen",
+    "angaben": 0,
+    "geltung": "Kern-, Dorf-, Zentrums- und Wohnzonen; Gegenprüfung durch einen zweiten Leser steht aus",
+    "quelle": "tools/bzo-einlesen, 21 Seiten Text; Dokument laut Zonenebene des Kantons für jede Uster Bauzone (docid 9309)"
+  },
+  "titel": "Bau- und Zonenordnung der Stadt Uster vom 1. April 1999, teilrevidiert 2021",
+  "stand": "25. März 2022 (Teilrevision Mehrwertausgleich, Art. 55 und 56)",
+  "url": "https://oerebdocs.zh.ch/getDoc?docid=9309",
+  "gelesen": "2026-12-19",
+  "artikel": {
+    "grundmasse": "Art. 13, 15, 19, 26 und 29",
+    "areal": "Art. 40 und 41",
+    "gewerbe": "Art. 33"
+  },
+  "hinweise": [
+    "Die Bauordnung ist nicht nach IVHB harmonisiert (Ausnützungsziffer, Vollgeschosse, Gebäudelänge): pbgFassung «alt» aus dem Text gefolgert, beim Kanton noch nicht nachgesehen.",
+    "Die Bauordnung nennt für Kern-, Zentrums- und Wohnzonen keine Gebäudehöhe: sie folgt aus § 279 PBG (alte Fassung), darum gebaeudehoehe null.",
+    "K3/4 Kirchuster: nördlich der Zürich-/Florastrasse 4 Vollgeschosse, Länge 60 m, Wohnanteil 30 %; südlich 3 Vollgeschosse, Länge 40 m, Wohnanteil 40 % (Art. 13, 14). Hier steht die südliche, kleinere Angabe; der Zonenplan des Kantons führt die Fläche mit ihrer Geschosszahl. Für «Kern Uster Süd» ist ein Gestaltungsplan aufzustellen (Art. 14a).",
+    "Kernzonen K3/4, K3 und Dorfzone D2 haben keine Ausnützungsziffer; Um- und Ersatzbauten im bisherigen Profil sind privilegiert (Art. 5, in D2 für alle Gebäude Art. 18). Schrägdächer mit Tonziegeln, Dacheinschnitte verboten (Art. 11).",
+    "D2: Hauptfassade mindestens 15 m, Gebäudetiefe 10 bis 14 m, Abgrabungen höchstens 1 m (Art. 19, 25).",
+    "Ortsbildschutzzonen: ohne Verkehrsbaulinie Strassenabstand 2 m (Art. 8). Z3, Z5: auf bestehende Baufluchten, sonst § 265 PBG (Art. 27); Z5 seitlicher Grenzbau innerhalb 20 m Bautiefe ohne Zustimmung (Art. 26).",
+    "Wohnanteil: Z3 und Z5 mindestens 20 %, keine Wohnungen im Untergeschoss (Art. 28); W3 und W4 keine Wohnungen in Untergeschossen, die mehrheitlich unter Terrain liegen (Art. 32).",
+    "Arealüberbauung in Z3, Z5, W2, W3, W4 ab 4 000 m²: keine höhere Ausnützung, aber 2 Vollgeschosse mehr (nicht in W2), Gebäudelänge frei (Art. 40, 41).",
+    "Grenzabstände in Wohnzonen 1 m kleiner je weggelassenes Vollgeschoss, unter Vorbehalt des kantonalen Mindestabstands (Art. 45 Abs. 2).",
+    "Mehr als ein Dachgeschoss nur unter Schrägdach (Art. 44): bei Flachdach zählt also höchstens ein Dach-/Attikageschoss.",
+    "Spielflächen mindestens 5 m² je Zimmer (Art. 53). Mehrwertabgabe 30 % des um CHF 100'000 gekürzten Mehrwerts, Freifläche 1'200 m² (Art. 55)."
+  ],
+  "zonen": {
+    "K3/4": {
+      "az": null,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0
+    },
+    "K3": {
+      "az": null,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0
+    },
+    "D2": {
+      "az": null,
+      "vollgeschosse": 2,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0
+    },
+    "Z3": {
+      "az": 1.0,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "arealMin": 4000
+    },
+    "Z5": {
+      "az": 1.5,
+      "vollgeschosse": 5,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "arealMin": 4000
+    },
+    "L2/30": {
+      "az": 0.3,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0
+    },
+    "W2/30": {
+      "az": 0.3,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "arealMin": 4000
+    },
+    "W2/40": {
+      "az": 0.4,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "arealMin": 4000
+    },
+    "W2/40G": {
+      "az": 0.4,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0.2,
+      "arealMin": 4000
+    },
+    "W2/50G": {
+      "az": 0.5,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0.2,
+      "arealMin": 4000
+    },
+    "W3/50": {
+      "az": 0.5,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "arealMin": 4000
+    },
+    "W3/50G": {
+      "az": 0.5,
+      "vollgeschosse": 3,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0.2,
+      "arealMin": 4000
+    },
+    "W3/70G": {
+      "az": 0.7,
+      "vollgeschosse": 3,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0.2,
+      "arealMin": 4000
+    },
+    "W4/70": {
+      "az": 0.7,
+      "vollgeschosse": 4,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "arealMin": 4000
+    },
+    "W4/70G": {
+      "az": 0.7,
+      "vollgeschosse": 4,
+      "dachgeschosse": 2,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": null,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0.2,
+      "arealMin": 4000
+    }
+  },
+  "arealMin": 4000,
+  "gewerbeBedingung": "Nur wo der Zonenplan Gewerbeerleichterung vorsieht (Zonen mit «G»): Ausnützung +1/5, sofern die Mehrfläche dauernd für mässig störende Arbeitsnutzung dient (Art. 33 lit. b).",
+  "huelle": {
+    "fassung": "alt",
+    "stand": "«Bau- und Zonenordnung vom 1. April 1999, teilrevidiert 2021», nicht harmonisiert",
+    "gelesen": "2026-12-19",
+    "seiten": 21,
+    "fund": {
+      "grundmasse": "Art. 13 (S. 8), Art. 15 und 19 (S. 9), Art. 29 (S. 12)",
+      "abstand": "Art. 13 lit. e (S. 8), Art. 15 lit. e und 19 lit. f (S. 9), Art. 29 lit. f (S. 12)",
+      "mehrlaenge": "Art. 29 lit. f (S. 12) und Art. 45 (S. 17)",
+      "laenge": "Art. 13 lit. d (S. 8), Art. 15 lit. d und 19 lit. d (S. 9), Art. 29 lit. e (S. 12)",
+      "strasse": "Art. 8 (S. 6), Art. 27 (S. 11), Art. 46 (S. 17)"
+    },
+    "mehrlaenge": [],
+    "hinweise": [
+      "Mehrlängenzuschlag 1/3 der Fassadenlänge über 12 m bis zum Höchstmass (Art. 29 lit. f, Art. 45 Abs. 1); in Kern- und Dorfzonen nennt die Bauordnung keinen.",
+      "Geschlossene Bauweise im Rahmen der Gebäudelänge; Grenzbau beim Anbau oder mit schriftlicher Zustimmung des Nachbarn (Art. 48).",
+      "Z3 und Z5 nennen keinen Grenzabstand: kantonale Abstände (§ 270 PBG); nicht in der Tafel.",
+      "Gewerbeerleichterung: eingeschossige Gewerbebauten bis 4 m Höhe an die Grenze oder 3.5 m mit Zuschlag 1/5 über 15 m bis 7 m (Art. 33 lit. c)."
+    ],
+    "zonen": {
+      "K3/4": {
+        "klein": 3.5,
+        "laenge": 40
+      },
+      "K3": {
+        "klein": 3.5,
+        "laenge": 35
+      },
+      "D2": {
+        "klein": 3.5,
+        "laenge": 30
+      },
+      "L2/30": {
+        "klein": 5,
+        "laenge": 30,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 9
+          }
+        ]
+      },
+      "W2/30": {
+        "klein": 5,
+        "laenge": 30,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 9
+          }
+        ]
+      },
+      "W2/40": {
+        "klein": 5,
+        "laenge": 30,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 9
+          }
+        ]
+      },
+      "W2/40G": {
+        "klein": 5,
+        "laenge": 30,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 9
+          }
+        ]
+      },
+      "W2/50G": {
+        "klein": 4,
+        "laenge": 40,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 9
+          }
+        ]
+      },
+      "W3/50": {
+        "klein": 5,
+        "laenge": 40,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W3/50G": {
+        "klein": 5,
+        "laenge": 40,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W3/70G": {
+        "klein": 4,
+        "laenge": 60,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W4/70": {
+        "klein": 5,
+        "laenge": 60,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 12
+          }
+        ]
+      },
+      "W4/70G": {
+        "klein": 5,
+        "laenge": 60,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 12
+          }
+        ]
+      }
+    }
+  },
+  "anmerkungen": [
+    "19. Dezember 2026, «beginne mit Zürich für den Architekt»: ganz gelesen (21 Seiten), ein Leser. Massgebendes Dokument laut Zonenebene ms:ogd-0156 (Feld dokument) für alle Uster Bauzonen: docid 9309; 4897 ist der Genehmigungsbeschluss RRB 45/1999, kein Erlass. Teilrevisionen mit eigener docid an einzelnen Flächen (z. B. 4856, 13067) sind nicht gelesen. Tabelle Art. 29: Spalten L2/30·W2/30·W2/40 | W2/50 | W3/50 | W3/70 | W4/70; die G-Zonen folgen ihrer Grundzone.",
+    "Seiten «S. P» zählen die Seiten des PDF; die aufgedruckte Seitenzahl ist um eins kleiner."
+  ]
+}
