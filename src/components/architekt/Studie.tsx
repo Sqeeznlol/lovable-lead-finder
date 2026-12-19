@@ -14,6 +14,9 @@ import { bewertungsBefund } from '@/lib/architekt/bewertung';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { Varianten } from '@/components/architekt/Varianten';
+import { Pruefliste } from '@/components/architekt/Pruefliste';
+import { pruefliste } from '@/lib/architekt/pruefliste';
+import { calcWerte } from '@/lib/architekt/calc-werte';
 import { setzungKurz } from '@/lib/architekt/setzung-kurz';
 import { Bauprojekt, ProjektAnnahmen, ProjektOffen } from '@/components/architekt/Bauprojekt';
 import { OerebSzTafel } from '@/components/architekt/OerebSz';
@@ -105,6 +108,14 @@ export function Studie({ wert, onZurueck }: {
   const dazu = useMemo(() => (dazuWert ?? '').split(',').map(x => x.trim()).filter(Boolean), [dazuWert]);
   const [wahl, setWahl] = useState<Variante['art'] | null>(null);
   const [, setBericht] = useUrlWert('bericht');
+  // Marge und Landpreis der Variantenkarten nur aus einer gespeicherten Kalkulation (aus CALC mit `&kalkulation=`):
+  // die eine Zeile, sonst fragt die Studie die Datenbank nicht.
+  const [kalkulationId] = useUrlWert('kalkulation');
+  const kalk = useQuery({
+    queryKey: ['studie-kalkulation', kalkulationId],
+    queryFn: async () => (await import('@/lib/calc-ablauf')).kalkulationLaden(kalkulationId!),
+    enabled: !!kalkulationId, staleTime: 5 * 60 * 1000, retry: 0,
+  });
   // Auch der Druckbefehl des Browsers führt zum Aui-Bericht: die Bildschirmseite ist kein Dokument.
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
@@ -290,6 +301,7 @@ export function Studie({ wert, onZurueck }: {
           <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> PDF</button>
         </div>}>
         {rechnet && laeuft}
+        <Pruefliste punkte={pruefliste({ recht, variante: v, befunde: fertigesProjekt?.befunde ?? null })} />
 
         {/* Während neu gerechnet wird, bleibt die bisherige Studie stehen, damit die Kästchen der Nachbarn nicht
             verschwinden. Dass sie überholt ist, sagt «Rechnet …» oben und bei den Kästchen. */}
@@ -426,7 +438,7 @@ export function Studie({ wert, onZurueck }: {
 
           {/* Das Bauprojekt nach den Nachbarn: wer ankreuzt, sieht gleich darunter, was daraus wird. */}
           {v && projekt && (szenarienHier
-            ? <Varianten ergebnis={szenarienHier} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} gelaende={v.ort?.gelaende ?? null} />
+            ? <Varianten ergebnis={szenarienHier} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} gelaende={v.ort?.gelaende ?? null} calc={calcWerte(kalk.data)} />
             : <Bauprojekt projekt={projekt} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} kanton={lage.kanton} />)}
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

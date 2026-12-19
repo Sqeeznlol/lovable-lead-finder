@@ -139,7 +139,6 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
   const [name, setName] = useName();
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
-  const [, setStudie] = useUrlWert('studie');
   const urlSetzen = useUrlSetzen();
   const setze = (teil: Partial<CalcAnnahmen>) => setAnnahmen(a => ({ ...a, ...teil }));
   const vonHand = (teil: Partial<VonHand>) => setHand(h => ({ ...h, ...teil }));
@@ -446,7 +445,7 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
       {/* Die Studie zeichnet, was hier gerechnet wird: Lageplan, Baufeld, Häuser. Vorerst nur, wo der Kanton Zürich die Lage liefert. */}
       {studieZiel && (
         <div className="flex flex-wrap gap-2 print:hidden">
-          <button type="button" className={KNOPF} onClick={() => setStudie(studieZiel)}>Auitekt</button>
+          <button type="button" className={KNOPF} onClick={() => urlSetzen({ studie: studieZiel, kalkulation: entwurf?.id ?? null })}>Auitekt</button>
           {/* Mit gespeicherter Kalkulation rechnet der Bericht mit ihren Eingaben, sonst mit den Vorgaben von CALC. */}
           <button type="button" className={KNOPF} onClick={() => urlSetzen({ bericht: studieZiel, kalkulation: entwurf?.id ?? null })}>Aui-Bericht</button>
         </div>

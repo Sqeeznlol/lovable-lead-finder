@@ -735,6 +735,15 @@ seit dem 15. November der Typ der Machbarkeit.
     Wohnungen, und die Ansichten zeigen Hauseingang mit Vordach,
     Treppenhausfenster am Podest, Sockel und die Dachterrasse vor dem Attika
     (`varianten.test.ts`).
+  * Variantenkarten und Prüfliste (19. Dezember, Julian nach cubarc.at): die
+    Varianten stehen als Karten (Geschosse, Wohnungen, HNF; Marge und höchster
+    Landpreis nur aus einer gespeicherten Kalkulation, `calc-werte.ts`, sonst
+    «aus CALC laden»; CALC rechnet die Parzelle, nicht die Variante, und die
+    Fussnote sagt es). «Auitekt» in CALC gibt `&kalkulation=` mit; das ist die
+    einzige Zeile, die die Studie aus der Datenbank liest. Oben die Prüfliste
+    (Zone, Grenzabstand, Höhe, Ziffer, Parkplätze, Lift; `pruefliste.ts`): ohne
+    eingelesene Bauordnung und bei Annahmen grau «offen, Annahme», nie ein Haken
+    (`pruefliste.test.ts`, `varianten-karten.test.tsx`).
   * Abgabe nach der Projektleiterin (19. Dezember): jede Kette geht auf, jedes Glied trägt seine Zahl
     (`kettenTexte`); Podestfenster zwischen den Decken ohne Storen; Attikaglas über dem Geländer; der
     Fassadenschnitt liegt durch ein Fenster mit Bodenplatte, Sockel, Sturz, Storenkasten, Dachrand und

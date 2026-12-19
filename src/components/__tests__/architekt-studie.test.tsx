@@ -544,7 +544,8 @@ describe('Studie: wie sie geöffnet wird', () => {
     expect(calc).toContain("basis.kanton === 'ZH' ? studieWert({ egrid: basis.egrid, punkt: lage?.punkt }) : null");
     // CALC lädt die Flächenrechnung der Studie nicht mit: weder direkt noch über einen Helfer von dort.
     expect(calc).not.toMatch(/from '@\/lib\/architekt/);
-    expect(calc).toContain('onClick={() => setStudie(studieZiel)}>Auitekt</button>');
+    // Mit der Kennung der Kalkulation: die Variantenkarten übernehmen Marge und Landpreis aus ihr.
+    expect(calc).toContain('onClick={() => urlSetzen({ studie: studieZiel, kalkulation: entwurf?.id ?? null })}>Auitekt</button>');
     const objekt = readFileSync('src/components/PropertyDetailDialog.tsx', 'utf8');
     expect(objekt).toContain("data.kanton === 'ZH' && data.egrid &&");
     expect(objekt).toContain('setzen({ parzelle: null, studie: data.egrid })}>Auitekt</button>');

@@ -8,6 +8,7 @@ import type { Fassade, Szenario, SzenarienErgebnis, SzenarioId } from '@/lib/arc
 import { U_SOLL, WAND_QUELLE, wandDicke, type Wandaufbau, type WandArt } from '@/lib/architekt/projekt/wand';
 import type { Gelaende } from '@/lib/architekt/projekt/ort';
 import type { Variante } from '@/lib/architekt/typen';
+import type { CalcWerte } from '@/lib/architekt/calc-werte';
 
 /**
  * Die Tafel «Varianten» des Auitekts (Julian, 19. Dezember: «drei, vier Pläne
@@ -23,40 +24,44 @@ const TAFEL = 'rounded-[3px] border bg-card';
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-const ziffer = (s: Szenario) => (s.zifferArt === 'AZ' ? `${de(s.ausnuetzung * 100)} %` : `${de(s.ausnuetzung, 2)} m³/m²`);
+const mio = (n: number) => `CHF ${de(n / 1e6, 2)} Mio.`;
 
-function Vergleich({ e, wahl, setWahl }: { e: SzenarienErgebnis; wahl: SzenarioId; setWahl: (w: SzenarioId) => void }) {
+/**
+ * Die Varianten als Karten (19. Dezember, Julian nach cubarc.at): nebeneinander, auf dem Handy untereinander.
+ * Je Karte Name, Geschosse, Wohnungen, HNF und, wo eine Kalkulation geladen ist, Marge und höchster Landpreis aus
+ * CALC (calc-werte.ts, nie hier gerechnet). Ein Tipp wählt die Variante.
+ */
+export function VariantenKarten({ e, wahl, setWahl, geschosse, calc }: { e: SzenarienErgebnis; wahl: SzenarioId; setWahl: (w: SzenarioId) => void; geschosse: string; calc: CalcWerte | null }) {
   return (
-    <ul className={`divide-y ${TAFEL} text-sm`} role="list">
-      <li className="hidden grid-cols-[minmax(0,1fr)_4.5rem_5.5rem_5.5rem_4.5rem_5.5rem] gap-3 px-3 py-2 text-xs text-muted-foreground md:grid">
-        <span>Variante · Mix</span><span className="text-right">Wohnungen</span><span className="text-right">HNF</span><span className="text-right">Ausnützung</span><span className="text-right">Sonne</span><span className="text-right">Regeln</span>
-      </li>
-      {e.szenarien.map(s => {
-        const an = s.id === wahl;
-        return (
-          <li key={s.id}>
-            <button type="button" aria-pressed={an} onClick={() => setWahl(s.id)}
-              className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 px-3 py-2.5 text-left md:grid-cols-[minmax(0,1fr)_4.5rem_5.5rem_5.5rem_4.5rem_5.5rem] md:items-baseline ${an ? 'bg-foreground/[0.06]' : 'hover:bg-foreground/[0.03]'}`}>
-              <span className="min-w-0">
-                <span className={an ? 'font-semibold' : 'font-medium'}>{s.name}</span>
-                {s.id === e.empfohlen && <span className="text-muted-foreground"> · empfohlen</span>}
-                <span className="block text-xs text-muted-foreground">{s.mixText} Zimmer</span>
-                {s.gegen && <span className="block text-xs text-muted-foreground tabular-nums">{s.gegen}</span>}
-              </span>
-              <span className="text-right font-medium tabular-nums md:hidden">{de(s.hnf)} m²</span>
-              <span className="col-span-2 text-xs text-muted-foreground tabular-nums md:hidden">
-                {s.wohnungen} Wohnungen · Ausnützung {ziffer(s)}{s.sonne != null ? ` · Sonne ${de(s.sonne * 100)} %` : ''} · {s.rot.length ? <span className="text-destructive">{s.rot.length} verletzt</span> : 'alle Regeln'}
-              </span>
-              <span className="hidden text-right tabular-nums md:block">{s.wohnungen}</span>
-              <span className="hidden text-right font-medium tabular-nums md:block">{de(s.hnf)} m²</span>
-              <span className="hidden text-right tabular-nums md:block">{ziffer(s)}</span>
-              <span className="hidden text-right tabular-nums md:block">{s.sonne != null ? `${de(s.sonne * 100)} %` : '–'}</span>
-              <span className={`hidden text-right md:block ${s.rot.length ? 'text-destructive' : 'text-muted-foreground'}`}>{s.rot.length ? `${s.rot.length} verletzt` : 'eingehalten'}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="space-y-1.5">
+      <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4" role="list" data-teil="varianten-karten">
+        {e.szenarien.map(s => {
+          const an = s.id === wahl;
+          return (
+            <li key={s.id} className="min-w-0">
+              <button type="button" aria-pressed={an} onClick={() => setWahl(s.id)} data-szenario={s.id}
+                className={`flex h-full min-h-11 w-full flex-col gap-2 rounded-[3px] border p-3 text-left ${an ? 'border-foreground bg-foreground/[0.06]' : 'bg-card hover:bg-foreground/[0.03]'}`}>
+                <span className="min-w-0">
+                  <span className={an ? 'font-semibold' : 'font-medium'}>{s.name}</span>
+                  {s.id === e.empfohlen && <span className="text-muted-foreground"> · empfohlen</span>}
+                  <span className="block text-xs text-muted-foreground">{s.mixText} Zimmer</span>
+                </span>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-sm tabular-nums">
+                  <dt className="text-muted-foreground">Geschosse</dt><dd className="text-right">{geschosse}</dd>
+                  <dt className="text-muted-foreground">Wohnungen</dt><dd className="text-right">{s.wohnungen}</dd>
+                  <dt className="text-muted-foreground">HNF</dt><dd className="text-right font-medium">{de(s.hnf)} m²</dd>
+                  <dt className="text-muted-foreground">Marge¹</dt><dd className="text-right" data-teil="marge">{calc?.marge != null ? mio(calc.marge) : <span className="text-muted-foreground">aus CALC laden</span>}</dd>
+                  <dt className="text-muted-foreground">Land höchstens¹</dt><dd className="text-right" data-teil="land">{calc?.landHoechst != null ? mio(calc.landHoechst) : <span className="text-muted-foreground">aus CALC laden</span>}</dd>
+                </dl>
+                {s.rot.length > 0 && <span className="text-xs text-destructive">{s.rot.length} Regeln verletzt</span>}
+                {s.gegen && <span className="text-xs text-muted-foreground">{s.gegen}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="text-xs text-muted-foreground">Geschosse, Wohnungen und HNF berechnet aus dem gezeichneten Projekt. ¹ {calc ? calc.herkunft : 'Nur aus einer gespeicherten Kalkulation in CALC übernommen, nie hier gerechnet: die Studie aus der Kalkulation in CALC öffnen.'}</p>
+    </div>
   );
 }
 
@@ -221,7 +226,7 @@ export function WandDetail({ w, u }: { w: Wandaufbau; u: number }) {
   );
 }
 
-export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: SzenarienErgebnis; variante: Variante; name: string; gelaende: Gelaende | null }) {
+export function Varianten({ ergebnis, variante, name, gelaende, calc = null }: { ergebnis: SzenarienErgebnis; variante: Variante; name: string; gelaende: Gelaende | null; calc?: CalcWerte | null }) {
   const [wahl, setWahl] = useState<SzenarioId>(ergebnis.empfohlen);
   const s = ergebnis.szenarien.find(x => x.id === wahl) ?? ergebnis.szenarien[0];
   const [hausNr, setHausNr] = useState(0);
@@ -235,7 +240,8 @@ export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: Sz
     <>
       <Abschnitt titel="Projektvarianten" unter={`${n === 1 ? 'Eine Variante' : `${n} Varianten`} zur Volumenstudie «${variante.titel}» · ersetzt kein Baugesuch`}>
         <p className="text-[15px]">{ergebnis.grund}</p>
-        <Vergleich e={ergebnis} wahl={s.id} setWahl={w => { setWahl(w); setHausNr(0); setWandArt(null); }} />
+        <VariantenKarten e={ergebnis} wahl={s.id} setWahl={w => { setWahl(w); setHausNr(0); setWandArt(null); }} calc={calc}
+          geschosse={`${variante.vollgeschosse}${variante.koerper.some(k => k.geschosse.some(g => g.art === 'attika')) ? ' + Attika' : ''}`} />
         {ergebnis.nichtErreicht.length > 0 && <p className="text-sm text-muted-foreground">Hier nicht erreichbar: {ergebnis.nichtErreicht.map(x => `«${x.name}» (${x.grund})`).join('; ')}.</p>}
         <p className="text-sm"><span className="font-medium">{s.name}:</span> {s.ziel}.</p>
 
