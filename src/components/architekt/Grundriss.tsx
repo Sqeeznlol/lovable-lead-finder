@@ -28,7 +28,7 @@ const SAUM = { paintOrder: 'stroke' as const, stroke: 'hsl(var(--card))', stroke
 const de = (n: number, s = 1) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei' };
+const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei', 'Keller und Technik (Haus)': 'Keller', 'Gang (Haus)': 'Gang' };
 
 export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
   haus: Haus; geschoss: GrundrissDaten; titel: string;
@@ -345,7 +345,7 @@ function Ausstattung({ r, P, tueren }: { r: Raum; P: (p: Punkt) => Punkt; tueren
   if (r.art === 'wohnen' && r.kuecheZone) {
     // Küchenzeile 0.62 m tief an der Rückwand der Küche.
     const z = r.kuecheZone;
-    return rect(z.x0 + 0.05, z.y0 + 0.05, z.x1 - 0.05, z.y0 + 0.67, 'k');
+    return r.kuecheAn === 'y1' ? rect(z.x0 + 0.05, z.y1 - 0.67, z.x1 - 0.05, z.y1 - 0.05, 'k') : rect(z.x0 + 0.05, z.y0 + 0.05, z.x1 - 0.05, z.y0 + 0.67, 'k');
   }
   if (r.art === 'bad' || r.art === 'dusche') {
     const t = r.teile[0];

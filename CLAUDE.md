@@ -704,6 +704,11 @@ seit dem 15. November der Typ der Machbarkeit.
     Loggia am Wohnen zur Sonne und Ruhe, Gärten vor der sonnigsten Fassade,
     am Hang Sockel mit Wohnräumen nur talseitig (Prüffall Tägernhügel 7,
     Maur). `grundrissAmOrt` in `projekt/ort.ts`, `ort-grundriss.test.ts`.
+  * Sockel am Hang (19. Dezember, zweite Jury: «der Sockel liegt talseitig
+    nicht frei»): nur, wo das Gelände an der Talfassade nicht über dem Boden
+    des Untergeschosses liegt; sonst Keller und Technik des Hauses, keine
+    Wohnung (Maur, 24 %: 1.6 m darüber). Im Geschoss mit Gärten ersetzt der
+    Sitzplatz die Loggia; Gang und Keller im Sockel gehören dem Haus.
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.

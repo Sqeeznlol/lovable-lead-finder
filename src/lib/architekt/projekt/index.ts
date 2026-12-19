@@ -93,7 +93,10 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const ta = attika ? Math.hypot(g.umriss[2][0] - g.umriss[1][0], g.umriss[2][1] - g.umriss[1][1]) : T;
         const r = (T - ta) / 2;
         const band: Rechteck = { x0: w, y0: w + r, x1: L - w, y1: T - w - r };
-        const lage: Lage = { ya: band.y0, yb: band.y1, vorplatz: lageRegel.vorplatz, kernVorn: yKern, muster: musterFuer(band.y1 - band.y0, attika), aussenWert };
+        // Das Geschoss mit den Gärten (aussen.ts): der Sockel am Hang, sonst das Erdgeschoss. Dort ersetzt der Sitzplatz
+        // die Loggia (Jury 19. Dezember).
+        const gartenGeschoss = k.sockel && k.grundriss === 'hang' && k.geschosse.some(x => x.art === 'unter') ? g.art === 'unter' : g.name === 'Erdgeschoss';
+        const lage: Lage = { ya: band.y0, yb: band.y1, vorplatz: lageRegel.vorplatz, kernVorn: yKern, muster: musterFuer(band.y1 - band.y0, attika), aussenWert, ohneLoggia: gartenGeschoss };
         const kurz = kurzName(g);
         const kerne: Kern[] = bel.teile.filter(t => t.art === 'kern').map(t => kern(t.x0, w, yKern, gh, trage, mitLift));
         const raeume: Raum[] = kerne.flatMap(c => kernRaeume(c));
@@ -104,6 +107,14 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         let n = 0;
         for (const t of bel.teile) {
           if (t.art !== 'wohnung') continue;
+          // Am Hang ohne freien Sockel steckt das Untergeschoss auch talseitig im Erdreich: keine Wohnung, sondern
+          // Keller und Technik des Hauses (§ 302 Abs. 2 PBG; Jury 19. Dezember: «Ist der Unterschied zu klein, gibt es
+          // keine Sockelwohnung, sondern Keller und Garage»).
+          if (g.art === 'unter' && k.hang && !k.sockel) {
+            frei.push(raum('reduit', 'Keller und Technik (Haus)', [{ x0: t.x0, y0: band.y0, x1: t.x0 + t.breite, y1: band.y1 }], 'NNF'));
+            raeume.push(frei[frei.length - 1]);
+            continue;
+          }
           const ecke = t.s === 1 ? Math.abs(t.x0 + t.breite - band.x1) < 0.01 : Math.abs(t.x0 - band.x0) < 0.01;
           const st = { xE: t.s === 1 ? t.x0 : t.x0 + t.breite, s: t.s, B: t.breite, vorKern: t.vorKern, ecke };
           let angenommen: Wohnung | null = null, grund = '';
@@ -119,13 +130,13 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             : attika ? [lage]
               : [...(ueberEck && ecke ? [{ ...lage, muster: 'eck' as const }] : []), ...(laermHinten ? [{ ...lage, muster: 'laerm' as const }] : []), lage];
           const ortMuster = lagen.length > 1 && !attika && !imSockel;
-          const kand: ({ wg: Wohnung; bef: Befund[]; tueren: Tuer[]; hinweise: string[] } | null)[] = [];
+          const kand: ({ wg: Wohnung; bef: Befund[]; tueren: Tuer[]; hinweise: string[]; haus: Raum[] } | null)[] = [];
           for (const lg of lagen) {
             let gefunden: (typeof kand)[number] = null;
             for (let zm = 4; zm >= 0 && !gefunden; zm--) {
               const p = planeWohnung(st, lg, zm);
               if ('grund' in p) { grund ||= p.grund; continue; }
-              if (imSockel) sockelTeilen(p, band, st);
+              const hausRaeume = imSockel ? sockelTeilen(p, band, st) : [];
               const loggien = p.raeume.filter(x => x.art === 'loggia').flatMap(x => x.teile);
               for (const x of p.raeume) fensterSetzen(x, band, loggien, sd => nordwaerts(winkel(sd)));
               for (const x of p.raeume) if (x.art === 'loggia') x.offen = loggiaOffen(x.teile[0], band);
@@ -147,7 +158,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
               const bef = befundeWohnung(wg, winkel, kernzone);
               const hart = bef.find(b => b.hart && !b.ok);
               if (hart) { grund ||= `${hart.regel}: ${hart.ist}`; continue; }
-              gefunden = { wg, bef, tueren: p.tueren, hinweise: p.hinweise };
+              gefunden = { wg, bef, tueren: p.tueren, hinweise: p.hinweise, haus: hausRaeume };
             }
             kand.push(gefunden);
             if (gefunden && !ortMuster) break;
@@ -165,11 +176,12 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           }
           if (wahl && (wahl.wg.muster === 'eck' || wahl.wg.muster === 'laerm')) {
             const andere = kand.filter((c): c is NonNullable<typeof c> => !!c && c !== wahl).sort((a, b) => b.wg.zimmer - a.wg.zimmer)[0];
-            if (andere && andere.wg.zimmer > wahl.wg.zimmer) wahl.hinweise.push(`${wahl.wg.muster === 'eck' ? 'über Eck' : 'mit Nebenraumschicht an der Strasse'} mit ${de(wahl.wg.zimmer, 1)} statt ${de(andere.wg.zimmer, 1)} Zimmern: das gewohnte Muster legte ${lautZimmer(andere)} Zimmer an die Strasse`);
+            if (andere && andere.wg.zimmer > wahl.wg.zimmer) wahl.hinweise.push(`${wahl.wg.muster === 'eck' ? 'über Eck' : 'mit Nebenraumschicht an der Strasse'} mit ${de(wahl.wg.zimmer, 1)} statt ${de(andere.wg.zimmer, 1)} Zimmern: das gewohnte Muster legte ${lautZimmer(andere)} Zimmer an die Strasse (Annahme: bis 15 % weniger Hauptnutzfläche für ruhige Zimmer; wirtschaftlich zu begründen, Tim und Julian entscheiden)`);
           }
           if (wahl) {
             angenommen = wahl.wg;
             befundeH.push(...wahl.bef);
+            raeume.push(...wahl.haus); frei.push(...wahl.haus);
             tueren.push(...wahl.tueren);
             for (const h of wahl.hinweise) hinweise.push(`${wahl.wg.nr}: ${h}.`);
           }
@@ -255,34 +267,34 @@ export const SOCKEL_TIEFE = 8.0;
 
 /**
  * Im Sockel am Hang liegt nur die Talseite (vorn) frei. Was von Wohnen/Essen tiefer als `SOCKEL_TIEFE` im Hang liegt,
- * wird Entrée (1.30 m breit, vom Treppenhaus zum Wohnen) und Keller (§ 302 Abs. 2 PBG: Wohnräume mit Fenstern über
- * dem Erdreich; Annahme zur Tiefe).
+ * gehört dem Haus, nicht der Wohnung: ein Gang 1.30 m breit vom Treppenhaus zur Wohnungstür und daneben Keller und
+ * Technik, vom Gang aus (§ 302 Abs. 2 PBG: Wohnräume mit Fenstern über dem Erdreich; Annahme zur Tiefe). Jury
+ * 19. Dezember: «Keller von 57.9 m² und ein Gang von 18.9 m² in der Wohnung … so zeichnet niemand eine Gartenwohnung».
+ * Gibt die Räume des Hauses zurück; die Wohnung endet an der Tür zum Gang.
  */
-function sockelTeilen(p: { raeume: Raum[]; tueren: Tuer[] }, band: Rechteck, st: { xE: number; s: 1 | -1 }): void {
+function sockelTeilen(p: { raeume: Raum[]; tueren: Tuer[] }, band: Rechteck, st: { xE: number; s: 1 | -1 }): Raum[] {
   const wek = p.raeume.find(r => r.art === 'wohnen');
-  if (!wek) return;
+  if (!wek) return [];
   const WL = MASSE.wandLeicht, yCut = band.y1 - SOCKEL_TIEFE;
-  if (yCut <= band.y0 + 1.0) return;
+  if (yCut <= band.y0 + 1.0) return [];
   const bleibt: Rechteck[] = [], tief: Rechteck[] = [];
   const amEingang = (t: Rechteck) => (st.s === 1 ? Math.abs(t.x0 - st.xE) < 0.01 : Math.abs(t.x1 - st.xE) < 0.01);
   for (const t of wek.teile) {
     if (t.y0 >= yCut - 1e-6) bleibt.push(t);
     else if (t.y1 <= yCut + 1e-6) tief.push(t);
-    else { tief.push({ ...t, y1: yCut }); bleibt.push({ ...t, y0: yCut }); }
+    else { tief.push({ ...t, y1: yCut - WL }); bleibt.push({ ...t, y0: yCut }); }
   }
-  if (!tief.length || !bleibt.length) return;
-  const entree: Rechteck[] = [], keller: Rechteck[] = [];
+  if (!tief.length || !bleibt.length) return [];
+  const gang: Rechteck[] = [], keller: Rechteck[] = [];
   for (const t of tief) {
     if (amEingang(t) && t.x1 - t.x0 >= 1.3 + WL + 1.0) {
       const e = st.s === 1 ? { ...t, x1: t.x0 + 1.3 } : { ...t, x0: t.x1 - 1.3 };
-      const k = st.s === 1 ? { ...t, x0: t.x0 + 1.3 + WL, y1: t.y1 - (t.y1 >= yCut - 1e-6 ? WL : 0) } : { ...t, x1: t.x1 - 1.3 - WL, y1: t.y1 - (t.y1 >= yCut - 1e-6 ? WL : 0) };
-      entree.push(e); keller.push(k);
+      const k = st.s === 1 ? { ...t, x0: t.x0 + 1.3 + WL } : { ...t, x1: t.x1 - 1.3 - WL };
+      gang.push(e); keller.push(k);
       const xw = st.s === 1 ? e.x1 : e.x0;
       p.tueren.push({ achse: 'y', bei: Math.round(((k.y0 + k.y1) / 2) * 1000) / 1000, wand: [Math.min(xw, xw + st.s * WL), Math.max(xw, xw + st.s * WL)], breite: 0.8, auf: st.s });
-    } else if (amEingang(t) || (st.s === 1 ? t.x1 <= st.xE + 0.01 : t.x0 >= st.xE - 0.01)) {
-      // Am Eingang und vor dem Treppenhaus: Entrée mit Garderobe, durch die Öffnung in der Wand zusammenhängend.
-      entree.push(t);
-    } else keller.push({ ...t, y1: t.y1 - (t.y1 >= yCut - 1e-6 ? WL : 0) });
+    } else if (amEingang(t) || (st.s === 1 ? t.x1 <= st.xE + 0.01 : t.x0 >= st.xE - 0.01)) gang.push(t);
+    else keller.push(t);
   }
   wek.teile = bleibt;
   wek.m2 = bleibt.reduce((s, t) => s + rechteckM2(t), 0);
@@ -293,9 +305,14 @@ function sockelTeilen(p: { raeume: Raum[]; tueren: Tuer[] }, band: Rechteck, st:
     wek.kuecheZone = { x0: t.x0, y0: t.y0, x1: t.x0 + bw, y1: t.y0 + Math.min(2.4, t.y1 - t.y0) };
     wek.kueche = rechteckM2(wek.kuecheZone);
   }
-  if (entree.length) p.raeume.push(raum('korridor', 'Entrée', entree, 'VF'));
+  // Die Wohnungstür am Ende des Gangs, in der Wand zum Wohnen.
+  const g0 = gang.find(t => Math.abs(t.y1 - (yCut - WL)) < 0.01);
+  if (g0) p.tueren.push({ achse: 'x', bei: Math.round(((g0.x0 + g0.x1) / 2) * 1000) / 1000, wand: [yCut - WL, yCut], breite: 0.9, auf: 1 });
+  const haus: Raum[] = [];
+  if (gang.length) haus.push(raum('korridor', 'Gang (Haus)', gang, 'VF'));
   const k = keller.filter(t => rechteckM2(t) > 0.5);
-  if (k.length) p.raeume.push(raum('reduit', 'Keller', k, 'NNF'));
+  if (k.length) haus.push(raum('reduit', 'Keller und Technik (Haus)', k, 'NNF'));
+  return haus;
 }
 
 /** Flächen nach SIA 416 über alle Geschosse: KF ist, was zwischen den Räumen und in der Aussenwand liegt. */
@@ -359,8 +376,12 @@ function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage
     const sockel = haeuser.filter(h => h.koerper.sockel && h.koerper.grundriss === 'hang');
     const ug = sockel.flatMap(h => h.grundrisse.filter(g => g.geschoss.art === 'unter').flatMap(g => g.wohnungen));
     const ohne = ug.filter(w => w.raeume.some(r => (r.art === 'zimmer' || r.art === 'wohnen') && !r.fenster.length));
+    // Gemessen am Fusspunkt der Talfassade: das Gelände dort gegen den Boden des Sockels (Jury 19. Dezember).
+    const tal = sockel.map(h => h.koerper.hang?.talGelaende ?? null);
+    const imErdreich = tal.some(t => t == null || t > 1e-9);
+    const hoechst = Math.max(...tal.map(t => t ?? Infinity));
     b.push(sockel.length === haeuser.length && ug.length
-      ? { regel: 'Fenster im Sockel über dem Erdreich', hart: true, ok: !ohne.length, ist: `${ug.length} Gartenwohnungen talseitig; bergseitig ohne Fenster gerechnet${ohne.length ? `; ohne Fenster: ${ohne.map(w => w.nr).join(', ')}` : ''}`, soll: 'Wohnräume mit Fenstern über dem Erdreich', quelle: Q.fenster }
+      ? { regel: 'Fenster im Sockel über dem Erdreich', hart: true, ok: !ohne.length && !imErdreich, ist: `${ug.length} Gartenwohnungen talseitig; an der Talfassade liegt das Gelände ${Number.isFinite(hoechst) ? `${de(Math.abs(hoechst), 2)} m ${hoechst > 0 ? 'über' : 'unter'} dem Boden` : 'ungemessen'}; bergseitig ohne Fenster gerechnet${ohne.length ? `; ohne Fenster: ${ohne.map(w => w.nr).join(', ')}` : ''}`, soll: 'Wohnräume mit Fenstern über dem Erdreich; Gelände an der Talfassade nicht über dem Boden', quelle: Q.fenster }
       : { regel: 'Fenster im Untergeschoss über dem Erdreich', hart: false, ok: false, ist: 'nicht geprüft', soll: 'Wohnräume mit Fenstern über dem Erdreich', quelle: Q.fenster });
   }
   // Haustür und Vorplatz stehen seit dem Ort (aussen.ts); Velo- und Kinderwagenraum und Briefkästen sind nicht gezeichnet.

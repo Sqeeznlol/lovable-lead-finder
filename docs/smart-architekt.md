@@ -682,3 +682,25 @@ Prüffalls nur 39 % (Osthang, roter Befund). Terrain vor dem Sockel ist nicht
 modelliert (Abgrabung für die Gärten). Eckwohnungen in Häusern mit mehreren
 Treppenhäusern nur an den Stirnseiten; mittlere bleiben bei der
 Nebenraumschicht.
+
+Zweite Jury vom 19. Dezember («Sockel liegt talseitig nicht frei»):
+
+  * Sockel nur, wo das Gelände an der Talfassade (Ecken und Mitte der Kante
+    in Fallrichtung) nicht über dem Boden des Untergeschosses liegt
+    (`talGelaende` in `volumen.ts`, `hang.talGelaende` am Körper). Der echte
+    Hang in Maur (24 %, 2.10 m über die Haustiefe): Gelände dort 1.6 m über
+    dem Boden, also kein Sockel; das Untergeschoss hat Keller und Technik des
+    Hauses, keine Wohnung. Eine Abgrabung plant die Studie nicht. Geprüft wird
+    der Sockel an demselben Grundstück mit nachgestelltem Gelände (× 2.5,
+    `steiler()` in `faelle.ts`, gekennzeichnet).
+  * Im Sockel gehören Gang und Keller dem Haus (vom Treppenhaus aus), die
+    Wohnung endet an ihrer Tür; Nebenfläche und Verkehr unter einem Drittel
+    der Hauptnutzfläche.
+  * Im Geschoss mit den Gärten keine Loggia: der Sitzplatz ersetzt sie, die
+    Fläche gehört dem Wohnen. Der Sitzplatz liegt vor dem Wohnen (Test).
+  * Über Eck steht die Küchenzeile an der Wand zum Bad, nicht vor den Fenstern.
+  * Lift: keine allgemeine Ausnahme für Einspänner mehr im Test.
+  * Offen: die Zimmer über Eck (Lindengarten) sind noch ungleich verteilt,
+    das Zimmer vor dem Treppenhaus liegt hinter einem langen Gang (Schall
+    nach SIA 181 nicht geprüft); 3.5 statt 4.5 Zimmer ist eine Annahme
+    (15 % Fläche), die Tim und Julian entscheiden.

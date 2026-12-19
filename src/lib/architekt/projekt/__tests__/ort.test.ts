@@ -159,26 +159,40 @@ describe('Ort an den Prüffällen', () => {
     expect(p.befunde.find(b => b.regel === 'Velo- und Kinderwagenraum beim Eingang')).toMatchObject({ ok: false });
   });
 
-  it('am Hang: fällt das Gelände unter dem Haus um eine Geschosshöhe, wird das Untergeschoss zum Sockel mit Gartenwohnungen', () => {
+  it('am Hang: ein Sockel mit Gartenwohnungen nur, wo das Gelände an der Talfassade nicht über seinem Boden liegt', () => {
     const f = fall('neubrunnen');
-    // Dasselbe Grundstück, das Gelände fällt mit 25 % nach Osten (nachgestellt).
+    // Dasselbe Grundstück, das Gelände fällt nach Osten (nachgestellt): mit 25 % und mit 50 %.
     const [e0] = f.lage.gelaende[0].punkt;
-    const steil = { ...f.lage, gelaende: f.lage.gelaende.map(h => ({ ...h, hoehe: 450 - 0.25 * (h.punkt[0] - e0) })) };
-    const max = variante(steil, f.recht, 'maximal');
+    const steil = (n: number) => ({ ...f.lage, gelaende: f.lage.gelaende.map(h => ({ ...h, hoehe: 450 - n * (h.punkt[0] - e0) })) });
+    const eben = variante(f.lage, f.recht, 'maximal');
+    if ('grund' in eben) throw new Error(eben.grund);
+    // 25 %: das Haus schaut ins Tal, aber an der Talfassade liegt das Gelände über dem Boden des Untergeschosses
+    // (Jury 19. Dezember): kein Sockel, das Untergeschoss hat Keller und Technik, keine Wohnungen.
+    const mittel = variante(steil(0.25), f.recht, 'maximal');
+    if ('grund' in mittel) throw new Error(mittel.grund);
+    const km = mittel.koerper[0];
+    expect(km.hang!.unterschied).toBeGreaterThanOrEqual(3);
+    expect(km.hang!.talGelaende!).toBeGreaterThan(0);
+    expect(km.sockel).toBeNull();
+    expect(km.geschosse[0]).toMatchObject({ art: 'unter', name: 'Untergeschoss mit Keller und Technik' });
+    expect(mittel.pruefen.join(' ')).toContain('kein Sockel mit Gartenwohnungen');
+    const pm = bauprojekt(mittel, f.recht) as Bauprojekt;
+    expect(pm.haeuser[0].grundrisse.find(g => g.geschoss.art === 'unter')!.wohnungen).toEqual([]);
+    expect(pm.befunde.find(b => b.regel === 'Zufahrt der Tiefgarage am Hang')?.ist).toContain('nach Osten');
+    // 50 %: der Boden des Sockels liegt talseitig über dem Gelände.
+    const max = variante(steil(0.5), f.recht, 'maximal');
     if ('grund' in max) throw new Error(max.grund);
     const k = max.koerper[0];
-    expect(k.sockel!.unterschied).toBeGreaterThanOrEqual(3);
+    expect(k.hang!.talGelaende!).toBeLessThanOrEqual(0);
     expect(himmelsrichtung(k.sockel!.fall)).toBe('Osten');
     expect(k.geschosse[0]).toMatchObject({ art: 'unter', name: 'Sockelgeschoss mit Gartenwohnungen' });
     expect(max.pruefen.join(' ')).toContain('talseitig liegt ein Geschoss frei');
     // Die Ausnützung ändert der Hang nicht: der Sockel zählt wie das Untergeschoss (§ 255 PBG).
-    const eben = variante(f.lage, f.recht, 'maximal');
-    if ('grund' in eben) throw new Error(eben.grund);
     expect(max.ziffer.erreicht).toBeCloseTo(eben.ziffer.erreicht, 6);
-    const p = bauprojekt(max, f.recht) as Bauprojekt;
-    expect(p.befunde.find(b => b.regel === 'Zufahrt der Tiefgarage am Hang')?.ist).toContain('nach Osten');
-    // Auf ebenem Boden kein Sockel.
+    expect(mittel.ziffer.erreicht).toBeCloseTo(eben.ziffer.erreicht, 6);
+    // Auf ebenem Boden kein Sockel und kein Hang.
     expect(eben.koerper[0].sockel).toBeNull();
+    expect(eben.koerper[0].hang).toBeNull();
   });
 
   it('Setzung: jede Variante nennt ihre Wohnseite mit den Sonnenstunden am 20. März; ohne Register fehlt nur der Schatten', () => {

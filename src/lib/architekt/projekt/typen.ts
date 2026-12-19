@@ -55,6 +55,8 @@ export interface Raum {
   kueche?: number;
   /** Nur Wohnen/Essen/Küche: wo die Küche liegt (Zeile an ihrer Rückwand). */
   kuecheZone?: Rechteck;
+  /** An welcher Kante der Küchenzone die Zeile steht; ohne: an y0. */
+  kuecheAn?: 'y0' | 'y1';
   /** Nur Loggia: zu welchen Fassaden sie offen ist (über Eck zwei). */
   offen?: Seite[];
 }

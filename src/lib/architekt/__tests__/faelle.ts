@@ -15,3 +15,13 @@ export function fall(name: keyof typeof FAELLE) {
   const zone = regelnAusZh(f.zone);
   return { ...f, zone, recht: baurecht(zone, 'ZH') };
 }
+
+/**
+ * Ein Fall mit nachgestelltem, steilerem Gelände: die Abweichung jeder Höhe vom Mittel mal `faktor`. Nur für Tests
+ * und Bilder, gekennzeichnet; der echte Hang in Maur (24 %) ergibt keinen ganzen Sockel (Jury 19. Dezember).
+ */
+export function steiler(name: keyof typeof FAELLE, faktor: number) {
+  const f = fall(name);
+  const m = f.lage.gelaende.reduce((s, g) => s + g.hoehe, 0) / f.lage.gelaende.length;
+  return { ...f, adresse: `${f.adresse} (Gelände ×${faktor} nachgestellt)`, lage: { ...f.lage, gelaende: f.lage.gelaende.map(g => ({ ...g, hoehe: m + (g.hoehe - m) * faktor })) } };
+}

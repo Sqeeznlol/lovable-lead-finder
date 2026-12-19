@@ -280,6 +280,12 @@ export interface Baukoerper {
   vorn?: number;
   /** Wo das Gelände unter dem Haus um mindestens eine Geschosshöhe fällt: talseitig liegt ein Geschoss frei (Sockel). */
   sockel?: { fall: number; unterschied: number } | null;
+  /**
+   * Wo das Gelände unter dem Haus um mindestens eine Geschosshöhe fällt (Wohnseite ins Tal), auch ohne Sockel.
+   * `talGelaende`: Gelände an der Talfassade über dem Boden des Untergeschosses, Meter (≤ 0: der Boden liegt dort
+   * über dem Erdreich, Jury 19. Dezember: «am Fusspunkt jeder Fassade die Höhe des Bodens mit dem Gelände vergleichen»).
+   */
+  hang?: { fall: number; unterschied: number; talGelaende: number | null } | null;
   /** Wie der Grundriss dem Ort folgt (projekt/ort.ts, `grundrissAmOrt`): durchgesteckt, über Eck, am Hang …. */
   grundriss?: 'durchgesteckt' | 'abgewandt' | 'ueberEck' | 'hang' | 'sonne';
 }

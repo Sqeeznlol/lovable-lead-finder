@@ -208,8 +208,8 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
   befunde.push(soll != null
     ? { regel: 'Spiel- und Erholungsflächen', hart: true, ok: frei >= soll - 1e-6, ist: `${de(frei)} m² frei (ohne Häuser, Gärten, Vorplätze und Wege)`, soll: `≥ ${de(soll)} m² (20 % von ${de(hnf)} m² Wohnfläche)`, quelle: AUSSEN_QUELLE.kloten }
     : { regel: 'Spiel- und Erholungsflächen', hart: false, ok: frei > 0, ist: `${de(frei)} m² frei (ohne Häuser, Gärten, Vorplätze und Wege)`, soll: kloten ? 'in angemessenem Umfang (Art. 24 BZO erst ab acht Wohnungen)' : 'in angemessenem Umfang; die Bauordnung der Gemeinde ist dafür nicht eingelesen', quelle: AUSSEN_QUELLE.spiel });
-  if (ort?.zugang && v.koerper.some(k => k.sockel)) {
-    const s = v.koerper.find(k => k.sockel)!.sockel!;
+  if (ort?.zugang && v.koerper.some(k => k.hang)) {
+    const s = v.koerper.find(k => k.hang)!.hang!;
     befunde.push({ regel: 'Zufahrt der Tiefgarage am Hang', hart: false, ok: true, ist: `von der Strasse im ${himmelsrichtung(ort.zugang.richtung)}; das Gelände fällt unter dem Haus um ${de(s.unterschied, 1)} m nach ${himmelsrichtung(s.fall)}`, soll: 'Rampe auf der Seite, auf der das Gelände sie kurz macht', quelle: { art: 'Annahme', text: 'Annahme der Studie; Rampe höchstens 15 % (VSS 40 291 Ziff. 20.5)' } });
   }
   return { eingaenge, gaerten, frei: { m2: frei, soll }, befunde };

@@ -11,7 +11,8 @@ import { volumenstudie } from '@/lib/architekt/studie';
 import { bauprojekt, achsen } from '@/lib/architekt/projekt';
 import { grundrissAmOrt, himmelsrichtung, nachNorden, sonnenAnteil, sonnentag, winkelZwischen, zurStrasse } from '@/lib/architekt/projekt/ort';
 import type { Bauprojekt, Raum, Seite } from '@/lib/architekt/projekt/typen';
-import { fall, FAELLE } from '../../__tests__/faelle';
+import { MASSE } from '@/lib/architekt/projekt/katalog';
+import { fall, FAELLE, steiler } from '../../__tests__/faelle';
 import { testVariante } from './hilfe';
 
 const NORD = Math.PI / 2, SUED = -Math.PI / 2, OST = 0;
@@ -126,7 +127,7 @@ describe('3. Loggia am Wohnraum, zur besten Sonnen- und Ruheseite, 2.00 m tief',
   it('Lindengarten: die Loggia liegt über Eck an der sonnigen Stirnseite', () => {
     const { v, p } = studie('lindengarten');
     const { winkel } = achsen(p.haeuser[0].koerper);
-    const l = p.wohnungen[0].raeume.find(r => r.art === 'loggia')!;
+    const l = p.wohnungen.find(w => /1\. Obergeschoss/.test(w.geschoss))!.raeume.find(r => r.art === 'loggia')!;
     expect(l.offen!.some(sd => sd === 'anfang' || sd === 'ende')).toBe(true);
     expect(Math.max(...l.offen!.map(sd => sonnenAnteil(winkel(sd), v.ort!)))).toBeGreaterThan(0.6);
     expect(himmelsrichtung(winkel(l.offen!.find(sd => sd === 'anfang' || sd === 'ende')!))).toBe('Südosten');
@@ -167,7 +168,14 @@ describe('4. Gärten an den EG-Wohnungen auf der Sonnenseite', () => {
   });
 });
 
-describe('5. Hang: Sockel mit Gartenwohnungen talseitig (Tägernhügel 7, Forch)', () => {
+describe('5. Hang: Sockel nur, wo er talseitig frei liegt (Tägernhügel 7, Forch; Jury 19. Dezember)', () => {
+  // Der echte Hang (24 %) und dasselbe Grundstück mit nachgestelltem Gelände (Abweichung vom Mittel × 2.5, rund 60 %).
+  const steil = () => {
+    const f = steiler('maurHang', 2.5); const s = volumenstudie(f.lage, f.zone, 'ZH', f.zone.gemeinde);
+    const v = s.varianten[1]; if ('grund' in v) throw new Error(v.grund);
+    return { v, p: bauprojekt(v, s.recht) as Bauprojekt };
+  };
+
   it('der Fall ist ein echter Hang in Maur, W1/25, und nennt keine Eigentümer', () => {
     const roh = readFileSync(join(__dirname, '../../__tests__/faelle/maur-taegernhuegel-7.json'), 'utf8');
     expect(roh.toLowerCase()).not.toContain('eigent');
@@ -178,36 +186,103 @@ describe('5. Hang: Sockel mit Gartenwohnungen talseitig (Tägernhügel 7, Forch)
     expect(himmelsrichtung(v.ort!.gelaende!.fall!)).toBe('Osten');
   });
 
-  it('Wohnseite talseitig, Sockel mit Wohnungen: Zimmer und Wohnen haben Fenster nur talseitig, bergseitig keine', () => {
+  it('1. echter Hang (24 %): das Gelände an der Talfassade liegt über dem Boden des Untergeschosses, also kein Sockel, keine Wohnung im Untergeschoss', () => {
     const { v, p } = studie('maurHang', 1);
     const k = v.koerper[0];
-    expect(k.sockel!.unterschied).toBeGreaterThanOrEqual(3);
     expect(k.grundriss).toBe('hang');
-    expect(winkelZwischen(k.vorn!, k.sockel!.fall)).toBeLessThan(Math.PI / 4);
+    // Von Hand: Erdgeschoss auf 649.10 (Mittel aus Ecken und Mitte), Boden des Untergeschosses 646.10; an der
+    // Talfassade liegt das Gelände bei rund 647.7: 1.6 m über dem Boden.
+    expect(k.hang!.talGelaende!).toBeGreaterThan(1.0);
+    expect(k.sockel).toBeNull();
+    expect(k.geschosse[0]).toMatchObject({ art: 'unter', name: 'Untergeschoss mit Keller und Technik' });
+    const ug = p.haeuser[0].grundrisse.find(g => g.geschoss.art === 'unter')!;
+    expect(ug.wohnungen).toEqual([]);
+    expect(ug.frei.some(r => r.name === 'Keller und Technik (Haus)')).toBe(true);
+    expect(p.befunde.find(b => b.regel === 'Fenster im Sockel über dem Erdreich')).toBeUndefined();
+    expect(v.pruefen.join(' ')).toContain('kein Sockel mit Gartenwohnungen');
+    for (const g of p.aussen!.gaerten) { expect(g.sockel).toBe(false); expect(g.seite).not.toBe('hinten'); }
+  });
+
+  it('1. steiler Hang: der Befund vergleicht am Fusspunkt der Talfassade Boden und Gelände', () => {
+    const { v, p } = steil();
+    const k = v.koerper[0];
+    expect(k.hang!.talGelaende!).toBeLessThanOrEqual(0);
     expect(k.geschosse[0]).toMatchObject({ art: 'unter', name: 'Sockelgeschoss mit Gartenwohnungen' });
+    const b = p.befunde.find(x => x.regel === 'Fenster im Sockel über dem Erdreich')!;
+    expect(b).toMatchObject({ ok: true, hart: true });
+    expect(b.ist).toMatch(/Gelände [\d.]+ m unter dem Boden/);
     const ug = p.haeuser[0].grundrisse.find(g => g.geschoss.art === 'unter')!;
     expect(ug.wohnungen.length).toBeGreaterThan(0);
     for (const w of ug.wohnungen) for (const r of w.raeume.filter(x => x.art === 'zimmer' || x.art === 'wohnen')) {
       expect(r.fenster.length, `${w.nr} ${r.name}`).toBeGreaterThan(0);
       expect(r.fenster.every(f => f.seite !== 'hinten')).toBe(true);
-      // Zimmer an der Talseite, nicht im Berg.
       if (r.art === 'zimmer') expect(r.fassaden).toContain('vorn');
     }
-    expect(p.befunde.find(b => b.regel === 'Fenster im Sockel über dem Erdreich')).toMatchObject({ ok: true, hart: true });
   });
 
-  it('die Gärten gehören den Wohnungen im Sockel, talseitig; der Befund nennt die Sonne dort ehrlich', () => {
-    const { p } = studie('maurHang', 1);
-    const g = p.aussen!.gaerten;
-    expect(g.length).toBeGreaterThan(0);
-    for (const x of g) { expect(x.sockel).toBe(true); expect(x.seite).toBe('vorn'); expect(x.m2).toBeGreaterThan(20); }
-    const b = p.befunde.find(x => x.regel === 'Gartenwohnungen im Sockel talseitig')!;
-    expect(b.ist).toContain('nach Osten');
+  it('2. die Gartenwohnung hat keinen Keller und keinen langen Gang: Keller und Technik gehören dem Haus, vom Treppenhaus aus', () => {
+    const { p } = steil();
+    const ug = p.haeuser[0].grundrisse.find(g => g.geschoss.art === 'unter')!;
+    for (const w of ug.wohnungen) {
+      expect(w.raeume.some(r => /Keller|Entrée/.test(r.name)), w.nr).toBe(false);
+      // Nebenfläche und Verkehr zusammen höchstens ein Drittel der Hauptnutzfläche (vorher 77 zu 98 m²).
+      expect(w.nnf + w.vf, w.nr).toBeLessThan(w.hnf / 3);
+    }
+    expect(ug.frei.some(r => r.name === 'Keller und Technik (Haus)')).toBe(true);
+    expect(ug.frei.some(r => r.name === 'Gang (Haus)')).toBe(true);
+  });
+
+  it('3. der Sitzplatz liegt vor dem Wohnen an der Wohnseite der Wohnung, nicht neben den Zimmern', () => {
+    for (const { v, p } of [steil(), studie('lindengarten'), studie('neubrunnen')]) for (const g of p.aussen!.gaerten) {
+      const h = p.haeuser.find(x => x.name === g.haus)!;
+      const gr = h.grundrisse.find(x => x.garten?.some(y => y.nr === g.nr))!;
+      const w = gr.wohnungen.find(x => x.nr === g.nr)!;
+      const wek = w.raeume.find(r => r.art === 'wohnen')!;
+      // Die Seite des Sitzplatzes ist eine Fassade des Wohnens.
+      expect(wek.fassaden, `${v.titel} ${g.nr}`).toContain(g.seite);
+      // Und der Sitzplatz liegt der Länge nach vor dem Wohnen: seine Spanne liegt in der des Wohnens an dieser Fassade.
+      const s = gr.garten!.find(y => y.nr === g.nr)!.sitzplatz;
+      const quer = g.seite === 'vorn' || g.seite === 'hinten';
+      const an = wek.teile.filter(t => g.seite === 'vorn' ? Math.abs(t.y1 - gr.band.y1) < 0.01 : g.seite === 'hinten' ? Math.abs(t.y0 - gr.band.y0) < 0.01 : g.seite === 'ende' ? Math.abs(t.x1 - gr.band.x1) < 0.01 : Math.abs(t.x0 - gr.band.x0) < 0.01);
+      const lo = Math.min(...an.map(t => (quer ? t.x0 : t.y0))), hi = Math.max(...an.map(t => (quer ? t.x1 : t.y1)));
+      expect(quer ? s.x0 : s.y0, g.nr).toBeGreaterThanOrEqual(lo - 0.01);
+      expect(quer ? s.x1 : s.y1, g.nr).toBeLessThanOrEqual(hi + 0.01);
+    }
   });
 
   it('ohne Untergeschoss: das Haus schaut trotzdem ins Tal, und kein Garten liegt bergseitig', () => {
     const { v, p } = studie('maurHang', 0);
     expect(v.koerper[0].grundriss).toBe('hang');
     for (const g of p.aussen!.gaerten) expect(g.seite).not.toBe('hinten');
+  });
+});
+
+describe('Jury 19. Dezember, Lindengartenstrasse 6', () => {
+  it('4. im Geschoss mit den Gärten keine Loggia: der Sitzplatz ersetzt sie, ihre Fläche gehört dem Wohnen', () => {
+    for (const { n, i, p } of alle) for (const g of p.aussen!.gaerten) {
+      const w = p.wohnungen.find(x => x.nr === g.nr)!;
+      expect(w.raeume.some(r => r.art === 'loggia'), `${n} ${i} ${g.nr}`).toBe(false);
+    }
+    // Darüber bleibt die Loggia.
+    const { p } = studie('lindengarten');
+    expect(p.wohnungen.find(w => /1\. Obergeschoss/.test(w.geschoss))!.raeume.some(r => r.art === 'loggia')).toBe(true);
+  });
+
+  it('6. die Küchenzeile steht an der Innenwand zum Bad, nicht vor den Fenstern', () => {
+    const { p } = studie('lindengarten');
+    for (const w of p.wohnungen.filter(x => x.muster === 'eck')) {
+      const wek = w.raeume.find(r => r.art === 'wohnen')!;
+      const bad = w.raeume.find(r => r.art === 'bad')!.teile[0];
+      expect(wek.kuecheAn).toBe('y1');
+      // Die Zeile an y1 der Küchenzone, eine Wand vor dem Bad; an y0 liegt die Fassade mit den Fenstern.
+      expect(bad.y0 - wek.kuecheZone!.y1).toBeCloseTo(MASSE.wandLeicht, 6);
+      const fensterAnY0 = wek.fenster.some(f => f.seite === 'hinten');
+      expect(fensterAnY0).toBe(true);
+    }
+  });
+
+  it('7. «3.5 statt 4.5 Zimmer» steht als Frage an Tim und Julian, nicht als Entscheid', () => {
+    const { p } = studie('lindengarten');
+    expect(p.offen.join(' ')).toContain('Tim und Julian entscheiden');
   });
 });

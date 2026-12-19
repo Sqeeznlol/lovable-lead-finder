@@ -52,6 +52,11 @@ export interface Lage {
   muster: Muster;
   /** Wie gut ein Aussenraum zu diesen Fassaden ist (Sonne, Ruhe), vom Ort gegeben (index.ts); ohne: die erste Lage. */
   aussenWert?: (offen: Seite[]) => number;
+  /**
+   * Im Geschoss mit den Gärten ersetzt der Sitzplatz die Loggia (Jury 19. Dezember: «Im Erdgeschoss ersetzt der
+   * Sitzplatz die Loggia»): keine Loggia, ihre Fläche gehört dem Wohnen.
+   */
+  ohneLoggia?: boolean;
 }
 /**
  * `eck`: Sonne und Strasse auf derselben Längsseite (die Rückseite, ort.ts «ueberEck»). Wohnen/Essen liegt an der
@@ -261,14 +266,14 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     const wohnTief = yb - yW0;
     const loggiaB = Math.min(MASSE.loggiaBreite, B - 1.2 - 2 * WL);
     let loggia: Rechteck | null = null;
-    if (wohnTief - MASSE.loggiaTiefe - WL >= 3.0 && loggiaB >= 2.4) {
+    if (!lage.ohneLoggia && wohnTief - MASSE.loggiaTiefe - WL >= 3.0 && loggiaB >= 2.4) {
       // An der Wohnungstrennwand am Ende des Streifens: der Wohnraum bleibt ein Rechteck mit einer Ecke für die Loggia.
       const um = B - loggiaB;
       loggia = U(um, yb - MASSE.loggiaTiefe, B, yb);
       wohnTeile.push(U(0, yW0, um - WL, yb), U(um - WL, yW0, B, yb - MASSE.loggiaTiefe - WL));
     } else {
       wohnTeile.push(U(0, yW0, B, yb));
-      hinweise.push('ohne Loggia: das Wohnen wäre sonst weniger als 3.00 m tief');
+      if (!lage.ohneLoggia) hinweise.push('ohne Loggia: das Wohnen wäre sonst weniger als 3.00 m tief');
     }
     const wek = raum('wohnen', 'Wohnen/Essen/Küche', wohnTeile, 'HNF');
     wek.kueche = rechteckM2(kueche);
@@ -342,13 +347,13 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     const tief = yb - yF0;
     const loggiaB = Math.min(MASSE.loggiaBreite, B - 1.2 - 2 * WL);
     let loggia: Rechteck | null = null;
-    if (tief - MASSE.loggiaTiefe - WL >= 3.0 && loggiaB >= 2.4) {
+    if (!lage.ohneLoggia && tief - MASSE.loggiaTiefe - WL >= 3.0 && loggiaB >= 2.4) {
       const um = B - loggiaB;
       loggia = U(um, yb - MASSE.loggiaTiefe, B, yb);
       wohnTeile.push(U(0, yF0, um - WL, yb), U(um - WL, yF0, B, yb - MASSE.loggiaTiefe - WL));
     } else {
       wohnTeile.push(U(0, yF0, B, yb));
-      hinweise.push('ohne Loggia: das Wohnen wäre sonst weniger als 3.00 m tief');
+      if (!lage.ohneLoggia) hinweise.push('ohne Loggia: das Wohnen wäre sonst weniger als 3.00 m tief');
     }
     const wek = raum('wohnen', 'Wohnen/Essen/Küche', wohnTeile, 'HNF');
     // Die Küche ist eine Zeile an der Rückwand des Wohnens: 2.40 m tief (mit Bedienfläche), so breit wie das Bad.
@@ -407,12 +412,12 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     // Mit Lärm: die Loggia an der ruhigen Seite, an der Wand zum Treppenhaus, wo davor noch 3.00 m Wohnen bleiben.
     const lb = Math.min(MASSE.loggiaBreite, wekB - 1.2 - WL);
     // Nur, wo die Wand zum Treppenhaus zugleich die Grenze der Wohnung ist (Loggia an der Trennwand, Jury 18. Dezember).
-    if (laerm && !vkR && lb >= 2.4 && yb - ya - MASSE.loggiaTiefe - WL >= 3.0) {
+    if (laerm && !lage.ohneLoggia && !vkR && lb >= 2.4 && yb - ya - MASSE.loggiaTiefe - WL >= 3.0) {
       loggia = U(0, yb - MASSE.loggiaTiefe, lb, yb);
       wekTeile.push(U(lb + WL, ya, wekB, yb), U(0, ya, lb + WL, yb - MASSE.loggiaTiefe - WL));
     } else {
       wekTeile.push(U(0, ya, wekB, yb));
-      if (laerm) hinweise.push(vkR ? 'ohne Loggia: an der Trennwand liegt hier das Zimmer vor dem Treppenhaus' : 'ohne Loggia: das Wohnen ist zu schmal');
+      if (laerm && !lage.ohneLoggia) hinweise.push(vkR ? 'ohne Loggia: an der Trennwand liegt hier das Zimmer vor dem Treppenhaus' : 'ohne Loggia: das Wohnen ist zu schmal');
     }
     // Hinten: Bad, daneben ein Abstellraum; davor der Korridor, offen zum Wohnen.
     const u0 = wekB + WL;
@@ -602,15 +607,18 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     }
     const wert = lage.aussenWert ?? (() => 0);
     const best = kand.reduce<(typeof kand)[number] | null>((a, c) => (!a || wert(seitenVon(c.l)) > wert(seitenVon(a.l)) + 1e-9 ? c : a), null);
-    if (best) wekTeile.push(...best.teile);
-    else { wekTeile.push(wohnHinten, ...(wohnVorn ? [wohnVorn] : [])); hinweise.push('ohne Loggia: Wohnen/Essen an der Stirnseite ist zu klein dafür'); }
+    const mitL = best && !lage.ohneLoggia ? best : null;
+    if (mitL) wekTeile.push(...mitL.teile);
+    else { wekTeile.push(wohnHinten, ...(wohnVorn ? [wohnVorn] : [])); if (!lage.ohneLoggia) hinweise.push('ohne Loggia: Wohnen/Essen an der Stirnseite ist zu klein dafür'); }
     const wek = raum('wohnen', 'Wohnen/Essen/Küche', wekTeile, 'HNF');
-    // Die Küchenzeile an der Strasse vor dem Bad: Bad und Küche teilen die Steigzone.
+    // Die Küchenzeile an der Innenwand zum Bad (Steigzone), die Fensterwand an der Strasse bleibt frei (Jury
+    // 19. Dezember: «die Küche an die Innenwand beim Bad und das Fenster frei lassen»).
     const kz = U(0, ya, Math.min(B - MASSE.loggiaTiefe - WL, Math.max(3.3, 6 / (yK1 - ya))), yK1);
     wek.kuecheZone = kz;
+    wek.kuecheAn = 'y1';
     wek.kueche = rechteckM2(kz);
     raeume.push(wek);
-    if (best) raeume.push(raum('loggia', 'Loggia', [best.l], 'AF'));
+    if (mitL) raeume.push(raum('loggia', 'Loggia', [mitL.l], 'AF'));
     zimmer = k + vkZimmer;
     tueren.push(tuerX(-WT, 0, tuerBei, MASSE.tuer, 1));
     return fertig(tuerBei);

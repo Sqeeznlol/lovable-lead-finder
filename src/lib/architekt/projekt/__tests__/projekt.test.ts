@@ -192,10 +192,9 @@ describe('Flächen und Geometrie (Schritt 3 und 4)', () => {
         const lagen = h.grundrisse.map(g => JSON.stringify(g.kerne.map(c => c.rahmen)));
         expect(new Set(lagen).size).toBe(1);
         const anzahl = h.grundrisse.reduce((s, g) => s + g.wohnungen.length, 0);
-        // Lift ab fünf Wohnungen (§ 239b PBG). Darunter keiner, ausser das Haus hätte ohne Lift fünf und mehr
-        // (Tägernhügel 7 maximal: ohne Lift sechs Wohnungen als Zweispänner, mit Lift drei als Einspänner).
-        const ohneLiftWaeren = h.typText.startsWith('Einspänner') && h.grundrisse.every(g => g.kerne.every(c => c.lift));
-        for (const g of h.grundrisse) { expect(g.kerne.every(c => (anzahl >= 5 ? (c.lift?.m2 ?? 0) > 3 : c.lift === null || ohneLiftWaeren)), `${name} ${anzahl} Wohnungen`).toBe(true); for (const w of g.wohnungen) expect(w.fluchtweg).toBeLessThanOrEqual(35); }
+        // Lift ab fünf Wohnungen (§ 239b PBG), darunter keiner. Keine allgemeine Ausnahme (Jury 19. Dezember): wo ein
+        // Haus mit Lift unter fünf Wohnungen hat, steht es als eigener Fall unten, mit Begründung.
+        for (const g of h.grundrisse) { expect(g.kerne.every(c => (anzahl >= 5 ? (c.lift?.m2 ?? 0) > 3 : c.lift === null)), `${name} ${anzahl} Wohnungen`).toBe(true); for (const w of g.wohnungen) expect(w.fluchtweg).toBeLessThanOrEqual(35); }
       }
     }
   });
@@ -214,7 +213,9 @@ describe('Prüffälle, festgehalten', () => {
   const erwartet: [keyof typeof FAELLE, number, number][] = [
     // 19. Dezember nach der Jury: Treppenhaus ohne Lift unter fünf Wohnungen (Bülach 115 → 197, Dietlikerstrasse 50
     // 243 → 317), Ankleide statt Zimmer über 4.60 m und WC ab 4.5 Zimmern (Neubrunnenstrasse 1617 → 1579).
-    ['neubrunnen', 20, 1579], ['dietliker50', 4, 317], ['dietliker52', 5, 298], ['buelach', 3, 197], ['maur', 6, 479],
+    // 19. Dezember, zweite Jury: im Erdgeschoss ersetzt der Sitzplatz die Loggia, ihre Fläche gehört dem Wohnen
+    // (Neubrunnenstrasse 1579 → 1610, Dietlikerstrasse 52 298 → 305, Maur 479 → 494).
+    ['neubrunnen', 20, 1610], ['dietliker50', 4, 317], ['dietliker52', 5, 305], ['buelach', 3, 197], ['maur', 6, 494],
   ];
   for (const [name, n, hnf] of erwartet) it(`${name}: ${n} Wohnungen, rund ${hnf} m² HNF`, () => {
     const p = projekt(name);

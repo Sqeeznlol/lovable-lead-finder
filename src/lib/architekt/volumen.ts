@@ -65,6 +65,25 @@ const TIEFEN = [9, 10, 12, 14, 15, 18, 20, 22];
 
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: s });
 
+/**
+ * Gelände an der Talfassade über einer Höhe (dem Boden des Untergeschosses), Meter: gemittelt über Ecken und Mitte
+ * der Kante, die am weitesten in Fallrichtung liegt. Positiv: dort steckt der Boden im Erdreich.
+ */
+export function talGelaende(lage: Pick<Lage, 'gelaende'>, ring: Punkt[], fall: number, boden: number): number | null {
+  const d: Punkt = [Math.cos(fall), Math.sin(fall)];
+  let best = -Infinity, kante: [Punkt, Punkt] | null = null;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6) continue;
+    const t = ((a[0] + b[0]) / 2) * d[0] + ((a[1] + b[1]) / 2) * d[1];
+    if (t > best) { best = t; kante = [a, b]; }
+  }
+  if (!kante) return null;
+  const [a, b] = kante;
+  const z = [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as Punkt].map(p => gelaendeBei(lage, p)).filter((x): x is number => x != null);
+  return z.length ? z.reduce((s, x) => s + x, 0) / z.length - boden : null;
+}
+
 /** Gelände an einem Punkt, aus den geladenen Höhen gemittelt (näher zählt mehr). Null ohne Höhen. */
 export function gelaendeBei(lage: Pick<Lage, 'gelaende'>, p: Punkt): number | null {
   if (!lage.gelaende.length) return null;
@@ -331,12 +350,18 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       const ecken = [h.mitte, ...h.ring].map(p => gelaendeBei(lage, p)).filter((x): x is number => x != null);
       // Fällt das Gelände unter dem Haus um eine Geschosshöhe, liegt talseitig ein Geschoss frei: das Untergeschoss
       // wird zum Sockel mit Gartenwohnungen zur Talseite.
-      const hang = hangUnterHaus(ort.gelaende, h.ring);
-      const sockel = hang && hang.unterschied >= gh - 1e-9 ? hang : null;
-      if (sockel) for (const g of geschosse) if (g.art === 'unter') g.name = 'Sockelgeschoss mit Gartenwohnungen';
+      const kote = ecken.length ? ecken.reduce((s, x) => s + x, 0) / ecken.length : null;
+      // Fällt das Gelände unter dem Haus um eine Geschosshöhe, schaut die Wohnseite ins Tal. Ein Sockel mit
+      // Gartenwohnungen entsteht aber nur, wo das Gelände an der Talfassade nicht über dem Boden des Untergeschosses
+      // liegt: dort hat der Sitzplatz Boden und haben die Fenster Licht (§ 302 Abs. 2 PBG). Eine Abgrabung plant die
+      // Studie nicht (Jury 19. Dezember: 24 % über 16 m ergeben keinen ganzen Sockel).
+      const h0 = hangUnterHaus(ort.gelaende, h.ring);
+      const hang = h0 && h0.unterschied >= gh - 1e-9 ? { ...h0, talGelaende: kote == null ? null : talGelaende(lage, h.ring, h0.fall, kote - gh) } : null;
+      const sockel = hang && hang.talGelaende != null && hang.talGelaende <= 1e-9 ? { fall: hang.fall, unterschied: hang.unterschied } : null;
+      for (const g of geschosse) if (g.art === 'unter' && hang) g.name = sockel ? 'Sockelgeschoss mit Gartenwohnungen' : 'Untergeschoss mit Keller und Technik';
       // Die Wohnseite des Grundrisses folgt dem Ort (Zugang, Sonne, Lärm, Hang); gesetzt wird das Volumen wie bisher.
-      const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, sockel ? sockel.fall : null);
-      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe, kote: ecken.length ? ecken.reduce((s, x) => s + x, 0) / ecken.length : null, geschosse, vorn: gr.vorn, sockel, grundriss: gr.typ };
+      const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, hang ? hang.fall : null);
+      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe, kote, geschosse, vorn: gr.vorn, sockel, hang, grundriss: gr.typ };
     });
     const alle = koerper.flatMap(k => k.geschosse);
     const summe = (f: (g: Geschoss) => number, nur?: Geschoss['art']) => alle.filter(g => !nur || g.art === nur).reduce((s, g) => s + f(g), 0);
@@ -401,6 +426,11 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (recht.fassung === 'alt' && feld.grenze.some(g => g.baulinie)) pruefen.push('Vor der Harmonisierung begrenzt der Abstand der Verkehrsbaulinien die Gebäudehöhe an der Strasse (Baulinienabstand mal 10/9 in den ersten 15 m, §§ 278 und 279 PBG in der Fassung bis 28. Februar 2017), wo die Bauordnung es nicht ausschliesst: nicht eingerechnet.');
   const hang = lage.gelaende.length ? Math.max(...lage.gelaende.map(g => g.hoehe)) - Math.min(...lage.gelaende.map(g => g.hoehe)) : null;
   const sockel = koerper.filter(k => k.sockel);
+  const ohneSockel = koerper.filter(k => k.hang && !k.sockel && k.hang.talGelaende != null);
+  if (mitUnten && ohneSockel.length) {
+    const t = Math.min(...ohneSockel.map(k => k.hang!.talGelaende!));
+    pruefen.push(`Am Hang: das Gelände fällt unter ${ohneSockel.length === koerper.length ? (koerper.length === 1 ? 'dem Haus' : 'jedem Haus') : `${ohneSockel.length} der Häuser`} um ${de(Math.max(...ohneSockel.map(k => k.hang!.unterschied)), 1)} m, an der Talfassade liegt es aber noch ${de(t, 2)} m über dem Boden des Untergeschosses: kein Sockel mit Gartenwohnungen, das Untergeschoss steckt auch talseitig im Erdreich. Wohnungen dort bräuchten eine Abgrabung, die die Studie nicht plant.`);
+  }
   if (sockel.length) pruefen.push(`Am Hang: unter ${sockel.length === koerper.length ? (koerper.length === 1 ? 'dem Haus' : 'jedem Haus') : `${sockel.length} der Häuser`} fällt das Gelände um ${de(Math.max(...sockel.map(k => k.sockel!.unterschied)), 1)} m nach ${himmelsrichtung(sockel[0].sockel!.fall)}: talseitig liegt ein Geschoss frei, ${mitUnten ? 'darum ist das Untergeschoss ein Sockel mit Gartenwohnungen' : 'ein Sockel mit Gartenwohnungen ist möglich (in dieser Variante ohne Untergeschoss gerechnet)'}. ${recht.fassung === 'alt' ? 'Als Untergeschoss zählt es nur, wenn es mehrheitlich im gewachsenen Boden liegt (§ 275 PBG, Fassung bis 2017).' : 'Als Untergeschoss zählt es nur, wenn es im Mittel höchstens 2.5 m über das massgebende Terrain ragt (§ 275 Abs. 3 PBG).'} Die Zufahrt der Tiefgarage gehört dann auf die Seite, auf der das Gelände die Rampe kurz macht.`);
   if (hang != null && hang >= 2) pruefen.push(`Das Gelände fällt über das Grundstück um ${de(hang, 1)} m: die Höhe der Fassade wird talseitig gemessen, die Studie rechnet mit ebenem Boden.`);
   if (recht.freiflaeche) pruefen.push(`${recht.freiflaeche.name} mindestens ${de(recht.freiflaeche.wert * 100)} %: überbaut sind ${de((grundflaeche / F) * 100)} % des Grundstücks; Zufahrten und Plätze sind nicht gezeichnet.`);
@@ -410,7 +440,7 @@ export function variante(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const w = plan.wahl[i];
     const name = haeuser.length > 1 ? `Haus ${'ABCDE'[i]}` : 'Das Haus';
     const ws = wohnseiteAmOrt(hauptseiteFuer(h.richtung), ort);
-    const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, koerper[i]?.sockel ? koerper[i].sockel!.fall : null);
+    const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, koerper[i]?.hang ? koerper[i].hang!.fall : null);
     setzung.push(`${name}: ${gr.grund}.`);
     setzung.push(`${name}: Hauptwohnseite für den Grundabstand nach ${himmelsrichtung(ws.vorn)}${winkelZwischen(ws.vorn, gr.vorn) > 0.1 ? ` (der Grundriss wendet die Wohnseite nach ${himmelsrichtung(gr.vorn)}: welche Seite als Hauptwohnseite gilt, mit der Gemeinde klären)` : ''}; dort am 20. März ${de(w.sonne * 100)} % der Sonnenstunden${ort.nachbarhaeuser.length ? ` (ohne die Nachbarhäuser ${de(w.ohne * 100)} %)` : ''}.`);
     if (w.sonneBest > w.sonne + 0.05) setzung.push(`${name}: eine Lage mit ${de(w.sonneBest * 100)} statt ${de(w.sonne * 100)} % der Sonnenstunden auf der Wohnseite brächte ${de(w.verlust)} ${az ? 'm²' : 'm³'} weniger; gewählt ist die Ausnützung.`);
