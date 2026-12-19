@@ -10,6 +10,7 @@
  * durchgesteckt oder einbündig; Winkelhäuser, Laubengänge und Dreispänner
  * kennt das Projekt noch nicht. Es ersetzt kein Baugesuch.
  */
+import { moebelBefund } from './moebel';
 import { flaecheMass, gemeinsam, ohne, vereint, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { hauptseiteFuer, VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
 import type { Annahme, Baukoerper, Baurecht, Geschoss, Variante } from '@/lib/architekt/typen';
@@ -267,7 +268,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   const mix = [...new Set(wohnungen.map(x => x.zimmer))].sort((a, b) => a - b).map(z => ({ zimmer: z, anzahl: wohnungen.filter(x => x.zimmer === z).length }));
   const garage = tiefgarage(v, haeuser, wohnungen);
   const aussen = aussenraum(v, haeuser, wohnungen, flaechen.HNF, recht);
-  const befunde = [...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage), ...aussen.befunde, ...ortBefunde(v, haeuser)];
+  const befunde = [...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage), ...aussen.befunde, ...ortBefunde(v, haeuser), moebelBefund(wohnungen)];
   for (const h of haeuser) for (const g of h.grundrisse) offen.push(...g.hinweise.map(s => `${h.name}, ${s}`));
   const annahmen: Annahme[] = [
     { titel: 'Wände', wert: `leicht 0.12 m, tragend 0.25 m, Treppenhaus 0.20 m, aussen ${de(w, 2)} m`, herkunft: { art: 'annahme', quelle: MASSE_QUELLE.text } },

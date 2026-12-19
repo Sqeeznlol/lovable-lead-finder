@@ -106,3 +106,61 @@ export function wandBefunde(a: Wandaufbau, gesamthoehe: number): Befund[] {
   else out.push({ regel: 'Brandschutz der Fassade', ist: `${klasse} (${de(gesamthoehe, 1)} m), Bekleidung nicht brennbar (RF1)`, soll: 'RF1 erfüllt jede Höhenklasse bis 30 m', ok: hk !== 'hoch', hart: hk === 'hoch', quelle: WAND_QUELLE.hoehe });
   return out;
 }
+
+/**
+ * Die übrigen Aufbauten des Fassadenschnitts (Lücke 6, docs/smart-architekt.md): Geschossdecke, Flachdach und Wand
+ * gegen Erdreich, von oben nach unten bzw. von innen nach aussen. Die Decke ist 0.30 m dick wie in der Ansicht und im
+ * Schnitt (Annahme der Studie); das Dach trägt Dämmung für denselben U-Wert wie die Wand, das Untergeschoss steht in
+ * Beton mit Perimeterdämmung (Annahme bis zum Produkt, λ wie oben).
+ * Schraffuren nach architekt-wissen «Aus echten Plänen», Darstellung 12 (ab 1:50 Baustoff-Schraffuren mit Legende:
+ * Beton Kreuz, Mauerwerk Diagonale, Dämmung Welle, Leichtbau leer; Beleg BP100 S. 21-27).
+ */
+export type Baustoff = 'beton' | 'mauerwerk' | 'daemmung' | 'putz' | 'holz' | 'luft' | 'estrich' | 'abdichtung' | 'kies' | 'erdreich';
+export const SCHRAFFUR: Record<Baustoff, { name: string; muster: 'kreuz' | 'diagonale' | 'welle' | 'leer' | 'punkte' | 'voll' | 'erde' }> = {
+  beton: { name: 'Stahlbeton', muster: 'kreuz' },
+  mauerwerk: { name: 'Mauerwerk, Klinker', muster: 'diagonale' },
+  daemmung: { name: 'Wärmedämmung', muster: 'welle' },
+  putz: { name: 'Putz, Belag', muster: 'voll' },
+  holz: { name: 'Holz, Lattung', muster: 'leer' },
+  luft: { name: 'Luftschicht', muster: 'leer' },
+  estrich: { name: 'Unterlagsboden', muster: 'punkte' },
+  abdichtung: { name: 'Abdichtung', muster: 'voll' },
+  kies: { name: 'Kies, Substrat', muster: 'punkte' },
+  erdreich: { name: 'Erdreich', muster: 'erde' },
+};
+export function baustoff(name: string): Baustoff {
+  if (/beton/i.test(name)) return 'beton';
+  if (/backstein|klinker|mauer/i.test(name)) return 'mauerwerk';
+  if (/wolle|dämm|xps|pur|trittschall/i.test(name)) return 'daemmung';
+  if (/luft|hinterl/i.test(name)) return 'luft';
+  if (/holz|latt/i.test(name)) return 'holz';
+  if (/unterlags|estrich/i.test(name)) return 'estrich';
+  if (/abdicht|bitumen|dampf/i.test(name)) return 'abdichtung';
+  if (/kies|substrat|begrün/i.test(name)) return 'kies';
+  return 'putz';
+}
+export interface Aufbau { name: string; schichten: Schicht[] }
+export const DECKE: Aufbau = { name: 'Geschossdecke', schichten: [
+  { name: 'Bodenbelag', dicke: 0.01, lambda: null },
+  { name: 'Unterlagsboden mit Bodenheizung', dicke: 0.07, lambda: 1.4 },
+  { name: 'Trittschalldämmung', dicke: 0.02, lambda: 0.035 },
+  { name: 'Stahlbeton', dicke: 0.2, lambda: 2.3 },
+] };
+export const DACH: Aufbau = { name: 'Flachdach, extensiv begrünt', schichten: [
+  { name: 'Substrat, Begrünung', dicke: 0.08, lambda: null },
+  { name: 'Abdichtung zweilagig', dicke: 0.01, lambda: null },
+  { name: 'Wärmedämmung PUR', dicke: 0.18, lambda: 0.025 },
+  { name: 'Dampfbremse', dicke: 0.005, lambda: null },
+  { name: 'Stahlbeton', dicke: 0.22, lambda: 2.3 },
+] };
+export const ERDREICH: Aufbau = { name: 'Wand gegen Erdreich', schichten: [
+  { name: 'Stahlbeton (wasserdicht)', dicke: 0.25, lambda: 2.3 },
+  { name: 'Abdichtung', dicke: 0.005, lambda: null },
+  { name: 'Perimeterdämmung XPS', dicke: 0.16, lambda: 0.035 },
+] };
+export const AUFBAU_QUELLE: Quelle = { art: 'Annahme', text: 'Annahme: Decke 0.30 m (Belag 1, Unterlagsboden 7, Trittschall 2, Beton 20 cm), Flachdach begrünt mit PUR 18 cm, Untergeschoss Beton 25 cm mit XPS 16 cm; Schraffuren nach den Planbeilagen 1:50/1:20 echter Bauprojekte' };
+export const aufbauDicke = (a: Aufbau) => Math.round(a.schichten.reduce((s, x) => s + x.dicke, 0) * 1000) / 1000;
+/** U-Wert eines Aufbaus (Dach: Rse 0.04; gegen Erdreich ohne Erdreich gerechnet, auf der sicheren Seite). */
+export const uAufbau = (a: Aufbau) => Math.round((1 / (RSI + a.schichten.filter(x => x.lambda).reduce((s, x) => s + x.dicke / x.lambda!, 0) + RSE)) * 1000) / 1000;
+/** Decke über dem Raum: was von der Geschosshöhe abgeht, bis zur lichten Höhe. */
+export const DECKE_DICKE = aufbauDicke(DECKE);

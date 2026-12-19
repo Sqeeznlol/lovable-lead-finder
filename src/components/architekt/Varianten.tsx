@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Abschnitt } from '@/components/rahmen';
 import { Bauprojekt } from '@/components/architekt/Bauprojekt';
+import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { ansichten, ANSICHT_QUELLE, type Ansicht } from '@/lib/architekt/projekt/ansicht';
 import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
 import type { Fassade, Szenario, SzenarienErgebnis, SzenarioId } from '@/lib/architekt/projekt/szenarien';
@@ -76,7 +77,8 @@ const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', holz: 'hsl
 
 function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   const id = useId().replace(/:/g, '');
-  const x0 = -1.5, x1 = a.breite + 1.5, yo = -(a.dach + 1.2), yu = -(a.unten - 1.5), yb = yu + 1.4;
+  // Links und rechts Platz für Baum und Figur als Massstab; oben für die Krone.
+  const x0 = -7.5, x1 = a.breite + 7.5, yo = -(Math.max(a.dach, ...a.baeume.map(b => b.hoehe)) + 1.2), yu = -(a.unten - 1.5), yb = yu + 1.4;
   const Y = (z: number) => -z;
   const boden = `M${x0},${Y(a.gelaende[0])}L0,${Y(a.gelaende[0])}L${a.breite},${Y(a.gelaende[1])}L${x1},${Y(a.gelaende[1])}L${x1},${yu}L${x0},${yu}Z`;
   const fuell = wand.art === 'putz' ? 'transparent' : `url(#${id}-m)`;
@@ -91,7 +93,7 @@ function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
         </defs>
         {a.geschosse.map(g => (
           <g key={g.name}>
-            <rect x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill={g.zurueck ? TON_DUNKEL[wand.art] : TON[wand.art]} opacity={g.zurueck ? 0.75 : 1} />
+            <rect x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill={TON[wand.art]} opacity={g.zurueck ? 0.55 : 1} data-zurueck={g.zurueck ? 'ja' : undefined} />
             <rect x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill={fuell} stroke="hsl(var(--foreground))" strokeWidth="0.05" />
             <line x1={r2(g.u0)} x2={r2(g.u1)} y1={r2(Y(g.z0 + 0.3))} y2={r2(Y(g.z0 + 0.3))} stroke="hsl(var(--foreground) / 0.35)" strokeWidth="0.03" />
           </g>
@@ -103,9 +105,23 @@ function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
             {Array.from({ length: Math.max(1, Math.floor((l.u1 - l.u0) / 0.12)) }, (_, j) => l.u0 + 0.12 * (j + 0.5)).filter(u => u < l.u1).map(u => <line key={u} x1={r2(u)} x2={r2(u)} y1={r2(Y(l.z0))} y2={r2(Y(l.gelaender))} stroke="hsl(var(--card) / 0.6)" strokeWidth="0.015" />)}
           </g>
         ))}
-        {a.fenster.map((f, i) => <rect key={`f${i}`} x={r2(f.u0)} y={r2(Y(f.z1))} width={r2(f.u1 - f.u0)} height={r2(f.z1 - f.z0)} fill="hsl(210 20% 35%)" stroke="hsl(var(--foreground))" strokeWidth="0.03" />)}
-        {/* Sockel: 0.30 m über dem Gelände abgesetzt, damit das Erdgeschoss auf etwas steht (Annahme wie der Dachrand). */}
-        <rect x={0} y={r2(Y(0.3))} width={r2(a.breite)} height={r2(0.3 - Math.min(0, a.unten))} fill="hsl(var(--foreground) / 0.28)" />
+        {a.fenster.map((f, i) => {
+          // Flügel: senkrechte Teilung, im ersten Flügel das Dreieck des Drehkipp-Beschlags (Spitze zur Bandseite).
+          const n = a.fluegel[i], b = (f.u1 - f.u0) / n, st = a.storen[i];
+          return (
+            <g key={`f${i}`} data-teil="fenster">
+              <rect x={r2(f.u0)} y={r2(Y(f.z1))} width={r2(f.u1 - f.u0)} height={r2(f.z1 - f.z0)} fill="hsl(210 20% 35%)" stroke="hsl(var(--foreground))" strokeWidth="0.03" />
+              {Array.from({ length: n - 1 }, (_, j) => <line key={j} x1={r2(f.u0 + b * (j + 1))} x2={r2(f.u0 + b * (j + 1))} y1={r2(Y(f.z1))} y2={r2(Y(f.z0))} stroke="hsl(var(--card) / 0.8)" strokeWidth="0.04" />)}
+              <path d={`M${r2(f.u0 + 0.05)},${r2(Y(f.z1) + 0.05)}L${r2(f.u0 + b - 0.05)},${r2(Y((f.z0 + f.z1) / 2))}L${r2(f.u0 + 0.05)},${r2(Y(f.z0) - 0.05)}`} fill="none" stroke="hsl(var(--card) / 0.5)" strokeWidth="0.02" />
+              {/* Storenkasten im Sturz mit den Lamellen hochgezogen. */}
+              <rect data-teil="storen" x={r2(st.u0)} y={r2(Y(st.z1))} width={r2(st.u1 - st.u0)} height={r2(st.z1 - st.z0)} fill="hsl(var(--foreground) / 0.5)" />
+            </g>
+          );
+        })}
+        {/* Untergeschoss unter dem Gelände: gestrichelt (verdeckt). */}
+        {a.verdeckt.map((g, i) => <rect key={`v${i}`} data-teil="verdeckt" x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill="none" stroke="hsl(var(--foreground) / 0.7)" strokeWidth="0.04" strokeDasharray="0.3 0.2" />)}
+        {/* Sockel im eigenen Ton, 0.30 m über dem Gelände und dessen Unterkante nach. */}
+        <path data-teil="sockel" d={`M${a.sockel.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`} fill="hsl(var(--foreground) / 0.28)" />
         {a.eingaenge.map((t, i) => (
           <g key={`t${i}`}>
             <rect x={r2(t.u0)} y={r2(Y(t.z1))} width={r2(t.u1 - t.u0)} height={r2(t.z1 - t.z0)} fill="hsl(25 25% 30%)" stroke="hsl(var(--foreground))" strokeWidth="0.04" />
@@ -119,6 +135,23 @@ function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
         <line x1={0} x2={r2(a.breite)} y1={r2(Y(a.dach))} y2={r2(Y(a.dach))} stroke="hsl(var(--foreground))" strokeWidth="0.12" />
         <path d={boden} fill={`url(#${id}-e)`} />
         <path d={`M${x0},${Y(a.gelaende[0])}L0,${Y(a.gelaende[0])}L${a.breite},${Y(a.gelaende[1])}L${x1},${Y(a.gelaende[1])}`} fill="none" stroke="hsl(var(--foreground))" strokeWidth="0.08" />
+        {/* Koten der Böden und des Dachrands rechts, relativ und in m ü. M. */}
+        <g data-teil="koten">
+          {a.koten.map(k => (
+            <g key={k.z}>
+              <path d={`M${r2(a.breite + 0.2)},${r2(Y(k.z))}h0.6l-0.25,-0.3h-0.1Z`} fill="hsl(var(--foreground))" />
+              <text x={r2(a.breite + 0.9)} y={r2(Y(k.z) - 0.1)} fontSize="0.45" fill="hsl(var(--foreground))">{k.text}</text>
+            </g>
+          ))}
+        </g>
+        {/* Bäume und eine Figur als Massstab, dünn (dritte Strichstärke). */}
+        <g data-teil="massstab-figuren" fill="none" stroke="hsl(var(--foreground) / 0.55)" strokeWidth="0.04">
+          {a.baeume.map(b => {
+            const gz = b.u < 0 ? a.gelaende[0] : a.gelaende[1];
+            return <g key={b.u}><line x1={r2(b.u)} x2={r2(b.u)} y1={r2(Y(gz))} y2={r2(Y(gz + b.hoehe - b.krone * 1.4))} /><ellipse cx={r2(b.u)} cy={r2(Y(gz + b.hoehe - b.krone))} rx={r2(b.krone)} ry={r2(b.krone * 1.1)} /></g>;
+          })}
+          {(() => { const f = a.figur, gz = a.gelaende[0], h = f.hoehe; return <g data-teil="figur"><circle cx={r2(f.u)} cy={r2(Y(gz + h - 0.12))} r="0.12" /><path d={`M${r2(f.u)},${r2(Y(gz + h - 0.24))}V${r2(Y(gz + 0.85))}M${r2(f.u - 0.22)},${r2(Y(gz))}L${r2(f.u)},${r2(Y(gz + 0.85))}L${r2(f.u + 0.22)},${r2(Y(gz))}M${r2(f.u - 0.3)},${r2(Y(gz + 1.05))}L${r2(f.u)},${r2(Y(gz + 1.4))}L${r2(f.u + 0.3)},${r2(Y(gz + 1.05))}`} /></g>; })()}
+        </g>
         {/* Massstab 5 m, unter dem Erdreich, nicht darin (Jury 19. Dezember) */}
         <g transform={`translate(${x0 + 0.3},${yu + 0.4})`}>
           <rect width="5" height="0.15" fill="hsl(var(--foreground))" />
@@ -129,15 +162,15 @@ function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   );
 }
 
-function Axonometrie({ s, f: fa }: { s: Szenario; f: Fassade }) {
-  const { flaechen, rahmen } = axonometrie(fa.projekt, fa.dicke);
+function Axonometrie({ s, f: fa, grundstueck }: { s: Szenario; f: Fassade; grundstueck: Variante['baufeld']['grundstueck'] }) {
+  const { flaechen, rahmen } = axonometrie(fa.projekt, fa.dicke, grundstueck);
   const [x0, y0, x1, y1] = rahmen, rand = 2;
-  const fill = (art: string) => art === 'dach' ? 'hsl(var(--muted))' : art === 'wand' ? TON[fa.wand.art] : art === 'wandSchatten' ? TON_DUNKEL[fa.wand.art] : art === 'fenster' ? 'hsl(210 20% 35%)' : 'hsl(220 10% 24%)';
+  const fill = (art: string) => art === 'grundstueck' ? 'rgb(36 161 90 / 0.12)' : art === 'schatten' ? 'hsl(var(--foreground) / 0.16)' : art === 'laibung' ? TON_DUNKEL[fa.wand.art] : art === 'dach' ? 'hsl(var(--muted))' : art === 'wand' ? TON[fa.wand.art] : art === 'wandSchatten' ? TON_DUNKEL[fa.wand.art] : art === 'fenster' ? 'hsl(210 20% 35%)' : 'hsl(220 10% 24%)';
   return (
     <figure className="min-w-0 space-y-1">
-      <figcaption className={ETIKETT}>Axonometrie von Südwesten</figcaption>
+      <figcaption className={ETIKETT}>Axonometrie von Südwesten · Schatten zur Mittagszeit, Grundstück</figcaption>
       <svg viewBox={`${x0 - rand} ${y0 - rand} ${x1 - x0 + 2 * rand} ${y1 - y0 + 2 * rand}`} className="block h-auto max-h-[420px] w-full" role="img" aria-label={`Axonometrie der Variante ${s.name}`}>
-        {flaechen.map((f, i) => <path key={i} d={`M${f.punkte.map(p => p.map(r2).join(',')).join('L')}Z`} fill={fill(f.art)} stroke="hsl(var(--foreground) / 0.7)" strokeWidth={f.art === 'fenster' ? 0.02 : 0.05} strokeLinejoin="round" />)}
+        {flaechen.map((f, i) => <path key={i} d={`M${f.punkte.map(p => p.map(r2).join(',')).join('L')}Z`} fill={fill(f.art)} stroke={f.art === 'schatten' ? 'none' : f.art === 'grundstueck' ? 'hsl(var(--foreground) / 0.5)' : 'hsl(var(--foreground) / 0.7)'} strokeDasharray={f.art === 'grundstueck' ? '0.8 0.3 0.15 0.3' : undefined} strokeWidth={f.art === 'fenster' ? 0.02 : 0.05} strokeLinejoin="round" data-art={f.art} />)}
       </svg>
     </figure>
   );
@@ -205,7 +238,7 @@ export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: Sz
           <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label="Aussenwand">
             {s.fassaden.map(f => <button key={f.art} type="button" aria-pressed={f.art === fa.art} onClick={() => setWandArt(f.art)} className={`min-h-11 rounded-[3px] border px-3 text-left text-sm ${f.art === fa.art ? 'bg-foreground/[0.06] font-medium' : ''}`}>{WAND_KURZ[f.art]} <span className="font-normal text-muted-foreground tabular-nums">{de(f.hnf)} m²</span></button>)}
           </div>
-          <Axonometrie s={s} f={fa} />
+          <Axonometrie s={s} f={fa} grundstueck={variante.baufeld.grundstueck} />
           {s.projekt.haeuser.length > 1 && (
             <div className="flex flex-wrap gap-2 print:hidden">
               {s.projekt.haeuser.map((h, i) => <button key={h.name} type="button" aria-pressed={i === hausNr} onClick={() => setHausNr(i)} className={`min-h-11 rounded-[3px] border px-3 text-sm ${i === hausNr ? 'bg-foreground/[0.06] font-medium' : ''}`}>{h.name}</button>)}
@@ -214,12 +247,13 @@ export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: Sz
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {bilder.map(a => <AnsichtBild key={a.seite} a={a} wand={fa.wand} />)}
           </div>
-          <p className="text-xs text-muted-foreground tabular-nums">Dachrand {de(bilder[0].dach, 1)} m über dem Erdgeschoss. Fenster, Loggien und Treppenhaus aus dem Grundriss. {ANSICHT_QUELLE.eingang}. {ANSICHT_QUELLE.gelaender}. {ANSICHT_QUELLE.annahme}.</p>
+          <p className="text-xs text-muted-foreground tabular-nums">Dachrand {de(bilder[0].dach, 1)} m über dem Erdgeschoss. Fenster, Loggien und Treppenhaus aus dem Grundriss. {ANSICHT_QUELLE.eingang}. {ANSICHT_QUELLE.gelaender}. {ANSICHT_QUELLE.annahme}. {ANSICHT_QUELLE.zeichnung}.</p>
         </div>
 
         <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
           <p className={ETIKETT}>Aussenwand</p>
           <WandDetail w={fa.wand} u={fa.u} />
+          <Fassadenschnitt w={fa.wand} geschosshoehe={(() => { const g = haus.koerper.geschosse.find(x => x.art === 'voll'); return g ? g.bis - g.von : 3; })()} />
           <p className="text-xs text-muted-foreground">Die Wand nimmt Fläche: {de(fa.projekt.flaechen.KF)} m² Konstruktionsfläche. Eine Holzrahmenwand (rund 35 bis 40 cm bei U 0.15, Annahme) gäbe etwas mehr Wohnfläche; über die Ziffer wird trotzdem nicht gebaut.</p>
         </div>
       </Abschnitt>

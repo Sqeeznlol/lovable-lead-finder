@@ -22,10 +22,15 @@ import type { Haus, Seite } from './typen';
 export const ANSICHT_QUELLE = {
   gelaender: 'SIA 358 Ziff. 3.2.1: Schutzhöhe von Geländern 1.00 m',
   annahme: 'Annahme: Fenster 2.00 m hoch, Sturz 0.50 m unter der Decke, Dachrand und Sockel je 0.30 m',
+  zeichnung: 'Fenster auf gemeinsamen Achsen, Storenkasten 0.20 m im Sturz, Flügel bis 1.20 m, Sockel 0.30 m über dem Gelände, Attika heller (zurückversetzt), Untergeschoss gestrichelt; Bäume und Figur 1.75 m als Massstab',
   eingang: 'Haustür 1.00 m (HFA-Richtlinie WHA), Vordach 2.40 m breit (Annahme); Treppenhausfenster auf halber Geschosshöhe am Podest',
 };
 const TUER = 1.0, TUER_H = 2.3, VORDACH = 2.4;
 const DECKE = 0.3, STURZ = 0.5, GELAENDER = 1.0, DACHRAND = 0.3;
+/** Storenkasten 0.20 m hoch im Sturz, Flügel höchstens 1.20 m breit, Sockel 0.30 m über dem Gelände (Annahmen wie oben). */
+export const STOREN = 0.2, FLUEGEL = 1.2, SOCKEL = 0.3, FIGUR = 1.75;
+/** Fenster, deren Mitten näher als so viel liegen, stehen auf einer Achse (höchstens so weit verschoben). */
+const ACHSE_FANG = 0.3;
 
 export interface AnsichtRechteck { u0: number; u1: number; z0: number; z1: number }
 export interface AnsichtGeschoss extends AnsichtRechteck { name: string; zurueck: boolean }
@@ -46,12 +51,31 @@ export interface Ansicht {
   eingaenge: (AnsichtRechteck & { vordach: AnsichtRechteck })[];
   /** Absturzsicherung der Dachterrasse vor dem zurückversetzten Attika, an der Fassadenflucht; null ohne Rücksprung auf dieser Seite. */
   terrasse: (AnsichtRechteck & { rueck: number }) | null;
+  /** Gemeinsame Fensterachsen (u der Mitte): Fenster übereinander stehen auf derselben Achse (Lücke 5). */
+  achsen: number[];
+  /** Je Fenster der Storenkasten im Sturz (Rafflamellenstoren) und die Zahl der Flügel. */
+  storen: AnsichtRechteck[];
+  fluegel: number[];
+  /** Sockel im eigenen Ton, der Unterkante des Geländes nach: Vieleck (u, z). */
+  sockel: [number, number][];
+  /** Was unter dem Gelände liegt (Untergeschoss), gestrichelt. */
+  verdeckt: AnsichtRechteck[];
+  /** Koten der Böden und des Dachrands: relativ und, wo bekannt, in m ü. M. */
+  koten: { z: number; text: string }[];
+  /** Bäume und eine Figur (1.75 m) als Massstab, neben dem Haus. */
+  baeume: { u: number; hoehe: number; krone: number }[];
+  figur: { u: number; hoehe: number };
 }
 
 const KURZ: Record<string, string> = { Norden: 'Nord', Osten: 'Ost', Süden: 'Süd', Westen: 'West', Nordosten: 'Nordost', Südosten: 'Südost', Südwesten: 'Südwest', Nordwesten: 'Nordwest' };
 
 /** Die Ansicht einer Seite. `neigung`/`fall`: Ebene des Geländes (ort.ts), sonst eben. */
 export function ansicht(h: Haus, seite: Seite, wand: number, gel?: { neigung: number; fall: number | null } | null): Ansicht {
+  const roh = ansichtRoh(h, seite, wand, gel);
+  return ergaenzen(roh, h);
+}
+
+function ansichtRoh(h: Haus, seite: Seite, wand: number, gel?: { neigung: number; fall: number | null } | null): Omit<Ansicht, 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur'> {
   const k = h.koerper, { winkel, ex, ey } = achsen(k);
   const L = k.laenge, T = k.tiefe;
   const laengs = seite === 'vorn' || seite === 'hinten';
@@ -115,6 +139,35 @@ export function ansicht(h: Haus, seite: Seite, wand: number, gel?: { neigung: nu
     gelaende = [-steigung * breite / 2, steigung * breite / 2].map(z => Math.max(unten, z)) as [number, number];
   }
   return { seite, richtung: KURZ[himmelsrichtung(winkel(seite))] ?? himmelsrichtung(winkel(seite)), breite, geschosse, fenster, loggien, dach, gelaende, unten, eingaenge, terrasse };
+}
+
+/**
+ * Was eine Ansicht zur Zeichnung macht (Lücke 5): Fenster auf gemeinsamen Achsen, Storenkasten und Flügel, Sockel dem
+ * Gelände nach, Untergeschoss gestrichelt, Koten, Bäume und Figur als Massstab.
+ */
+function ergaenzen(a: Omit<Ansicht, 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur'>, h: Haus): Ansicht {
+  // Achsen: Mitten der Fenster, von links nach rechts, zusammengefasst, solange sie näher als der Fang liegen.
+  const mitten = a.fenster.map(f => (f.u0 + f.u1) / 2).sort((x, y) => x - y);
+  const gruppen: number[][] = [];
+  for (const m of mitten) { const g = gruppen[gruppen.length - 1]; if (g && m - g[0] <= 2 * ACHSE_FANG) g.push(m); else gruppen.push([m]); }
+  const achsen = gruppen.map(g => Math.round(((g[0] + g[g.length - 1]) / 2) * 1000) / 1000);
+  const fenster = a.fenster.map(f => {
+    const m = (f.u0 + f.u1) / 2, z = achsen.reduce((b, x) => (Math.abs(x - m) < Math.abs(b - m) ? x : b), achsen[0]);
+    const d = Math.abs(z - m) <= ACHSE_FANG + 1e-9 ? z - m : 0;
+    return { ...f, u0: f.u0 + d, u1: f.u1 + d };
+  });
+  const storen = fenster.map(f => ({ u0: f.u0 - 0.05, u1: f.u1 + 0.05, z0: f.z1, z1: f.z1 + STOREN }));
+  const fluegel = fenster.map(f => Math.max(1, Math.ceil((f.u1 - f.u0) / FLUEGEL - 1e-9)));
+  const [g0, g1] = a.gelaende;
+  const sockel: [number, number][] = [[0, g0], [a.breite, g1], [a.breite, Math.max(g1, 0) + SOCKEL], [0, Math.max(g0, 0) + SOCKEL]];
+  const tief = Math.min(g0, g1);
+  const verdeckt = a.geschosse.filter(g => g.z0 < tief - 0.01).map(g => ({ u0: g.u0, u1: g.u1, z0: g.z0, z1: Math.min(g.z1, tief) }));
+  const kote = h.koerper.kote, eg = h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0;
+  const rel = (z: number) => (Math.abs(z) < 0.005 ? '±0.00' : `${z > 0 ? '+' : '−'}${Math.abs(z).toFixed(2)}`);
+  const koten = [...new Set(a.geschosse.map(g => Math.round(g.z0 * 100) / 100)), Math.round(a.dach * 100) / 100]
+    .sort((x, y) => x - y).map(z => ({ z, text: kote == null ? rel(z) : `${rel(z)} = ${(kote + eg + z).toFixed(2)}` }));
+  const baeume = [{ u: -4.5, hoehe: Math.min(12, Math.max(7, a.dach * 0.8)), krone: 2.6 }, { u: a.breite + 4.5, hoehe: Math.min(10, Math.max(6, a.dach * 0.65)), krone: 2.2 }];
+  return { ...a, fenster, achsen, storen, fluegel, sockel, verdeckt, koten, baeume, figur: { u: -1.5, hoehe: FIGUR } };
 }
 
 /** Die vier Ansichten, nach Himmelsrichtung geordnet (Nord, Ost, Süd, West, soweit das Haus so steht). */

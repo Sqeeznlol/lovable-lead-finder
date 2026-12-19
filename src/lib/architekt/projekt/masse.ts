@@ -1,0 +1,52 @@
+/**
+ * Bemassung im Grundriss wie im Werkplan (Lücke 8; architekt-wissen «Aus echten Plänen»): Aussenkette, Innenkette quer
+ * durch Wände und Räume, Kette der Öffnungen an jeder Fassade, Masse im Format «2.49⁵» (halbe Zentimeter hochgestellt),
+ * Bodenkote «FB +x.xx» und die Eingangskote in m ü. M.
+ */
+import { DECKE } from './wand';
+import type { Grundriss, Haus, Rechteck, Seite } from './typen';
+
+/** «2.49⁵»: Meter mit zwei Stellen, ein halber Zentimeter als hochgestellte 5. */
+export function massText(m: number): string {
+  const halbe = Math.round(m * 200);
+  const cm = Math.floor(halbe / 2), halb = halbe % 2 === 1;
+  return `${(cm / 100).toFixed(2)}${halb ? '⁵' : ''}`;
+}
+
+const sauber = (xs: number[]) => xs.sort((a, b) => a - b).filter((x, i, a) => i === 0 || x - a[i - 1] > 0.004);
+const teileAlle = (g: Grundriss): Rechteck[] => [...g.kerne.flatMap(c => [...c.treppenhaus.teile, ...(c.lift?.teile ?? []), ...c.nebenraeume.flatMap(r => r.teile)]), ...g.wohnungen.flatMap(w => w.raeume.flatMap(r => r.teile)), ...g.frei.flatMap(r => r.teile)];
+
+/**
+ * Die Innenkette: wo eine Linie quer durch das Geschoss Raumkanten kreuzt. `achse` 'x': entlang der Länge bei y = `bei`;
+ * 'y': entlang der Tiefe bei x = `bei`. Aussen beginnt und endet sie an der Fassade.
+ */
+export function innenkette(g: Grundriss, achse: 'x' | 'y', bei: number, haus: Haus): number[] {
+  const ende = achse === 'x' ? haus.koerper.laenge : haus.koerper.tiefe;
+  const t = teileAlle(g).filter(r => (achse === 'x' ? r.y0 < bei && r.y1 > bei : r.x0 < bei && r.x1 > bei));
+  const innen = t.flatMap(r => (achse === 'x' ? [r.x0, r.x1] : [r.y0, r.y1]));
+  const band = achse === 'x' ? [g.band.x0, g.band.x1] : [g.band.y0, g.band.y1];
+  // Aussen: die Fassade, eine Wanddicke vor dem Band (in x hat kein Geschoss einen Rücksprung: g.band.x0 ist die Wand);
+  // im zurückversetzten Attika die Fassade des Attikas.
+  const w = g.band.x0;
+  return sauber([band[0] - w, band[1] + w, ...innen].map(x => Math.round(x * 1000) / 1000)).filter(x => x >= -1e-6 && x <= ende + 1e-6);
+}
+
+/** Die Kette der Öffnungen an einer Fassade: Ecken und Fensterkanten entlang der Fassade, in der Achse x oder y. */
+export function oeffnungskette(g: Grundriss, seite: Seite, haus: Haus): number[] {
+  const laengs = seite === 'vorn' || seite === 'hinten';
+  const raeume = [...g.kerne.map(c => c.treppenhaus), ...g.wohnungen.flatMap(w => w.raeume)];
+  const f = raeume.flatMap(r => r.fenster).filter(x => x.seite === seite).flatMap(x => (laengs ? [x.a[0], x.b[0]] : [x.a[1], x.b[1]]));
+  const l = raeume.filter(r => r.art === 'loggia' && r.offen?.includes(seite)).flatMap(r => (laengs ? [r.teile[0].x0, r.teile[0].x1] : [r.teile[0].y0, r.teile[0].y1]));
+  const ende = laengs ? haus.koerper.laenge : haus.koerper.tiefe;
+  return sauber([0, ende, ...f, ...l].map(x => Math.round(x * 1000) / 1000));
+}
+
+/** Bodenkote: fertiger Boden relativ zum EG («FB ±0.00», «FB +3.00»), im EG dazu Eingangskote in m ü. M. */
+export function bodenkote(g: Grundriss, haus: Haus): { fb: string; absolut: string | null; rohbau: string } {
+  const eg = haus.koerper.geschosse.find(x => x.name === 'Erdgeschoss') ?? haus.koerper.geschosse[0];
+  const d = g.geschoss.von - eg.von;
+  const rel = (x: number) => (Math.abs(x) < 0.005 ? '±0.00' : `${x > 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}`);
+  const belag = DECKE.schichten.slice(0, 3).reduce((s, x) => s + x.dicke, 0);
+  const absolut = haus.koerper.kote == null ? null : `${(haus.koerper.kote + g.geschoss.von).toFixed(2)} m ü. M.`;
+  return { fb: `FB ${rel(d)}`, absolut, rohbau: `OK Rohdecke ${rel(d - belag)}` };
+}

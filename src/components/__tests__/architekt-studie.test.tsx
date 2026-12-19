@@ -82,7 +82,9 @@ const ueberzeile = () => {
   return p.textContent;
 };
 
-describe('Studie: die Seite', () => {
+// Die ganze Seite in jsdom: seit den Plänen nach echtem Vorbild (Möbel, Stempel, Fassadenschnitt) gut 5 Sekunden je
+// Durchgang, schon vorher 4.8; die Frist misst hier nicht das Tempo auf einem Gerät.
+describe('Studie: die Seite', { timeout: 20_000 }, () => {
   it('Neubrunnenstrasse 15 in Kloten: Satz mit Zahl, vier Tafeln in ihrer Reihenfolge, jede Zahl mit Fundstelle', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
     zeigen('CH707705790812');

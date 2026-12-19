@@ -1,0 +1,234 @@
+/**
+ * Die Lücken 1 bis 8 zu echten Plänen (docs/smart-architekt.md, «Lücken zu echten Plänen»), je Lücke ein Test,
+ * an den Prüffällen Lindengartenstrasse 6 (Kloten), Neubrunnenstrasse 15 und Tägernhügel 7 (Maur).
+ */
+import { describe, expect, it } from 'vitest';
+import { variante } from '@/lib/architekt/volumen';
+import { fall, type FAELLE } from '@/lib/architekt/__tests__/faelle';
+import { bauprojekt } from '@/lib/architekt/projekt';
+import { ansichten } from '@/lib/architekt/projekt/ansicht';
+import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
+import { fassadenschnitt } from '@/lib/architekt/projekt/fassadenschnitt';
+import { bodenkote, innenkette, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
+import { BETT_DOPPEL, moeblieren, moebelBefund, UMGANG, wohnungMoebel } from '@/lib/architekt/projekt/moebel';
+import { planfolge, plankopf, plannummer } from '@/lib/architekt/projekt/plankopf';
+import { schnittB, schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
+import { raumstempel, stempelText, wohnungKurz } from '@/lib/architekt/projekt/stempel';
+import { raum } from '@/lib/architekt/projekt/raum';
+import { aufbauDicke, DACH, DECKE, DECKE_DICKE, ERDREICH, WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
+import type { Bauprojekt, Rechteck } from '@/lib/architekt/projekt/typen';
+
+const projekt = (name: keyof typeof FAELLE): Bauprojekt => {
+  const f = fall(name);
+  const v = variante(f.lage, f.recht, 'realistisch', {});
+  if ('grund' in v) throw new Error(v.grund);
+  const p = bauprojekt(v, f.recht);
+  if ('grund' in p) throw new Error(p.grund);
+  return p;
+};
+const FAELLE_HIER = ['lindengarten', 'neubrunnen', 'maurHang'] as const;
+const P = Object.fromEntries(FAELLE_HIER.map(n => [n, projekt(n)])) as Record<(typeof FAELLE_HIER)[number], Bauprojekt>;
+const innerhalb = (m: Rechteck, teile: Rechteck[]) => teile.some(t => m.x0 >= t.x0 - 1e-6 && m.x1 <= t.x1 + 1e-6 && m.y0 >= t.y0 - 1e-6 && m.y1 <= t.y1 + 1e-6);
+const ueber = (a: Rechteck, b: Rechteck) => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.y0 < b.y1 - 1e-6 && b.y0 < a.y1 - 1e-6;
+
+describe('Lücke 1: Möblierung mit Befund', () => {
+  it('jedes Zimmer hat ein Bett, jedes Wohnen einen Tisch; Möbel liegen im Raum, überlappen nicht und nicht in der Küche', () => {
+    for (const n of FAELLE_HIER) for (const w of P[n].wohnungen) {
+      const m = wohnungMoebel(w);
+      w.raeume.forEach((r, i) => {
+        if (r.art === 'zimmer') expect(m[i].moebel.some(x => x.art === 'bett'), `${w.nr} ${r.name}`).toBe(true);
+        for (const x of m[i].moebel) expect(innerhalb(x.r, r.teile), `${n} ${w.nr} ${r.name} ${x.art}`).toBe(true);
+        for (const a of m[i].moebel) for (const b of m[i].moebel) if (a !== b) expect(ueber(a.r, b.r)).toBe(false);
+        if (r.kuecheZone) for (const x of m[i].moebel) expect(ueber(x.r, r.kuecheZone), `${w.nr} ${x.art} in der Küche`).toBe(false);
+      });
+      // Das grösste Zimmer bekommt das Doppelbett, wo es mit Umgang passt.
+      const zi = w.raeume.map((r, i) => [r, m[i]] as const).filter(([r]) => r.art === 'zimmer');
+      if (!zi.length) continue;
+      const [haupt, hm] = zi.reduce((a, b) => (b[0].m2 > a[0].m2 ? b : a));
+      const bett = hm.moebel.find(x => x.art === 'bett')!.r;
+      if (!hm.befund) expect(Math.min(bett.x1 - bett.x0, bett.y1 - bett.y0)).toBeCloseTo(BETT_DOPPEL.b, 6);
+      void haupt;
+    }
+  });
+  it('ein Zimmer 2.60 × 2.60 m nimmt das Doppelbett nicht: Befund, nicht hart, mit Mass', () => {
+    const r = raum('zimmer', 'Zimmer', [{ x0: 0, y0: 0, x1: 2.6, y1: 2.6 }], 'HNF');
+    r.fassaden = ['vorn'];
+    const m = moeblieren(r, true, 'A EG-1');
+    expect(m.befund?.ok).toBe(false);
+    expect(m.befund?.hart).toBe(false);
+    expect(m.befund?.soll).toContain(`${(BETT_DOPPEL.b + 2 * UMGANG).toFixed(2)}`);
+    expect(m.moebel[0].art).toBe('bett');
+    const breit = raum('zimmer', 'Zimmer', [{ x0: 0, y0: 0, x1: 3.2, y1: 3.6 }], 'HNF'); breit.fassaden = ['vorn'];
+    expect(moeblieren(breit, true).befund).toBeNull();
+  });
+  it('das Projekt trägt den Befund der Möblierung', () => {
+    for (const n of FAELLE_HIER) expect(P[n].befunde.some(b => b.regel.startsWith('Möblierung'))).toBe(true);
+    expect(moebelBefund(P.lindengarten.wohnungen).hart).toBe(false);
+  });
+});
+
+describe('Lücke 2: Schnitt B–B durch das Treppenhaus', () => {
+  it('liegt im Treppenhaus, zeigt jede Treppe zwischen zwei Geschossen mit Kern bis zur Decke darüber', () => {
+    for (const n of FAELLE_HIER) for (const h of P[n].haeuser) {
+      const b = schnittB(h)!;
+      const c = h.grundrisse.find(g => g.kerne.length)!.kerne[0];
+      expect(b.x).toBeGreaterThan(c.rahmen.x0); expect(b.x).toBeLessThan(c.rahmen.x1);
+      const geschnitten = b.laeufe.filter(l => l.geschnitten);
+      const mitTreppe = b.geschosse.filter((g, i) => g.kern && b.geschosse[i + 1]?.kern).length;
+      expect(geschnitten.length).toBe(mitTreppe);
+      // Jede Treppe steigt genau eine Geschosshöhe über ihre zwei Läufe.
+      for (let i = 0; i < b.laeufe.length; i += 2) {
+        const zs = [...b.laeufe[i].punkte, ...b.laeufe[i + 1].punkte].map(p => p[1]);
+        const g = b.geschosse.find(x => Math.abs(x.von - Math.min(...zs)) < 1e-6)!;
+        expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(g.bis - g.von, 6);
+      }
+    }
+  });
+  it('Schnittmarken: B auf jedem Geschoss gleich, A nur am ersten Haus, Blick zur selben Seite', () => {
+    for (const n of FAELLE_HIER) P[n].haeuser.forEach((h, i) => {
+      const m = schnittmarken(h, i === 0);
+      expect(m.map(x => x.buchstabe)).toEqual(i === 0 ? ['A', 'B'] : ['B']);
+      expect(m.find(x => x.buchstabe === 'B')!.x).toBeCloseTo(schnittB(h)!.x, 9);
+    });
+  });
+});
+
+describe('Lücke 3: Plankopf und Plannummer', () => {
+  it('Nummer Projekt.Haus.Phase.Typ+Lauf, Typ-Hunderter fest', () => {
+    expect(plannummer(0, 'grundriss', 1)).toBe('P-A.31.101');
+    expect(plannummer(1, 'schnitt', 2)).toBe('P-B.31.202');
+    expect(plannummer(0, 'ansicht', 1)).toBe('P-A.31.301');
+    expect(plannummer(0, 'detail', 1)).toBe('P-A.31.401');
+    expect(plannummer(null, 'situation', 1)).toBe('P-0.31.001');
+  });
+  it('Kopf mit Phase, Massstab, ±0.00 in m ü. M., Kataster-Nr., leerer Bauherrschaft', () => {
+    const b = planfolge(P.lindengarten).find(x => x.art === 'grundriss')!;
+    const k = plankopf(b, 'Lindengartenstrasse 6, Kloten', 432.5, ['1234'], new Date(2026, 11, 19));
+    expect(k.phase).toContain('31');
+    expect(k.massstab).toBe('1:200');
+    expect(k.hoehe).toBe('±0.00 = 432.50 m ü. M.');
+    expect(k.kataster).toBe('Kat.-Nr. 1234');
+    expect(k.bauherrschaft).toBe('');
+    expect(k.nr).toMatch(/^P-A\.31\.1\d\d$/);
+  });
+});
+
+describe('Lücke 4: Planset in der Reihenfolge echter Pläne', () => {
+  it('Inhalt, Situation, Grundrisse von unten nach oben, Dach, Schnitte, Ansichten, Detail, Umgebung, Kennzahlen', () => {
+    for (const n of FAELLE_HIER) {
+      const f = planfolge(P[n]);
+      const ord = ['inhalt', 'situation', 'grundriss', 'dach', 'schnitt', 'ansicht', 'detail', 'umgebung', 'kennzahlen'];
+      // Je Haus Grundrisse und Dach; über alle Häuser bleibt die Gruppe in der Reihenfolge.
+      const gruppen = f.map(b => (b.art === 'dach' ? 'grundriss' : b.art)).filter((a, i, a2) => i === 0 || a !== a2[i - 1]);
+      expect(gruppen).toEqual(ord.filter(o => o !== 'dach'));
+      const h = P[n].haeuser[0];
+      const gr = f.filter(b => b.art === 'grundriss' && b.haus === 0).map(b => h.grundrisse[b.geschoss!].geschoss.von);
+      expect(gr).toEqual([...gr].sort((a, b) => a - b));
+      expect(new Set(f.map(b => b.nr)).size).toBe(f.length);
+      expect(f.filter(b => b.art === 'schnitt').map(b => b.schnitt)).toContain('B');
+    }
+  });
+});
+
+describe('Lücke 5: Ansichten', () => {
+  it('Fenster auf gemeinsamen Achsen, Storenkasten über jedem Fenster, Flügel ≤ 1.20 m, Koten, Bäume und Figur', () => {
+    for (const n of FAELLE_HIER) for (const a of ansichten(P[n].haeuser[0], P[n].wand ?? 0.4, null)) {
+      for (const f of a.fenster) {
+        const m = (f.u0 + f.u1) / 2;
+        expect(a.achsen.some(x => Math.abs(x - m) < 0.005) || a.achsen.every(x => Math.abs(x - m) > 0.3)).toBe(true);
+      }
+      a.storen.forEach((s, i) => { expect(s.z0).toBeCloseTo(a.fenster[i].z1, 9); expect((a.fenster[i].u1 - a.fenster[i].u0) / a.fluegel[i]).toBeLessThanOrEqual(1.2 + 1e-9); });
+      expect(a.koten[0].text).toMatch(/[−±+]\d\.\d\d/);
+      expect(a.koten.at(-1)!.z).toBeCloseTo(a.dach, 2);
+      expect(a.figur.hoehe).toBe(1.75);
+      expect(a.baeume.length).toBe(2);
+      expect(a.baeume.every(b => b.u < 0 || b.u > a.breite)).toBe(true);
+    }
+  });
+  it('am Hang: Sockel folgt dem Gelände, das Untergeschoss liegt gestrichelt darunter, Attika zurück', () => {
+    const p = P.maurHang, h = p.haeuser[0];
+    const a = ansichten(h, p.wand ?? 0.4, { neigung: 0.15, fall: 0 });
+    const mitUG = a.filter(x => x.unten < 0);
+    for (const x of a) {
+      expect(x.sockel[0][1]).toBeCloseTo(x.gelaende[0], 9);
+      expect(x.sockel[1][1]).toBeCloseTo(x.gelaende[1], 9);
+    }
+    if (mitUG.length) expect(mitUG.some(x => x.verdeckt.length > 0)).toBe(true);
+  });
+});
+
+describe('Lücke 6: Fassadenschnitt 1:20', () => {
+  it('Aufbauten Wand, Decke, Dach, Erdreich mit Legende; Wand so dick wie geplant, Decke 0.30 m', () => {
+    expect(DECKE_DICKE).toBeCloseTo(0.3, 9);
+    for (const w of Object.values(WANDAUFBAUTEN)) {
+      const s = fassadenschnitt(w, 3.0);
+      expect(s.aufbauten.map(a => a.titel)).toEqual([w.name, DECKE.name, DACH.name, ERDREICH.name]);
+      const wand = s.schichten.filter(x => x.teil === 'wand');
+      expect(Math.max(...wand.map(x => x.x1)) - Math.min(...wand.map(x => x.x0))).toBeCloseTo(wandDicke(w), 6);
+      const stoffe = s.legende.map(l => l.stoff);
+      expect(stoffe).toEqual(expect.arrayContaining(['daemmung', 'erdreich']));
+      expect(stoffe.some(x => x === 'beton' || x === 'mauerwerk')).toBe(true);
+      // Keine zwei Schichten liegen übereinander.
+      for (const a of s.schichten) for (const b of s.schichten) if (a !== b) expect(a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.z0 < b.z1 - 1e-6 && b.z0 < a.z1 - 1e-6, `${a.name} / ${b.name}`).toBe(false);
+    }
+    expect(aufbauDicke(DACH)).toBeGreaterThan(0.4);
+  });
+});
+
+describe('Lücke 7: Raumstempel', () => {
+  it('Nummer Wohnung.Raum, Fläche mit zwei Stellen, FF, RH = Geschosshöhe − Decke, Prüfung FF/BF ≥ 10 %', () => {
+    for (const n of FAELLE_HIER) for (const h of P[n].haeuser) for (const g of h.grundrisse) for (const w of g.wohnungen) w.raeume.forEach((r, i) => {
+      const s = raumstempel(r, wohnungKurz(w.nr), i + 1, g.geschoss.bis - g.geschoss.von);
+      expect(s.nr).toBe(`${wohnungKurz(w.nr)}.${String(i + 1).padStart(2, '0')}`);
+      expect(s.flaeche).toMatch(/^\d+\.\d\d m²$/);
+      expect(s.rh).toBeCloseTo(g.geschoss.bis - g.geschoss.von - 0.3, 6);
+      if (r.art === 'zimmer' || r.art === 'wohnen') {
+        expect(s.ok).toBe(true);
+        expect(stempelText(s).at(-1)).toMatch(/FF\/BF \d+ % ≥ 10 %/);
+      } else expect(s.ok).toBeNull();
+    });
+  });
+  it('ein Zimmer mit zu kleinem Fenster fällt durch', () => {
+    const r = raum('zimmer', 'Zimmer', [{ x0: 0, y0: 0, x1: 4, y1: 4 }], 'HNF');
+    r.fenster = [{ a: [1, 4], b: [1.6, 4], seite: 'vorn', flaeche: 1.2 }];
+    const s = raumstempel(r, 'EG-1', 2, 3);
+    expect(s.ok).toBe(false);
+    expect(stempelText(s).at(-1)).toContain('< 10 %');
+  });
+});
+
+describe('Lücke 8: Bemassung im Grundriss', () => {
+  it('Format «2.49⁵»', () => {
+    expect(massText(2.495)).toBe('2.49⁵');
+    expect(massText(2.49)).toBe('2.49');
+    expect(massText(0.4)).toBe('0.40');
+    expect(massText(12.001)).toBe('12.00');
+    expect(massText(12.004)).toBe('12.00⁵');
+  });
+  it('Innenkette summiert sich zur Länge, Öffnungskette enthält jedes Fenster, Bodenkote mit m ü. M.', () => {
+    for (const n of FAELLE_HIER) for (const h of P[n].haeuser) for (const g of h.grundrisse.filter(x => x.geschoss.art === 'voll')) {
+      const k = innenkette(g, 'x', g.band.y1 - 1, h);
+      expect(k[0]).toBeCloseTo(0, 2); expect(k.at(-1)!).toBeCloseTo(h.koerper.laenge, 2);
+      expect(k.length).toBeGreaterThan(3);
+      const o = oeffnungskette(g, 'vorn', h);
+      const fe = g.wohnungen.flatMap(w => w.raeume.flatMap(r => r.fenster)).filter(f => f.seite === 'vorn');
+      for (const f of fe) expect(o.some(x => Math.abs(x - f.a[0]) < 0.002)).toBe(true);
+      const b = bodenkote(g, h);
+      expect(b.fb).toMatch(/^FB [±+−]\d+\.\d\d$/);
+      if (h.koerper.kote != null) expect(b.absolut).toMatch(/m ü\. M\.$/);
+    }
+  });
+});
+
+describe('Axonometrie: Schatten, Grundstück, eingeschnittene Loggien', () => {
+  it('Grundstück zuerst, dann Schatten, Loggien als Einschnitt mit Laibung', () => {
+    const f = fall('lindengarten');
+    const v = variante(f.lage, f.recht, 'realistisch', {});
+    if ('grund' in v) throw new Error(v.grund);
+    const a = axonometrie(P.lindengarten, 0.4, v.baufeld.grundstueck);
+    expect(a.flaechen[0].art).toBe('grundstueck');
+    expect(a.flaechen.findIndex(x => x.art === 'schatten')).toBeGreaterThan(0);
+    expect(a.flaechen.findIndex(x => x.art === 'schatten')).toBeLessThan(a.flaechen.findIndex(x => x.art === 'wand' || x.art === 'wandSchatten'));
+    if (P.lindengarten.wohnungen.some(w => w.balkon > 0)) expect(a.flaechen.some(x => x.art === 'laibung')).toBe(true);
+  });
+});

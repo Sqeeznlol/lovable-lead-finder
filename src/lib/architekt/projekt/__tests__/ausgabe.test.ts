@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bauprojekt } from '@/lib/architekt/projekt';
 import { glb } from '@/lib/architekt/projekt/gltf';
 import { planset } from '@/components/architekt/planset';
+import { planfolge } from '@/lib/architekt/projekt/plankopf';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import { testVariante } from './hilfe';
 
@@ -28,12 +29,15 @@ describe('3D-Modell (Schritt 5)', () => {
 });
 
 describe('Planset (Schritt 7)', () => {
-  it('Übersicht, je Geschoss ein Grundriss, ein Schnitt; heisst «Projektstudie», nie «Auitekt»', () => {
+  it('ein Blatt je Eintrag der Planfolge, jedes mit Plannummer; heisst «Projektstudie», nie «Auitekt» (Lücken 3 und 4)', () => {
     const doc = planset(p, v, 'Auitekt Parzelle 1 Kloten');
-    expect(doc.getNumberOfPages()).toBe(1 + p.haeuser[0].grundrisse.length + 1);
+    const folge = planfolge(p);
+    expect(doc.getNumberOfPages()).toBe(folge.length);
+    expect(folge.length).toBe(2 + p.haeuser[0].grundrisse.length + 1 + 2 + 1 + 1 + 1 + 1);
     const text = doc.output();
     expect(text).toContain('Projektstudie');
-    expect(text).toContain('Grundriss 1:200');
+    for (const b of folge) expect(text).toContain(b.nr);
+    for (const t of ['Inhaltsverzeichnis', 'Dachaufsicht', 'Schnitt B-B durch das Treppenhaus', 'ANSICHT', 'Fassadenschnitt', 'Massstab 1:20', 'Legende', 'Kat.-Nr. 1', 'Bauherrschaft', 'm ü. M.']) expect(text, t).toContain(t);
     expect(text).toContain('Volumenstudie, ersetzt kein Baugesuch.');
     expect(text).not.toContain('Auitekt');
   });

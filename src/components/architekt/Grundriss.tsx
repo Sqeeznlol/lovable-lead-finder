@@ -3,14 +3,19 @@ import type { Flaeche, Punkt } from '@/lib/architekt/geometrie';
 import type { Grundriss as GrundrissDaten, Haus, Raum, Rechteck, Tuer } from '@/lib/architekt/projekt/typen';
 import { himmel } from '@/lib/architekt/projekt/regeln';
 import { kernRaeume } from '@/lib/architekt/projekt/kern';
+import { bodenkote, innenkette, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
+import { wohnungMoebel, type Moebel } from '@/lib/architekt/projekt/moebel';
+import type { Schnittmarke } from '@/lib/architekt/projekt/schnitt-b';
+import { raumstempel, wohnungKurz, type Raumstempel } from '@/lib/architekt/projekt/stempel';
 
 /**
  * Ein Geschoss des Bauprojekts, gezeichnet wie ein Wettbewerbsplan 1:200
  * (docs/architekt-wissen.md, «Darstellung»): Wände geschnitten schwarz,
  * Türen mit Schwenkbogen, Fenster als Glaslinie in der Leibung, Treppe mit
- * Stufen und Lauflinie, Lift mit Kreuz, in jedem Raum ein Stempel mit Name
- * und Fläche (SIA 416), dazu Wohnungsnummer, Massketten, Massstab und
- * Nordpfeil.
+ * Stufen und Lauflinie, Lift mit Kreuz, in jedem Raum ein Stempel mit
+ * Nummer, Name, Fläche (SIA 416), Fensterfläche und lichter Höhe (stempel.ts),
+ * Möbel (moebel.ts), Schnittmarken A und B, Massketten aussen, innen und der
+ * Öffnungen im Format «2.49⁵» (masse.ts), Bodenkote, Massstab und Nordpfeil.
  *
  * Gezeichnet wird im Achssystem des Hauses: die Wohnseite (die sonnigere
  * Längsseite) unten. Auf einem schmalen Schirm steht das Haus hochkant
@@ -20,7 +25,9 @@ import { kernRaeume } from '@/lib/architekt/projekt/kern';
  */
 const SCHRIFT = 11;
 const ZEICHEN = 6.0;
-const RAND = { l: 34, r: 56, o: 56, u: 60 };
+const RAND0 = { l: 34, r: 56, o: 56, u: 60 };
+/** Platz für Öffnungs- und Innenkette vor der Wohnseite. */
+const KETTEN = 40;
 /** Ab dieser Breite liegt das Haus quer; darunter hochkant. */
 const QUER_AB = 640;
 const SAUM = { paintOrder: 'stroke' as const, stroke: 'hsl(var(--card))', strokeWidth: 3, strokeLinejoin: 'round' as const };
@@ -30,14 +37,18 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei', 'Keller und Technik (Haus)': 'Keller', 'Gang (Haus)': 'Gang' };
 
-export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
+export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken = [], breite = 340 }: {
   haus: Haus; geschoss: GrundrissDaten; titel: string;
+  /** Schnittmarken A–A und B–B (schnitt-b.ts), auf jedem Geschoss gleich. */
+  marken?: Schnittmarke[];
+  /** Breite vor dem ersten Messen (Druck, Vorschau ohne Browser); danach misst das Bild selbst. */
+  breite?: number;
   /** Im Erdgeschoss: Sitzplätze vor der Wohnseite und der Hauseingang am Treppenhaus (projekt/aussen.ts). */
   sitzplaetze?: boolean;
 }) {
   const id = useId().replace(/:/g, '');
   const huelle = useRef<HTMLDivElement>(null);
-  const [b, setB] = useState(340);
+  const [b, setB] = useState(breite);
   useEffect(() => {
     const el = huelle.current;
     if (!el) return;
@@ -51,6 +62,10 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
 
   const L0 = haus.koerper.laenge, T = haus.koerper.tiefe;
   const quer = b >= QUER_AB;
+  // Die Ketten vor der Wohnseite (Öffnungen, innen) liegen quer unten. Hochkant auf dem Handy fehlt der Platz: dort
+  // nähmen sie den Räumen ein Viertel der Breite und damit die Stempel; es bleiben Aussenkette und Achsen, das Planset hat alle.
+  const RAND0m = marken.length ? { ...RAND0, o: RAND0.o + 22 } : RAND0;
+  const RAND = quer ? { ...RAND0m, u: RAND0m.u + KETTEN } : RAND0m;
   // Sitzplätze der Gartenwohnungen (2.00 m) liegen vor der Fassade, die aussen.ts gewählt hat (Sonnenseite, am Hang
   // talseitig): so viel Platz braucht das Bild dort mehr. Ohne Angabe vor der Wohnseite, wie bisher.
   const sitze = sitzplaetze ? (geschoss.garten ?? geschoss.wohnungen.map(w => {
@@ -66,7 +81,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
   const breiteBild = Math.min(b, (quer ? L : TB) * k + RAND.l + RAND.r);
   const hoeheBild = (quer ? TB : L) * k + RAND.o + RAND.u;
   /** Achssystem → Bild. Quer: x nach rechts, y (zur Wohnseite) nach unten. Hochkant um 90° gedreht: Wohnseite links. */
-  const P = useMemo(() => (p: Punkt): Punkt => (quer ? [RAND.l + (p[0] - gx0) * k, RAND.o + (p[1] - gy0) * k] : [RAND.l + (gy1 - p[1]) * k, RAND.o + (p[0] - gx0) * k]), [quer, k, gx0, gy0, gy1]);
+  const P = useMemo(() => (p: Punkt): Punkt => (quer ? [RAND.l + (p[0] - gx0) * k, RAND.o + (p[1] - gy0) * k] : [RAND.l + (gy1 - p[1]) * k, RAND.o + (p[0] - gx0) * k]), [quer, k, gx0, gy0, gy1, RAND.l, RAND.o]);
   const pfad = (ringe: Punkt[][]) => ringe.map(r => `M${r.map(p => P(p).map(r2).join(',')).join('L')}Z`).join('');
   const flaechePfad = (f: Flaeche) => pfad(f.flatMap(v => v));
   const rechteckPfad = (r: Rechteck) => pfad([[[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]]]);
@@ -85,6 +100,14 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
   // Massstab: 5 oder 10 m.
   const m = k * 10 > 120 ? 5 : 10;
   const unten = hoeheBild - 16;
+
+  const hoehe = geschoss.geschoss.bis - geschoss.geschoss.von;
+  const stempel: { r: Raum; s: Raumstempel }[] = [
+    ...geschoss.kerne.flatMap(c => kernRaeume(c)).filter(r => r.art !== 'technik').map((r, i) => ({ r, s: raumstempel(r, 'TH', i + 1, hoehe) })),
+    ...geschoss.wohnungen.flatMap(w => w.raeume.map((r, i) => ({ r, s: raumstempel(r, wohnungKurz(w.nr), i + 1, hoehe) }))),
+    ...geschoss.frei.map((r, i) => ({ r, s: raumstempel(r, 'F', i + 1, hoehe) })),
+  ];
+  const kote0 = bodenkote(geschoss, haus);
 
   const fill = (r: Raum) => (r.art === 'loggia' || r.art === 'frei' ? `url(#${id}-schraffur)` : r.flaechenart === 'VF' ? 'hsl(var(--foreground) / 0.06)' : r.flaechenart === 'NNF' || r.flaechenart === 'FF' ? 'hsl(var(--foreground) / 0.035)' : 'hsl(var(--card))');
 
@@ -112,7 +135,12 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
             {geschoss.kerne.slice(0, 1).map((c, i) => {
               // Der Hauseingang: Pfeil von aussen auf die Rückwand des Treppenhauses.
               const xm = (c.rahmen.x0 + c.rahmen.x1) / 2, a = P([xm, -1.1]), z = P([xm, -0.1]);
-              return <line key={i} data-teil="eingang" x1={r2(a[0])} y1={r2(a[1])} x2={r2(z[0])} y2={r2(z[1])} className="stroke-foreground" strokeWidth={1.5} markerEnd={`url(#${id}-pfeil)`} />;
+              return (
+                <g key={i}>
+                  <line data-teil="eingang" x1={r2(a[0])} y1={r2(a[1])} x2={r2(z[0])} y2={r2(z[1])} className="stroke-foreground" strokeWidth={1.5} markerEnd={`url(#${id}-pfeil)`} />
+                  {kote0.absolut && <text data-teil="eingangskote" x={r2(a[0] + 6)} y={r2(a[1] - 4)} fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>{`Eingang ${kote0.absolut}`}</text>}
+                </g>
+              );
             })}
           </g>
         )}
@@ -169,9 +197,13 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
         <g data-teil="ausstattung" className="stroke-foreground" fill="none" strokeWidth={0.6}>
           {raeume.map((r, i) => <Ausstattung key={i} r={r} P={P} tueren={geschoss.tueren} />)}
         </g>
-        {/* Raumstempel. */}
+        {/* Möbel als Nachweis der Nutzbarkeit, dünn (dritte Strichstärke). */}
+        <g data-teil="moebel" className="stroke-foreground/70" fill="none" strokeWidth={0.5}>
+          {geschoss.wohnungen.flatMap(w => wohnungMoebel(w).flatMap((m, i) => m.moebel.map((x, j) => <MoebelZeichen key={`${w.nr}-${i}-${j}`} m={x} P={P} zuEng={!!m.befund} />)))}
+        </g>
+        {/* Raumstempel: Nummer, Name, Fläche, FF und RH. */}
         <g data-teil="stempel">
-          {raeume.filter(r => r.art !== 'schacht' && r.art !== 'technik').map((r, i) => <Stempel key={i} r={r} P={P} />)}
+          {stempel.map(({ r, s }, i) => <Stempel key={i} r={r} s={s} P={P} />)}
         </g>
         {/* Wohnungsnummern im Wohnen. */}
         <g data-teil="wohnungen">
@@ -186,6 +218,33 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
         </g>
         {/* Massketten: Länge und Tiefe aussen, die tragenden Achsen. */}
         <Massketten haus={haus} P={P} k={k} weg={{ hinten: -gy0, anfang: -gx0 }} />
+        {/* Vor der Wohnseite: Öffnungskette (Fassade, Fenster, Loggien) und Innenkette quer durch Räume und Wände. */}
+        {quer && <Kette punkte={oeffnungskette(geschoss, 'vorn', haus)} P={P} k={k} lage={gy1 + 14 / k} teil="oeffnungen" />}
+        {quer && <Kette punkte={innenkette(geschoss, 'x', geschoss.band.y1 - 1, haus)} P={P} k={k} lage={gy1 + 34 / k} teil="innen" />}
+        {/* Schnittmarken wie im Werkplan: nur ausserhalb des Hauses, ein Strich von der Fassade zum Kreis mit dem Buchstaben
+            und der Pfeil in Blickrichtung; durch die Räume läuft keine Linie (sie stünde über den Stempeln). Oben über den
+            Achsen, unten über den Ketten. */}
+        <g data-teil="schnittmarken" className="stroke-foreground" fill="none">
+          {marken.map(m => {
+            // Hochkant liegt die Rückseite rechts, wo Achsen und Tiefenkette den Rand füllen: dort nur die Marke vor der Wohnseite.
+            const enden: [number, number][] = quer ? [[gy0, gy0 - 64 / k], [gy1, gy1 + 54 / k]] : [[gy1, gy1 + 14 / k]];
+            return (
+              <g key={m.buchstabe} data-marke={m.buchstabe}>
+                {enden.map(([w, e], i) => {
+                  const o = P([m.x, e]), f = P([m.x, w]), s2 = P([m.x + m.blick * 14 / k, e]);
+                  return (
+                    <g key={i}>
+                      <line x1={r2(f[0])} y1={r2(f[1])} x2={r2(o[0])} y2={r2(o[1])} strokeWidth={0.7} strokeDasharray="8 3 2 3" />
+                      <line x1={r2(o[0])} y1={r2(o[1])} x2={r2(s2[0])} y2={r2(s2[1])} strokeWidth={1.4} markerEnd={`url(#${id}-pfeil)`} />
+                      <circle cx={r2(o[0])} cy={r2(o[1])} r={7} fill="hsl(var(--card))" strokeWidth={0.8} />
+                      <text x={r2(o[0])} y={r2(o[1] + 3.8)} textAnchor="middle" fontSize={SCHRIFT - 1} fontWeight={600} className="fill-foreground" stroke="none">{m.buchstabe}</text>
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })}
+        </g>
         {/* Achsen nummeriert, wie im Werkplan: Kreis mit Ziffer über der Masskette. */}
         <g data-teil="achsen" className="stroke-foreground" strokeWidth={0.6}>
           {haus.achsen.map((x, i) => {
@@ -206,7 +265,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
           })}
         </g>
         {/* Höhenkote des Bodens: ±0.00 ist der Boden des Erdgeschosses, in Meter über Meer. */}
-        <text data-teil="kote" x={r2(RAND.l)} y={r2(hoeheBild - 2)} fontSize={SCHRIFT} className="fill-foreground">{kote(geschoss, haus)}</text>
+        <text data-teil="kote" x={r2(RAND.l)} y={r2(hoeheBild - 2)} fontSize={SCHRIFT} className="fill-foreground">{`${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''} · RH ${de(hoehe - 0.3, 2)} m`}</text>
         {/* Nordpfeil oben rechts, Massstab unten links. */}
         <g data-teil="nordpfeil" transform={`translate(${r2(breiteBild - 20)},${r2(hoeheBild - 21)}) rotate(${r2((nordBild * 180) / Math.PI + 90)})`}>
           <circle r={12} fill="hsl(var(--card))" className="stroke-foreground" strokeWidth={0.8} />
@@ -223,36 +282,78 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false }: {
   );
 }
 
-/** Kote des Bodens: «±0.00 = 450.00 m ü. M.» im Erdgeschoss, sonst «+3.00» (Rohbau, ohne Bodenaufbau). */
-function kote(g: GrundrissDaten, haus: Haus): string {
-  const eg = haus.koerper.geschosse.find(x => x.name === 'Erdgeschoss') ?? haus.koerper.geschosse[0];
-  const d = g.geschoss.von - eg.von;
-  const hoehe = g.geschoss.bis - g.geschoss.von;
-  const boden = Math.abs(d) < 0.005 ? (haus.koerper.kote == null ? '±0.00' : `±0.00 = ${de(haus.koerper.kote + eg.von, 2)} m ü. M.`) : `${d > 0 ? '+' : '−'}${de(Math.abs(d), 2)}`;
-  return `${boden} · Geschosshöhe ${de(hoehe, 2)} m`;
-}
-
 const groesstes = (teile: Rechteck[]) => teile.reduce((a, t) => ((t.x1 - t.x0) * (t.y1 - t.y0) > (a.x1 - a.x0) * (a.y1 - a.y0) ? t : a));
 
-function Stempel({ r, P }: { r: Raum; P: (p: Punkt) => Punkt }) {
+function Stempel({ r, s, P }: { r: Raum; s: Raumstempel; P: (p: Punkt) => Punkt }) {
   // Im Treppenhaus steht der Stempel auf dem Vorplatz, nicht auf den Stufen.
   // Ohne Lift ist das Treppenhaus ein Rechteck: der Stempel steht auf dem Vorplatz vorn (1.60 m), nicht auf den Läufen.
   const t = r.art === 'treppenhaus' && r.teile[1] ? r.teile[1] : r.art === 'treppenhaus' ? { ...r.teile[0], y0: r.teile[0].y1 - 1.6 } : groesstes(r.teile);
   const a = P([t.x0, t.y0]), z = P([t.x1, t.y1]);
   const bw = Math.abs(z[0] - a[0]), bh = Math.abs(z[1] - a[1]);
   const mitte: Punkt = [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2];
-  const flaeche = `${de(r.m2)} m²`;
-  const passt = (s: string) => s.length * ZEICHEN <= bw - 4;
+  const passt = (x: string, f = 1) => x.length * ZEICHEN * f <= bw - 4;
   const name = passt(r.name) ? r.name : passt(KURZ[r.name] ?? '') ? KURZ[r.name] : null;
-  if (r.art === 'lift') return null;
+  // Passt die Fläche mit zwei Stellen nicht (hochkant auf dem Handy), steht sie mit einer; die Liste hat beide.
+  const flaeche = passt(s.flaeche) ? s.flaeche : `${de(r.m2, 1)} m²`;
   if (bh < SCHRIFT + 2 || !passt(flaeche)) return null;
-  const zwei = !!name && bh >= 2 * SCHRIFT + 6;
+  // Zeilen nach Platz: Nummer, Name, Fläche, FF/RH, Prüfung. Was nicht passt, bleibt weg (die Liste hat alles).
+  const klein = (SCHRIFT - 1) / SCHRIFT;
+  const zeilen: { t: string; art: 'nr' | 'name' | 'wert' | 'pruef'; rot?: boolean }[] = [];
+  if (passt(s.nr, klein)) zeilen.push({ t: s.nr, art: 'nr' });
+  if (name) zeilen.push({ t: name, art: 'name' });
+  zeilen.push({ t: flaeche, art: 'wert' });
+  const ffrh = `${s.ff != null ? `FF ${de(s.ff, 2)} · ` : ''}RH ${de(s.rh, 2)}`;
+  if (passt(ffrh, klein)) zeilen.push({ t: ffrh, art: 'wert' });
+  if (s.anteil != null) { const p = `${Math.round(s.anteil * 100)} % ${s.ok ? '≥' : '<'} 10 %`; if (passt(p, klein)) zeilen.push({ t: p, art: 'pruef', rot: !s.ok }); }
+  const zh = SCHRIFT + 1;
+  const n = Math.max(1, Math.min(zeilen.length, Math.floor((bh - 4) / zh)));
+  // Was zuerst wegfällt, wenn der Raum klein ist: Prüfung, dann FF/RH, dann Nummer; Fläche und Name bleiben.
+  const rang = (x: (typeof zeilen)[number]) => (x.t === flaeche ? 0 : x.art === 'name' ? 1 : x.art === 'nr' ? 2 : x.art === 'wert' ? 3 : 4);
+  const behalten = new Set([...zeilen].sort((x, y) => rang(x) - rang(y)).slice(0, n));
+  const sicht = zeilen.filter(x => behalten.has(x));
+  // Im Wohnen steht darüber die Wohnungsnummer (15 px über der Mitte): der Stempel beginnt darunter.
+  const y0 = r.art === 'wohnen' ? mitte[1] + 2 : mitte[1] - ((sicht.length - 1) * zh) / 2 + 4;
   return (
-    <g>
-      {zwei && <text x={r2(mitte[0])} y={r2(mitte[1] - 2)} textAnchor="middle" fontSize={SCHRIFT} className="fill-foreground">{name}</text>}
-      <text x={r2(mitte[0])} y={r2(mitte[1] + (zwei ? SCHRIFT + 1 : 4))} textAnchor="middle" fontSize={SCHRIFT} className="fill-muted-foreground" style={{ fontVariantNumeric: 'tabular-nums' }}>
-        {r.art === 'treppenhaus' && !zwei ? 'Treppe' : flaeche}
-      </text>
+    <g data-raum={s.nr}>
+      {sicht.map((x, i) => (
+        <text key={i} x={r2(mitte[0])} y={r2(y0 + i * zh)} textAnchor="middle" fontSize={x.art === 'name' ? SCHRIFT : SCHRIFT * klein} fontWeight={x.art === 'nr' ? 600 : 400}
+          className={x.rot ? 'fill-destructive' : x.art === 'name' || x.art === 'nr' ? 'fill-foreground' : 'fill-muted-foreground'} style={{ ...SAUM, fontVariantNumeric: 'tabular-nums' }}>{x.t}</text>
+      ))}
+    </g>
+  );
+}
+
+function MoebelZeichen({ m, P, zuEng }: { m: Moebel; P: (p: Punkt) => Punkt; zuEng: boolean }) {
+  const a = P([m.r.x0, m.r.y0]), b = P([m.r.x1, m.r.y1]);
+  const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
+  const cls = zuEng && m.art === 'bett' ? 'stroke-destructive' : undefined;
+  if (m.art === 'bett') {
+    // Kissen am Kopfende: an der kürzeren Seite, die an der Wand liegt (oben bzw. links im Bild).
+    const laengsY = h >= w;
+    return <g data-moebel="bett" className={cls}><rect x={r2(x)} y={r2(y)} width={r2(w)} height={r2(h)} /><line x1={r2(laengsY ? x : x + w * 0.18)} y1={r2(laengsY ? y + h * 0.18 : y)} x2={r2(laengsY ? x + w : x + w * 0.18)} y2={r2(laengsY ? y + h * 0.18 : y + h)} /></g>;
+  }
+  if (m.art === 'tisch') return <g data-moebel="tisch"><rect x={r2(x)} y={r2(y)} width={r2(w)} height={r2(h)} rx={1} /></g>;
+  if (m.art === 'sofa') return <g data-moebel="sofa"><rect x={r2(x)} y={r2(y)} width={r2(w)} height={r2(h)} rx={2} /></g>;
+  return <g data-moebel="schrank"><rect x={r2(x)} y={r2(y)} width={r2(w)} height={r2(h)} /><line x1={r2(x)} y1={r2(y)} x2={r2(x + w)} y2={r2(y + h)} /></g>;
+}
+
+/** Eine Kette vor der Wohnseite (y = lage, im Achssystem), Masse im Format «2.49⁵». */
+function Kette({ punkte, P, k, lage, teil }: { punkte: number[]; P: (p: Punkt) => Punkt; k: number; lage: number; teil: string }) {
+  if (punkte.length < 2) return null;
+  const p = (v: number) => P([v, lage]);
+  const a = p(punkte[0]), z = p(punkte[punkte.length - 1]);
+  const senkrecht = Math.abs(z[0] - a[0]) < Math.abs(z[1] - a[1]);
+  return (
+    <g data-teil={`kette-${teil}`} className="stroke-foreground" strokeWidth={0.6}>
+      <line x1={r2(a[0])} y1={r2(a[1])} x2={r2(z[0])} y2={r2(z[1])} />
+      {punkte.map((v, i) => { const q = p(v); return <line key={`s${i}`} x1={r2(q[0] - 3)} y1={r2(q[1] + 3)} x2={r2(q[0] + 3)} y2={r2(q[1] - 3)} strokeWidth={1.1} />; })}
+      {punkte.slice(1).map((v, i) => {
+        const mass = v - punkte[i], text = massText(mass), m0 = p((v + punkte[i]) / 2);
+        if (text.length * ZEICHEN * 0.9 > mass * k - 2) return null;
+        return senkrecht
+          ? <text key={`t${i}`} transform={`translate(${r2(m0[0] - 4)},${r2(m0[1])}) rotate(-90)`} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" stroke="none" style={SAUM}>{text}</text>
+          : <text key={`t${i}`} x={r2(m0[0])} y={r2(m0[1] - 4)} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" stroke="none" style={SAUM}>{text}</text>;
+      })}
     </g>
   );
 }
@@ -315,7 +416,7 @@ function Massketten({ haus, P, k, weg }: { haus: Haus; P: (p: Punkt) => Punkt; k
         <line x1={r2(a[0])} y1={r2(a[1])} x2={r2(z[0])} y2={r2(z[1])} />
         {punkte.map((v, i) => { const q = p(v); return <line key={`s${i}`} x1={r2(q[0] - 3)} y1={r2(q[1] + 3)} x2={r2(q[0] + 3)} y2={r2(q[1] - 3)} strokeWidth={1.2} />; })}
         {punkte.slice(1).map((v, i) => {
-          const mass = v - punkte[i], text = de(mass, 2), m0 = p((v + punkte[i]) / 2);
+          const mass = v - punkte[i], text = massText(mass), m0 = p((v + punkte[i]) / 2);
           // Passt die Zahl nicht zwischen die Striche, bleibt sie weg: die Summe steht in der Kette darüber.
           if (text.length * ZEICHEN > mass * k - 2 && !senkrecht) return null;
           if (senkrecht && mass * k < SCHRIFT + 2) return null;
