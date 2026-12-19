@@ -267,7 +267,7 @@ export function Studie({ wert, onZurueck }: {
             : { titel: `Zulässige ${az ? 'Ausnützungsziffer' : 'Baumassenziffer'}`, wert: recht.ziffer ? (az ? `${de(recht.ziffer.wert * 100)} %` : `${de(recht.ziffer.wert, 2)} m³/m²`) : '–' },
         ]}
         aktionen={<div className="flex flex-wrap gap-2 print:hidden">
-          {/* Der Aui-Bericht: Studie und CALC als Entwicklungsdossier (docs/aui-bericht.md). */}
+          {/* Der Aui-Bericht: Studie und CALC im Aui-Stil (docs/aui-marke.md). */}
           <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> Aui-Bericht</button>
           <button type="button" className={KNOPF} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Als PDF</button>
         </div>}>

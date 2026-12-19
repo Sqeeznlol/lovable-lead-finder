@@ -35,7 +35,7 @@ const Zentrale = nachladen(() => import('@/components/Zentrale'), 'Zentrale');
 const Admin = nachladen(() => import('@/components/Admin'), 'Admin');
 // Die Studie (Volumenstudie) rechnet mit Flächen und bringt dafür eine eigene Bibliothek mit: erst, wenn jemand sie öffnet.
 const Studie = nachladen(() => import('@/components/architekt/Studie'), 'Studie');
-// Der Aui-Bericht (?bericht=): Studie und CALC als Entwicklungsdossier, gerechnet wie die Studie, erst auf Aufruf.
+// Der Aui-Bericht (?bericht=): Studie und CALC im Aui-Stil, gerechnet wie die Studie, erst auf Aufruf.
 const Bericht = nachladen(() => import('@/components/bericht/Bericht'), 'Bericht');
 const AuitektStart = nachladen(() => import('@/components/architekt/AuitektStart'), 'AuitektStart');
 import { Parzellensuche } from '@/components/Parzellensuche';

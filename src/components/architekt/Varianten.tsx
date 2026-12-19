@@ -72,8 +72,8 @@ function Material({ id, art }: { id: string; art: WandArt }) {
   );
 }
 const WAND_KURZ: Record<WandArt, string> = { putz: 'Putz', holz: 'Holz', klinker: 'Klinker' };
-const TON: Record<WandArt, string> = { putz: 'hsl(40 20% 92%)', holz: 'hsl(30 35% 72%)', klinker: 'hsl(12 35% 52%)' };
-const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', holz: 'hsl(30 25% 50%)', klinker: 'hsl(12 30% 40%)' };
+export const TON: Record<WandArt, string> = { putz: 'hsl(40 20% 92%)', holz: 'hsl(30 35% 72%)', klinker: 'hsl(12 35% 52%)' };
+export const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', holz: 'hsl(30 25% 50%)', klinker: 'hsl(12 30% 40%)' };
 
 export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   const id = useId().replace(/:/g, '');

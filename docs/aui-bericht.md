@@ -1,4 +1,8 @@
-# Aui-Bericht (gedruckt: «Entwicklungsdossier»)
+# Aui-Bericht
+
+> Seit dem 19. Dezember gilt für Druck und Aufbau `docs/aui-marke.md` (zwei
+> Fassungen, Aui-Stil auch gedruckt). Die Seitenfolge unten ist der erste Plan;
+> die Blätter stehen heute in `src/lib/bericht/fassung.ts`.
 
 Julian, 19. Dezember: «mach einen richtig geilen Aui-Bericht». Je Parzelle
 ein Dossier, das Auitekt (Baurecht, Baufeld, Varianten, Bauprojekt) und
@@ -23,8 +27,9 @@ und Bauzeitenplan (`architekt-wissen-ablauf.md`).
   * Keine Eigentümernamen, in keinem Typ ein Feld dafür.
   * Tim entscheidet den Preis: der Bericht zeigt «Kaufpreisempfehlung» und
     die Phase (`phase()` aus `calc-ablauf.ts`), nie ein Angebot.
-  * Name «Aui-Bericht» nur in Aurora (Knopf, Titel). Gedruckt: Kopf
-    «Entwicklungsdossier», Schluss «Volumenstudie, ersetzt kein Baugesuch.»
+  * Name «Aui-Bericht» nur in Aurora (Knopf, Titel). Gedruckt: Wortzeichen
+    «aui» und «Studie» im Kopf (Aui-Branding auch gedruckt, 19. Dezember),
+    Fuss «Studie, ersetzt kein Baugesuch»
     (`HINWEIS` aus `studie.ts`) und Grobkostenschätzung ±25 % (SIA 102).
   * Jede Zahl einmal: steht sie auf der Kernaussage, verweisen spätere
     Seiten auf sie statt sie zu wiederholen (Ausnahme: Tabellen, deren
@@ -101,7 +106,7 @@ und Bauzeitenplan (`architekt-wissen-ablauf.md`).
     mit Haarlinien, Annahmen in Grau mit «Annahme», amtliche Werte ohne
     Markierung, berechnete mit «berechnet» im Fuss der Tafel.
   * Druck: `@page { size: A4 landscape; margin: 12mm }`, je Seite ein
-    `<section>` mit `break-after: page`, Kopfzeile «Entwicklungsdossier ·
+    `<section>` mit `break-after: page`, Kopfzeile «aui Studie ·
     Gemeinde · Parzelle · Datum», Fuss mit Seitenzahl und `HINWEIS`.
     Zeichnungen als SVG mit Massstab (aus `plankopf.ts`).
   * Bildschirm: dieselben Seiten untereinander; auf 390 px Tabellen als

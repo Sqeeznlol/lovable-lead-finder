@@ -65,7 +65,7 @@ describe('Aui-Bericht', () => {
 
       it('jede Kennzahl der Kernaussage hat eine Herkunft', () => {
         const b = bericht(name);
-        expect(b.kennzahlen.map(k => k.titel)).toEqual(['Wohnungen', 'Hauptnutzfläche', 'Kaufpreisempfehlung', 'Landwert je m²']);
+        expect(b.kennzahlen.map(k => k.titel)).toEqual(['Wohnungen', 'Hauptnutzfläche', 'Kaufpreisempfehlung', 'Parkplätze']);
         for (const k of b.kennzahlen) {
           expect(['amtlich', 'berechnet', 'annahme']).toContain(k.herkunft.art);
           expect(k.herkunft.quelle.length).toBeGreaterThan(5);
@@ -120,7 +120,7 @@ describe('Aui-Bericht', () => {
   });
 
   it('kein Feld für Eigentümer in den Typen des Berichts', () => {
-    for (const datei of ['index.ts', 'eingabe.ts', 'preisliste.ts', 'bkp.ts', 'bauzeit.ts', 'sensitivitaet.ts']) {
+    for (const datei of ['index.ts', 'eingabe.ts', 'preisliste.ts', 'bkp.ts', 'bauzeit.ts', 'sensitivitaet.ts', 'fassung.ts']) {
       const text = readFileSync(join(__dirname, '..', datei), 'utf8');
       expect(text, datei).not.toMatch(/eigentuemer|owner/i);
     }

@@ -751,16 +751,24 @@ seit dem 15. November der Typ der Machbarkeit.
 
 ## Aui-Bericht
 
-Je Parzelle ein Entwicklungsdossier aus Auitekt und CALC (`?bericht=`,
+Je Parzelle eine Studie aus Auitekt und CALC (`?bericht=`, `&fassung=verkauf`,
 `src/lib/bericht/`, `src/components/bericht/`; Knopf «Aui-Bericht» in Studie
-und CALC). Gedruckt heisst er «Entwicklungsdossier». Nach der Jury vom
-19. Dezember (Julian: «so viel Text unübersichtlich», «Erst eigenes 3D-Bild»):
-jede Seite genau ein Blatt A4 quer (feste Höhe, abgeschnitten statt
-umgebrochen), Deckblatt ohne Kopf und Nummer mit dem Projekt in 3D, Luftbild
-des Bestands beim Standort, Herkunft als Fussnotennummer gesammelt unter
-«Quellen», der Kernsatz verkauft (Wohnungen, Fläche, Empfehlung; keine interne
-Sprache, Tim nur bei den Freigabepunkten), Wasserfall und Tornado bei der
-Wirtschaftlichkeit (`druck.test.tsx`). CALC wird nur übernommen, nie neu gerechnet.
+und CALC). Gedruckt im Aui-Stil, auch für den Verkauf (19. Dezember, Julian
+an den Probeseiten: «Richtung stimmt»; das ersetzt «gedruckt heisst er
+Entwicklungsdossier»): verbindlich ist `docs/aui-marke.md` (Wortzeichen «aui»,
+Petrol #173F3F, Terrakotta #C8693C, Fraunces und Inter, A4 quer, eine Aussage
+je Blatt, höchstens 4 Kennzahlen, 60 Wörter, Tabellen bis 8 Zeilen, Herkunft
+als Fussnote, Nachweise im Anhang, Fuss «Studie, ersetzt kein Baugesuch»).
+Zwei Fassungen per Knopf: «Investoren» 14 Blätter und Anhang, «Verkauf» 8
+Blätter; die Preisliste im Verkauf nur nach Tims Freigabe (Kalkulation im
+Zustand «angebot» oder «gesendet»), sonst «Preise auf Anfrage». Ohne
+gespeicherte Kalkulation nie «CHF 0», sondern «aus CALC laden». Schnitt A–A
+auf eigenem Blatt in rundem Massstab (`druck` in `Schnitt.tsx`). Titelbild
+ist die Axonometrie; die Visualisierung (`architekt/visualisierung/`) kommt an
+die markierte Stelle in `Seiten.tsx`, sobald sie committet ist.
+`druck.test.tsx` zählt Blätter und Regeln; ob gedruckt nichts abgeschnitten
+ist, misst nur der Druck im Browser (an allen Prüffällen, beide Fassungen).
+CALC wird nur übernommen, nie neu gerechnet.
 
 ## 3D-Karte
 

@@ -52,7 +52,7 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote }: { w: Wand
             <g key={`k${i}`} data-teil="kote">
               <path d={`M${r3(x0 - 0.05)},${r3(Y(k.z))}l-0.05,-0.06h0.1Z`} fill="hsl(var(--foreground))" />
               <line x1={r3(x0 - 1.1)} x2={r3(x0)} y1={r3(Y(k.z))} y2={r3(Y(k.z))} stroke="hsl(var(--foreground))" strokeWidth="0.006" />
-              {k.text.split(' = ').map((t, j) => <text key={j} x={r3(x0 - 1.1)} y={r3(Y(k.z) - 0.03 + j * 0.11)} fontSize="0.085" fill={j ? 'hsl(var(--muted-foreground))' : 'hsl(var(--foreground))'}>{t}</text>)}
+              {k.text.split(' = ').map((t, j) => <text key={j} x={r3(x0 - 1.1)} y={r3(Y(k.z) - 0.03 + j * 0.11)} fontSize="0.11" fill={j ? 'hsl(var(--muted-foreground))' : 'hsl(var(--foreground))'}>{t}</text>)}
             </g>
           ))}
           {/* Positionen: Hinweislinie vom Ziel zur Nummer. */}
@@ -63,7 +63,7 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote }: { w: Wand
               <text x={r3(spalte)} y={r3(Y(lage[i]) + 0.035)} fontSize="0.1" fontWeight={600} fill="hsl(var(--foreground))">{p.nr}</text>
             </g>
           ))}
-          <g transform={`translate(${r3(x0)},${r3(Y(z0) + 0.05)})`}><rect width="0.5" height="0.02" fill="hsl(var(--foreground))" /><text x="0.55" y="0.03" fontSize="0.08" fill="hsl(var(--muted-foreground))">50 cm</text></g>
+          <g transform={`translate(${r3(x0)},${r3(Y(z0) + 0.05)})`}><rect width="0.5" height="0.02" fill="hsl(var(--foreground))" /><text x="0.55" y="0.03" fontSize="0.1" fill="hsl(var(--muted-foreground))">50 cm</text></g>
         </svg>
         <figcaption className="text-xs font-semibold uppercase tracking-wide">Fassadenschnitt 1:20 durch eine Fensterachse</figcaption>
         <ol className="space-y-0.5 text-xs tabular-nums" aria-label="Positionen">

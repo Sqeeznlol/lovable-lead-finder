@@ -65,7 +65,10 @@ type Gelaende = { stand: 'laedt' } | { stand: 'da'; profil: Profil } | { stand: 
 type LageImSchnitt = Pick<Lage, 'parzelle' | 'nachbarn' | 'boden' | 'baulinien' | 'gelaende' | 'sperrflaechen'>;
 type RechtImSchnitt = Pick<Baurecht, 'hoehe' | 'attikaRuecksprung' | 'fassung'>;
 
-export function Schnitt({ koerper, lage, grundstueck, recht, wand, grenze = [], dazu = [], profilLaden = profilHolen }: {
+/** Bildpunkte (CSS, 96 je Zoll) je Meter bei einem Massstab 1:m auf Papier. */
+export const pxJeMeter = (m: number) => (1000 / m) * (96 / 25.4);
+
+export function Schnitt({ koerper, lage, grundstueck, recht, wand, grenze = [], dazu = [], profilLaden = profilHolen, druck }: {
   /** Die Häuser der Variante; die Linie liegt quer durch das erste. */
   koerper: Baukoerper[];
   lage: LageImSchnitt;
@@ -78,6 +81,12 @@ export function Schnitt({ koerper, lage, grundstueck, recht, wand, grenze = [], 
   dazu?: string[];
   /** Woher das Gelände entlang der Linie kommt; im Test ein Ersatz. */
   profilLaden?: typeof profilHolen;
+  /**
+   * Für den Druck: feste Breite in CSS-Bildpunkten und die erlaubten Massstäbe. Der Schnitt nimmt den
+   * grössten, bei dem das Grundstück Platz hat, und schreibt ihn hin (Aui-Bericht, Blatt Schnitt A–A).
+   * Schrift bleibt 11 px = 8.25 pt, weil das Bild auf Papier genau so breit steht.
+   */
+  druck?: { breite: number; massstaebe: number[] };
 }) {
   const erstes = koerper[0];
   const achse = useMemo(() => (erstes ? achseDurch(erstes) : null), [erstes]);
@@ -99,26 +108,26 @@ export function Schnitt({ koerper, lage, grundstueck, recht, wand, grenze = [], 
   const profil = bund.stand === 'da' ? bund.profil : ecken;
 
   const bild = useRef<SVGSVGElement>(null);
-  const [b, setB] = useState(BREITE_VORAB);
+  const [b, setB] = useState(druck?.breite ?? BREITE_VORAB);
   useEffect(() => {
     const el = bild.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (druck || !el || typeof ResizeObserver === 'undefined') return;
     const messen = () => { const w = el.getBoundingClientRect().width; if (w > 0) setB(v => (Math.abs(v - w) < 0.5 ? v : w)); };
     messen();
     const ro = new ResizeObserver(messen);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [druck]);
   const id = `s${useId().replace(/:/g, '')}`;
 
   if (!erstes || !achse) return null;
-  return <Zeichnung {...{ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, haupt, von, bis, profil, bund, b, bild, id }} />;
+  return <Zeichnung {...{ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, haupt, von, bis, profil, bund, b, bild, id, massstaebe: druck?.massstaebe }} />;
 }
 
-function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, haupt, von, bis, profil, bund, b, bild, id }: {
+function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, haupt, von, bis, profil, bund, b, bild, id, massstaebe }: {
   koerper: Baukoerper[]; lage: LageImSchnitt; recht: RechtImSchnitt; wand: number; grenze: Grenzstueck[]; dazu: string[];
   achse: Achse; stuecke: [number, number][]; haupt: [number, number] | null; von: number; bis: number;
-  profil: Profil | null; bund: Gelaende; b: number; bild: RefObject<SVGSVGElement>; id: string;
+  profil: Profil | null; bund: Gelaende; b: number; bild: RefObject<SVGSVGElement>; id: string; massstaebe?: number[];
 }) {
   const erstes = koerper[0];
   const bundDa = bund.stand === 'da';
@@ -172,7 +181,14 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
     w1 = Math.min(bis, Math.max(von, mitte - breit / 2) + breit);
     w0 = Math.max(von, w1 - breit);
   }
-  const k = Math.min(platz / (w1 - w0), 16);
+  // Im Druck ein runder Massstab: der feinste, bei dem der Ausschnitt Platz hat; sonst der gröbste mit Ausschnitt.
+  const massstab = massstaebe?.length ? ([...massstaebe].sort((a, c) => a - c).find(m => (w1 - w0) * pxJeMeter(m) <= platz) ?? Math.max(...massstaebe)) : null;
+  if (massstab != null && (w1 - w0) * pxJeMeter(massstab) > platz) {
+    const breit = platz / pxJeMeter(massstab), mitte = (hausA + hausB) / 2;
+    w1 = Math.min(bis, Math.max(von, mitte - breit / 2) + breit);
+    w0 = Math.max(von, w1 - breit);
+  }
+  const k = massstab != null ? pxJeMeter(massstab) : Math.min(platz / (w1 - w0), 16);
   const imBild = (t: number) => t >= w0 - 1e-6 && t <= w1 + 1e-6;
   const zs = [...teile.map(g => g.z1), ...ansicht.flatMap(h => h.geschosse.map(g => g.z1)), ...(gelaende ?? []).filter(p => imBild(p.t)).map(p => p.z)];
   const zulOben = hoehe ? Math.max(...fassaden.map(f => f.z + hoehe.wert)) : 0;
@@ -233,7 +249,7 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
 
   return (
     <figure className="space-y-2">
-      <svg ref={bild} role="img" aria-label={`Schnitt A–A quer durch das Grundstück, ${blickText(achse.blick)}`} viewBox={`0 0 ${r2(b)} ${r2(H)}`}
+      <svg ref={bild} data-massstab={massstab ?? undefined} role="img" aria-label={`Schnitt A–A quer durch das Grundstück, ${blickText(achse.blick)}`} viewBox={`0 0 ${r2(b)} ${r2(H)}`}
            className="block w-full text-foreground" style={{ aspectRatio: `${r2(b)} / ${r2(H)}` }}>
         <defs>
           <pattern id={`${id}-erde`} width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -422,7 +438,7 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
         {/* Massstab. */}
         <g data-teil="massstab" className="stroke-foreground" strokeWidth={1.25}>
           <path d={`M${r2(x(w0) + 1)},${r2(yMassstab - 4)}v4h${r2(zehn * k)}v-4`} fill="none" />
-          <T x={x(w0) + 1 + zehn * k + 5} y={yMassstab} className="fill-foreground" stroke="none">{`${zehn} m`}</T>
+          <T x={x(w0) + 1 + zehn * k + 5} y={yMassstab} className="fill-foreground" stroke="none">{`${zehn} m${massstab != null ? `   Massstab 1:${massstab}` : ''}`}</T>
         </g>
         {/* Die Enden der Schnittlinie, wie im Lageplan: zweimal A. */}
         <T x={2} y={12} fontSize={SCHRIFT + 1} className="fill-foreground font-medium">A</T>

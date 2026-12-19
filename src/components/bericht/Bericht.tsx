@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { AUI_CSS, SCHRIFTEN } from './stil';
+import { FASSUNGEN, type Fassung } from '@/lib/bericht/fassung';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Printer } from 'lucide-react';
 import { KNOPF, KNOPF_HAUPT, Leer } from '@/components/rahmen';
@@ -16,45 +18,31 @@ import { Seiten } from '@/components/bericht/Seiten';
 
 /**
  * Der Aui-Bericht zu einer Parzelle (`?bericht=<EGRID oder E,N>`, aus CALC mit
- * `&kalkulation=<id>`): Auitekt und CALC als Entwicklungsdossier. Plan in
- * `docs/aui-bericht.md`.
+ * `&kalkulation=<id>`, Fassung mit `&fassung=verkauf`): Auitekt und CALC im Aui-Stil
+ * (docs/aui-marke.md). Plan in `docs/aui-bericht.md`.
  *
  * Er holt dieselben Grundlagen wie die Studie und rechnet sie neben der Seite
  * (rechnen.ts). Die Bewertung kommt aus `bewerten()`: mit der gespeicherten
  * Kalkulation deren Eingaben, sonst die Vorgaben von CALC; das steht oben.
  *
- * Gedruckt: A4 quer, je Seite ein Blatt, Kopf «Entwicklungsdossier», Fuss mit
- * dem Hinweis der Studie, immer hell. «Aui-Bericht» steht nur auf dem Schirm.
+ * Gedruckt: A4 quer, je Blatt genau eine Seite, Wortzeichen «aui» im Kopf,
+ * Fuss «Studie, ersetzt kein Baugesuch», immer hell. «Aui-Bericht» steht nur auf dem Schirm.
  */
-export const DRUCK = `
-@page { size: A4 landscape; margin: 12mm 12mm 14mm; }
-@media print {
-  .dossier { font-size: 10pt; color-scheme: light;
-    --background: 0 0% 100%; --foreground: 0 0% 7%; --card: 0 0% 100%; --card-foreground: 0 0% 7%;
-    --muted: 0 0% 96%; --muted-foreground: 220 9% 30%; --border: 0 0% 0% / 0.14; --secondary: 0 0% 95%;
-    background: white; color: hsl(0 0% 7%); }
-  /* Ein Blatt je Seite, fest: 210 mm minus Ränder. Was nicht passt, wird abgeschnitten statt umzubrechen
-     (Jury 19. Dezember: 20 Seiten ergaben 33 Blätter, das Deckblatt brach auf zwei). */
-  .dossier .dossier-seite { break-after: page; break-inside: avoid; height: 182mm; overflow: hidden; position: relative;
-    border-top: 0 !important; padding-top: 0 !important; padding-bottom: 7mm !important; }
-  .dossier .dossier-fuss { position: absolute; left: 0; right: 0; bottom: 0; }
-  .dossier .dossier-deckblatt .dossier-bild svg { max-height: 125mm; }
-  .dossier .dossier-luftbild img { max-height: 55mm; }
-  .dossier .dossier-seite:last-child { break-after: auto; }
-  .dossier .dossier-seite > * + * { margin-top: 3mm !important; }
-  .dossier .space-y-12 > * + * { margin-top: 0 !important; }
-  .dossier figure, .dossier tr, .dossier dl > div, .dossier li { break-inside: avoid; }
-  .dossier svg { max-height: 105mm; }
-  .dossier img { max-height: 150mm; }
-  .dossier-fuss { display: flex !important; }
-}
-`;
 
 type Stand = { schluessel: string } & Ergebnis;
 
 export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => void }) {
   const ziel = useMemo(() => zielAus(wert), [wert]);
   const [kalkulationId] = useUrlWert('kalkulation');
+  const [fassungWert, setFassung] = useUrlWert('fassung');
+  const fassung: Fassung = fassungWert === 'verkauf' ? 'verkauf' : 'investoren';
+  // Fraunces und Inter (SIL OFL 1.1) einmal laden; der Druck bettet sie ein.
+  useEffect(() => {
+    if (document.querySelector('link[data-aui-schriften]')) return;
+    const l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = SCHRIFTEN; l.dataset.auiSchriften = '1';
+    document.head.appendChild(l);
+  }, []);
   const grundlage = useQuery({ queryKey: ['studie-grundlage', wert], queryFn: ({ signal }) => grundlageLaden(ziel!, signal), enabled: !!ziel, staleTime: 10 * 60 * 1000, retry: false });
   const reihen = useQuery({ queryKey: ['preise-reihen'], queryFn: reihenLaden, staleTime: Infinity });
   const kalkulation = useQuery({ queryKey: ['bericht-kalkulation', kalkulationId], queryFn: () => kalkulationLaden(kalkulationId!), enabled: !!kalkulationId, staleTime: 5 * 60 * 1000, retry: 0 });
@@ -80,7 +68,7 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
     return berichtModell({
       studie: fertig.studie, projekte: fertig.projekte, szenarien: fertig.szenarien,
       eingabe: k ? k.eingaben.eingabe : ohne.eingabe, luecken: k ? [] : ohne.luecken,
-      kalkulation: k ? { id: k.id, phase: phaseText(phase(k, [])), stand: new Date(k.geaendert_am).toLocaleDateString('de-CH') } : null,
+      kalkulation: k ? { id: k.id, phase: phaseText(phase(k, [])), stand: new Date(k.geaendert_am).toLocaleDateString('de-CH'), preisFreigegeben: k.zustand === 'angebot' || k.zustand === 'gesendet' } : null,
       datum: new Date(),
     });
   }, [fertig, zone, reihen.isLoading, reihen.data, kalkulation.data, wartetKalk]);
@@ -110,15 +98,23 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   }
 
   const ort = [modell.studie.recht.gemeinde, `Parzelle ${modell.parzellen.join(', ')}`].filter(Boolean).join(' · ');
-  const name = `${DRUCK_NAME} ${modell.studie.recht.gemeinde} Parzelle ${modell.parzellen.join(' ')}`;
+  const name = `Aui ${DRUCK_NAME} ${FASSUNGEN[fassung]} ${modell.studie.recht.gemeinde} Parzelle ${modell.parzellen.join(' ')}`;
   const emp = modell.bewertung.empfehlung;
   return (
-    <div className="mx-auto max-w-[1200px] space-y-8">
-      <style>{DRUCK}</style>
+    <div className="mx-auto max-w-[1200px] space-y-6">
+      <style>{AUI_CSS}</style>
       {kopf(ort, `${modell.kennzahlen[0].wert ?? '–'} Wohnungen${emp != null ? `, Kaufpreisempfehlung CHF ${(emp / 1e6).toLocaleString('de-CH', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} Mio.` : ''}. ${modell.kalkulation ? `Mit der gespeicherten Kalkulation (${modell.kalkulation.phase}).` : 'Ohne gespeicherte Kalkulation: Vorgaben von CALC.'}`)}
-      <div className="print:hidden"><button type="button" className={KNOPF_HAUPT} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Drucken / PDF</button></div>
-      <div className="dossier bericht-druck">
-        <Seiten b={modell} ort={ort} />
+      <div className="flex flex-wrap items-center gap-3 print:hidden">
+        <div role="group" aria-label="Fassung" className="inline-flex rounded-md border p-0.5">
+          {(Object.keys(FASSUNGEN) as Fassung[]).map(f => (
+            <button key={f} type="button" aria-pressed={fassung === f} onClick={() => setFassung(f === 'investoren' ? null : f)}
+              className={`min-h-[44px] rounded px-4 text-sm ${fassung === f ? 'bg-foreground text-background' : 'text-muted-foreground'}`}>{FASSUNGEN[f]}</button>
+          ))}
+        </div>
+        <button type="button" className={KNOPF_HAUPT} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Drucken / PDF</button>
+      </div>
+      <div className="aui bericht-druck">
+        <Seiten b={modell} ort={ort} fassung={fassung} />
       </div>
     </div>
   );

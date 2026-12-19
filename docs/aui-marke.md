@@ -17,8 +17,10 @@ der Gestaltung, kein Inhalt.
   `public/marken/aui.svg` (auf hell), `public/marken/aui-hell.svg` (auf
   dunkel). Entwurf: im Druck wird die Schrift eingebettet oder das Zeichen
   in Pfade gewandelt, sonst fällt es auf Georgia zurück.
-* **Name:** «Aui» nur in Aurora und im Kopf der Seiten; der Satz am Schluss
-  bleibt «Studie, ersetzt kein Baugesuch».
+* **Name:** «Aui» in Aurora und gedruckt als Wortzeichen im Kopf, auch in der
+  Verkaufsfassung (19. Dezember, Julian bestätigt die Proben; das ersetzt
+  «gedruckt heisst es Entwicklungsdossier»); der Satz am Schluss bleibt
+  «Studie, ersetzt kein Baugesuch».
 * **Farben** (Kontrast nach WCAG gerechnet, 19. Dezember):
 
   | Rolle | Wert | Kontrast |

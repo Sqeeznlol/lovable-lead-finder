@@ -1,5 +1,6 @@
 /**
- * Der Aui-Bericht (gedruckt: «Entwicklungsdossier»): Auitekt und CALC auf einer Folge von Seiten.
+ * Der Aui-Bericht: Auitekt und CALC auf einer Folge von Seiten, gedruckt im Aui-Stil
+ * (docs/aui-marke.md), in zwei Fassungen: «Investoren» und «Verkauf» (fassung.ts).
  *
  * Diese Datei rechnet nichts Neues an Recht, Volumen oder Preis. Sie nimmt die
  * Studie (Baurecht, Baufeld, Varianten, Bauprojekt) und die Bewertung aus
@@ -18,9 +19,14 @@ import { bkp, BKP_QUELLE, type KostenZeile } from './bkp';
 import { bauzeit, BAUZEIT_QUELLE, type Bauzeit } from './bauzeit';
 import { sensitivitaet, type Sensitivitaet } from './sensitivitaet';
 
-/** Auf dem Schirm in Aurora. Gedruckt steht er nie (Julian, 18. Dezember: der Name gehört nur auf die Auroraseite). */
+/** Auf dem Schirm in Aurora. */
 export const NAME = 'Aui-Bericht';
-export const DRUCK_NAME = 'Entwicklungsdossier';
+/**
+ * Gedruckt: Wortzeichen «aui» und «Studie» (19. Dezember, Julian: Aui-Branding auch gedruckt und für den
+ * Verkauf; das ersetzt «Entwicklungsdossier»). Der Satz am Schluss bleibt «Studie, ersetzt kein Baugesuch».
+ */
+export const DRUCK_NAME = 'Studie';
+export const FUSS_SATZ = 'Studie, ersetzt kein Baugesuch';
 export { HINWEIS };
 
 export const SEITEN = [
@@ -30,7 +36,9 @@ export const SEITEN = [
 ] as const;
 export type SeitenName = typeof SEITEN[number];
 
-export interface Kennzahl { titel: string; wert: number | null; einheit: 'chf' | 'm2' | 'stueck' | 'chfm2'; herkunft: Herkunft }
+export interface Kennzahl { titel: string; wert: number | null; einheit: 'chf' | 'm2' | 'stueck' | 'chfm2'; herkunft: Herkunft; /** Unterzeile, aus der Rechnung, nie aus Text. */ unter?: string }
+/** Ein Freigabepunkt: wer (Rolle, nie ein Name), was es kostet (Spanne mit Herkunft oder keine Zahl). */
+export interface Freigabe { titel: string; text: string; rolle: string; kosten: [number, number] | null; kostenHerkunft: string | null }
 export interface GeschossZeile { haus: string; geschoss: string; art: 'unter' | 'voll' | 'attika'; gf: number; innen: number; anrechenbar: number }
 export interface Annahme { titel: string; wert: string; quelle: string }
 
@@ -41,7 +49,8 @@ export interface BerichtEingang {
   eingabe: CalcEingabe;
   /** Was ohne gespeicherte Kalkulation fehlt (eingabe.ts); leer mit Kalkulation. */
   luecken: string[];
-  kalkulation: { id: string; phase: string | null; stand: string } | null;
+  /** `preisFreigegeben`: Tim hat den Preis festgelegt (Zustand «angebot» oder «gesendet»); erst dann druckt der Verkauf eine Preisliste. */
+  kalkulation: { id: string; phase: string | null; stand: string; preisFreigegeben?: boolean } | null;
   datum: Date;
 }
 
@@ -63,7 +72,9 @@ export interface Bericht {
   bauzeit: Bauzeit | null;
   sensitivitaet: Sensitivitaet | null;
   annahmen: Annahme[];
-  freigabe: { titel: string; text: string }[];
+  freigabe: Freigabe[];
+  /** Landwert je m² Grundstück des massgebenden Neubauwegs (Seite Wirtschaftlichkeit). */
+  landJeM2: number | null;
   quellen: Herkunft[];
   luecken: string[];
   kalkulation: BerichtEingang['kalkulation'];
@@ -120,11 +131,17 @@ export function berichtModell(e: BerichtEingang): Bericht {
   const n = b.neubau;
   const CALC: Herkunft = { art: 'berechnet', quelle: 'CALC YOU LATER, Julians Formel' };
   const landJeM2 = b.massgebend === 'miete' ? b.neubauMiete?.jeM2 ?? null : n?.jeM2 ?? null;
+  const tg = projekt?.garage ?? null;
+  const mittel = projekt && projekt.wohnungen.length ? projekt.flaechen.HNF / projekt.wohnungen.length : null;
   const kennzahlen: Kennzahl[] = [
-    { titel: 'Wohnungen', wert: projekt ? projekt.wohnungen.length : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: 'Bauprojekt des Auitekts, gezeichnete Grundrisse' } },
-    { titel: 'Hauptnutzfläche', wert: projekt ? projekt.flaechen.HNF : v?.hnf ?? null, einheit: 'm2', herkunft: { art: 'berechnet', quelle: projekt ? 'Grundrisse nach SIA 416' : 'Volumenstudie, Fläche innen mal Anteil HNF (Annahme)' } },
-    { titel: 'Kaufpreisempfehlung', wert: b.empfehlung, einheit: 'chf', herkunft: { ...CALC, quelle: `${CALC.quelle}, ${b.massgebend ? WEG[b.massgebend] : 'kein Weg'}; Tim legt den Preis fest` } },
-    { titel: 'Landwert je m²', wert: landJeM2, einheit: 'chfm2', herkunft: { ...CALC, quelle: `${CALC.quelle}, Landwert durch Grundstücksfläche` } },
+    { titel: 'Wohnungen', wert: projekt ? projekt.wohnungen.length : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: 'Bauprojekt des Auitekts, gezeichnete Grundrisse' },
+      unter: projekt ? projekt.mix.map(m => `${m.anzahl} × ${de(m.zimmer, 1)} Zi.`).join(', ') : undefined },
+    { titel: 'Hauptnutzfläche', wert: projekt ? projekt.flaechen.HNF : v?.hnf ?? null, einheit: 'm2', herkunft: { art: 'berechnet', quelle: projekt ? 'Grundrisse nach SIA 416' : 'Volumenstudie, Fläche innen mal Anteil HNF (Annahme)' },
+      unter: mittel != null ? `im Mittel ${de(mittel)} m² je Wohnung` : undefined },
+    { titel: 'Kaufpreisempfehlung', wert: b.empfehlung, einheit: 'chf', herkunft: { ...CALC, quelle: `${CALC.quelle}, ${b.massgebend ? WEG[b.massgebend] : 'kein Weg'}${e.kalkulation ? '' : ', Vorgaben ohne gespeicherte Kalkulation'}; Tim legt den Preis fest` },
+      unter: b.massgebend ? `über den ${WEG[b.massgebend]}` : undefined },
+    { titel: 'Parkplätze', wert: tg && tg.plaetze > 0 ? tg.plaetze : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: tg ? `Tiefgarage des Bauprojekts; ${tg.satz}` : 'Bauprojekt des Auitekts' },
+      unter: tg ? (tg.plaetze > 0 ? `${tg.noetig} nötig` : `keine eigenen Plätze, ${tg.noetig} nötig`) : projekt ? 'keine Tiefgarage geplant' : undefined },
   ];
   const preise = projekt && n ? preisliste(projekt.wohnungen, n.erloes) : [];
   const kosten = n ? bkp(n, !!projekt?.garage) : [];
@@ -138,13 +155,15 @@ export function berichtModell(e: BerichtEingang): Bericht {
     ...(plan ? [{ titel: 'Bauzeit', wert: `${Math.round(plan.bauWochen / 4.33)} Monate Bau`, quelle: BAUZEIT_QUELLE }] : []),
     { titel: 'Energie', wert: 'nicht geprüft', quelle: 'Kein Energienachweis und keine Heizung im Auitekt; die Aussenwand hält U 0.15 W/m²K' },
   ];
-  const freigabe = [
-    { titel: 'Preis', text: `Tim legt den Preis fest. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.${e.kalkulation?.phase ? ` Stand: ${e.kalkulation.phase}.` : ''}` },
-    { titel: 'Grundbuch und Dienstbarkeiten', text: 'Grundbuchauszug beim Grundbuchamt bestellen: Dienstbarkeiten, Anmerkungen, Pfandrechte. Im Bericht nicht geprüft.' },
-    { titel: 'Baugrund', text: 'Baugrund, Grundwasser und Altlasten durch einen Geologen prüfen lassen. Im Bericht nicht geprüft.' },
-    { titel: 'Energie', text: 'Energienachweis und Heizung sind nicht geprüft.' },
-    { titel: 'Bauamt', text: 'Vorabklärung beim Bauamt der Gemeinde mit Lageplan und Schnitt dieses Berichts.' },
-    ...(v?.vorbehalt ? [{ titel: 'Vorbehalt', text: v.vorbehalt }] : []),
+  // Kosten der Abklärungen: keine Quelle im Repository; als Annahme gekennzeichnet, vor dem Auftrag Offerte einholen.
+  const RICHT = 'Annahme: Richtwert, nicht nachgesehen; vor dem Auftrag Offerte einholen';
+  const freigabe: Freigabe[] = [
+    { titel: 'Preis', rolle: 'Entscheid (Rolle «visum»)', kosten: null, kostenHerkunft: null, text: `Tim legt den Preis fest. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.${e.kalkulation?.phase ? ` Stand: ${e.kalkulation.phase}.` : ''}` },
+    { titel: 'Grundbuch und Dienstbarkeiten', rolle: 'Projektleitung', kosten: [50, 200], kostenHerkunft: `${RICHT} (Gebühr des Grundbuchamts)`, text: 'Grundbuchauszug beim Grundbuchamt bestellen: Dienstbarkeiten, Anmerkungen, Pfandrechte.' },
+    { titel: 'Baugrund', rolle: 'Geologe, extern', kosten: [3_000, 10_000], kostenHerkunft: RICHT, text: 'Baugrund, Grundwasser und Altlasten prüfen lassen.' },
+    { titel: 'Energie', rolle: 'Energieplaner, extern', kosten: [2_000, 6_000], kostenHerkunft: RICHT, text: 'Energienachweis und Heizung; im Auitekt nicht geprüft.' },
+    { titel: 'Bauamt', rolle: 'Projektleitung mit Architekt', kosten: null, kostenHerkunft: 'nach Gebührenordnung der Gemeinde, nicht nachgesehen', text: 'Vorabklärung beim Bauamt mit Lageplan und Schnitt dieser Studie.' },
+    ...(v?.vorbehalt ? [{ titel: 'Vorbehalt', rolle: 'Projektleitung', kosten: null, kostenHerkunft: null, text: v.vorbehalt }] : []),
   ];
   const quellen: Herkunft[] = [];
   const sehen = new Set<string>();
@@ -159,7 +178,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
   return {
     studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
     kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, bauzeit: plan,
-    sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
+    sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, landJeM2, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
     parzellen: [e.studie.lage.parzelle.nummer, ...e.studie.dazu],
   };
 }
