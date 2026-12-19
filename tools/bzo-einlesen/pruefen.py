@@ -58,7 +58,10 @@ def pruefe(daten, text):
     ganz = norm(text)
     for bereich in (daten.get('zonen', {}), (daten.get('huelle') or {}).get('zonen', {})):
         for zone, werte in bereich.items():
-            if zone not in ganz and zone.replace(' ', '') not in ganz.replace(' ', ''):
+            # Der Zonenplan schreibt «W2/1.0», der Erlass oft «W2/1,0»; ein Stern markiert nur eine Fläche im Plan.
+            kurz = ganz.replace(' ', '')
+            if not any(v in ganz or v.replace(' ', '') in kurz
+                       for v in {zone, zone.replace('.', ','), zone.rstrip('*'), zone.rstrip('*').replace('.', ',')}):
                 fehler.append(f'Zone «{zone}» nicht im Text')
             for feld, wert in werte.items():
                 f = formen(wert)

@@ -1,0 +1,323 @@
+{
+  "bfs": 158,
+  "kanton": "ZH",
+  "gemeinde": "Stäfa",
+  "dokumentId": 6111,
+  "pbgFassung": "alt",
+  "status": {
+    "stufe": "eingelesen",
+    "angaben": 0,
+    "geltung": "Kern-, Zentrums- und Wohnzonen (KA, KB, KS, Z, W2, W3, W3*, WG3); Gegenprüfung durch einen zweiten Leser steht aus",
+    "quelle": "tools/bzo-einlesen; Zonenebene des Kantons verweist für alle Wohn- und Kernzonen auf docid 3197 (Genehmigungsverfügung 1999, 2 Seiten Scan ohne Text); der Wortlaut der geltenden BZO steht in docid 6111 (31 Seiten: Synopse Moritzberg 2024, Änderung Mehrwertausgleich 2021, BZO vom 30. März/6. April 2009 S. 10 bis 27)"
+  },
+  "titel": "Bau- und Zonenordnung der Gemeinde Stäfa, festgesetzt am 30. März und 6. April 2009, genehmigt am 5. März 2010 (BDV 19/2010)",
+  "stand": "mit Änderung Mehrwertausgleich (Art. 41b, festgesetzt 29. November 2021) und Teilrevision Moritzberg (Art. 1 und 18, nur Gewerbezone G 5.0, festgesetzt 17. Juni 2024)",
+  "url": "https://oerebdocs.zh.ch/getDoc?docid=6111",
+  "gelesen": "2026-12-19",
+  "artikel": {
+    "grundmasse": "Art. 1 (S. 10), Art. 3 Abs. 3 (S. 11 und 12), Art. 10 (S. 15) und Art. 13 (S. 16 und 17)",
+    "areal": "Art. 22 bis 24 (S. 19 und 20)"
+  },
+  "arealMin": 3000,
+  "hinweise": [
+    "Die Bauordnung rechnet mit Baumassenziffer, Vollgeschossen und Gebäudehöhe (nicht nach IVHB harmonisiert): pbgFassung «alt» aus dem Text gefolgert, beim Kanton (AreIVHBZH) noch nicht nachgesehen.",
+    "bmz ist die Grundziffer BZ(G); für Hauptbauten mit mindestens 22.5° Dachneigung gilt BZ(S), je 0.1 m³/m² mehr (Art. 1 Abs. 2, Art. 13 Abs. 1).",
+    "Zweigeschossige Wohnzonen: neben 2 Vollgeschossen höchstens ein anrechenbares Untergeschoss ODER ein anrechenbares Dachgeschoss; mit Dachgeschoss Gebäudehöhe 7.5 m, mit Untergeschoss 8.5 m und Gesamthöhe 11 m (Art. 13 Abs. 2). Hier steht die Fassung mit Untergeschoss, wie im Zonenplan des Kantons (8.5 m).",
+    "W3/2.4 und WG3/2.4: neben 3 Vollgeschossen ein anrechenbares Untergeschoss (Gebäudehöhe 11.5 m, Gesamthöhe 14 m) oder ein Dachgeschoss (10.5 m) (Art. 13 Abs. 3). Hier die Fassung mit Untergeschoss wie im Zonenplan.",
+    "W3/2.4* (im Zonenplan mit Stern): BZ(G) 2.5, BZ(S) 2.6, Gebäudehöhe 7.5 m (Art. 13 Abs. 4); Untergeschoss und Dachgeschoss wie W3 angenommen, die Bauordnung sagt dazu nichts Eigenes.",
+    "Kernzonen KA, KB, KS (Art. 3 Abs. 3): für Neubauten 2 Vollgeschosse, 1 Dachgeschoss, Gebäudehöhe 7.5 m, Firsthöhe 7 m; anrechenbare Untergeschosse nennt die Bauordnung nicht (darum 0). Bestehende Gebäude dürfen im bisherigen Profil ohne Ausnützungsbeschränkung umgebaut oder wiederaufgebaut werden (Art. 3 Abs. 1). Im Kernzonenplan (Ötikon/Oberhausen, Kehlhof, Ürikon) gelten Baubereiche, bezeichnete Gebäude nur Umbau/Ersatz, Abweichungen bei Geschosszahl; wo er 3 Vollgeschosse zulässt, 10.5 m (Art. 4). Nur ortsübliche Dachneigungen und -formen, Dachaufbauten nur im 1. Dachgeschoss (Art. 8).",
+    "Zentrumszone Z (Art. 10): keine Zahl der Vollgeschosse; Gebäudehöhe 13.5 m, Firsthöhe 7 m. Für das Zentrumsgebiet Bahnhof Stäfa und das Mischgebiet Bahnhof Uerikon gilt Gestaltungsplanpflicht (Art. 27a).",
+    "Arealüberbauung ab 3'000 m² in KB, Z, allen W und WG (nicht KA, KS): BZ +1/20 der BZ(G) in W2/1.0 und W2/1.4, +1/10 in den übrigen; Gesamtlänge +10 m; in KB Geschosszahl frei; Minergie verlangt, mit Minergie-P nochmals +1/10 der BZ(G) (Art. 22 bis 24).",
+    "Besondere Gebäude: zusätzlich 1/5 der BZ(G), mindestens 120 m³; in Wohnzonen für Garagen auch dem Hauptgebäude zuschlagbar (Art. 33).",
+    "Gewerbeerleichterung (Art. 16) ist aufgehoben: WG3/2.4 hat keinen Gewerbebonus, nur mässig störende Betriebe zulässig (Art. 28).",
+    "Quartiererhaltungszone Q Kreuzstrasse (Art. 9a bis 9e): Baubereiche nach Sonderplan, bestehendes Volumen +30 % gegenüber 1.7.2008; hier nicht als Zone geführt.",
+    "Spiel- und Erholungsflächen bei Mehrfamilienhäusern 15 % der massgeblichen Grundfläche (Art. 36); Abstellplätze Wohnen 1 je Wohnung bis 2 Zimmer, 1.5 ab 3 Zimmern, Besucher 1 je 4 Wohnungen (Art. 41).",
+    "Mehrwertabgabe 25 % des um CHF 100'000 gekürzten Mehrwerts, Freifläche 2'000 m² (Art. 41b)."
+  ],
+  "zonen": {
+    "KA": {
+      "az": null,
+      "bmz": 3.5,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 7.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0
+    },
+    "KB": {
+      "az": null,
+      "bmz": 2.5,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 7.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "KS": {
+      "az": null,
+      "bmz": 1.5,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 7.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0
+    },
+    "Z": {
+      "az": null,
+      "bmz": 4,
+      "vollgeschosse": null,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 13.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "W2/1.0": {
+      "az": null,
+      "bmz": 1,
+      "vollgeschosse": 2,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.5,
+      "firsthoehe": 5,
+      "familie": 0,
+      "areal": 0.05,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "W2/1.4": {
+      "az": null,
+      "bmz": 1.4,
+      "vollgeschosse": 2,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.5,
+      "firsthoehe": 5,
+      "familie": 0,
+      "areal": 0.05,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "W2/1.6": {
+      "az": null,
+      "bmz": 1.6,
+      "vollgeschosse": 2,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.5,
+      "firsthoehe": 5,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "W2/1.9": {
+      "az": null,
+      "bmz": 1.9,
+      "vollgeschosse": 2,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 8.5,
+      "firsthoehe": 5,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "W3/2.4": {
+      "az": null,
+      "bmz": 2.4,
+      "vollgeschosse": 3,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 11.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "W3/2.4*": {
+      "az": null,
+      "bmz": 2.5,
+      "vollgeschosse": 3,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 7.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    },
+    "WG3/2.4": {
+      "az": null,
+      "bmz": 2.4,
+      "vollgeschosse": 3,
+      "dachgeschosse": 0,
+      "attika": 0,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 11.5,
+      "firsthoehe": 7,
+      "familie": 0,
+      "areal": 0.1,
+      "gewerbe": 0,
+      "arealMin": 3000
+    }
+  },
+  "huelle": {
+    "fassung": "alt",
+    "stand": "aus dem Text gefolgert (Baumassenziffer, Vollgeschosse, Gebäudehöhe); Auskunft des Kantons nicht eingeholt",
+    "gelesen": "2026-12-19",
+    "seiten": 31,
+    "fund": {
+      "grundmasse": "Art. 3 Abs. 3 (S. 11 und 12), Art. 10 (S. 15) und Art. 13 (S. 16)",
+      "abstand": "Art. 13 (S. 16)",
+      "mehrlaenge": "Art. 14a (S. 17)",
+      "laenge": "Art. 13 (S. 16)",
+      "hauptseite": "Art. 14 (S. 17)",
+      "strasse": "Art. 34 Abs. 1 (S. 24)",
+      "unterirdisch": "Art. 34 Abs. 2 (S. 24)"
+    },
+    "mehrlaenge": [],
+    "hauptseite": "für die am meisten gegen Süden gerichtete Hauptfassade",
+    "strasse": 6,
+    "weg": 3.5,
+    "plaetzeWieWege": true,
+    "unterirdisch": {
+      "strasse": 3.5
+    },
+    "hinweise": [
+      "Mehrlängenzuschlag nur in den Wohnzonen: über 25 m (W2) bzw. 35 m (W3, WG3) Fassadenlänge die Hälfte der Mehrlänge, Grenzabstand höchstens 10 m; Gebäude unter 10 m Abstand (W2/1.9: 8 m) zählen zusammen (Art. 14a). Für Kern- und Zentrumszone regelt die Bauordnung keinen.",
+      "Kernzonen: der grosse Grundabstand gilt für die von Strasse, Platz oder Weg abgekehrte Seite, ohne Strassenanstoss für die südlichste Hauptfassade (Art. 5). Zentrumszone: grosser Grundabstand nur für Obergeschosse, an der Strasse rückwärtig; das Erdgeschoss hält überall den kleinen (Art. 11).",
+      "In W2/1.0 an bezeichneten Orten 12 m Aussichtsstreifen zwischen Gebäuden frei (Art. 14 Abs. 3).",
+      "Geschlossene Bauweise bis zur Gesamtlänge, ausser in W2/1.0 (Art. 17); in Kern- und Zentrumszone zulässig (Art. 6, 12). Grenzbau in Kernzonen ohne Zustimmung nur, wenn das Nachbargrundstück nicht beeinträchtigt wird (Art. 7).",
+      "Besondere Gebäude 2 m zu Strassen, Plätzen und Wegen (Art. 34 Abs. 2)."
+    ],
+    "zonen": {
+      "KA": {
+        "klein": 3.5,
+        "gross": 5
+      },
+      "KB": {
+        "klein": 4,
+        "gross": 7
+      },
+      "KS": {
+        "klein": 4,
+        "gross": 7
+      },
+      "Z": {
+        "klein": 5,
+        "gross": 10
+      },
+      "W2/1.0": {
+        "klein": 5,
+        "gross": 8,
+        "laenge": 20,
+        "mehrlaenge": [
+          {
+            "ab": 25,
+            "anteil": 0.5,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W2/1.4": {
+        "klein": 5,
+        "gross": 8,
+        "laenge": 25,
+        "mehrlaenge": [
+          {
+            "ab": 25,
+            "anteil": 0.5,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W2/1.6": {
+        "klein": 5,
+        "gross": 8,
+        "laenge": 30,
+        "mehrlaenge": [
+          {
+            "ab": 25,
+            "anteil": 0.5,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W2/1.9": {
+        "klein": 4,
+        "gross": 8,
+        "laenge": 35,
+        "mehrlaenge": [
+          {
+            "ab": 25,
+            "anteil": 0.5,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W3/2.4": {
+        "klein": 5,
+        "gross": 10,
+        "laenge": 45,
+        "mehrlaenge": [
+          {
+            "ab": 35,
+            "anteil": 0.5,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W3/2.4*": {
+        "klein": 5,
+        "gross": 10,
+        "laenge": 45,
+        "mehrlaenge": [
+          {
+            "ab": 35,
+            "anteil": 0.5,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "WG3/2.4": {
+        "klein": 5,
+        "gross": 10,
+        "laenge": 45,
+        "mehrlaenge": [
+          {
+            "ab": 35,
+            "anteil": 0.5,
+            "hoechstens": 10
+          }
+        ]
+      }
+    }
+  }
+}
