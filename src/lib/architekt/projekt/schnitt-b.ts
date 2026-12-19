@@ -8,6 +8,7 @@
  * Schnittmarken im Grundriss: Linie bei x, Blickpfeile zur Stirnseite am Anfang, auf jedem Geschoss gleich.
  */
 import type { Punkt } from '@/lib/architekt/geometrie';
+import { MASSE } from './katalog';
 import { DECKE_DICKE } from './wand';
 import type { Haus } from './typen';
 
@@ -19,6 +20,8 @@ export interface SchnittB {
   geschosse: SchnittBGeschoss[];
   /** Treppenläufe als Stufenlinie (t, z): `geschnitten` liegt in der Schnittebene, sonst dahinter in Ansicht. */
   laeufe: { geschnitten: boolean; punkte: Punkt[] }[];
+  /** Zwischenpodeste als geschnittene Platte (Jury 19. Dezember: «die Läufe enden ohne Zwischenpodest»): t von, bis, Oberkante z. */
+  podeste: { t0: number; t1: number; z: number }[];
   /** Wände des Treppenhauses (t von, bis). */
   kern: [number, number];
   wand: number;
@@ -48,6 +51,7 @@ export function schnittB(h: Haus): SchnittB | null {
     kern: g.kerne.some(c => c.rahmen.x0 <= x && c.rahmen.x1 >= x),
   }));
   const laeufe: SchnittB['laeufe'] = [];
+  const podeste: SchnittB['podeste'] = [];
   // Treppen von jedem Geschoss mit Kern zum nächsten: Lauf 1 bis zum Zwischenpodest, Lauf 2 weiter.
   for (let i = 0; i + 1 < geschosse.length; i++) {
     const g = geschosse[i];
@@ -55,6 +59,8 @@ export function schnittB(h: Haus): SchnittB | null {
     const gr = [...h.grundrisse].sort((a, b) => a.geschoss.von - b.geschoss.von)[i];
     const c = gr.kerne.find(k => k.rahmen.x0 <= x && k.rahmen.x1 >= x) ?? gr.kerne[0];
     const hoehe = g.bis - g.von;
+    // Das Zwischenpodest liegt an der Rückwand des Kerns (kern.ts: Podest, dann Lauf), auf halber Geschosshöhe.
+    podeste.push({ t0: c.rahmen.y0, t1: c.rahmen.y0 + MASSE.podest, z: g.von + hoehe / 2 });
     c.laeufe.forEach((l, j) => {
       const ys = l.stufen.map(s => s[0][1]);
       const lo = Math.min(...ys), hi = Math.max(...ys);
@@ -70,5 +76,5 @@ export function schnittB(h: Haus): SchnittB | null {
       laeufe.push({ geschnitten: j === 0, punkte });
     });
   }
-  return { x, tiefe: h.koerper.tiefe, geschosse, laeufe, kern: [c0.rahmen.y0, c0.rahmen.y1], wand, decke: DECKE_DICKE, eg, kote: h.koerper.kote };
+  return { x, tiefe: h.koerper.tiefe, geschosse, laeufe, podeste, kern: [c0.rahmen.y0, c0.rahmen.y1], wand, decke: DECKE_DICKE, eg, kote: h.koerper.kote };
 }

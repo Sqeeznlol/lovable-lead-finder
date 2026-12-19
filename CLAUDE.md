@@ -718,6 +718,10 @@ seit dem 15. November der Typ der Machbarkeit.
     Wohnungen, und die Ansichten zeigen Hauseingang mit Vordach,
     Treppenhausfenster am Podest, Sockel und die Dachterrasse vor dem Attika
     (`varianten.test.ts`).
+  * Abgabe nach der Projektleiterin (19. Dezember): jede Kette geht auf, jedes Glied trägt seine Zahl
+    (`kettenTexte`); Podestfenster zwischen den Decken ohne Storen; Attikaglas über dem Geländer; der
+    Fassadenschnitt liegt durch ein Fenster mit Bodenplatte, Sockel, Sturz, Storenkasten, Dachrand und
+    Positionsnummern (`plaene.test.ts`, «Jury 19. Dezember»).
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.

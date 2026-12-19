@@ -114,7 +114,7 @@ function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
               {Array.from({ length: n - 1 }, (_, j) => <line key={j} x1={r2(f.u0 + b * (j + 1))} x2={r2(f.u0 + b * (j + 1))} y1={r2(Y(f.z1))} y2={r2(Y(f.z0))} stroke="hsl(var(--card) / 0.8)" strokeWidth="0.04" />)}
               <path d={`M${r2(f.u0 + 0.05)},${r2(Y(f.z1) + 0.05)}L${r2(f.u0 + b - 0.05)},${r2(Y((f.z0 + f.z1) / 2))}L${r2(f.u0 + 0.05)},${r2(Y(f.z0) - 0.05)}`} fill="none" stroke="hsl(var(--card) / 0.5)" strokeWidth="0.02" />
               {/* Storenkasten im Sturz mit den Lamellen hochgezogen. */}
-              <rect data-teil="storen" x={r2(st.u0)} y={r2(Y(st.z1))} width={r2(st.u1 - st.u0)} height={r2(st.z1 - st.z0)} fill="hsl(var(--foreground) / 0.5)" />
+              {st && <rect data-teil="storen" x={r2(st.u0)} y={r2(Y(st.z1))} width={r2(st.u1 - st.u0)} height={r2(st.z1 - st.z0)} fill="hsl(var(--foreground) / 0.5)" />}
             </g>
           );
         })}
@@ -253,7 +253,7 @@ export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: Sz
         <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
           <p className={ETIKETT}>Aussenwand</p>
           <WandDetail w={fa.wand} u={fa.u} />
-          <Fassadenschnitt w={fa.wand} geschosshoehe={(() => { const g = haus.koerper.geschosse.find(x => x.art === 'voll'); return g ? g.bis - g.von : 3; })()} />
+          <Fassadenschnitt w={fa.wand} geschosshoehe={(() => { const g = haus.koerper.geschosse.find(x => x.art === 'voll'); return g ? g.bis - g.von : 3; })()} geschosse={haus.koerper.geschosse.filter(x => x.art === 'voll').length} kote={haus.koerper.kote == null ? null : haus.koerper.kote + (haus.koerper.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0)} />
           <p className="text-xs text-muted-foreground">Die Wand nimmt Fläche: {de(fa.projekt.flaechen.KF)} m² Konstruktionsfläche. Eine Holzrahmenwand (rund 35 bis 40 cm bei U 0.15, Annahme) gäbe etwas mehr Wohnfläche; über die Ziffer wird trotzdem nicht gebaut.</p>
         </div>
       </Abschnitt>

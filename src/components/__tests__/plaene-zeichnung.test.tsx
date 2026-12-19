@@ -59,8 +59,8 @@ describe('Schnitt B–B und Fassadenschnitt', () => {
     expect(container.textContent).toMatch(/RH 2\.70/);
   });
   it('Fassadenschnitt 1:20: alle vier Aufbauten, Legende mit Beton und Dämmung', () => {
-    const { container } = render(<Fassadenschnitt w={WANDAUFBAUTEN.putz} geschosshoehe={3} />);
-    for (const t of ['Fassadenschnitt 1:20', 'Geschossdecke', 'Flachdach', 'Wand gegen Erdreich', 'Stahlbeton', 'Wärmedämmung', 'Erdreich']) expect(container.textContent, t).toContain(t);
-    for (const teil of ['wand', 'decke', 'dach', 'erdreich']) expect(container.querySelector(`[data-schicht="${teil}"]`), teil).not.toBeNull();
+    const { container } = render(<Fassadenschnitt w={WANDAUFBAUTEN.putz} geschosshoehe={3} geschosse={3} kote={450} />);
+    for (const t of ['Fassadenschnitt 1:20', 'Geschossdecke', 'Flachdach', 'Boden über Terrain', 'Storenkasten', 'm ü. M.', 'Stahlbeton', 'Wärmedämmung', 'Erdreich']) expect(container.textContent, t).toContain(t);
+    for (const teil of ['wand', 'decke', 'dach', 'erdreich', 'fenster', 'sockel', 'rand']) expect(container.querySelector(`[data-schicht="${teil}"]`), teil).not.toBeNull();
   });
 });

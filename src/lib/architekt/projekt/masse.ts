@@ -50,3 +50,31 @@ export function bodenkote(g: Grundriss, haus: Haus): { fb: string; absolut: stri
   const absolut = haus.koerper.kote == null ? null : `${(haus.koerper.kote + g.geschoss.von).toFixed(2)} m ü. M.`;
   return { fb: `FB ${rel(d)}`, absolut, rohbau: `OK Rohdecke ${rel(d - belag)}` };
 }
+
+/** Eine Beschriftung der Kette: Glied `i` (von punkte[i] bis punkte[i+1]), Text, Mitte in Metern, Reihe (0 über der Linie, 1 und 2 darunter). */
+export interface KettenText { i: number; text: string; mitte: number; reihe: 0 | 1 | 2; breite: number }
+
+/**
+ * Jedes Glied einer Kette bekommt seine Zahl (Jury 19. Dezember: «2.00 + 0.65 + … = 15.11 m statt 16.00 m», weil die
+ * Zahlen schmaler Glieder wie Wände fehlten; eine Kette, die nicht aufgeht, ist im Büro ein Abgabestopp). Passt eine
+ * Zahl nicht über ihr Glied oder stiesse sie an die Nachbarin, rückt sie unter die Linie, notfalls eine Reihe tiefer.
+ * `k`: Bildpunkte je Meter, `zeichen`: Breite eines Zeichens in Bildpunkten. Auf einer Reihe überlappt nichts.
+ */
+export function kettenTexte(punkte: number[], k: number, zeichen: number): KettenText[] {
+  const belegt: [number, number][][] = [[], [], []];
+  const frei = (r: number, a: number, b: number) => belegt[r].every(([x, y]) => b + 2 <= x || a >= y + 2);
+  const out: KettenText[] = [];
+  for (let i = 0; i + 1 < punkte.length; i++) {
+    const mass = punkte[i + 1] - punkte[i], text = massText(mass), mitte = (punkte[i] + punkte[i + 1]) / 2;
+    const breite = text.length * zeichen * 0.9, a = mitte * k - breite / 2, b = mitte * k + breite / 2;
+    const passt = breite <= mass * k - 2;
+    let reihe: 0 | 1 | 2 = passt && frei(0, a, b) ? 0 : frei(1, a, b) ? 1 : frei(2, a, b) ? 2 : frei(0, a, b) ? 0 : 2;
+    if (reihe === 2 && !frei(2, a, b)) reihe = 1;
+    belegt[reihe].push([a, b]);
+    out.push({ i, text, mitte, reihe, breite });
+  }
+  return out;
+}
+
+/** Wert einer Kettenzahl in Metern («2.49⁵» → 2.495). */
+export const massWert = (t: string) => Number(t.replace('⁵', '')) + (t.endsWith('⁵') ? 0.005 : 0);

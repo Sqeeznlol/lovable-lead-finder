@@ -23,16 +23,18 @@ export const ANSICHT_QUELLE = {
   gelaender: 'SIA 358 Ziff. 3.2.1: Schutzhöhe von Geländern 1.00 m',
   annahme: 'Annahme: Fenster 2.00 m hoch, Sturz 0.50 m unter der Decke, Dachrand und Sockel je 0.30 m',
   zeichnung: 'Fenster auf gemeinsamen Achsen, Storenkasten 0.20 m im Sturz, Flügel bis 1.20 m, Sockel 0.30 m über dem Gelände, Attika heller (zurückversetzt), Untergeschoss gestrichelt; Bäume und Figur 1.75 m als Massstab',
-  eingang: 'Haustür 1.00 m (HFA-Richtlinie WHA), Vordach 2.40 m breit (Annahme); Treppenhausfenster auf halber Geschosshöhe am Podest',
+  eingang: 'Haustür 1.00 m (HFA-Richtlinie WHA), Vordach 2.40 m breit (Annahme); Treppenhausfenster am Zwischenpodest, zwischen den Decken, ohne Storen',
 };
 const TUER = 1.0, TUER_H = 2.3, VORDACH = 2.4;
+/** Podestfenster: Unterkante 0.25 m über dem Podest (innen Geländer 1.00 m), Oberkante 0.15 m unter der nächsten Decke (Annahme). */
+export const PODEST_UNTEN = 0.25, PODEST_OBEN = 0.15;
 const DECKE = 0.3, STURZ = 0.5, GELAENDER = 1.0, DACHRAND = 0.3;
 /** Storenkasten 0.20 m hoch im Sturz, Flügel höchstens 1.20 m breit, Sockel 0.30 m über dem Gelände (Annahmen wie oben). */
 export const STOREN = 0.2, FLUEGEL = 1.2, SOCKEL = 0.3, FIGUR = 1.75;
 /** Fenster, deren Mitten näher als so viel liegen, stehen auf einer Achse (höchstens so weit verschoben). */
 const ACHSE_FANG = 0.3;
 
-export interface AnsichtRechteck { u0: number; u1: number; z0: number; z1: number }
+export interface AnsichtRechteck { u0: number; u1: number; z0: number; z1: number; /** Fenster am Treppenpodest: ohne Storen. */ treppe?: boolean }
 export interface AnsichtGeschoss extends AnsichtRechteck { name: string; zurueck: boolean }
 export interface Ansicht {
   seite: Seite;
@@ -54,7 +56,7 @@ export interface Ansicht {
   /** Gemeinsame Fensterachsen (u der Mitte): Fenster übereinander stehen auf derselben Achse (Lücke 5). */
   achsen: number[];
   /** Je Fenster der Storenkasten im Sturz (Rafflamellenstoren) und die Zahl der Flügel. */
-  storen: AnsichtRechteck[];
+  storen: (AnsichtRechteck | null)[];
   fluegel: number[];
   /** Sockel im eigenen Ton, der Unterkante des Geländes nach: Vieleck (u, z). */
   sockel: [number, number][];
@@ -106,14 +108,16 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel?: { neigung: number
       const z1 = bis - STURZ, z0 = Math.max(von + DECKE, z1 - hoehe);
       fenster.push({ u0: Math.min(p0, p1), u1: Math.max(p0, p1), z0, z1 });
     }
-    // Treppenhausfenster sitzen am Zwischenpodest, eine halbe Geschosshöhe versetzt: daran erkennt man die Treppe an der
-    // Fassade (Jury 19. Dezember). Im Erdgeschoss der Zugangsseite steht die Haustür, im obersten Geschoss bleibt es unter der Decke.
-    for (const f of g.kerne.flatMap(c => c.treppenhaus.fenster).filter(f => f.seite === seite)) {
-      if (istEG && seite === 'hinten') continue;
+    // Treppenhausfenster sitzen am Zwischenpodest (halbe Geschosshöhe, wie schnitt-b.ts die Läufe teilt), jedes auf
+    // derselben Höhe über seinem Podest und ganz zwischen zwei Decken (Jury 19. Dezember: «quer über den Decken», «das
+    // oberste auf anderer Höhe»). Ein Podest gibt es nur, wo die Treppe ins nächste Geschoss weitergeht. Kein Storenkasten.
+    const naechstes = h.grundrisse.find(x => Math.abs(x.geschoss.von - g.geschoss.bis) < 0.01);
+    if (naechstes?.kerne.length) for (const f of g.kerne.flatMap(c => c.treppenhaus.fenster).filter(f => f.seite === seite)) {
       const p0 = u(f.a[0], f.a[1]), p1 = u(f.b[0], f.b[1]);
-      const oben = g === oberstesVoll || g.geschoss.art !== 'voll';
-      const mitte = oben ? bis - STURZ - 0.6 : bis;
-      fenster.push({ u0: Math.min(p0, p1), u1: Math.max(p0, p1), z0: mitte - 0.6, z1: mitte + 0.6 });
+      const podest = von + (bis - von) / 2;
+      // Über der Haustür steht das Vordach: dort bleibt das Podestfenster des Erdgeschosses weg (es läge im Vordach).
+      if (istEG && eingaenge.some(e => Math.min(p0, p1) < e.vordach.u1 && Math.max(p0, p1) > e.vordach.u0)) continue;
+      fenster.push({ u0: Math.min(p0, p1), u1: Math.max(p0, p1), z0: podest + PODEST_UNTEN, z1: bis - PODEST_OBEN, treppe: true });
     }
     if (g.geschoss.art === 'attika' && laengs && oberstesVoll) {
       const vb = oberstesVoll.band;
@@ -127,6 +131,9 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel?: { neigung: number
       loggien.push({ u0: Math.min(p0, p1), u1: Math.max(p0, p1), z0: von + DECKE, z1: bis, gelaender: von + DECKE + GELAENDER });
     }
   }
+  // Hinter dem Geländer der Dachterrasse beginnt das Glas des Attikas erst über der Schutzhöhe (Jury 19. Dezember: «wirkt
+  // wie eine Brüstung mitten durchs Glas»); das Geländer steht vorn und wird über den Fenstern gezeichnet.
+  if (terrasse) for (const f of fenster) if (f.z0 >= terrasse.z0 - 0.01 && f.z0 < terrasse.z1) f.z0 = Math.min(f.z1 - 0.6, terrasse.z1);
   const dach = Math.max(...geschosse.map(g => g.z1)) + DACHRAND;
   const unten = Math.min(0, ...geschosse.map(g => g.z0));
   // Gelände entlang der Fassade: Gefälle der Ebene in Richtung der Fassade, um die Mitte auf dem EG-Boden.
@@ -156,7 +163,7 @@ function ergaenzen(a: Omit<Ansicht, 'achsen' | 'storen' | 'fluegel' | 'sockel' |
     const d = Math.abs(z - m) <= ACHSE_FANG + 1e-9 ? z - m : 0;
     return { ...f, u0: f.u0 + d, u1: f.u1 + d };
   });
-  const storen = fenster.map(f => ({ u0: f.u0 - 0.05, u1: f.u1 + 0.05, z0: f.z1, z1: f.z1 + STOREN }));
+  const storen = fenster.map(f => (f.treppe ? null : { u0: f.u0 - 0.05, u1: f.u1 + 0.05, z0: f.z1, z1: f.z1 + STOREN }));
   const fluegel = fenster.map(f => Math.max(1, Math.ceil((f.u1 - f.u0) / FLUEGEL - 1e-9)));
   const [g0, g1] = a.gelaende;
   const sockel: [number, number][] = [[0, g0], [a.breite, g1], [a.breite, Math.max(g1, 0) + SOCKEL], [0, Math.max(g0, 0) + SOCKEL]];

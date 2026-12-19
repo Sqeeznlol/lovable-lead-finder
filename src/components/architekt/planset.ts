@@ -402,7 +402,7 @@ function ansichtSeite(doc: jsPDF, { p, haus }: Kontext) {
     doc.setFillColor(60, 70, 85);
     a.fenster.forEach((f, j) => {
       doc.rect(X(f.u0), Z(f.z1), (f.u1 - f.u0) * s, (f.z1 - f.z0) * s, 'F');
-      const st = a.storen[j]; doc.setFillColor(140, 140, 140); doc.rect(X(st.u0), Z(st.z1), (st.u1 - st.u0) * s, (st.z1 - st.z0) * s, 'F'); doc.setFillColor(60, 70, 85);
+      const st = a.storen[j]; if (st) { doc.setFillColor(140, 140, 140); doc.rect(X(st.u0), Z(st.z1), (st.u1 - st.u0) * s, (st.z1 - st.z0) * s, 'F'); } doc.setFillColor(60, 70, 85);
     });
     doc.setFillColor(170, 170, 170); vieleck(doc, a.sockel.map(([u, z]) => [X(u), Z(z)] as Punkt), 'F');
     doc.setLineWidth(0.35); doc.line(X(-6), Z(a.gelaende[0]), X(0), Z(a.gelaende[0])); doc.line(X(0), Z(a.gelaende[0]), X(a.breite), Z(a.gelaende[1])); doc.line(X(a.breite), Z(a.gelaende[1]), X(a.breite + 6), Z(a.gelaende[1]));
@@ -418,17 +418,26 @@ function ansichtSeite(doc: jsPDF, { p, haus }: Kontext) {
 function detailSeite(doc: jsPDF, { p, haus }: Kontext) {
   const wand = Object.values(WANDAUFBAUTEN).find(w => Math.abs(wandDicke(w) - (p.wand ?? 0)) < 0.005) ?? WANDAUFBAUTEN.putz;
   const g = haus.koerper.geschosse.find(x => x.art === 'voll');
-  const f = fassadenschnitt(wand, g ? g.bis - g.von : 3);
+  const eg = haus.koerper.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0;
+  const f = fassadenschnitt(wand, g ? g.bis - g.von : 3, { geschosse: haus.koerper.geschosse.filter(x => x.art === 'voll').length, kote: haus.koerper.kote == null ? null : haus.koerper.kote + eg });
   const [fx0, fz0, , fz1] = f.rahmen;
   // 1:20: ein Meter sind 50 mm; zu hoch für das Blatt: verkleinert.
   const s = Math.min(50, (H - OBEN - RAND - 30) / (fz1 - fz0));
   const ox = RAND + 20 - fx0 * s, oz = OBEN + 6 + fz1 * s;
   for (const q of f.schichten) {
+    if (q.ecken) { doc.setFillColor(235, 235, 235); doc.setDrawColor(20); doc.setLineWidth(0.15); vieleck(doc, q.ecken.map(([ex, ez]) => [ox + ex * s, oz - ez * s] as Punkt), 'FD'); continue; }
     const x = ox + q.x0 * s, y = oz - q.z1 * s, w = (q.x1 - q.x0) * s, h = (q.z1 - q.z0) * s;
     doc.setFillColor(255, 255, 255); doc.rect(x, y, w, h, 'F');
     schraffieren(doc, x, y, w, h, SCHRAFFUR[q.stoff].muster);
     doc.setDrawColor(20); doc.setLineWidth(0.15); doc.rect(x, y, w, h, 'S');
   }
+  // Positionen mit Hinweislinie, rechts neben dem Schnitt; Koten links (wie im Bild, Fassadenschnitt.tsx).
+  const [, , fx1] = f.rahmen;
+  const spalte = ox + (fx1 + 0.3) * s, ziele = [...f.positionen].sort((a, b) => b.z - a.z), lage: number[] = [];
+  ziele.forEach((q, i) => { const yy = oz - q.z * s; lage[i] = i === 0 ? yy : Math.max(yy, lage[i - 1] + 3.2); });
+  doc.setFontSize(7); doc.setTextColor(20); doc.setLineWidth(0.1);
+  ziele.forEach((q, i) => { doc.line(ox + q.x * s, oz - q.z * s, spalte - 1, lage[i]); doc.text(String(q.nr), spalte, lage[i] + 1); });
+  for (const k of f.koten) { doc.line(ox + (fx0 - 0.9) * s, oz - k.z * s, ox + fx0 * s, oz - k.z * s); doc.text(sauber(k.text), ox + (fx0 - 0.9) * s, oz - k.z * s - 0.8); }
   doc.setFontSize(8); doc.setTextColor(20);
   doc.text(s >= 50 - 1e-9 ? 'Massstab 1:20' : `Massstab 1:${de(1000 / s)} (verkleinert)`, RAND + 20, H - RAND - 8);
   let y = OBEN + 8; const x = RAND + 200;
@@ -436,12 +445,9 @@ function detailSeite(doc: jsPDF, { p, haus }: Kontext) {
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
   for (const l of f.legende) { doc.setDrawColor(20); doc.setFillColor(255, 255, 255); doc.rect(x, y - 3, 8, 4, 'FD'); schraffieren(doc, x, y - 3, 8, 4, SCHRAFFUR[l.stoff].muster); doc.text(sauber(l.name), x + 11, y); y += 5.5; }
   y += 3;
-  for (const a of f.aufbauten) {
-    doc.setFont('helvetica', 'bold'); doc.text(sauber(`${a.titel} (${de(a.schichten.reduce((t, q) => t + q.dicke, 0) * 100, 1)} cm)`), x, y); y += 4;
-    doc.setFont('helvetica', 'normal');
-    for (const q of a.schichten) { doc.text(sauber(`${q.name}`), x + 3, y); doc.text(`${de(q.dicke * 100, q.dicke * 100 % 1 ? 1 : 0)} cm`, x + 95, y, { align: 'right' }); y += 3.6; }
-    y += 2;
-  }
+  doc.setFont('helvetica', 'bold'); doc.text('Positionen', x, y); y += 4; doc.setFont('helvetica', 'normal');
+  for (const q of f.positionen) { doc.text(String(q.nr), x + 3, y, { align: 'right' }); doc.text(sauber(q.name), x + 5, y); if (q.dicke != null) doc.text(`${de(q.dicke * 100, q.dicke * 100 % 1 ? 1 : 0)} cm`, x + 95, y, { align: 'right' }); y += 3.4; }
+  y += 2;
   doc.setFontSize(7); doc.setTextColor(90);
   (doc.splitTextToSize(sauber(AUFBAU_QUELLE.text), 100) as string[]).forEach(z => { doc.text(z, x, y); y += 3.2; });
 }

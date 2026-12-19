@@ -6,16 +6,16 @@ import { describe, expect, it } from 'vitest';
 import { variante } from '@/lib/architekt/volumen';
 import { fall, type FAELLE } from '@/lib/architekt/__tests__/faelle';
 import { bauprojekt } from '@/lib/architekt/projekt';
-import { ansichten } from '@/lib/architekt/projekt/ansicht';
+import { ansichten, PODEST_OBEN, PODEST_UNTEN } from '@/lib/architekt/projekt/ansicht';
 import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
-import { fassadenschnitt } from '@/lib/architekt/projekt/fassadenschnitt';
-import { bodenkote, innenkette, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
+import { fassadenschnitt, SCHNITT_ANNAHMEN } from '@/lib/architekt/projekt/fassadenschnitt';
+import { bodenkote, innenkette, kettenTexte, massText, massWert, oeffnungskette } from '@/lib/architekt/projekt/masse';
 import { BETT_DOPPEL, moeblieren, moebelBefund, UMGANG, wohnungMoebel } from '@/lib/architekt/projekt/moebel';
 import { planfolge, plankopf, plannummer } from '@/lib/architekt/projekt/plankopf';
 import { schnittB, schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import { raumstempel, stempelText, wohnungKurz } from '@/lib/architekt/projekt/stempel';
 import { raum } from '@/lib/architekt/projekt/raum';
-import { aufbauDicke, DACH, DECKE, DECKE_DICKE, ERDREICH, WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
+import { aufbauDicke, BODENPLATTE, DACH, DECKE, DECKE_DICKE, ERDREICH, WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import type { Bauprojekt, Rechteck } from '@/lib/architekt/projekt/typen';
 
 const projekt = (name: keyof typeof FAELLE): Bauprojekt => {
@@ -137,7 +137,7 @@ describe('Lücke 5: Ansichten', () => {
         const m = (f.u0 + f.u1) / 2;
         expect(a.achsen.some(x => Math.abs(x - m) < 0.005) || a.achsen.every(x => Math.abs(x - m) > 0.3)).toBe(true);
       }
-      a.storen.forEach((s, i) => { expect(s.z0).toBeCloseTo(a.fenster[i].z1, 9); expect((a.fenster[i].u1 - a.fenster[i].u0) / a.fluegel[i]).toBeLessThanOrEqual(1.2 + 1e-9); });
+      a.storen.forEach((s, i) => { if (!s) { expect(a.fenster[i].treppe).toBe(true); return; } expect(s.z0).toBeCloseTo(a.fenster[i].z1, 9); expect((a.fenster[i].u1 - a.fenster[i].u0) / a.fluegel[i]).toBeLessThanOrEqual(1.2 + 1e-9); });
       expect(a.koten[0].text).toMatch(/[−±+]\d\.\d\d/);
       expect(a.koten.at(-1)!.z).toBeCloseTo(a.dach, 2);
       expect(a.figur.hoehe).toBe(1.75);
@@ -162,7 +162,7 @@ describe('Lücke 6: Fassadenschnitt 1:20', () => {
     expect(DECKE_DICKE).toBeCloseTo(0.3, 9);
     for (const w of Object.values(WANDAUFBAUTEN)) {
       const s = fassadenschnitt(w, 3.0);
-      expect(s.aufbauten.map(a => a.titel)).toEqual([w.name, DECKE.name, DACH.name, ERDREICH.name]);
+      expect(s.aufbauten.map(a => a.titel)).toEqual([w.name, DECKE.name, DACH.name, BODENPLATTE.name]);
       const wand = s.schichten.filter(x => x.teil === 'wand');
       expect(Math.max(...wand.map(x => x.x1)) - Math.min(...wand.map(x => x.x0))).toBeCloseTo(wandDicke(w), 6);
       const stoffe = s.legende.map(l => l.stoff);
@@ -230,5 +230,52 @@ describe('Axonometrie: Schatten, Grundstück, eingeschnittene Loggien', () => {
     expect(a.flaechen.findIndex(x => x.art === 'schatten')).toBeGreaterThan(0);
     expect(a.flaechen.findIndex(x => x.art === 'schatten')).toBeLessThan(a.flaechen.findIndex(x => x.art === 'wand' || x.art === 'wandSchatten'));
     if (P.lindengarten.wohnungen.some(w => w.balkon > 0)) expect(a.flaechen.some(x => x.art === 'laibung')).toBe(true);
+  });
+});
+
+describe('Jury 19. Dezember (Projektleiterin): Abgabestopps', () => {
+  it('1: jede Kette geht auf: jedes Glied hat seine Zahl, die Zahlen ergeben das Gesamtmass (±1 cm), an beiden Enden die Rohbaukante, auf einer Reihe überlappt nichts', () => {
+    for (const n of FAELLE_HIER) for (const h of P[n].haeuser) for (const g of h.grundrisse) for (const kette of [oeffnungskette(g, 'vorn', h), innenkette(g, 'x', g.band.y1 - 1, h)]) {
+      expect(kette[0]).toBeCloseTo(0, 3); expect(kette.at(-1)!).toBeCloseTo(h.koerper.laenge, 3);
+      for (const k of [12, 20, 40]) {
+        const t = kettenTexte(kette, k, 6);
+        expect(t.map(x => x.i)).toEqual(kette.slice(1).map((_, i) => i));
+        expect(Math.abs(t.reduce((s, x) => s + massWert(x.text), 0) - (kette.at(-1)! - kette[0]))).toBeLessThanOrEqual(0.01);
+        for (const a of t) for (const b of t) if (a !== b && a.reihe === b.reihe) expect(a.mitte * k + a.breite / 2 + 2 <= b.mitte * k - b.breite / 2 || b.mitte * k + b.breite / 2 + 2 <= a.mitte * k - a.breite / 2, `${n} ${a.text}/${b.text} bei ${k}`).toBe(true);
+      }
+    }
+  });
+  it('2: Podestfenster zwischen den Decken, jedes auf derselben Höhe über seinem Podest, ohne Storenkasten', () => {
+    for (const n of FAELLE_HIER) for (const a of ansichten(P[n].haeuser[0], P[n].wand ?? 0.4, null)) {
+      const tr = a.fenster.filter(f => f.treppe);
+      for (const f of tr) {
+        const g = a.geschosse.find(x => f.z0 > x.z0 && f.z1 < x.z1);
+        expect(g, `${n} ${a.richtung} Podestfenster in einem Geschoss`).toBeDefined();
+        expect(f.z0 - (g!.z0 + (g!.z1 - g!.z0) / 2)).toBeCloseTo(PODEST_UNTEN, 6);
+        expect(g!.z1 - f.z1).toBeCloseTo(PODEST_OBEN, 6);
+        expect(a.storen[a.fenster.indexOf(f)]).toBeNull();
+      }
+    }
+  });
+  it('3: Attikafenster beginnen über dem Geländer der Dachterrasse', () => {
+    for (const n of FAELLE_HIER) for (const a of ansichten(P[n].haeuser[0], P[n].wand ?? 0.4, null)) if (a.terrasse) {
+      for (const f of a.fenster.filter(f => f.z1 > a.terrasse!.z0 && f.z0 >= a.terrasse!.z0 - 0.5)) expect(f.z0).toBeGreaterThanOrEqual(a.terrasse.z1 - 1e-9);
+    }
+  });
+  it('4: Fassadenschnitt durch das Fenster: Brüstung, Sturz, Storenkasten, Bodenplatte mit Dämmung, Perimeterdämmung bis UK Bodenplatte, Dachrand, Gefälle, Positionen mit Dicke, Kote in m ü. M.', () => {
+    const s = fassadenschnitt(WANDAUFBAUTEN.putz, 3, { geschosse: 4, kote: 450 });
+    const namen = s.schichten.map(x => x.name);
+    for (const t of ['Fenster Holz-Metall, 3-fach-Glas', 'Storenkasten, Rafflamellenstoren', 'Fensterbank Aluminium', 'Bodenplatte Stahlbeton', 'Wärmedämmung XPS', 'Magerbeton', 'Perimeterdämmung XPS bis UK Bodenplatte', 'Kiesstreifen 0.30 m, Spritzwasser', 'Aufbordung der Abdichtung', 'Dachrandabdeckung Blech, Gefälle nach innen']) expect(namen, t).toContain(t);
+    expect(s.schichten.some(x => x.ecken && /Gefälle/.test(x.name))).toBe(true);
+    const platte = s.schichten.find(x => x.name === 'Bodenplatte Stahlbeton')!, peri = s.schichten.find(x => /Perimeter/.test(x.name))!;
+    expect(peri.z0).toBeLessThanOrEqual(platte.z0 + 1e-9);
+    const fen = s.schichten.filter(x => x.name.startsWith('Fenster Holz'));
+    expect(fen.length).toBe(2);
+    expect(fen[0].z0).toBeCloseTo(SCHNITT_ANNAHMEN.bruestung, 6);
+    expect(s.positionen.length).toBeGreaterThan(15);
+    expect(new Set(s.positionen.map(p => p.name)).size).toBe(s.positionen.length);
+    for (const l of WANDAUFBAUTEN.putz.schichten) expect(s.positionen.find(p => p.name === l.name)?.dicke).toBeCloseTo(l.dicke, 6);
+    expect(s.koten.map(k => k.text)).toEqual(expect.arrayContaining(['FB EG ±0.00 = 450.00 m ü. M.', 'FB 3. OG +9.00 = 459.00 m ü. M.']));
+    for (const a of s.schichten) for (const b of s.schichten) if (a !== b && !a.ecken && !b.ecken) expect(a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.z0 < b.z1 - 1e-6 && b.z0 < a.z1 - 1e-6, `${a.name} / ${b.name}`).toBe(false);
   });
 });
