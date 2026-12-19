@@ -759,15 +759,29 @@ Entwicklungsdossier»): verbindlich ist `docs/aui-marke.md` (Wortzeichen «aui»
 Petrol #173F3F, Terrakotta #C8693C, Fraunces und Inter, A4 quer, eine Aussage
 je Blatt, höchstens 4 Kennzahlen, 60 Wörter, Tabellen bis 8 Zeilen, Herkunft
 als Fussnote, Nachweise im Anhang, Fuss «Studie, ersetzt kein Baugesuch»).
-Zwei Fassungen per Knopf: «Investoren» 14 Blätter und Anhang, «Verkauf» 8
-Blätter; die Preisliste im Verkauf nur nach Tims Freigabe (Kalkulation im
-Zustand «angebot» oder «gesendet»), sonst «Preise auf Anfrage». Ohne
-gespeicherte Kalkulation nie «CHF 0», sondern «aus CALC laden». Schnitt A–A
-auf eigenem Blatt in rundem Massstab (`druck` in `Schnitt.tsx`). Titelbild
-ist die Axonometrie; die Visualisierung (`architekt/visualisierung/`) kommt an
-die markierte Stelle in `Seiten.tsx`, sobald sie committet ist.
+Drei Fassungen per Knopf: «Investoren» 14 Blätter, «Nachweise» (der frühere
+Anhang als eigenes Dokument, gleiche Fussnotennummern), «Verkauf» 8 Blätter;
+die Preisliste im Verkauf nur nach Tims Freigabe (Kalkulation im Zustand
+«angebot» oder «gesendet»), sonst «Preise auf Anfrage». Nach der Jury vom
+19. Dezember (Lindengarten S. 13: «Landwert CHF -0.60 Mio.» unter einer
+Empfehlung von 4.24 Mio.): die Wirtschaftlichkeit nimmt jede Zahl aus dem Weg,
+der den Preis bestimmt (`weg` in `lib/bericht/index.ts`, auch die Grobkosten),
+der andere Weg steht nur als Satz; nie ein negativer Betrag ohne Wort. Ohne
+gespeicherte Kalkulation trägt jedes Blatt «Entwurf» und der Knopf heisst
+«Entwurf drucken»; nie «CHF 0», sondern «aus CALC laden». Der Verkauf zeigt
+keinen Ablauf aus CALC (nur «Preise Stand …»), Preise je Wohnung auf CHF
+10'000 gerundet, Parkplätze nur, wenn gelöst. Projektname als Feld
+(`&name=`), sonst Ort und Parzelle. Schriften als feste Schnitte aus
+`public/schriften` (nicht die variablen von Google Fonts: die kamen als
+«Type 3» ins PDF; nachprüfen mit `pdffonts`). Schnitt A–A auf eigenem Blatt
+in rundem Massstab (`druck` in `Schnitt.tsx`). Titelbild, Vogelschau und
+Abendbild kommen aus der Visualisierung (`architekt/visualisierung/`, neben der
+Seite gezeichnet); ohne WebGL Axonometrie und Luftbild.
 `druck.test.tsx` zählt Blätter und Regeln; ob gedruckt nichts abgeschnitten
-ist, misst nur der Druck im Browser (an allen Prüffällen, beide Fassungen).
+ist, misst nur der Druck im Browser (an allen Prüffällen, allen Fassungen).
+Die Kosten der Abklärungen bei den Freigabepunkten (Grundbuch, Geologe,
+Energieplaner) sind Richtwerte, nicht nachgesehen: Julian bestätigt sie, vorher
+nicht abgeben.
 CALC wird nur übernommen, nie neu gerechnet.
 
 ## 3D-Karte

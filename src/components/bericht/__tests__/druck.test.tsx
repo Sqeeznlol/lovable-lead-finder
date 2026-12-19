@@ -28,7 +28,7 @@ function bericht(name: 'lindengarten' | 'neubrunnen' | 'maurHang', frei = false)
   }
   return cache.get(k)!;
 }
-const html = (b: Bericht, f: 'investoren' | 'verkauf') => { const d = document.createElement('div'); d.innerHTML = renderToStaticMarkup(<Seiten b={b} ort="Ort" fassung={f} />); return d; };
+const html = (b: Bericht, f: 'investoren' | 'verkauf' | 'nachweise') => { const d = document.createElement('div'); d.innerHTML = renderToStaticMarkup(<Seiten b={b} ort="Ort" fassung={f} />); return d; };
 
 describe('Aui-Bericht im Druckbild der Marke', () => {
   it('jedes Blatt genau A4 quer, abgeschnitten statt umgebrochen, nichts unter 8 pt', () => {
@@ -47,8 +47,14 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
       const inv = html(bericht(name), 'investoren');
       const haupt = [...inv.querySelectorAll('.aui-blatt:not(.aui-anhang)')];
       expect(haupt.map(b => b.getAttribute('data-kapitel'))).toEqual([...INVESTOREN]);
-      expect(inv.querySelectorAll('.aui-anhang').length).toBeGreaterThanOrEqual(9);
-      expect([...inv.querySelectorAll('.aui-anhang')].map(b => b.getAttribute('data-blatt'))[0]).toBe('A1');
+      // Die Nachweise sind ein eigenes Dokument (Jury 19. Dezember: 24 bis 28 Seiten waren zu viel).
+      expect(inv.querySelectorAll('.aui-anhang').length).toBe(0);
+      const nw = html(bericht(name), 'nachweise');
+      expect(nw.querySelectorAll('.aui-anhang').length).toBeGreaterThanOrEqual(9);
+      expect([...nw.querySelectorAll('.aui-anhang')].map(b => b.getAttribute('data-blatt'))[0]).toBe('A1');
+      // Ohne gespeicherte Kalkulation: jedes Blatt ein Entwurf, kein roter Satz.
+      expect(inv.querySelectorAll('[data-entwurf]').length).toBe(INVESTOREN.length);
+      expect(inv.textContent).not.toMatch(/Ohne gespeicherte Kalkulation: Vorgaben/);
       for (const b of haupt) {
         const k = b.getAttribute('data-kapitel');
         expect(b.querySelectorAll('[data-kennzahl]').length, k!).toBeLessThanOrEqual(4);
@@ -60,7 +66,9 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
       expect(verkauf.querySelector('[data-kapitel="Preisliste"]')).toBeNull();
       expect(verkauf.textContent).toContain(PREISE_AUF_ANFRAGE);
       expect(verkauf.textContent).not.toMatch(/CHF/);
-      for (const d of [inv, verkauf]) {
+      // Verkauf: kein interner Ablauf, keine «0 Parkplätze», kein Aussenraum «–».
+      expect(verkauf.textContent).not.toMatch(/Phase \d|Ablauf von CALC|0 Plätze|0 in der Tiefgarage/);
+      for (const d of [inv, verkauf, nw]) {
         // Ohne gespeicherte Kalkulation nie «CHF 0», und gedruckt weder der Name aus Aurora noch ein altes Wort.
         expect(d.textContent).not.toMatch(/CHF 0(?![.'\d])/);
         expect(d.textContent).not.toMatch(/Aui-Bericht|Entwicklungsdossier|NaN|undefined/);
@@ -76,6 +84,27 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(verkaufBlaetter(b)).toBe(VERKAUF.length);
     expect(d.querySelector('[data-kapitel="Preisliste"]')).not.toBeNull();
     expect(d.querySelector('[data-preise-auf-anfrage]')).toBeNull();
+  }, 60000);
+
+  it('Wasserfall und Kennzahl des Landwerts tragen dasselbe Vorzeichen; kein «CHF -»', () => {
+    for (const name of ['lindengarten', 'neubrunnen', 'maurHang'] as const) {
+      const b = bericht(name);
+      const d = html(b, 'investoren');
+      const w = d.querySelector('[data-kapitel="Wirtschaftlichkeit"]')!;
+      expect(w.textContent).not.toMatch(/CHF\s*-|-\d/);
+      const land = w.querySelector('[data-schritt="Landwert"]');
+      if (b.weg && land) expect(Number(land.getAttribute('data-vorzeichen'))).toBe(Math.sign(b.weg.landwert));
+    }
+  }, 60000);
+
+  it('mit Freigabe: Preise je Wohnung auf CHF 10\'000 gerundet, nur der Stand, kein Ablauf', () => {
+    const d = html(bericht('lindengarten', true), 'verkauf');
+    const p = d.querySelector('[data-kapitel="Preisliste"]')!;
+    const preise = [...p.textContent!.matchAll(/CHF ([\d’']+)/g)].map(m => Number(m[1].replace(/[’']/g, '')));
+    expect(preise.length).toBeGreaterThan(0);
+    for (const x of preise) expect(x % 10000).toBe(0);
+    expect(p.textContent).toMatch(/Preise Stand 19\.12\.2026/);
+    expect(p.textContent).not.toMatch(/Phase|Ablauf/);
   }, 60000);
 
   it('Seite 2 nimmt Wohnungsgrösse und Parkplätze aus der Rechnung', () => {

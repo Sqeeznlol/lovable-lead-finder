@@ -2,23 +2,36 @@
  * Das Druckbild der Aui-Marke (docs/aui-marke.md), von Julian am 19. Dezember an zwei Probeseiten bestätigt.
  *
  * Farben als Marken auf `.aui`: auf dem Schirm hell und dunkel, gedruckt immer hell. Schriften Fraunces
- * (Titel, Kennzahlen, Wortzeichen) und Inter (alles andere), beide SIL OFL 1.1, von Google Fonts; der Browser
- * bettet sie ins PDF ein, darum steht das Wortzeichen als Schrift im Bild und fällt nicht auf Georgia zurück.
+ * (Titel, Kennzahlen, Wortzeichen) und Inter (alles andere), beide SIL OFL 1.1, als feste Schnitte in
+ * `public/schriften` (Lizenz daneben). Nicht die variablen Schriften von Google Fonts: die bettet Chrome als
+ * «Type 3» ins PDF (unscharf in manchen Betrachtern, schlecht durchsuchbar; Jury 19. Dezember); feste Schnitte
+ * kommen als TrueType hinein. Nachprüfen mit `pdffonts`.
  *
  * Gedruckt: jedes Blatt genau 297 × 210 mm, Kopf 10 mm, Fuss 9 mm von der Kante, Inhalt ab 24 mm, Rand 18 mm.
  * Was nicht passt, wird abgeschnitten statt umzubrechen; `tools/`-freie Prüfung: scratchpad-Skript misst
  * jedes Blatt, der Test zählt die Blätter. Nichts unter 8 pt (Bildquelle im Luftbild ausgenommen).
  */
-export const SCHRIFTEN = 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap';
+const schnitt = (familie: string, datei: string, gewicht: number) =>
+  `@font-face { font-family: '${familie}'; src: url('/schriften/${datei}.woff') format('woff'); font-weight: ${gewicht}; font-style: normal; font-display: block; }`;
+/** Die festen Schnitte (latin, mit ², ×, –, −, « »). */
+export const SCHRIFT_CSS = [
+  schnitt('Aui Fraunces', 'fraunces-500', 500), schnitt('Aui Fraunces', 'fraunces-600', 600),
+  schnitt('Aui Inter', 'inter-400', 400), schnitt('Aui Inter', 'inter-500', 500), schnitt('Aui Inter', 'inter-600', 600),
+].join('\n');
 
 export const AUI_CSS = `
+${SCHRIFT_CSS}
 .aui { --aui-grund: #173F3F; --aui-text: #1F2A2A; --aui-grau: #5E6B6B; --aui-linie: #E4E0D8; --aui-sand: #F6F3EE;
   --aui-akzent: #C8693C; --aui-akzent-text: #A8532B; --aui-papier: #FFFFFF; --aui-band-text: #F6F3EE;
-  font-family: Inter, Arial, sans-serif; color: var(--aui-text); }
+  font-family: 'Aui Inter', Inter, Arial, sans-serif; color: var(--aui-text); }
 .dark .aui { --aui-grund: #9CCFC6; --aui-text: #E9E6E0; --aui-grau: #A7B3B1; --aui-linie: #2E3B3B; --aui-sand: #1A2626;
   --aui-akzent: #D9804F; --aui-akzent-text: #E9946A; --aui-papier: #111A1A; --aui-band-text: #F6F3EE; }
 .aui .aui-blatt { background: var(--aui-papier); border: 1px solid var(--aui-linie); border-radius: 4px; padding: 20px 16px 14px;
-  display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow: hidden; }
+  display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow: hidden; position: relative; }
+/* Ohne gespeicherte Kalkulation: jedes Blatt ein Entwurf (Jury 19. Dezember: ein roter Satz im Druck wirkte unfertig). */
+.aui .aui-entwurf { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 4;
+  font-family: 'Aui Fraunces', Fraunces, Georgia, serif; font-weight: 600; font-size: clamp(64px, 14vw, 180px); letter-spacing: .04em;
+  color: rgb(200 105 60 / .11); transform: rotate(-22deg); }
 @media (min-width: 640px) { .aui .aui-blatt { padding: 28px 32px 18px; } }
 .aui .aui-kopf, .aui .aui-fuss { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; color: var(--aui-grau); letter-spacing: .04em; }
 .aui .aui-kopf { text-transform: uppercase; align-items: center; }
@@ -26,24 +39,28 @@ export const AUI_CSS = `
 .aui .aui-kopf svg { height: 18px; width: auto; flex: none; }
 .aui .aui-fuss { border-top: 1px solid var(--aui-linie); padding-top: 6px; flex-wrap: wrap; }
 .aui .aui-inhalt { display: flex; flex-direction: column; gap: 14px; min-width: 0; flex: 1; }
-.aui h2.aui-aussage, .aui .aui-titel, .aui .aui-zahl { font-family: Fraunces, Georgia, serif; font-weight: 600; }
+.aui h2.aui-aussage, .aui .aui-titel, .aui .aui-zahl { font-family: 'Aui Fraunces', Fraunces, Georgia, serif; font-weight: 600; }
 .aui h2.aui-aussage { font-size: clamp(22px, 3.2vw, 34px); line-height: 1.12; color: var(--aui-grund); max-width: 30ch; letter-spacing: -.01em; }
 .aui .aui-unter { font-size: 14px; color: var(--aui-grau); max-width: 70ch; }
 .aui .aui-text { font-size: 15px; line-height: 1.45; max-width: 62ch; }
 .aui .aui-etikett { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--aui-grau); }
-.aui .aui-abschnitt { font-family: Fraunces, Georgia, serif; font-weight: 600; font-size: 18px; color: var(--aui-grund); margin-bottom: 4px; }
+.aui .aui-abschnitt { font-family: 'Aui Fraunces', Fraunces, Georgia, serif; font-weight: 600; font-size: 18px; color: var(--aui-grund); margin-bottom: 4px; }
 .aui .aui-kennzahlen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
 @media (min-width: 900px) { .aui .aui-kennzahlen { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .aui .aui-kennzahlen.aui-stapel { grid-template-columns: minmax(0, 1fr); }
 .aui .aui-kennzahl { border-top: 2px solid var(--aui-grund); padding-top: 8px; min-width: 0; }
 .aui .aui-kennzahl:first-child { border-color: var(--aui-akzent); }
-.aui .aui-zahl { font-size: clamp(24px, 3vw, 34px); color: var(--aui-grund); line-height: 1.1; margin: 4px 0 2px; overflow-wrap: anywhere; }
+.aui .aui-zahl { font-size: clamp(24px, 3vw, 34px); color: var(--aui-grund); line-height: 1.1; margin: 4px 0 2px; white-space: nowrap; }
 .aui .aui-uz { font-size: 13px; color: var(--aui-grau); }
 .aui .aui-spalten { display: grid; gap: 16px 28px; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 900px) { .aui .aui-spalten { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .aui .aui-8-4 { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } .aui .aui-7-5 { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
 .aui sup.aui-fn { font-size: .7em; color: var(--aui-akzent-text); margin-left: 1px; font-variant-numeric: tabular-nums; }
-.aui .aui-noten { font-size: 11px; color: var(--aui-grau); margin-top: auto; padding-top: 6px; }
+.aui .aui-noten { font-size: 11px; color: var(--aui-grau); margin-top: auto; padding-top: 6px; display: grid; gap: 1px 18px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .aui .aui-noten { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.aui .aui-noten li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); line-height: 1.3; }
+.aui .aui-noten li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aui .aui-fn-nr { color: var(--aui-akzent-text); font-variant-numeric: tabular-nums; font-weight: 600; }
 .aui .aui-rot { color: var(--aui-akzent-text); font-size: 15px; }
 .aui .aui-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; }
 .aui .aui-tabelle thead th { background: var(--aui-grund); color: var(--aui-papier); font-weight: 500; text-align: left; padding: 5px 8px; font-size: 12px; }
@@ -67,11 +84,17 @@ export const AUI_CSS = `
 .aui .aui-balken > span { position: absolute; inset: 0 auto 0 0; background: var(--aui-grund); border-radius: 1px; }
 .aui .aui-balken.aui-akzent > span { background: var(--aui-akzent); }
 .aui .aui-muster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.aui .aui-muster > div { display: flex; gap: 8px; align-items: center; font-size: 13px; }
-.aui .aui-muster i { width: 34px; height: 34px; border-radius: 2px; border: 1px solid var(--aui-linie); flex: none; }
+.aui .aui-muster > div { display: flex; gap: 6px; font-size: 13px; }
+.aui .aui-muster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.aui .aui-muster > div { flex-direction: column; align-items: stretch; }
+.aui .aui-muster i { width: 100%; height: 90px; background-size: 6px 6px, 9px 9px;  border-radius: 2px; border: 1px solid var(--aui-linie); flex: none; }
 .aui .aui-legende { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--aui-grau); }
 .aui .aui-legende i { display: inline-block; width: 14px; height: 8px; margin-right: 5px; vertical-align: 0; }
 .aui .nur-druck { display: none; }
+.aui .aui-fuellbild { min-height: 220px; }
+.aui .aui-fuellbild > figure { height: 100%; }
+.aui .aui-fuellbild img { height: 100%; object-fit: cover; }
+.aui .aui-vis img { border-radius: 3px; }
 .aui .aui-satzliste li { border-bottom: 1px solid var(--aui-linie); padding: 4px 0; font-size: 14px; }
 
 @page { size: 297mm 210mm; margin: 0; }
@@ -97,7 +120,7 @@ export const AUI_CSS = `
   .aui .aui-text, .aui .aui-rot { font-size: 11pt; }
   .aui .aui-etikett, .aui .aui-noten, .aui .aui-legende { font-size: 8pt; }
   .aui .aui-abschnitt { font-size: 14pt; }
-  .aui .aui-zahl { font-size: 26pt; }
+  .aui .aui-zahl { font-size: 24pt; }
   .aui .aui-uz { font-size: 9pt; }
   .aui .aui-kennzahlen { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5mm; }
   .aui .aui-kennzahlen.aui-stapel { grid-template-columns: minmax(0, 1fr); gap: 4mm; }
@@ -106,11 +129,17 @@ export const AUI_CSS = `
   .aui .aui-tabelle { font-size: 9.5pt; } .aui .aui-tabelle thead th { font-size: 8pt; padding: 1.4mm 2mm; } .aui .aui-tabelle td { padding: 1.2mm 2mm; }
   .aui .aui-anhang .aui-tabelle td { padding: .7mm 2mm; }
   .aui .aui-satzliste li { font-size: 9.5pt; padding: .8mm 0; }
-  .aui .aui-noten { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
+  .aui .aui-noten { flex: none; }
   .aui .aui-bild svg:not(.h-3) { max-height: var(--bild-hoehe, 118mm) !important; width: 100%; }
   .aui sup.aui-fn { font-size: 8pt; vertical-align: 3pt; line-height: 0; }
   .aui .aui-bild img { max-height: var(--bild-hoehe, 118mm); object-fit: cover; }
-  .aui .aui-muster > div { font-size: 9.5pt; } .aui .aui-muster i { width: 11mm; height: 11mm; }
+  .aui .aui-muster > div { font-size: 9.5pt; } .aui .aui-muster i { width: 100%; height: 38mm; }
+  .aui .aui-entwurf { font-size: 150pt; }
+  .aui .aui-noten { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3mm 8mm; max-height: 17mm; overflow: hidden; }
+  /* Füllbild: nimmt den Rest des Blatts (Jury 19. Dezember: Blätter halb leer). */
+  .aui .aui-fuellbild { min-height: 0; height: var(--bild-hoehe, 92mm); overflow: hidden; }
+  .aui .aui-fuellbild img { max-height: none; height: 100%; }
+  .aui .aui-wasserfall > div { font-size: 10pt; } .aui .aui-wasserfall .h-5 { height: 7mm; }
   .aui .aui-deck .aui-inhalt { top: 0; left: 0; right: 0; bottom: 0; gap: 0; }
   .aui .aui-deck .aui-bild { height: 148mm; overflow: hidden; background: var(--aui-sand); display: flex; align-items: center; justify-content: center; }
   .aui .aui-deck .aui-bild svg, .aui .aui-deck .aui-bild img { max-height: 148mm; height: 148mm; width: 100%; border-radius: 0; }

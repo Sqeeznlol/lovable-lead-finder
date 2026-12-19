@@ -7,8 +7,12 @@
  */
 import type { Bericht } from './index';
 
-export type Fassung = 'investoren' | 'verkauf';
-export const FASSUNGEN: Record<Fassung, string> = { investoren: 'Investoren', verkauf: 'Verkauf' };
+/**
+ * «Nachweise» ist der Anhang der Investorenfassung als eigenes Dokument (Jury 19. Dezember: 24 bis 28 Seiten gegen
+ * 18 bei OBERSEE; die Investorin liest 14 Blätter, wer prüft, bekommt die Nachweise dazu).
+ */
+export type Fassung = 'investoren' | 'verkauf' | 'nachweise';
+export const FASSUNGEN: Record<Fassung, string> = { investoren: 'Investoren', verkauf: 'Verkauf', nachweise: 'Nachweise' };
 
 /** Hauptteil der Investorenfassung, in dieser Folge. */
 export const INVESTOREN = [
@@ -16,7 +20,7 @@ export const INVESTOREN = [
   'Ansichten', 'Wohnungen', 'Regelgeschoss', 'Kosten und Termine', 'Wirtschaftlichkeit', 'Freigabepunkte',
 ] as const;
 
-/** Anhang der Investorenfassung: alles Prüfmaterial (Regel 7). Lange Listen laufen über mehrere Blätter. */
+/** Die Nachweise zur Investorenfassung: alles Prüfmaterial (Regel 7). Lange Listen laufen über mehrere Blätter. */
 export const ANHANG = [
   'Baurecht im Einzelnen', 'Baufeld und Ausnützung je Geschoss', 'Wohnungsliste', 'Preisverteilung',
   'Befunde, Chancen und Risiken', 'Fassadenschnitt und Wandaufbau', 'Markt und Sensitivität', 'Annahmen und Offenes', 'Quellen',
@@ -25,6 +29,9 @@ export const ANHANG = [
 export const VERKAUF = ['Titelbild', 'Lage', 'Projekt', 'Wohnungen 1', 'Wohnungen 2', 'Ausstattung', 'Preisliste', 'Umgebung', 'Kontakt'] as const;
 
 /** Ohne Tims Freigabe steht im Verkauf weder Preis noch Platzhalter, nur dieser Satz beim Kontakt. */
+/** Preise im Verkauf auf so viele Franken gerundet (Jury 19. Dezember: «CHF 807'792» wirkt falsch genau). */
+export const PREIS_RUNDUNG = 10_000;
+export const preisGerundet = (x: number) => Math.round(x / PREIS_RUNDUNG) * PREIS_RUNDUNG;
 export const PREISE_AUF_ANFRAGE = 'Preise auf Anfrage';
 
 /** Zeilen je Blatt: Hauptteil höchstens 8 (Regel 5), Anhang dichter. */

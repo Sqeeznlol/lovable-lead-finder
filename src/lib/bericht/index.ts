@@ -42,6 +42,20 @@ export interface Freigabe { titel: string; text: string; rolle: string; kosten: 
 export interface GeschossZeile { haus: string; geschoss: string; art: 'unter' | 'voll' | 'attika'; gf: number; innen: number; anrechenbar: number }
 export interface Annahme { titel: string; wert: string; quelle: string }
 
+/**
+ * Der Neubauweg, der den Preis bestimmt, mit seinen eigenen Zahlen (Jury 19. Dezember: Kennzahlen aus dem
+ * Verkaufen über einer Empfehlung aus dem Vermieten ergaben «Landwert CHF -0.60 Mio.» neben 4.24 Mio.).
+ * Jede Zahl der Seite Wirtschaftlichkeit kommt von hier; der andere Weg steht höchstens als Satz.
+ */
+export interface Weg {
+  art: 'neubau' | 'miete';
+  /** Erlös (Verkaufen) oder Wert beim Anleger (Vermieten). */
+  wertTitel: string; wert: number;
+  baukosten: number; abbruch: number; gewinn: number; landwert: number; jeM2: number;
+  /** Was die Herleitung des Werts sagt (Miete und Rendite oder Verkaufspreis je m²). */
+  wertQuelle: string;
+}
+
 export interface BerichtEingang {
   studie: Volumenstudie;
   projekte: ProjektErgebnis[];
@@ -75,6 +89,10 @@ export interface Bericht {
   freigabe: Freigabe[];
   /** Landwert je m² Grundstück des massgebenden Neubauwegs (Seite Wirtschaftlichkeit). */
   landJeM2: number | null;
+  /** Der Neubauweg, der den Preis bestimmt (beim Bestand der Neubau, der das Land bewertet); null ohne Neubau. */
+  weg: Weg | null;
+  /** Der andere Neubauweg als ein Satz, nie als Kennzahl. */
+  andererWeg: string | null;
   quellen: Herkunft[];
   luecken: string[];
   kalkulation: BerichtEingang['kalkulation'];
@@ -130,7 +148,18 @@ export function berichtModell(e: BerichtEingang): Bericht {
   const b = bewerten(e.eingabe);
   const n = b.neubau;
   const CALC: Herkunft = { art: 'berechnet', quelle: 'CALC YOU LATER, Julians Formel' };
-  const landJeM2 = b.massgebend === 'miete' ? b.neubauMiete?.jeM2 ?? null : n?.jeM2 ?? null;
+  const m = b.neubauMiete;
+  const mieteZaehlt = !!m && (b.massgebend === 'miete' || (b.massgebend === 'bestand' && m.landwert > (n?.landwert ?? 0)));
+  const weg: Weg | null = mieteZaehlt && m
+    ? { art: 'miete', wertTitel: 'Wert beim Anleger', wert: m.wert, baukosten: m.baukosten, abbruch: m.abbruch, gewinn: m.gewinn, landwert: m.landwert, jeM2: m.jeM2,
+        wertQuelle: `Miete CHF ${de(Math.round(m.miete * 12))} je m² und Jahr (${m.mieteQuelle}), Rendite ${de(m.rendite * 100, 1)} %` }
+    : n ? { art: 'neubau', wertTitel: 'Erlös', wert: n.erloes, baukosten: n.baukosten, abbruch: n.abbruch, gewinn: n.gewinn, landwert: n.landwert, jeM2: n.jeM2,
+        wertQuelle: `Verkaufspreis je m²: ${b.erloesQuelle.text}` } : null;
+  const anderer = weg?.art === 'miete' ? n : weg?.art === 'neubau' ? m : null;
+  const andererWeg = !anderer || !weg ? null : anderer.landwert > 0
+    ? `${weg.art === 'miete' ? 'Verkaufen' : 'Vermieten'} ergäbe einen Landwert von ${mio(anderer.landwert)}.`
+    : `${weg.art === 'miete' ? 'Verkaufen' : 'Vermieten'} ergäbe keinen Landwert: Baukosten und Gewinn übersteigen ${weg.art === 'miete' ? 'den Erlös' : 'den Wert beim Anleger'}.`;
+  const landJeM2 = weg && weg.landwert > 0 ? weg.jeM2 : null;
   const tg = projekt?.garage ?? null;
   const mittel = projekt && projekt.wohnungen.length ? projekt.flaechen.HNF / projekt.wohnungen.length : null;
   const kennzahlen: Kennzahl[] = [
@@ -144,7 +173,10 @@ export function berichtModell(e: BerichtEingang): Bericht {
       unter: tg ? (tg.plaetze > 0 ? `${tg.noetig} nötig` : `keine eigenen Plätze, ${tg.noetig} nötig`) : projekt ? 'keine Tiefgarage geplant' : undefined },
   ];
   const preise = projekt && n ? preisliste(projekt.wohnungen, n.erloes) : [];
-  const kosten = n ? bkp(n, !!projekt?.garage) : [];
+  // Grobkosten des Wegs, der den Preis bestimmt: beim Vermieten dessen Baukosten (ohne eigene Zuschläge aufgeteilt).
+  const kosten = weg?.art === 'miete' && n && m
+    ? bkp({ baukosten: m.baukosten, hnf: m.hnf, kosten: { ...n.kosten, grund: m.baukostenJeM2, jeM2: m.baukostenJeM2, vonHand: true } }, !!projekt?.garage)
+    : n ? bkp(n, !!projekt?.garage) : [];
   const voll = v ? Math.max(...v.koerper.map(k => k.geschosse.filter(g => g.art !== 'unter').length)) : 0;
   const plan = v && projekt ? bauzeit({ wohnungen: projekt.wohnungen.length, geschosse: voll, untergeschoss: v.koerper.some(k => k.geschosse.some(g => g.art === 'unter')) || !!projekt.garage, sondernutzung: !!v.vorbehalt }) : null;
   const annahmen: Annahme[] = [
@@ -156,9 +188,9 @@ export function berichtModell(e: BerichtEingang): Bericht {
     { titel: 'Energie', wert: 'nicht geprüft', quelle: 'Kein Energienachweis und keine Heizung im Auitekt; die Aussenwand hält U 0.15 W/m²K' },
   ];
   // Kosten der Abklärungen: keine Quelle im Repository; als Annahme gekennzeichnet, vor dem Auftrag Offerte einholen.
-  const RICHT = 'Annahme: Richtwert, nicht nachgesehen; vor dem Auftrag Offerte einholen';
+  const RICHT = 'Annahme: Richtwert, nicht nachgesehen und von Julian nicht bestätigt; vor dem Auftrag Offerte einholen';
   const freigabe: Freigabe[] = [
-    { titel: 'Preis', rolle: 'Entscheid (Rolle «visum»)', kosten: null, kostenHerkunft: null, text: `Tim legt den Preis fest. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.${e.kalkulation?.phase ? ` Stand: ${e.kalkulation.phase}.` : ''}` },
+    { titel: 'Preis', rolle: 'Entscheid (Rolle «visum»)', kosten: null, kostenHerkunft: null, text: 'Tim legt den Preis fest. Der Bericht zeigt die Kaufpreisempfehlung aus CALC, kein Angebot.' },
     { titel: 'Grundbuch und Dienstbarkeiten', rolle: 'Projektleitung', kosten: [50, 200], kostenHerkunft: `${RICHT} (Gebühr des Grundbuchamts)`, text: 'Grundbuchauszug beim Grundbuchamt bestellen: Dienstbarkeiten, Anmerkungen, Pfandrechte.' },
     { titel: 'Baugrund', rolle: 'Geologe, extern', kosten: [3_000, 10_000], kostenHerkunft: RICHT, text: 'Baugrund, Grundwasser und Altlasten prüfen lassen.' },
     { titel: 'Energie', rolle: 'Energieplaner, extern', kosten: [2_000, 6_000], kostenHerkunft: RICHT, text: 'Energienachweis und Heizung; im Auitekt nicht geprüft.' },
@@ -178,7 +210,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
   return {
     studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
     kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, bauzeit: plan,
-    sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, landJeM2, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
+    sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, landJeM2, weg, andererWeg, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
     parzellen: [e.studie.lage.parzelle.nummer, ...e.studie.dazu],
   };
 }

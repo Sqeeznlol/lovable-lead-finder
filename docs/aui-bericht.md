@@ -25,8 +25,9 @@ und Bauzeitenplan (`architekt-wissen-ablauf.md`).
     (`Herkunft` in `architekt/typen.ts`, `herkunft` und `erloesQuelle` in
     `Bewertung`). Annahmen stehen sichtbar auf der Seite, nicht nur im Anhang.
   * Keine Eigentümernamen, in keinem Typ ein Feld dafür.
-  * Tim entscheidet den Preis: der Bericht zeigt «Kaufpreisempfehlung» und
-    die Phase (`phase()` aus `calc-ablauf.ts`), nie ein Angebot.
+  * Tim entscheidet den Preis: der Bericht zeigt «Kaufpreisempfehlung», nie
+    ein Angebot und nie den Ablauf von CALC (keine Phase im Druck; im Verkauf
+    nur «Preise Stand …»).
   * Name «Aui-Bericht» nur in Aurora (Knopf, Titel). Gedruckt: Wortzeichen
     «aui» und «Studie» im Kopf (Aui-Branding auch gedruckt, 19. Dezember),
     Fuss «Studie, ersetzt kein Baugesuch»
@@ -136,3 +137,22 @@ und Bauzeitenplan (`architekt-wissen-ablauf.md`).
   * Energie (Nachweis, Heizung) hat keine Quelle im Code: «nicht geprüft».
   * Dienstbarkeiten und Baugrund: nur Grundbuch und Geologe, als
     Freigabepunkt.
+
+## Nach der Jury vom 19. Dezember (Vergleich mit OBERSEE Rev. 02)
+
+  * Wirtschaftlichkeit: alle Kennzahlen und der Wasserfall aus dem Weg, der
+    den Preis bestimmt (`weg`), auch die Grobkosten nach BKP; der andere Weg
+    als Satz («Verkaufen ergäbe keinen Landwert …»). Test: Rechnung geht auf,
+    Landwert gleich Wert aus CALC, gleiches Vorzeichen in Balken und Zahl.
+  * Ohne gespeicherte Kalkulation: «Entwurf» auf jedem Blatt statt rotem Satz.
+  * Verkauf: kein Ablauf, Preise je Wohnung auf CHF 10'000 gerundet,
+    Parkplätze nur wenn gelöst, Typenblätter der zwei grössten Typen ohne
+    «Aussenraum –», Schlussblatt mit Bild und Kontakt, Materialtafel mit
+    grossen Musterflächen.
+  * Bilder: Titel, Kernaussage, Projekt und Schluss aus der Visualisierung
+    (garten, vogel, abend); ohne WebGL Axonometrie und Luftbild.
+  * Kennzahlen ohne «CHF» in der Zahl (Einheit im Etikett, eine Zeile),
+    Fussnoten je Zeile mit eigener Ziffernspalte, Schriften als feste Schnitte
+    (TrueType im PDF), Nachweise als eigene Fassung, Projektname als Feld.
+  * Offen: Richtwerte der Abklärungen (Julian bestätigt), Beschriftungen in
+    Plänen mit Kontur kommen weiter als «Type 3» ins PDF.

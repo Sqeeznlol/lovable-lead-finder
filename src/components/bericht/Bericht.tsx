@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AUI_CSS, SCHRIFTEN } from './stil';
+import { AUI_CSS } from './stil';
 import { FASSUNGEN, type Fassung } from '@/lib/bericht/fassung';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Printer } from 'lucide-react';
@@ -14,7 +14,7 @@ import { berichtModell, DRUCK_NAME, NAME, type Bericht as Modell } from '@/lib/b
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { drucken } from '@/lib/drucken';
-import { Seiten } from '@/components/bericht/Seiten';
+import { Seiten, type BerichtBilder } from '@/components/bericht/Seiten';
 
 /**
  * Der Aui-Bericht zu einer Parzelle (`?bericht=<EGRID oder E,N>`, aus CALC mit
@@ -35,14 +35,9 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   const ziel = useMemo(() => zielAus(wert), [wert]);
   const [kalkulationId] = useUrlWert('kalkulation');
   const [fassungWert, setFassung] = useUrlWert('fassung');
-  const fassung: Fassung = fassungWert === 'verkauf' ? 'verkauf' : 'investoren';
-  // Fraunces und Inter (SIL OFL 1.1) einmal laden; der Druck bettet sie ein.
-  useEffect(() => {
-    if (document.querySelector('link[data-aui-schriften]')) return;
-    const l = document.createElement('link');
-    l.rel = 'stylesheet'; l.href = SCHRIFTEN; l.dataset.auiSchriften = '1';
-    document.head.appendChild(l);
-  }, []);
+  const fassung: Fassung = fassungWert === 'verkauf' || fassungWert === 'nachweise' ? fassungWert : 'investoren';
+  // Projektname (Jury 19. Dezember: «Kloten» ist kein Name); ohne Namen Ort und Parzelle.
+  const [projektname, setProjektname] = useUrlWert('name');
   const grundlage = useQuery({ queryKey: ['studie-grundlage', wert], queryFn: ({ signal }) => grundlageLaden(ziel!, signal), enabled: !!ziel, staleTime: 10 * 60 * 1000, retry: false });
   const reihen = useQuery({ queryKey: ['preise-reihen'], queryFn: reihenLaden, staleTime: Infinity });
   const kalkulation = useQuery({ queryKey: ['bericht-kalkulation', kalkulationId], queryFn: () => kalkulationLaden(kalkulationId!), enabled: !!kalkulationId, staleTime: 5 * 60 * 1000, retry: 0 });
@@ -73,6 +68,26 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
     });
   }, [fertig, zone, reihen.isLoading, reihen.data, kalkulation.data, wartetKalk]);
 
+  // Die Visualisierung des Projekts als Titelbild (src/lib/architekt/visualisierung/), gezeichnet neben der Seite;
+  // bis sie fertig ist (oder wenn das Gerät kein WebGL hat), stehen Axonometrie und Luftbild da.
+  const [bilder, setBilder] = useState<BerichtBilder>({});
+  useEffect(() => {
+    const p = modell?.projekt, v = modell?.variante;
+    if (!p || !v) return;
+    let aus = false; const urls: string[] = [];
+    void (async () => {
+      try {
+        const { visualisierungBilder } = await import('@/lib/architekt/visualisierung/bilder');
+        const fertig = await visualisierungBilder({ projekt: p, variante: v }, { breite: 2000 });
+        if (aus) return;
+        const neu: BerichtBilder = {};
+        for (const x of fertig) { const u = URL.createObjectURL(x.png); urls.push(u); neu[x.art] = u; }
+        setBilder(neu);
+      } catch { /* ohne WebGL bleiben Axonometrie und Luftbild */ }
+    })();
+    return () => { aus = true; urls.forEach(u => URL.revokeObjectURL(u)); setBilder({}); };
+  }, [modell?.projekt, modell?.variante]);
+
   const kopf = (titel: string, satz?: string) => (
     <div className="space-y-4 print:hidden">
       <button type="button" className={KNOPF} onClick={onZurueck}><ArrowLeft className="h-4 w-4" aria-hidden /> Zurück</button>
@@ -98,7 +113,7 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   }
 
   const ort = [modell.studie.recht.gemeinde, `Parzelle ${modell.parzellen.join(', ')}`].filter(Boolean).join(' · ');
-  const name = `Aui ${DRUCK_NAME} ${FASSUNGEN[fassung]} ${modell.studie.recht.gemeinde} Parzelle ${modell.parzellen.join(' ')}`;
+  const name = `Aui ${DRUCK_NAME} ${FASSUNGEN[fassung]} ${projektname || modell.studie.recht.gemeinde} Parzelle ${modell.parzellen.join(' ')}${modell.kalkulation ? '' : ' Entwurf'}`;
   const emp = modell.bewertung.empfehlung;
   return (
     <div className="mx-auto max-w-[1200px] space-y-6">
@@ -111,10 +126,15 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
               className={`min-h-[44px] rounded px-4 text-sm ${fassung === f ? 'bg-foreground text-background' : 'text-muted-foreground'}`}>{FASSUNGEN[f]}</button>
           ))}
         </div>
-        <button type="button" className={KNOPF_HAUPT} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> Drucken / PDF</button>
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm sm:max-w-xs"><span className="shrink-0 text-muted-foreground">Projektname</span>
+          <input value={projektname ?? ''} onChange={e => setProjektname(e.target.value || null)} placeholder={modell.studie.recht.gemeinde}
+            className="min-h-11 w-full min-w-0 rounded-[3px] border bg-background px-3 text-base" /></label>
+        {/* Ohne gespeicherte Kalkulation druckt der Bericht als Entwurf: jedes Blatt trägt das Wort (Jury 19. Dezember). */}
+        <button type="button" className={KNOPF_HAUPT} onClick={() => drucken(name)}><Printer className="h-4 w-4" aria-hidden /> {modell.kalkulation ? 'Drucken / PDF' : 'Entwurf drucken'}</button>
       </div>
+      {!modell.kalkulation && <p className="text-sm text-muted-foreground print:hidden">Ohne gespeicherte Kalkulation ist der Bericht ein Entwurf. Zum Abgeben aus CALC öffnen.</p>}
       <div className="aui bericht-druck">
-        <Seiten b={modell} ort={ort} fassung={fassung} />
+        <Seiten b={modell} ort={ort} fassung={fassung} bilder={bilder} projektname={projektname} />
       </div>
     </div>
   );

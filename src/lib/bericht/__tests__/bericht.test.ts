@@ -48,10 +48,23 @@ describe('Aui-Bericht', () => {
         expect(b.preise.reduce((s, z) => s + z.preis, 0)).toBe(Math.round(b.bewertung.neubau!.erloes));
       });
 
-      it('Grobkosten nach BKP ergeben genau die Baukosten aus CALC', () => {
+      it('Grobkosten nach BKP ergeben genau die Baukosten des Wegs, der den Preis bestimmt', () => {
         const b = bericht(name);
         const summe = b.kosten.reduce((s, z) => s + z.betrag, 0);
-        expect(Math.abs(summe - b.bewertung.neubau!.baukosten)).toBeLessThan(1e-6);
+        expect(Math.abs(summe - b.weg!.baukosten)).toBeLessThan(1e-6);
+      });
+
+      it('Wirtschaftlichkeit: jede Zahl aus dem Weg, der den Preis bestimmt (Jury 19. Dezember, Lindengarten)', () => {
+        const b = bericht(name);
+        const w = b.weg!, bw = b.bewertung;
+        const quelle = w.art === 'miete' ? bw.neubauMiete! : bw.neubau!;
+        expect([w.baukosten, w.gewinn, w.landwert]).toEqual([quelle.baukosten, quelle.gewinn, quelle.landwert]);
+        if (bw.massgebend === 'miete' || bw.massgebend === 'neubau') expect(w.art).toBe(bw.massgebend);
+        // Die Rechnung geht auf: Wert − Baukosten − Abbruch − Gewinn = Landwert, und der Landwert ist der Wert, aus dem die Empfehlung kommt.
+        expect(Math.abs(w.wert - w.baukosten - w.abbruch - w.gewinn - w.landwert)).toBeLessThan(1);
+        if (bw.massgebend !== 'bestand') expect(w.landwert).toBe(bw.wert);
+        // Landwert und Landwert je m² haben dasselbe Vorzeichen.
+        if (b.landJeM2 != null) expect(Math.sign(b.landJeM2)).toBe(Math.sign(w.landwert));
       });
 
       it('die Mitte der Sensitivität ist der Wert aus CALC', () => {
