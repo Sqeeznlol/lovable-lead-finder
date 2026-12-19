@@ -153,7 +153,7 @@ async function hauptparzelle(ziel: LageZiel, fristMs: number, signal?: AbortSign
  * einer Abfrage: `only_requested_points=true` gibt genau die verlangten
  * Punkte zurück (für alle fünf Prüffälle geprüft).
  */
-async function gelaendeHolen(umriss: Flaeche, fristMs: number, signal?: AbortSignal): Promise<Hoehenpunkt[]> {
+export async function gelaendeHolen(umriss: Flaeche, fristMs: number, signal?: AbortSignal): Promise<Hoehenpunkt[]> {
   const punkte: Punkt[] = [...umriss.flatMap(v => v[0]), mitte(umriss)];
   const geom = JSON.stringify({ type: 'LineString', coordinates: punkte });
   const fest = 'sr=2056&only_requested_points=true';

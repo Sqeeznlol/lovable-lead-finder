@@ -80,7 +80,12 @@ export interface Abstandslinie {
 
 /** Eine Fläche, in der nicht gebaut wird (festgelegter Gewässerraum). */
 export interface Sperrflaeche {
-  art: 'gewaesserraum';
+  /** `zone`: eine Zone mit Bauverbot (Uferschutzzone in Schwyz), mit ihrem Abstand zur Zonengrenze. */
+  art: 'gewaesserraum' | 'zone';
+  /** Woher das Verbot kommt; fehlt beim Gewässerraum (Art. 41c GSchV). */
+  quelle?: string;
+  /** Abstand zur Grenze der Fläche, Meter, wo das Recht einen verlangt. */
+  abstand?: number;
   text: string;
   umriss: Flaeche;
   dokument: string | null;
@@ -103,6 +108,8 @@ export interface Hoehenpunkt { punkt: Punkt; hoehe: number }
 export interface RegisterGebaeude { egid: number; punkt: Punkt; geschosse: number | null }
 
 export interface Lage {
+  /** Kanton, aus dessen Diensten die Lage stammt; fehlt: Zürich (alle Prüffälle vor dem 19. Dezember 2026). */
+  kanton?: string;
   /** Wann abgefragt, JJJJ-MM-TT. */
   stand: string;
   /** Umkreis um die Parzelle, in dem Nachbarn, Boden und Linien geholt sind, Meter. */

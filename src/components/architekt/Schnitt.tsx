@@ -255,7 +255,7 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
               <g key={`gw${i}`} data-teil="gewaesserraum">
                 <rect x={x(a)} y={y(oben - 0.4)} width={(z - a) * k} height={Math.max(0, y(zBei(m)) - y(oben - 0.4))} fill="rgb(47 128 237 / 0.10)" />
                 {[a, z].map(t => <line key={t} x1={x(t)} y1={y(oben - 0.4)} x2={x(t)} y2={y(zBei(t))} stroke="rgb(47 128 237 / 0.7)" strokeWidth={1} strokeDasharray="2 3" />)}
-                {(z - a) * k >= SCHRIFT + 4 && <T x={tx} y={ty} transform={`rotate(-90 ${r2(tx)} ${r2(ty)})`} dominantBaseline="central" fill="rgb(47 128 237)">Gewässerraum</T>}
+                {(z - a) * k >= SCHRIFT + 4 && <T x={tx} y={ty} transform={`rotate(-90 ${r2(tx)} ${r2(ty)})`} dominantBaseline="central" fill="rgb(47 128 237)">{lage.sperrflaechen.some(s => s.art === 'zone') ? 'Uferschutzzone' : 'Gewässerraum'}</T>}
               </g>
             );
           })}

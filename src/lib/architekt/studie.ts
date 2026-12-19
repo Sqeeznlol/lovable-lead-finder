@@ -77,10 +77,18 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
   const varianten: Ergebnis[] = (['realistisch', 'maximal'] as const).map(art => {
     if (ohneBoden) return { art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', grund: ohneBoden };
     const v = variante(lage, recht, art, { dazu, annahmen: o.annahmen, anteilInZone });
-    return 'grund' in v ? { art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', grund: v.grund } : v;
+    if ('grund' in v) return { art, titel: art === 'realistisch' ? 'Realistisch' : 'Maximal', grund: v.grund };
+    // Die Sätze der Rechnung nennen Zürcher Paragraphen; in Schwyz gilt für Häuser auf demselben Grundstück § 63 Abs. 3 PBG.
+    if (kanton === 'SZ') v.pruefen = v.pruefen.map(t => t.replace('(§ 271 PBG)', '(§ 63 Abs. 3 PBG Schwyz: wie mit Grenze)'));
+    return v;
   });
 
-  const grundlagen = [
+  const grundlagen = kanton === 'SZ' ? [
+    `Amtliche Vermessung (geodienste.ch) und Zonenplan des Kantons Schwyz, Stand ${lage.stand.split('-').reverse().join('.')}`,
+    recht.erlass ? `${recht.erlass.titel}, ${recht.erlass.stand}` : 'Bauordnung der Gemeinde nicht eingelesen',
+    'Planungs- und Baugesetz des Kantons Schwyz (SRSZ 400.100)',
+    ...(lage.gelaende.length ? ['Gelände: swissALTI3D, © swisstopo'] : []),
+  ] : [
     `Amtliche Vermessung und ÖREB-Kataster des Kantons Zürich, Stand ${lage.stand.split('-').reverse().join('.')}`,
     zone.quelle === 'kanton' ? 'Zonenplan des Kantons Zürich' : 'Zone von Hand oder aus eigener Liste, nicht amtlich',
     recht.erlass ? `${recht.erlass.titel}, Stand ${recht.erlass.stand}${recht.abstaendeGelesen ? '' : ' (Abstände dieser Zone nicht eingelesen)'}` : 'Bauordnung der Gemeinde nicht eingelesen',
@@ -92,7 +100,7 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
   const prozent = (x: number) => `${Math.max(1, Math.round(x * 100))} %`;
   const zonen = [
     ...(!o.zonen ? ['Die Zone ist an einem Punkt der Parzelle gelesen: liegt ein Teil des Grundstücks in einer anderen Zone, zählt er für die Ziffer nicht gleich (§ 259 PBG). Nicht geprüft.']
-      : anteilInZone < 1 ? [`Die Parzelle liegt in mehreren Zonen: ${o.zonen.map(z => `${prozent(z.anteil)} ${z.name}`).join(', ')}. Gerechnet ist «${gerechnet!.name}» mit ihrem Teil der Fläche (${Math.round(lage.parzelle.flaeche * anteilInZone).toLocaleString('de-CH')} m², § 259 PBG); was in den anderen Zonen gebaut werden darf, ist nicht eingerechnet, und das Baufeld ist an der Zonengrenze nicht geschnitten.`]
+      : anteilInZone < 1 ? [`Die Parzelle liegt in mehreren Zonen: ${o.zonen.map(z => `${prozent(z.anteil)} ${z.name}`).join(', ')}. Gerechnet ist «${gerechnet!.name}» mit ihrem Teil der Fläche (${Math.round(lage.parzelle.flaeche * anteilInZone).toLocaleString('de-CH')} m², ${kanton === 'SZ' ? 'anrechenbare Landfläche nach Art. 11 Abs. 2 PBR' : '§ 259 PBG'}); was in den anderen Zonen gebaut werden darf, ist nicht eingerechnet, und das Baufeld ist an der Zonengrenze nicht geschnitten.`]
         : []),
     ...(dazu.length ? [`Die Zone der dazugenommenen ${dazu.length === 1 ? 'Parzelle' : 'Parzellen'} ist nicht geprüft: gerechnet ist die Ziffer der Hauptparzelle auf der ganzen Fläche.`] : []),
   ];

@@ -168,7 +168,7 @@ export function Studie({ wert, onZurueck }: {
   if (!ziel || (grundlage.isSuccess && !g)) {
     return rahmen(<Name />, 'Hier gibt es keine Studie', undefined,
       <Leer titel="Keine Parzelle gefunden" aktion={{ text: 'Zurück', onClick: onZurueck }}>
-        Für diesen Ort führt der Kanton Zürich keine Parzelle. Die Studie gibt es vorerst nur im Kanton Zürich.
+        Für diesen Ort führen weder der Kanton Zürich noch der Kanton Schwyz eine Parzelle. Die Studie gibt es vorerst nur in diesen beiden Kantonen.
       </Leer>);
   }
   if (grundlage.isFetching && !studie) {

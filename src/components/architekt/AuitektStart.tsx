@@ -43,7 +43,7 @@ export function AuitektStart() {
 
   return (
     <Seite bild={BILD.calc} titel="Auitekt"
-      unter="Für jede Parzelle im Kanton Zürich: Baurecht, Baufeld, die Häuser, die Platz haben, Lageplan und Schnitt. Als PDF zu drucken.">
+      unter="Für jede Parzelle im Kanton Zürich und in Lachen SZ: Baurecht, Baufeld, die Häuser, die Platz haben, Lageplan und Schnitt. Als PDF zu drucken.">
       <form className="max-w-2xl space-y-2" onSubmit={e => { e.preventDefault(); oeffnen(egrid ?? (vorschlaege[0] ? studieWert({ punkt: [vorschlaege[0].e, vorschlaege[0].n] }) : null)); }}>
         <label htmlFor="auitekt-adresse" className="text-sm text-muted-foreground">Adresse oder EGRID</label>
         <div className="relative">

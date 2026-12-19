@@ -278,7 +278,7 @@ describe('Studie: die Seite', () => {
   it('wo der Kanton keine Parzelle führt, steht das da; «Zurück» ruft den Aufrufer', async () => {
     laden.mockResolvedValue(null);
     const { zurueck } = zeigen('2600000,1200000');
-    expect(await screen.findByText(/Für diesen Ort führt der Kanton Zürich keine Parzelle\. Die Studie gibt es vorerst nur im Kanton Zürich\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Für diesen Ort führen weder der Kanton Zürich noch der Kanton Schwyz eine Parzelle\. Die Studie gibt es vorerst nur in diesen beiden Kantonen\./)).toBeInTheDocument();
     expect(laden).toHaveBeenCalledWith({ punkt: [2600000, 1200000] }, expect.anything());
     fireEvent.click(screen.getAllByRole('button', { name: 'Zurück' })[0]);
     expect(zurueck).toHaveBeenCalledTimes(1);
@@ -286,7 +286,7 @@ describe('Studie: die Seite', () => {
 
   it('ein Wert, der weder EGRID noch Punkt ist, fragt den Kanton gar nicht', () => {
     zeigen('irgendwas');
-    expect(text()).toContain('Für diesen Ort führt der Kanton Zürich keine Parzelle.');
+    expect(text()).toContain('Für diesen Ort führen weder der Kanton Zürich noch der Kanton Schwyz eine Parzelle.');
     expect(laden).not.toHaveBeenCalled();
   });
 
