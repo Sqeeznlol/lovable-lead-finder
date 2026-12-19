@@ -12,6 +12,7 @@ import { schwerpunkt } from '@/lib/architekt/geometrie';
 import { luftbildLv95 } from '@/lib/luftbild';
 import { DRUCK_NAME, FUSS_SATZ, HINWEIS, WEG, type Bericht, type Kennzahl } from '@/lib/bericht';
 import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preisFreigegeben, preisGerundet, stuecke, type Fassung } from '@/lib/bericht/fassung';
+import { WUERDIGUNG_FOLGE } from '@/lib/bericht/zusammenfassung';
 import { GENAUIGKEIT } from '@/lib/bericht/bkp';
 import { SCHRITTE } from '@/lib/bericht/sensitivitaet';
 import type { Herkunft } from '@/lib/architekt/typen';
@@ -305,29 +306,31 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   };
 
   const kernaussage = () => {
-    const x = blatt('Kernaussage');
-    const k0 = v?.koerper[0];
-    const absaetze = [
-      { t: 'Das Haus', s: k0 ? `${de(k0.laenge, 1)} × ${de(k0.tiefe, 1)} m, ${voll} Vollgeschoss${voll === 1 ? '' : 'e'}${attika ? ' und Attika' : ''}${v!.koerper.length > 1 ? `, ${v!.koerper.length} Häuser` : ''}.` : 'Die Studie setzt kein Haus.' },
-      { t: 'Die Wohnungen', s: typen.length ? typen.map(t => `${t.anzahl} × ${de(t.zimmer, 1)} Zimmer um ${m2(t.hnfMittel)}`).join(', ') + '.' : b.ohneProjekt ?? 'Kein Bauprojekt gerechnet.' },
-      { t: 'Der Spielraum', s: anteil != null ? `${proz(anteil)} der zulässigen ${v!.ziffer.art === 'BMZ' ? 'Baumasse' : 'Ausnützung'} genutzt.` : 'Keine Ziffer.' },
-      { t: 'Offen', s: offen[0] ? `${offen[0]}.` : 'Nichts Wesentliches offen.' },
-    ];
+    // Zusammenfassung (Lücke 2, Regeln 3 bis 5): Steckbrief, Ziele erfüllt oder nicht, endet mit Bezug und Kostenband.
+    const x = blatt('Zusammenfassung');
+    const z = b.zusammenfassung;
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={kurzAussage}
-             unter={`${v ? `Auf ${m2(v.grundstueckM2)} Grundstück in ${recht.gemeinde}` : recht.gemeinde}${bw.empfehlung != null && massgebend ? `; Kaufpreisempfehlung über den ${massgebend}` : ''}.`}>
+             unter={<>{`${v ? `Auf ${m2(v.grundstueckM2)} Grundstück in ${recht.gemeinde}` : recht.gemeinde}${bw.empfehlung != null && massgebend ? `; Kaufpreisempfehlung über den ${massgebend}` : ''}.`}{z.schluss ? <> {z.schluss}{z.bezugQuelle && fn.marke(z.bezugQuelle, x.noten)}</> : null}</>}>
         <div className="aui-kennzahlen">
           {b.kennzahlen.slice(0, 4).map(k => <Zahl key={k.titel} titel={kennzahlTitel(k)} wert={kennzahlWert(k, k.einheit === 'chf' ? 'aus CALC laden' : '–')} unter={k.unter} note={fn.marke(herkunft(k.herkunft), x.noten)} />)}
         </div>
-        <div className="aui-spalten aui-7-5">
-          <div className="grid gap-4 sm:grid-cols-2 print:grid-cols-2">
-            {absaetze.map(a => <div key={a.t}><p className="aui-abschnitt">{a.t}</p><p className="aui-text">{a.s}</p></div>)}
+        <div className="aui-spalten">
+          <div data-steckbrief>
+            <p className="aui-etikett">Steckbrief</p>
+            <Tabelle kopf={['', '']} zeilen={z.steckbrief.map(y => [y.titel, druckText(y.wert)])} />
           </div>
-          {zweitbild}
+          <div data-ziele>
+            <p className="aui-etikett">Ziele der Studie</p>
+            <ul className="aui-satzliste" style={{ listStyle: 'none', paddingLeft: 0 }}>
+              {z.ziele.map(y => <li key={y.titel} data-erfuellt={y.erfuellt} style={y.erfuellt ? undefined : { color: 'var(--aui-akzent-text)' }}>{y.erfuellt ? '✓' : '✗'} {y.titel}: {druckText(y.satz)}</li>)}
+            </ul>
+          </div>
         </div>
       </Blatt>
     );
   };
+
 
   const lageBlatt = (verkauf: boolean) => {
     const x = blatt('Lage');
@@ -401,22 +404,47 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       ...projektVarianten.filter(y => y !== empfohlen).map(y => [`Projekt «${y.name}»`, m2(y.hnf), `${y.wohnungen} Whg.`, y.gegen || '–']),
     ].slice(0, ZEILEN_HAUPT);
     const nichtZaehlend = (b.szenarien?.szenarien.length ?? 0) - projektVarianten.length;
-    // Dieselben Varianten als Balken der Hauptnutzfläche: das Blatt stand halb leer (19. Dezember), ohne neuen Text.
-    const balken = [
-      ...volumen.map(y => ({ titel: y.titel, hnf: y.hnf, akzent: y === v })),
-      ...projektVarianten.filter(y => y !== empfohlen).map(y => ({ titel: `Projekt «${y.name}»`, hnf: y.hnf, akzent: false })),
-    ].slice(0, ZEILEN_HAUPT);
-    const hnfMax = Math.max(1, ...balken.map(y => y.hnf));
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `Empfohlen: «${v.titel}»` : 'Keine Variante lässt ein Haus zu'}
              unter={nichtZaehlend > 0 ? `${nichtZaehlend} weitere Projektvarianten unterscheiden sich kaum und stehen nicht da.` : undefined}>
         <Tabelle gross kopf={['Variante', 'HNF', 'Häuser / Wohnungen', 'Ziffer / Unterschied']} rechts={[1, 2]} zeilen={zeilen} />
-        {balken.length > 1 && (
-          <figure className="aui-variantenbalken space-y-2" aria-label="Hauptnutzfläche je Variante" data-variantenbalken>
-            {balken.map(y => <Balken key={y.titel} titel={y.titel} wert={y.hnf} max={hnfMax} text={m2(y.hnf)} akzent={y.akzent} />)}
-          </figure>
-        )}
+        <div data-empfehlung>
+          <p className="aui-etikett">Empfehlung{v ? ` «${v.titel}»` : ''}{b.wuerdigungen[0] ? ` mit Projekt «${b.wuerdigungen[0].name}»` : ''}: in der Weiterbearbeitung prüfen</p>
+          <ol className="aui-satzliste" style={{ listStyle: 'none', paddingLeft: 0 }}>{b.weiterbearbeitung.map((t, i) => <li key={i}>{i + 1}. {druckText(t)}</li>)}</ol>
+        </div>
         {b.szenarien && b.szenarien.nichtErreicht.length > 0 && <p className="aui-uz">Hier nicht erreichbar: {b.szenarien.nichtErreicht.map(y => `«${y.name}»`).join(', ')}.</p>}
+      </Blatt>
+    );
+  };
+
+  const wuerdigungBlatt = () => {
+    // Leitidee und Würdigung je Variante in fester Folge, ehrlich mit Schwachpunkt (Lücke 7, Regeln 15 bis 17).
+    const x = blatt('Würdigung');
+    const w = b.wuerdigungen;
+    const zeilen: ReactNode[][] = w.length ? [
+      ['Leitidee', ...w.map(y => druckText(y.leitidee))],
+      ...WUERDIGUNG_FOLGE.map(t => [t, ...w.map(y => { const pk = y.punkte.find(q => q.titel === t)!; return <span key={y.id} style={pk.schwach ? { color: 'var(--aui-akzent-text)' } : undefined}>{druckText(pk.text)}</span>; })]),
+    ] : [];
+    return (
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={w[0] ? `«${w[0].name}» hat die beste Balance` : 'Keine Projektvariante'}
+             unter={w.length ? <>Folge der Würdigung wie im Jurybericht; rot ist ein Schwachpunkt{fn.marke('Annahme: Würdigung nach festen Regeln aus Bauprojekt und Befunden, Folge Setzung, Zugang, Nutzungen, Fassade, Effizienz, Tragwerk, Gesamturteil (Jurybericht Wettbewerb 2 S. 54–90)', x.noten)}.</> : undefined}>
+        {w.length ? <Tabelle kopf={['', ...w.map(y => `«${y.name}»${y.empfohlen ? ' · Empfehlung' : ''}`)]} zeilen={zeilen} /> : <p className="aui-text">{b.ohneProjekt ?? 'Kein Bauprojekt gerechnet.'}</p>}
+      </Blatt>
+    );
+  };
+
+  const kennzahlenBlatt = () => {
+    // Kennzahlen mit Vergleich, roter Befund wenn zu gut um wahr (Lücke 3, Regeln 36 und 63 bis 66).
+    const x = blatt('Kennzahlen');
+    const k = b.kennwerte;
+    const rot = k.filter(y => y.rot);
+    return (
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten}
+             aussage={rot.length ? `${zahlwort(rot.length)} Kennzahl${rot.length > 1 ? 'en' : ''} zu gut um wahr` : k.length ? 'Kennzahlen im Bereich der Erfahrung' : 'Kennzahlen'}
+             unter="Vergleichswerte nur zum Einordnen; die Rechnung bleibt die von CALC.">
+        {k.length ? <Tabelle gross kopf={['Kennzahl', 'Wert', 'Vergleich']} rechts={[1]}
+          zeilen={k.map(y => [<>{y.titel}{fn.marke(y.quelle, x.noten)}</>, <span key="w" style={y.rot ? { color: 'var(--aui-akzent-text)' } : undefined}>{y.wert}</span>, y.vergleich ?? '–'])} /> : <p className="aui-text">Ohne Bauprojekt keine Kennzahlen.</p>}
+        {rot.map((y, i) => <p key={i} className="aui-rot" data-zu-gut>{druckText(y.rot!)}.</p>)}
       </Blatt>
     );
   };
@@ -724,13 +752,13 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     if (preisFreigegeben(b)) blaetter.push(preisBlatt());
     blaetter.push(umgebung(), kontakt());
   } else if (fassung === 'investoren') {
-    blaetter.push(deckblatt(false), kernaussage(), lageBlatt(false), baurecht(), setzung(), ausnuetzung(), variantenBlatt(), schnittBlatt(),
-      ansichtenBlatt(), wohnungenBlatt(), regelBlatt(), kostenBlatt(), wirtschaft(), freigabeBlatt());
+    blaetter.push(deckblatt(false), kernaussage(), lageBlatt(false), baurecht(), setzung(), ausnuetzung(), variantenBlatt(), wuerdigungBlatt(), schnittBlatt(),
+      ansichtenBlatt(), wohnungenBlatt(), kennzahlenBlatt(), regelBlatt(), kostenBlatt(), wirtschaft(), freigabeBlatt());
   } else {
     blaetter.push(deckblatt(false));
     // Die Blätter der Investorenfassung einmal bauen (die Fussnoten werden beim Bauen vergeben), nicht zeigen: so tragen die Fussnoten dieselben Nummern wie dort,
     // und die Quellen am Schluss gelten für beide Dokumente.
-    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, schnittBlatt, ansichtenBlatt, wohnungenBlatt, regelBlatt, kostenBlatt, wirtschaft, freigabeBlatt]
+    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, schnittBlatt, ansichtenBlatt, wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, wirtschaft, freigabeBlatt]
       .forEach(f => void f());
 
     // A: Baurecht im Einzelnen (alle Regeln, ÖREB, Festlegungen).

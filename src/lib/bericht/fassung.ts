@@ -16,8 +16,8 @@ export const FASSUNGEN: Record<Fassung, string> = { investoren: 'Investoren', ve
 
 /** Hauptteil der Investorenfassung, in dieser Folge. */
 export const INVESTOREN = [
-  'Deckblatt', 'Kernaussage', 'Lage', 'Baurecht', 'Setzung', 'Ausnützung', 'Varianten', 'Schnitt A–A',
-  'Ansichten', 'Wohnungen', 'Regelgeschoss', 'Kosten und Termine', 'Wirtschaftlichkeit', 'Freigabepunkte',
+  'Deckblatt', 'Zusammenfassung', 'Lage', 'Baurecht', 'Setzung', 'Ausnützung', 'Varianten', 'Würdigung', 'Schnitt A–A',
+  'Ansichten', 'Wohnungen', 'Kennzahlen', 'Regelgeschoss', 'Kosten und Termine', 'Wirtschaftlichkeit', 'Freigabepunkte',
 ] as const;
 
 /** Die Nachweise zur Investorenfassung: alles Prüfmaterial (Regel 7). Lange Listen laufen über mehrere Blätter. */

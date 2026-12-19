@@ -19,6 +19,7 @@ import { bkp, BKP_QUELLE, type KostenZeile } from './bkp';
 import { kostentafel, type KostenTafel } from './kostentafel';
 import { bauzeit, BAUZEIT_QUELLE, type Bauzeit } from './bauzeit';
 import { sensitivitaet, type Sensitivitaet } from './sensitivitaet';
+import { kennwerte, leitidee, weiterbearbeitung, wuerdigen, zusammenfassung, type Kennwert, type Wuerdigung, type Zusammenfassung } from './zusammenfassung';
 
 /** Auf dem Schirm in Aurora. */
 export const NAME = 'Aui-Bericht';
@@ -101,6 +102,14 @@ export interface Bericht {
    * (Jury 19. Dezember: Landwert 4.71 und Empfehlung 4.24 Mio. standen ohne Erklärung nebeneinander).
    */
   zurEmpfehlung: { satz: string; herkunft: string } | null;
+  /** Steckbrief, Ziele erfüllt oder nicht, Bezug und Kostenband (Lücke 2). */
+  zusammenfassung: Zusammenfassung;
+  /** HNF/GF, Hüllzahl, Bewohner, Kosten je m² und je Wohnung, mit rotem Befund «zu gut» (Lücke 3). */
+  kennwerte: Kennwert[];
+  /** Leitidee und Würdigung je Projektvariante, die Empfehlung zuerst (Lücke 7). */
+  wuerdigungen: Wuerdigung[];
+  /** 3 bis 5 Punkte «in der Weiterbearbeitung prüfen» zur einen Empfehlung. */
+  weiterbearbeitung: string[];
   quellen: Herkunft[];
   luecken: string[];
   kalkulation: BerichtEingang['kalkulation'];
@@ -222,9 +231,19 @@ export function berichtModell(e: BerichtEingang): Bericht {
   dazu({ art: b.erloesQuelle.art === 'amtlich' ? 'amtlich' : b.erloesQuelle.art === 'berechnet' ? 'berechnet' : 'annahme', quelle: `Verkaufspreis je m²: ${b.erloesQuelle.text}` });
   b.herkunft.forEach(t => t.zeilen.forEach(z => dazu({ art: z.art, quelle: `${t.titel}, ${z.titel}: ${z.quelle}` })));
   annahmen.forEach(a => dazu({ art: 'annahme', quelle: `${a.titel}: ${a.quelle}` }));
+  const tafel = kostentafel(kosten, { abbruch: weg?.abbruch ?? 0, garage: !!projekt?.garage, hang: n?.kosten.hang ?? 0 });
+  const kw = kennwerte({ projekt, variante: v, tafel });
+  const zf = zusammenfassung({ variante: v, projekt, szenario, szenarien, tafel, bauzeit: plan, datum: e.datum, leitidee: leitidee(szenario, v) });
+  // Würdigung nur für Projektvarianten, die sich zählbar unterscheiden (wie die Seite Varianten), die Empfehlung zuerst.
+  const emp = szenario;
+  const wuerdigungen = v && szenarien && emp ? [emp, ...szenarien.szenarien.filter(x => x !== emp && (x.wohnungen !== emp.wohnungen || Math.abs(x.hnf - emp.hnf) > 0.03 * Math.max(emp.hnf, 1)))]
+    .slice(0, 3).map(x => wuerdigen(x, v, x === emp)) : [];
+  kw.forEach(k => dazu({ art: /^Annahme/.test(k.quelle) ? 'annahme' : 'berechnet', quelle: `${k.titel}: ${k.quelle.replace(/^(berechnet · |Annahme: )/, '')}` }));
+  if (zf.bezugQuelle) dazu({ art: 'annahme', quelle: `Bezug: ${zf.bezugQuelle.replace(/^Annahme: /, '')}` });
   return {
     studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
-    kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: kostentafel(kosten, { abbruch: weg?.abbruch ?? 0, garage: !!projekt?.garage, hang: n?.kosten.hang ?? 0 }), bauzeit: plan,
+    kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: tafel, bauzeit: plan,
+    zusammenfassung: zf, kennwerte: kw, wuerdigungen, weiterbearbeitung: weiterbearbeitung({ variante: v, projekt, szenario, kennwerte: kw }),
     sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, landJeM2, weg, andererWeg, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
     parzellen: [e.studie.lage.parzelle.nummer, ...e.studie.dazu],
   };

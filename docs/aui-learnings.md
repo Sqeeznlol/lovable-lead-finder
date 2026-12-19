@@ -434,9 +434,11 @@ Zusammen 116 Regeln.
    Zuschlag Hang + Tiefgarage (Regeln 72–79, 81). Ohne das ist keine
    Kostenzahl belastbar.
 2. **Management Summary mit Bezug und Kostenband** plus Steckbrief und
-   Ziele erfüllt/nicht erfüllt (4–7).
+   Ziele erfüllt/nicht erfüllt (4–7). *Gebaut 19. Dezember:* Blatt
+   «Zusammenfassung» (`src/lib/bericht/zusammenfassung.ts`).
 3. **Kennzahlen HNF/GF, Hüllzahl, Bewohner, Kennwert je m² und je Whg.**
-   mit Warnung «zu gut» (36, 63–66).
+   mit Warnung «zu gut» (36, 63–66). *Gebaut 19. Dezember:* Blatt
+   «Kennzahlen»; rot über 84 % HNF/GF oder unter CHF 2'090 je m² GF.
 4. **Risikotafel mit Umfang × Wahrscheinlichkeit** inkl. Baugrund, Radon,
    Baustellenzufahrt, Näherbau, Einsprache (86–89, 107).
 5. **Energie-Kapitel**: Fernwärme/Wärmepumpe, PV aus Dachfläche,
@@ -446,6 +448,7 @@ Zusammen 116 Regeln.
    Schlüsselschnitt, Massstabsbalken, Schnittmarke, Türaufschläge (39–48).
 7. **Leitidee und ehrliche Würdigung je Variante** in fester Reihenfolge,
    genau eine Empfehlung mit 3–5 Punkten zur Weiterbearbeitung (14–17, 33–34).
+   *Gebaut 19. Dezember:* Blatt «Würdigung», Punkte auf «Varianten».
 8. **Situation und Übersicht 1:10'000**: Strassennamen, Nachbarparzellen,
    Eingangsdreiecke, Kote EG, Perimeter rot (50–51).
 9. **Terminband mit Bewilligungsdauer und Verfahrensrisiko**, «ohne
