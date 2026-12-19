@@ -16,7 +16,7 @@ export const FASSUNGEN: Record<Fassung, string> = { investoren: 'Investoren', ve
 
 /** Hauptteil der Investorenfassung, in dieser Folge. */
 export const INVESTOREN = [
-  'Deckblatt', 'Zusammenfassung', 'Lage', 'Baurecht', 'Setzung', 'Ausnützung', 'Varianten', 'Würdigung', 'Schnitt A–A',
+  'Deckblatt', 'Zusammenfassung', 'Lage', 'Baurecht', 'Setzung', 'Ausnützung', 'Varianten', 'Würdigung', 'Eingepasst und Bestand', 'Schnitt A–A',
   'Ansichten', 'Wohnungen', 'Kennzahlen', 'Regelgeschoss', 'Kosten und Termine', 'Risiken', 'Energie', 'Wirtschaftlichkeit', 'Freigabepunkte',
 ] as const;
 

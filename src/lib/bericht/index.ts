@@ -9,6 +9,7 @@
  * nach festen Regeln, und jedes als Annahme oder berechnet gekennzeichnet.
  * Plan und Regeln: `docs/aui-bericht.md`.
  */
+import { weiterbauen as weiterbauenRechnen, type Weiterbauen } from './weiterbauen';
 import { bewerten, type Bewertung, type CalcEingabe } from '@/lib/calc';
 import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
@@ -114,6 +115,8 @@ export interface Bericht {
   weiterbearbeitung: string[];
   /** Risiken mit Umfang und Wahrscheinlichkeit (Lücke 4). */
   risiken: Risiko[];
+  /** Variante «eingepasst», stille Reserve und Weiterbauen am Bestand gegen Ersatzneubau (Lücke 10). */
+  weiterbauen: Weiterbauen;
   /** Wärme, Hülle, PV, Sommer, Regenwasser (Lücke 5); null ohne Haus. */
   energie: Energie | null;
   quellen: Herkunft[];
@@ -255,7 +258,8 @@ export function berichtModell(e: BerichtEingang): Bericht {
     studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
     kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: tafel, bauzeit: plan,
     zusammenfassung: zf, kennwerte: kw, wuerdigungen, weiterbearbeitung: weiterbearbeitung({ variante: v, projekt, szenario, kennwerte: kw }),
-    sensitivitaet: sensitivitaet(e.eingabe, b), risiken: rs, energie: en, annahmen, freigabe, landJeM2, weg, andererWeg, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
+    sensitivitaet: sensitivitaet(e.eingabe, b), risiken: rs,
+    weiterbauen: weiterbauenRechnen({ variante: v, gebaeude: e.eingabe.grundlage.gebaeude ?? [], jahr: e.datum.getFullYear(), geschosshoehe: e.eingabe.annahmen.geschosshoehe }), energie: en, annahmen, freigabe, landJeM2, weg, andererWeg, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
     parzellen: [e.studie.lage.parzelle.nummer, ...e.studie.dazu],
   };
 }

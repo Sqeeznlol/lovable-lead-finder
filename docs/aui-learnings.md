@@ -462,3 +462,12 @@ Zusammen 116 Regeln.
    Einsprachen» (82–85).
 10. **Variante «eingepasst» und Bestand/Weiterbauen** gegen Ersatzneubau,
     mit stiller Reserve (21–25).
+    *Gebaut 19. Dezember:* Blatt «Eingepasst und Bestand» nach der Würdigung
+    (`src/lib/bericht/weiterbauen.ts`): je Haus das oberste Vollgeschoss weg, Verlust
+    an Fläche innen und Reserve zur Höhe in m; stille Reserve aus der Restausnützung
+    (bei Grundflächenziffer Anbau statt Aufstockung); mit Gebäuden aus dem Register
+    Weiterbauen (Aufstockung ein Geschoss bis zur Ziffer) gegen Ersatzneubau, Weiterbauen
+    nur bei Bestand bis 30 Jahre und mindestens 80 % der Fläche (Annahme). Ohne
+    gespeicherte Kalkulation sind keine Gebäude geladen: dann steht das da. Offen:
+    Tragwerk, Raumhöhe und Nutzlast des Bestands kennt das Register nicht; die
+    Höhe der Aufstockung wird nicht gegen die zulässige Höhe gerechnet.

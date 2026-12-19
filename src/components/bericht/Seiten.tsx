@@ -423,6 +423,33 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     );
   };
 
+  const weiterbauenBlatt = () => {
+    // Eingepasst, stille Reserve und Bestand (Lücke 10, Regeln 21 bis 25): nur Zahlen aus Studie und Register.
+    const x = blatt('Eingepasst und Bestand');
+    const w = b.weiterbauen;
+    const e = w.eingepasst, bs = w.bestand;
+    // Eine Fläche für alle Zeilen: Geschossfläche nach SIA 416, auch das Register zählt so (Grundfläche × Geschosse).
+    const zeilen: ReactNode[][] = [
+      ...(v ? [[bs ? `Ersatzneubau «${v.titel}»` : `Volumenstudie «${v.titel}»`, `${v.vollgeschosse} VG`, m2(v.gf), bs?.weg === 'ersatzneubau' ? 'Empfehlung' : '–']] : []),
+      ...(e ? [[<>Eingepasst{fn.marke(e.quelle, x.noten)}</>, `${e.vollgeschosse} VG`, m2(e.gf), `−${proz(e.anteil)} innen, ${de(e.reserveHoehe, 1)} m unter der Höhe`]] : []),
+      ...(bs ? [
+        [<>Bestand laut Register{fn.marke(bs.quelle, x.noten)}</>, `${bs.geschosse} G.`, m2(bs.gf), bs.baujahr != null ? `Baujahr ${bs.baujahr}${bs.wohnungen ? `, ${bs.wohnungen} Whg.` : ''}` : 'Baujahr unbekannt'],
+        ['Weiterbauen', bs.aufstockung > 0 ? `${bs.geschosse + 1} G.` : `${bs.geschosse} G.`, m2(bs.weiterbauenGf), bs.weg === 'weiterbauen' ? 'zuerst prüfen' : `${proz(bs.weiterbauenGf / Math.max(bs.neubauGf, 1))} des Neubaus`],
+      ] : []),
+    ];
+    const aussage = bs ? (bs.weg === 'weiterbauen' ? 'Weiterbauen am Bestand zuerst prüfen' : 'Ersatzneubau vor Weiterbauen') : e ? `Eingepasst: ${proz(e.anteil)} weniger Fläche` : 'Kein Geschoss weniger möglich';
+    return (
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={aussage}
+             unter={bs ? druckText(bs.grund) : w.ohneBestand ?? undefined}>
+        <Tabelle kopf={['Variante', 'Geschosse', 'GF', 'Unterschied']} rechts={[2]} zeilen={zeilen} />
+        <ol className="aui-satzliste" style={{ listStyle: 'none', paddingLeft: 0 }}>
+          {e && <li>{druckText(e.satz)}</li>}
+          {w.reserve && <li>Stille Reserve: {druckText(w.reserve.satz)}</li>}
+        </ol>
+      </Blatt>
+    );
+  };
+
   const wuerdigungBlatt = () => {
     // Leitidee und Würdigung je Variante in fester Folge, ehrlich mit Schwachpunkt (Lücke 7, Regeln 15 bis 17).
     const x = blatt('Würdigung');
@@ -792,13 +819,13 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     if (preisFreigegeben(b)) blaetter.push(preisBlatt());
     blaetter.push(umgebung(), kontakt());
   } else if (fassung === 'investoren') {
-    blaetter.push(deckblatt(false), kernaussage(), lageBlatt(false), baurecht(), setzung(), ausnuetzung(), variantenBlatt(), wuerdigungBlatt(), schnittBlatt(),
+    blaetter.push(deckblatt(false), kernaussage(), lageBlatt(false), baurecht(), setzung(), ausnuetzung(), variantenBlatt(), wuerdigungBlatt(), weiterbauenBlatt(), schnittBlatt(),
       ansichtenBlatt(), wohnungenBlatt(), kennzahlenBlatt(), regelBlatt(), kostenBlatt(), risikoBlatt(), energieBlatt(), wirtschaft(), freigabeBlatt());
   } else {
     blaetter.push(deckblatt(false));
     // Die Blätter der Investorenfassung einmal bauen (die Fussnoten werden beim Bauen vergeben), nicht zeigen: so tragen die Fussnoten dieselben Nummern wie dort,
     // und die Quellen am Schluss gelten für beide Dokumente.
-    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, schnittBlatt, ansichtenBlatt, wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt]
+    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ansichtenBlatt, wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt]
       .forEach(f => void f());
 
     // A: Baurecht im Einzelnen (alle Regeln, ÖREB, Festlegungen).
