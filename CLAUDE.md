@@ -709,6 +709,15 @@ seit dem 15. November der Typ der Machbarkeit.
     des Untergeschosses liegt; sonst Keller und Technik des Hauses, keine
     Wohnung (Maur, 24 %: 1.6 m darüber). Im Geschoss mit Gärten ersetzt der
     Sitzplatz die Loggia; Gang und Keller im Sockel gehören dem Haus.
+  * Varianten (19. Dezember, Julian: «drei, vier Pläne verschiedene ... auch
+    die Aussenwand»; Jury zu 8571c7e): ein Szenario, das sein Ziel gegen den
+    Grundmix nicht erreicht (mehr Wohnungen, mehr Zimmer, die Hälfte ab 4.5
+    Zimmern), steht nicht als Variante da, nur als Satz «hier nicht
+    erreichbar»; jede Variante nennt ihren Unterschied zur Empfehlung. Die
+    Aussenwand (Putz, Holz, Klinker) ist eine eigene Wahl zu denselben
+    Wohnungen, und die Ansichten zeigen Hauseingang mit Vordach,
+    Treppenhausfenster am Podest, Sockel und die Dachterrasse vor dem Attika
+    (`varianten.test.ts`).
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.

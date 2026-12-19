@@ -3,7 +3,7 @@ import { Abschnitt } from '@/components/rahmen';
 import { Bauprojekt } from '@/components/architekt/Bauprojekt';
 import { ansichten, ANSICHT_QUELLE, type Ansicht } from '@/lib/architekt/projekt/ansicht';
 import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
-import type { Szenario, SzenarienErgebnis, SzenarioId } from '@/lib/architekt/projekt/szenarien';
+import type { Fassade, Szenario, SzenarienErgebnis, SzenarioId } from '@/lib/architekt/projekt/szenarien';
 import { U_SOLL, WAND_QUELLE, wandDicke, type Wandaufbau, type WandArt } from '@/lib/architekt/projekt/wand';
 import type { Gelaende } from '@/lib/architekt/projekt/ort';
 import type { Variante } from '@/lib/architekt/typen';
@@ -39,7 +39,8 @@ function Vergleich({ e, wahl, setWahl }: { e: SzenarienErgebnis; wahl: SzenarioI
               <span className="min-w-0">
                 <span className={an ? 'font-semibold' : 'font-medium'}>{s.name}</span>
                 {s.id === e.empfohlen && <span className="text-muted-foreground"> · empfohlen</span>}
-                <span className="block text-xs text-muted-foreground">{s.mixText} Zimmer · {s.wand.name}</span>
+                <span className="block text-xs text-muted-foreground">{s.mixText} Zimmer</span>
+                {s.gegen && <span className="block text-xs text-muted-foreground tabular-nums">{s.gegen}</span>}
               </span>
               <span className="text-right font-medium tabular-nums md:hidden">{de(s.hnf)} m²</span>
               <span className="col-span-2 text-xs text-muted-foreground tabular-nums md:hidden">
@@ -69,19 +70,21 @@ function Material({ id, art }: { id: string; art: WandArt }) {
     </pattern>
   );
 }
+const WAND_KURZ: Record<WandArt, string> = { putz: 'Putz', holz: 'Holz', klinker: 'Klinker' };
 const TON: Record<WandArt, string> = { putz: 'hsl(40 20% 92%)', holz: 'hsl(30 35% 72%)', klinker: 'hsl(12 35% 52%)' };
 const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', holz: 'hsl(30 25% 50%)', klinker: 'hsl(12 30% 40%)' };
 
 function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   const id = useId().replace(/:/g, '');
-  const x0 = -1.5, x1 = a.breite + 1.5, yo = -(a.dach + 1.2), yu = -(a.unten - 1.5);
+  const x0 = -1.5, x1 = a.breite + 1.5, yo = -(a.dach + 1.2), yu = -(a.unten - 1.5), yb = yu + 1.4;
   const Y = (z: number) => -z;
   const boden = `M${x0},${Y(a.gelaende[0])}L0,${Y(a.gelaende[0])}L${a.breite},${Y(a.gelaende[1])}L${x1},${Y(a.gelaende[1])}L${x1},${yu}L${x0},${yu}Z`;
   const fuell = wand.art === 'putz' ? 'transparent' : `url(#${id}-m)`;
+  const rolle = [a.eingaenge.length ? 'Hauseingang' : '', a.loggien.length ? 'Loggien' : '', a.terrasse ? `Attika ${de(a.terrasse.rueck, 1)} m zurück` : ''].filter(Boolean).join(' · ');
   return (
     <figure className="min-w-0 space-y-1">
-      <figcaption className={ETIKETT}>Ansicht {a.richtung}</figcaption>
-      <svg viewBox={`${x0} ${yo} ${x1 - x0} ${yu - yo}`} className="block h-auto w-full" preserveAspectRatio="xMidYMax meet" style={{ maxHeight: '26rem' }} role="img" aria-label={`Ansicht ${a.richtung}, ${de(a.breite, 1)} m breit, ${de(a.dach, 1)} m hoch`}>
+      <figcaption className={ETIKETT}>Ansicht {a.richtung}{rolle ? <span className="normal-case tracking-normal"> · {rolle}</span> : null}</figcaption>
+      <svg viewBox={`${x0} ${yo} ${x1 - x0} ${yb - yo}`} className="block h-auto w-full" preserveAspectRatio="xMidYMax meet" style={{ maxHeight: '26rem' }} role="img" aria-label={`Ansicht ${a.richtung}, ${de(a.breite, 1)} m breit, Dachrand ${de(a.dach, 1)} m über dem Erdgeschoss`}>
         <defs>
           <Material id={`${id}-m`} art={wand.art} />
           <pattern id={`${id}-e`} patternUnits="userSpaceOnUse" width="0.6" height="0.6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.6" stroke="hsl(var(--foreground) / 0.25)" strokeWidth="0.03" /></pattern>
@@ -101,23 +104,35 @@ function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
           </g>
         ))}
         {a.fenster.map((f, i) => <rect key={`f${i}`} x={r2(f.u0)} y={r2(Y(f.z1))} width={r2(f.u1 - f.u0)} height={r2(f.z1 - f.z0)} fill="hsl(210 20% 35%)" stroke="hsl(var(--foreground))" strokeWidth="0.03" />)}
+        {/* Sockel: 0.30 m über dem Gelände abgesetzt, damit das Erdgeschoss auf etwas steht (Annahme wie der Dachrand). */}
+        <rect x={0} y={r2(Y(0.3))} width={r2(a.breite)} height={r2(0.3 - Math.min(0, a.unten))} fill="hsl(var(--foreground) / 0.28)" />
+        {a.eingaenge.map((t, i) => (
+          <g key={`t${i}`}>
+            <rect x={r2(t.u0)} y={r2(Y(t.z1))} width={r2(t.u1 - t.u0)} height={r2(t.z1 - t.z0)} fill="hsl(25 25% 30%)" stroke="hsl(var(--foreground))" strokeWidth="0.04" />
+            <rect x={r2(t.vordach.u0)} y={r2(Y(t.vordach.z1))} width={r2(t.vordach.u1 - t.vordach.u0)} height={r2(t.vordach.z1 - t.vordach.z0)} fill="hsl(var(--foreground))" />
+          </g>
+        ))}
+        {a.terrasse && <g>
+          <line x1={r2(a.terrasse.u0)} x2={r2(a.terrasse.u1)} y1={r2(Y(a.terrasse.z1))} y2={r2(Y(a.terrasse.z1))} stroke="hsl(var(--foreground))" strokeWidth="0.05" />
+          {Array.from({ length: Math.floor((a.terrasse.u1 - a.terrasse.u0) / 1.5) + 1 }, (_, j) => a.terrasse!.u0 + 1.5 * j).map(u => <line key={u} x1={r2(u)} x2={r2(u)} y1={r2(Y(a.terrasse!.z0))} y2={r2(Y(a.terrasse!.z1))} stroke="hsl(var(--foreground) / 0.6)" strokeWidth="0.03" />)}
+        </g>}
         <line x1={0} x2={r2(a.breite)} y1={r2(Y(a.dach))} y2={r2(Y(a.dach))} stroke="hsl(var(--foreground))" strokeWidth="0.12" />
         <path d={boden} fill={`url(#${id}-e)`} />
         <path d={`M${x0},${Y(a.gelaende[0])}L0,${Y(a.gelaende[0])}L${a.breite},${Y(a.gelaende[1])}L${x1},${Y(a.gelaende[1])}`} fill="none" stroke="hsl(var(--foreground))" strokeWidth="0.08" />
-        {/* Massstab 5 m */}
-        <g transform={`translate(${x0 + 0.3},${yu - 0.5})`}>
+        {/* Massstab 5 m, unter dem Erdreich, nicht darin (Jury 19. Dezember) */}
+        <g transform={`translate(${x0 + 0.3},${yu + 0.4})`}>
           <rect width="5" height="0.15" fill="hsl(var(--foreground))" />
+          <text x="5.3" y="0.2" fontSize="0.55" fill="hsl(var(--muted-foreground))">5 m</text>
         </g>
       </svg>
-      <p className="text-xs text-muted-foreground tabular-nums">{de(a.breite, 1)} m breit · Dachrand {de(a.dach, 1)} m über EG · Balken 5 m</p>
     </figure>
   );
 }
 
-function Axonometrie({ s }: { s: Szenario }) {
-  const { flaechen, rahmen } = axonometrie(s.projekt);
+function Axonometrie({ s, f: fa }: { s: Szenario; f: Fassade }) {
+  const { flaechen, rahmen } = axonometrie(fa.projekt, fa.dicke);
   const [x0, y0, x1, y1] = rahmen, rand = 2;
-  const fill = (art: string) => art === 'dach' ? 'hsl(var(--muted))' : art === 'wand' ? TON[s.wand.art] : art === 'wandSchatten' ? TON_DUNKEL[s.wand.art] : art === 'fenster' ? 'hsl(210 20% 35%)' : 'hsl(220 10% 24%)';
+  const fill = (art: string) => art === 'dach' ? 'hsl(var(--muted))' : art === 'wand' ? TON[fa.wand.art] : art === 'wandSchatten' ? TON_DUNKEL[fa.wand.art] : art === 'fenster' ? 'hsl(210 20% 35%)' : 'hsl(220 10% 24%)';
   return (
     <figure className="min-w-0 space-y-1">
       <figcaption className={ETIKETT}>Axonometrie von Südwesten</figcaption>
@@ -161,7 +176,7 @@ function WandDetail({ w, u }: { w: Wandaufbau; u: number }) {
           {w.schichten.map((s, i) => <li key={s.name} className="flex gap-2"><span className="w-4 shrink-0 text-muted-foreground">{i + 1}</span><span className="min-w-0 flex-1">{s.name}</span><span>{de(s.dicke * 100, s.dicke * 100 % 1 ? 1 : 0)} cm</span></li>)}
         </ol>
         <p className="tabular-nums">U-Wert <span className="font-medium">{de(u, 2)} W/m²K</span> <span className="text-muted-foreground">· verlangt höchstens {de(U_SOLL, 2)}</span></p>
-        <p className="text-xs text-muted-foreground">{WAND_QUELLE.uwert.text}. {WAND_QUELLE.lambda.text}.</p>
+        <p className="text-xs text-muted-foreground">{WAND_QUELLE.uwert.text}. {WAND_QUELLE.lambda.text}.{w.annahme ? ` ${w.annahme}.` : ''}</p>
       </div>
     </div>
   );
@@ -171,37 +186,44 @@ export function Varianten({ ergebnis, variante, name, gelaende }: { ergebnis: Sz
   const [wahl, setWahl] = useState<SzenarioId>(ergebnis.empfohlen);
   const s = ergebnis.szenarien.find(x => x.id === wahl) ?? ergebnis.szenarien[0];
   const [hausNr, setHausNr] = useState(0);
-  const haus = s.projekt.haeuser[Math.min(hausNr, s.projekt.haeuser.length - 1)];
-  const bilder = ansichten(haus, s.dicke, gelaende);
+  const [wandArt, setWandArt] = useState<WandArt | null>(null);
+  const fa = s.fassaden.find(f => f.art === wandArt) ?? s.fassaden[0];
+  const projekt = fa.projekt;
+  const haus = projekt.haeuser[Math.min(hausNr, projekt.haeuser.length - 1)];
+  const bilder = ansichten(haus, fa.dicke, gelaende);
   const n = ergebnis.szenarien.length;
   return (
     <>
       <Abschnitt titel="Projektvarianten" unter={`${n === 1 ? 'Eine Variante' : `${n} Varianten`} zur Volumenstudie «${variante.titel}» · ersetzt kein Baugesuch`}>
         <p className="text-[15px]">{ergebnis.grund}</p>
-        <Vergleich e={ergebnis} wahl={s.id} setWahl={w => { setWahl(w); setHausNr(0); }} />
-        {n < 3 && <p className="text-sm text-muted-foreground">Die übrigen Szenarien ergeben hier dieselben Wohnungen; das Haus ist zu klein, um sie zu unterscheiden.</p>}
+        <Vergleich e={ergebnis} wahl={s.id} setWahl={w => { setWahl(w); setHausNr(0); setWandArt(null); }} />
+        {ergebnis.nichtErreicht.length > 0 && <p className="text-sm text-muted-foreground">Hier nicht erreichbar: {ergebnis.nichtErreicht.map(x => `«${x.name}» (${x.grund})`).join('; ')}.</p>}
         <p className="text-sm"><span className="font-medium">{s.name}:</span> {s.ziel}.</p>
 
         <div className={`${TAFEL} space-y-4 p-3 sm:p-4`}>
-          <p className={ETIKETT}>Aussehen · {s.wand.ausdruck}</p>
-          <Axonometrie s={s} />
+          <p className={ETIKETT}>Aussehen · {fa.wand.ausdruck}</p>
+          <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label="Aussenwand">
+            {s.fassaden.map(f => <button key={f.art} type="button" aria-pressed={f.art === fa.art} onClick={() => setWandArt(f.art)} className={`min-h-11 rounded-[3px] border px-3 text-left text-sm ${f.art === fa.art ? 'bg-foreground/[0.06] font-medium' : ''}`}>{WAND_KURZ[f.art]} <span className="font-normal text-muted-foreground tabular-nums">{de(f.hnf)} m²</span></button>)}
+          </div>
+          <Axonometrie s={s} f={fa} />
           {s.projekt.haeuser.length > 1 && (
             <div className="flex flex-wrap gap-2 print:hidden">
               {s.projekt.haeuser.map((h, i) => <button key={h.name} type="button" aria-pressed={i === hausNr} onClick={() => setHausNr(i)} className={`min-h-11 rounded-[3px] border px-3 text-sm ${i === hausNr ? 'bg-foreground/[0.06] font-medium' : ''}`}>{h.name}</button>)}
             </div>
           )}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {bilder.map(a => <AnsichtBild key={a.seite} a={a} wand={s.wand} />)}
+            {bilder.map(a => <AnsichtBild key={a.seite} a={a} wand={fa.wand} />)}
           </div>
-          <p className="text-xs text-muted-foreground">Fenster und Loggien aus dem Grundriss. {ANSICHT_QUELLE.gelaender}. {ANSICHT_QUELLE.annahme}.</p>
+          <p className="text-xs text-muted-foreground tabular-nums">Dachrand {de(bilder[0].dach, 1)} m über dem Erdgeschoss. Fenster, Loggien und Treppenhaus aus dem Grundriss. {ANSICHT_QUELLE.eingang}. {ANSICHT_QUELLE.gelaender}. {ANSICHT_QUELLE.annahme}.</p>
         </div>
 
         <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
           <p className={ETIKETT}>Aussenwand</p>
-          <WandDetail w={s.wand} u={s.u} />
+          <WandDetail w={fa.wand} u={fa.u} />
+          <p className="text-xs text-muted-foreground">Die Wand nimmt Fläche: {de(fa.projekt.flaechen.KF)} m² Konstruktionsfläche. Eine Holzrahmenwand (rund 35 bis 40 cm bei U 0.15, Annahme) gäbe etwas mehr Wohnfläche; über die Ziffer wird trotzdem nicht gebaut.</p>
         </div>
       </Abschnitt>
-      <Bauprojekt key={s.id} projekt={s.projekt} variante={variante} name={`${name} ${s.name}`} />
+      <Bauprojekt key={`${s.id}-${fa.art}`} projekt={projekt} variante={variante} name={`${name} ${s.name}`} />
     </>
   );
 }

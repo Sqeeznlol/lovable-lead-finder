@@ -28,6 +28,8 @@ export interface Wandaufbau {
   /** Hinterlüftet: was ausserhalb des Luftraums liegt, zählt im U-Wert nicht. */
   hinterlueftet: boolean;
   brennbar: boolean;
+  /** Was am Aufbau angenommen ist, bis ein Produkt gewählt ist (Jury 19. Dezember). */
+  annahme?: string;
 }
 
 const WDV = 'https://www.notes.zh.ch/appl/zhlex_r.nsf/WebView/D55F0BEE83A6419BC12588A6002450A0/$File/700.211_8.6.22_118.pdf';
@@ -46,6 +48,7 @@ const RSI = 0.13, RSE = 0.04;
 export const WANDAUFBAUTEN: Record<WandArt, Wandaufbau> = {
   putz: {
     art: 'putz', name: 'Verputzte Aussendämmung', ausdruck: 'heller Kalkputz, ruhig und glatt', hinterlueftet: false, brennbar: false,
+    annahme: 'Annahme: Dämmplatten für verputzte Aussendämmung gibt es bis rund 24 cm, das ist die obere Grenze; dicker nur zweilagig',
     schichten: [
       { name: 'Innenputz', dicke: 0.015, lambda: 0.7 },
       { name: 'Stahlbeton', dicke: 0.2, lambda: 2.3 },
@@ -65,11 +68,12 @@ export const WANDAUFBAUTEN: Record<WandArt, Wandaufbau> = {
   },
   klinker: {
     art: 'klinker', name: 'Zweischalenmauerwerk mit Klinker', ausdruck: 'Klinker im Läuferverband, warmes Rotbraun', hinterlueftet: true, brennbar: false,
+    annahme: 'Annahme: Vormauerung mit Edelstahl-Mauerankern an der tragenden Schale, Lüftungsfugen am Fuss und unter dem Dachrand',
     schichten: [
       { name: 'Innenputz', dicke: 0.015, lambda: 0.7 },
       { name: 'Backstein (tragend)', dicke: 0.15, lambda: 0.44 },
       { name: 'Mineralwolle (Kerndämmplatte)', dicke: 0.2, lambda: 0.03 },
-      { name: 'Luftschicht', dicke: 0.03, lambda: null, aussen: true },
+      { name: 'Luftschicht mit Mauerankern aus Edelstahl', dicke: 0.03, lambda: null, aussen: true },
       { name: 'Klinker (Vormauerung)', dicke: 0.12, lambda: null, aussen: true },
     ],
   },

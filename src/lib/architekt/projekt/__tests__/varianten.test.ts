@@ -21,11 +21,12 @@ const rechnen = (name: keyof typeof FAELLE, i = 0) => {
 };
 
 describe('Varianten je Parzelle', () => {
-  it('Lindengarten und Neubrunnen: drei bis vier Varianten, keine gleich wie eine andere', () => {
+  it('Lindengarten und Neubrunnen: jedes Szenario steht als Variante oder als «nicht erreichbar» da, keine gleich wie eine andere', () => {
     for (const name of ['lindengarten', 'neubrunnen'] as const) {
       const { e } = rechnen(name);
-      expect(e.szenarien.length).toBeGreaterThanOrEqual(3);
-      expect(e.szenarien.length).toBeLessThanOrEqual(4);
+      expect(e.szenarien.length).toBeGreaterThanOrEqual(2);
+      expect(e.szenarien.length + e.nichtErreicht.length).toBe(4);
+      for (const x of e.nichtErreicht) expect(x.grund.length).toBeGreaterThan(10);
       for (const a of e.szenarien) for (const b of e.szenarien) if (a !== b)
         expect(a.mixText === b.mixText && Math.abs(a.hnf - b.hnf) <= 0.02 * a.hnf).toBe(false);
     }
@@ -64,7 +65,46 @@ describe('Varianten je Parzelle', () => {
   });
 });
 
+describe('Jury 19. Dezember: Varianten unterscheiden sich wirklich', () => {
+  it('ein Szenario, das sein Ziel verfehlt, steht nicht als Variante da (Lindengarten: «Viele Wohnungen» mit 5 wie der Grundmix)', () => {
+    const { e } = rechnen('lindengarten');
+    const basis = e.szenarien.find(s => s.id === 'ruhig')!;
+    const viele = e.szenarien.find(s => s.id === 'maximal');
+    if (viele) expect(viele.wohnungen).toBeGreaterThan(basis.wohnungen);
+    else expect(e.nichtErreicht.some(x => x.id === 'maximal')).toBe(true);
+    const fam = e.szenarien.find(s => s.id === 'familien');
+    if (fam) expect(fam.projekt.mix.filter(m => m.zimmer >= 4.5).reduce((t, m) => t + m.anzahl, 0) * 2).toBeGreaterThanOrEqual(fam.wohnungen);
+    const z = e.szenarien.find(s => s.id === 'zimmer');
+    const summe = (x: typeof basis) => x.projekt.mix.reduce((t, m) => t + m.anzahl * m.zimmer, 0);
+    if (z) expect(summe(z)).toBeGreaterThan(summe(basis));
+  });
+  it('jede Variante nennt ihren Unterschied zur Empfehlung; der Satz nennt den Tausch in m²', () => {
+    const { e } = rechnen('lindengarten');
+    for (const s of e.szenarien) {
+      if (s.id === e.empfohlen) expect(s.gegen).toBe('');
+      else expect(s.gegen).toMatch(/m² HNF/);
+    }
+    const mehr = e.szenarien.find(s => s.hnf > e.szenarien.find(x => x.id === e.empfohlen)!.hnf);
+    if (mehr) expect(e.grund).toContain(`«${mehr.name}» brächte`);
+  });
+  it('die Aussenwand ist eine eigene Wahl: dieselben Wohnungen mit Putz, Holz und Klinker, keine über der Ziffer', () => {
+    const { v, e } = rechnen('lindengarten');
+    for (const s of e.szenarien) {
+      expect(s.fassaden.map(f => f.art).sort()).toEqual(['holz', 'klinker', 'putz']);
+      expect(s.fassaden[0].art).toBe(s.wand.art);
+      for (const f of s.fassaden) {
+        expect(f.ausnuetzung * v.ziffer.flaeche).toBeLessThanOrEqual(v.ziffer.erreicht + 1e-6);
+        expect(f.projekt.wand).toBeCloseTo(f.dicke, 6);
+      }
+    }
+  });
+});
+
 describe('Aussenwand', () => {
+  it('Annahmen am Aufbau stehen da: Dämmplatte bis 24 cm, Maueranker im Klinker', () => {
+    expect(WANDAUFBAUTEN.putz.annahme).toMatch(/24 cm/);
+    expect(WANDAUFBAUTEN.klinker.schichten.some(x => /Maueranker/.test(x.name))).toBe(true);
+  });
   it('U-Wert nach EN ISO 6946 von Hand nachgerechnet (verputzte Aussendämmung)', () => {
     // 1 / (0.13 + 0.015/0.7 + 0.2/2.3 + 0.24/0.035 + 0.015/0.87 + 0.04)
     const r = 0.13 + 0.015 / 0.7 + 0.2 / 2.3 + 0.24 / 0.035 + 0.015 / 0.87 + 0.04;
@@ -129,6 +169,22 @@ describe('Aussehen', () => {
     const seitlich = a.find(x => x.seite === 'ende')!;
     const at = seitlich.geschosse.find(g => g.name === 'Attika')!, eg = seitlich.geschosse.find(g => g.name === 'EG')!;
     expect(at.u1 - at.u0).toBeLessThan(eg.u1 - eg.u0);
+  });
+  it('Hauseingang mit Vordach an der Zugangsseite, Treppenhausfenster am Podest versetzt (Lindengarten)', () => {
+    const { e } = rechnen('lindengarten');
+    const h = e.szenarien[0].projekt.haeuser[0];
+    const a = ansichten(h, e.szenarien[0].dicke);
+    const hinten = a.find(x => x.seite === 'hinten')!;
+    expect(hinten.eingaenge.length).toBe(h.grundrisse.find(g => g.kurz === 'EG')!.kerne.length);
+    for (const t of hinten.eingaenge) { expect(t.u1 - t.u0).toBeCloseTo(1, 6); expect(t.vordach.z0).toBeGreaterThan(t.z1); }
+    for (const x of a.filter(x => x.seite !== 'hinten')) expect(x.eingaenge).toHaveLength(0);
+  });
+  it('Attika: auf den Längsseiten steht die Dachterrasse mit Geländer vor dem Rücksprung', () => {
+    const { e } = rechnen('lindengarten');
+    const a = ansichten(e.szenarien[0].projekt.haeuser[0], e.szenarien[0].dicke);
+    const lang = a.filter(x => x.seite === 'vorn' || x.seite === 'hinten');
+    expect(lang.some(x => x.terrasse && x.terrasse.rueck > 1)).toBe(true);
+    for (const x of a.filter(x => x.seite === 'ende' || x.seite === 'anfang')) expect(x.terrasse).toBeNull();
   });
   it('Axonometrie zeigt Wände, Dächer und Fenster; 3D-Modell mit Geländern der Loggien', () => {
     const { e } = rechnen('neubrunnen');
