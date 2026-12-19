@@ -16,6 +16,7 @@ import type { Bauprojekt, ProjektErgebnis } from '@/lib/architekt/projekt/typen'
 import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { preisliste, PREISLISTE_QUELLE, type PreisZeile } from './preisliste';
 import { bkp, BKP_QUELLE, type KostenZeile } from './bkp';
+import { kostentafel, type KostenTafel } from './kostentafel';
 import { bauzeit, BAUZEIT_QUELLE, type Bauzeit } from './bauzeit';
 import { sensitivitaet, type Sensitivitaet } from './sensitivitaet';
 
@@ -83,6 +84,8 @@ export interface Bericht {
   nachweis: GeschossZeile[];
   preise: PreisZeile[];
   kosten: KostenZeile[];
+  /** Kostentafel nach Stufe aus denselben Zeilen (kostentafel.ts). */
+  kostentafel: KostenTafel | null;
   bauzeit: Bauzeit | null;
   sensitivitaet: Sensitivitaet | null;
   annahmen: Annahme[];
@@ -221,7 +224,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
   annahmen.forEach(a => dazu({ art: 'annahme', quelle: `${a.titel}: ${a.quelle}` }));
   return {
     studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
-    kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, bauzeit: plan,
+    kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: kostentafel(kosten, { abbruch: weg?.abbruch ?? 0, garage: !!projekt?.garage, hang: n?.kosten.hang ?? 0 }), bauzeit: plan,
     sensitivitaet: sensitivitaet(e.eingabe, b), annahmen, freigabe, landJeM2, weg, andererWeg, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,
     parzellen: [e.studie.lage.parzelle.nummer, ...e.studie.dazu],
   };

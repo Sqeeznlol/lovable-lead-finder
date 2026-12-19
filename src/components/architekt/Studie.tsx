@@ -17,6 +17,7 @@ import { Varianten } from '@/components/architekt/Varianten';
 import { setzungKurz } from '@/lib/architekt/setzung-kurz';
 import { Bauprojekt, ProjektAnnahmen, ProjektOffen } from '@/components/architekt/Bauprojekt';
 import { OerebSzTafel } from '@/components/architekt/OerebSz';
+import { Kosten } from '@/components/architekt/Kosten';
 import { grundlageLaden, umkreisFuer, zielAus } from '@/lib/architekt/studie-daten';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
 import { FENSTER } from '@/lib/fenster';
@@ -475,6 +476,11 @@ export function Studie({ wert, onZurueck }: {
 
           {/* Am Schluss genau zwei Aufklapper (roter Faden, Paket 8): was angenommen ist, und was noch offen ist. */}
           <div className="space-y-3">
+            {meine && zone && (
+              <Aufklappbar titel="Grobkosten">
+                <Kosten studie={studie} projekte={meine.projekte} szenarien={meine.szenarien} zone={zone} />
+              </Aufklappbar>
+            )}
             {v && (v.annahmen.length > 0 || fertigesProjekt) && (
               <Aufklappbar titel="Annahmen" zahl={v.annahmen.length + (fertigesProjekt?.annahmen.length ?? 0)}>
                 <div className="space-y-4">

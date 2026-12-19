@@ -495,12 +495,29 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const wochen = b.bauzeit?.gesamtWochen ?? 1;
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten}
-             aussage={b.weg ? `Baukosten ${geld(b.weg.baukosten, true)}, ±${proz(GENAUIGKEIT)}` : 'Baukosten'}
+             aussage={b.weg ? (b.kostentafel && b.kostentafel.summe > 0.5 ? `Baukosten mit Reserve CHF ${mio(b.kostentafel.total)}, höchstens CHF ${mio(b.kostentafel.obergrenze)}` : `Baukosten ${geld(b.weg.baukosten, true)}, ±${proz(GENAUIGKEIT)}`) : 'Baukosten'}
              unter={`${b.weg?.art === 'miete' ? 'Neubau zum Vermieten, wie die Wirtschaftlichkeit. ' : ''}${b.bauzeit ? `Rund ${de(b.bauzeit.gesamtWochen / 52, 1)} Jahre bis zum Bezug, davon ${de(b.bauzeit.bauWochen / 4.33)} Monate Bau.` : ''}` || undefined}>
         <div className="aui-spalten">
-          {b.weg ? <Tabelle kopf={['BKP', 'Betrag', 'Gruppe']} rechts={[1]}
-            zeilen={b.kosten.slice(0, ZEILEN_HAUPT - 1).map(z => [<>{z.bkp}{fn.marke(z.art === 'annahme' ? z.text : `berechnet · ${z.text}`, x.noten)}</>, chf(z.betrag), z.titel])}
-            fuss={['Summe', chf(b.kosten.reduce((a, z) => a + z.betrag, 0)), 'wie CALC']} /> : <p className="aui-text">CALC rechnet hier keinen Neubau.</p>}
+          {b.weg && b.kostentafel ? (() => {
+            const t = b.kostentafel;
+            const q = (z: { art: string; quelle: string }) => fn.marke(z.art === 'annahme' ? `Annahme: ${z.quelle}` : `${z.art} · ${z.quelle}`, x.noten);
+            return (
+              <div className="space-y-2">
+                <Tabelle kopf={['Kostenstelle', 'CHF']} rechts={[1]}
+                  zeilen={[
+                    ...t.stellen.map(z => [<>{z.titel}{q(z)}</>, de(z.betrag ?? 0)]),
+                    [<b key="s">Baukosten wie CALC</b>, <b key="b">{de(t.summe)}</b>],
+                    [<>{t.reserve.titel}{q(t.reserve)}</>, de(t.reserve.betrag ?? 0)],
+                  ]}
+                  fuss={['Total mit Reserve', de(t.total)]} />
+                <p className="aui-uz">{t.stufe} ±{proz(t.genauigkeit)}: CHF {mio(t.band[0])} bis {mio(t.band[1])}, Obergrenze {mio(t.obergrenze)}{fn.marke('Genauigkeit je Stufe nach SIA 102: Studie ±25 %, Vorprojekt ±15 %, Bauprojekt ±10 %, Kostenvoranschlag ±5 %; Obergrenze = Total × 1.25', x.noten)}</p>
+                <p className="aui-uz">Davon: {t.davon.map((z, i) => <span key={i}>{i ? ' · ' : ''}{z.titel} {de(z.betrag ?? 0)}{q(z)}</span>)}</p>
+                {t.zuschlaege.map((z, i) => <p key={i} className="aui-uz" style={{ color: 'var(--aui-akzent-text)' }}>Risiko: {z.titel} CHF {de(z.betrag ?? 0)}{q(z)}</p>)}
+                <p className="aui-uz">{t.mwst.titel}: CHF {de(t.mwst.betrag ?? 0)}{q(t.mwst)} · {t.index.titel}{q(t.index)}</p>
+                <p className="aui-uz">Nicht enthalten: {t.nichtEnthalten.map((z, i) => <span key={i}>{i ? ', ' : ''}{z.titel}{z.betrag != null ? ` (CHF ${de(z.betrag)})` : ''}{q(z)}</span>)}</p>
+              </div>
+            );
+          })() : <p className="aui-text">CALC rechnet hier keinen Neubau.</p>}
           {b.bauzeit && (
             <ol className="space-y-1.5" aria-label="Bauzeitenplan">
               {b.bauzeit.balken.slice(0, 10).map(y => (

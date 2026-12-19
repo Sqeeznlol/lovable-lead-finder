@@ -169,7 +169,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m2(hnfAufSeite(KLOTEN, 'maximal')));
   }, 20000);
 
-  it('roter Faden, Paket 8: drei Kennzahlen, die Geschossfläche einmal hinter «Wie gezählt», am Schluss genau zwei Aufklapper', async () => {
+  it('roter Faden, Paket 8: drei Kennzahlen, die Geschossfläche einmal hinter «Wie gezählt», am Schluss drei Aufklapper', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
     zeigen('CH707705790812');
     await fertig();
@@ -189,14 +189,15 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     // Eingeklappt: die Grenze Stück um Stück und der Erklärsatz der Nachbarn.
     expect(screen.getByText('Die Grenze, Stück um Stück').closest('details')).not.toBeNull();
     expect(screen.getByText(/^Rechnet, als gehörten die Parzellen zusammen/).closest('details')).not.toBeNull();
-    // Am Schluss genau zwei Aufklapper; das Bauprojekt hat keinen eigenen mehr.
+    // Am Schluss drei Aufklapper (Grobkosten seit Lücke 1, Annahmen, Noch offen); das Bauprojekt hat keinen eigenen mehr.
     const bauprojekt = screen.getByRole('heading', { level: 2, name: 'Bauprojekt' }).closest('section')!;
     expect(bauprojekt.querySelectorAll('details')).toHaveLength(0);
     const grenzen = screen.getByRole('heading', { level: 2, name: /^Grenzen und Abstände/ }).closest('section')!;
     const nachher = [...document.querySelectorAll('details')].filter(d => grenzen.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING && !grenzen.contains(d));
-    expect(nachher.map(d => d.querySelector('summary')!.firstElementChild!.firstChild!.textContent)).toEqual(['Annahmen', 'Noch offen']);
-    expect(nachher[1].textContent).toContain('Befunde mit Quelle');
-    expect(nachher[0].textContent).toMatch(/Volumen.*Projekt/);
+    expect(nachher.map(d => d.querySelector('summary')!.firstElementChild!.firstChild!.textContent)).toEqual(['Grobkosten', 'Annahmen', 'Noch offen']);
+    expect(nachher[2].textContent).toContain('Befunde mit Quelle');
+    expect(nachher[1].textContent).toMatch(/Volumen.*Projekt/);
+    expect(nachher[0].textContent).toMatch(/Studie ±25 %|Lädt die Preise|keinen Neubau/);
   }, 20000);
 
   it('ein angekreuzter Nachbar steht in der Adresse, und die Studie rechnet das gemeinsame Projekt', async () => {
