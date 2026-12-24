@@ -106,7 +106,8 @@ Handy-Fassung. Gebaut wird mit `<Seite>` aus `src/components/rahmen.tsx`.
     fragt, stehen die Preise der Gemeinde (nur ZH und BL) gleich unter den
     vier Zahlen, vor dem nächsten Schritt. Ohne amtliche Preise sagt die
     Seite das und nennt keinen Betrag. Baulandpreis mal Fläche nur in Wohn-,
-    Misch- und Zentrumszonen (`preiseOben`, `preise.test.ts`).
+    Misch- und Zentrumszonen; ab drei Wohnungen steht oben die
+    Eigentumswohnung statt des Einfamilienhauses (`preiseOben`, `preise.test.ts`).
   * Angaben einzeln, immer im selben Feld: Name, Wohnadresse, Telefon,
     E-Mail, alle vier Pflicht (19. November: «Email ist Pflicht, keine
     freiwillige Option»). Erst danach der Bericht als echtes PDF

@@ -394,8 +394,9 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
   }, [befund?.bfs, preise]);
   const gemeindePreise = befund?.bfs ? preise?.gemeinden[String(befund.bfs)] ?? null : null;
   const wertSeite = WERT_MARKEN.includes(marke.id);
+  const mehrfamilienhaus = (befund?.haeuser ?? []).some(h => h.status === 1004 && (h.wohnungen ?? 0) >= 3);
   const preis = preisZeilen(gemeindePreise, wertSeite && !wohnbauland(befund?.zone) ? null : befund?.flaeche ?? null);
-  const preisTeile = wertSeite ? preiseOben(preis, marke.schwerpunkt === 'haus') : { oben: [], unten: preis };
+  const preisTeile = wertSeite ? preiseOben(preis, marke.schwerpunkt === 'haus', mehrfamilienhaus) : { oben: [], unten: preis };
   // Erst sagen, dass Preise fehlen, wenn die Datei gelesen ist; ausserhalb der Bauzone (ohne bfs) gibt es sicher keine.
   const ohnePreis = wertSeite && !!befund && !preis.length && (!befund.bfs || preise !== null);
   const zeilen = befund ? rechtZeilen(rechtslage && rechtslage !== 'fehlt' ? rechtslage : null, befund, ziffern) : [];

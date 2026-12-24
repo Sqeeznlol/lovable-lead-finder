@@ -50,6 +50,11 @@ describe('Wert-Seiten: Preise gleich unter den vier Zahlen (24. Dezember)', () =
     }
     expect(preiseOben([], true)).toEqual({ oben: [], unten: [] });
   });
+  it('Mehrfamilienhaus: Boden und Wohnung statt Einfamilienhaus', () => {
+    const { oben, unten } = preiseOben(uster, true, true);
+    expect(oben.map(z => z.titel.replace(/\u00ad/g, ''))).toEqual(['Ihr Boden, rund', 'Eigentumswohnung']);
+    expect(unten.map(z => z.titel)).toEqual(['Einfamilienhaus', 'Bauland']);
+  });
   it('Baulandpreis mal Fläche nur, wo gewohnt werden darf', () => {
     for (const z of ['Wohnzonen', 'Mischzonen', 'Zentrumszonen']) expect(wohnbauland(z)).toBe(true);
     for (const z of ['Zonen für öffentliche Nutzungen', 'Arbeitszonen', 'Verkehrszonen innerhalb der Bauzonen', null]) expect(wohnbauland(z)).toBe(false);

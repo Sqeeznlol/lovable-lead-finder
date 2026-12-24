@@ -47,9 +47,10 @@ export const wohnbauland = (zone: string | null | undefined) => /wohn|misch|zent
  * Land), nach oben; der Rest bleibt bei den Einzelheiten, damit keine Zahl
  * doppelt steht.
  */
-export function preiseOben(zeilen: Zeile[], haus: boolean): { oben: Zeile[]; unten: Zeile[] } {
-  const reihe = haus ? ['Einfamilienhaus', 'Ihr Boden', 'Bauland'] : ['Ihr Boden', 'Bauland', 'Einfamilienhaus'];
-  const oben = reihe.map(t => zeilen.find(z => z.titel === t)).filter((z): z is Zeile => !!z).slice(0, 2);
+export function preiseOben(zeilen: Zeile[], haus: boolean, mehrfamilienhaus = false): { oben: Zeile[]; unten: Zeile[] } {
+  // Wem ein Haus mit mehreren Wohnungen gehört, dem sagt der Preis eines Einfamilienhauses nichts.
+  const reihe = haus && mehrfamilienhaus ? ['Ihr Boden', 'Eigentumswohnung', 'Bauland'] : haus ? ['Einfamilienhaus', 'Ihr Boden', 'Bauland'] : ['Ihr Boden', 'Bauland', 'Einfamilienhaus'];
+  const oben = reihe.map(t => zeilen.find(z => z.titel.replace(/\u00ad/g, '') === t)).filter((z): z is Zeile => !!z).slice(0, 2);
   // Unter der Tafel steht der Vorbehalt einmal für beide Zahlen, darum hier ohne. «rund» und
   // «pro m²» gehören in die Bezeichnung: neben dem Betrag brach er auf dem Handy um.
   const kurz = oben.map(z => z.titel === 'Ihr Boden' ? { ...z, titel: 'Ihr Boden, rund', wert: z.wert.replace(/^rund /, ''), zusatz: z.zusatz?.split('. ')[0] }
