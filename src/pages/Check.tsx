@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CookieHinweis } from '@/components/CookieHinweis';
+import { leadMelden } from '@/lib/lead-alarm';
 import { setzeZustimmung } from '@/lib/zustimmung';
 import { einstiegFuer, sitzungsHerkunft } from '@/lib/werbe-herkunft';
 import { DATENQUELLEN, FRAGEN, SCHRITTE, VERGLEICH } from '@/lib/check-inhalt';
@@ -311,6 +312,7 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
     try { localStorage.setItem(ZAEHLER, JSON.stringify([...heuteSchon(), Date.now()])); } catch { /* privates Fenster */ }
     setSchritt(3);
     zaehlen(marke.id, domain, 'lead');
+    leadMelden();
   };
 
   // Ein Tipp wählt und führt weiter; die kurze Pause zeigt, was gewählt ist.

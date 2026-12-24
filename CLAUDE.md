@@ -143,6 +143,20 @@ Handy-Fassung. Gebaut wird mit `<Seite>` aus `src/components/rahmen.tsx`.
     einer Adresse umschreibt. Der Google-Tag lädt gleich nach
     «Einverstanden» und reicht die Klick-Kennung über page_location nach.
 
+## Sofort-Meldung bei neuem Lead
+
+Julian, 17. Dezember: «Ja» zum Alarm per SMS. Nach dem Speichern ruft die
+Check-Seite (und die Anfrage-Seite) `/api/lead-alarm` auf
+(`src/lib/lead-alarm.ts`, ohne Inhalt). Die Funktion holt selbst aus der
+Datenbank, was neu ist (`lead_alarm_holen`, Migration im Zweig `main`),
+jeden Lead höchstens einmal und nur aus den letzten 30 Minuten, und schickt
+über Twilio eine SMS mit Webseite, Ort, Priorität und Quelle, nie mit Name,
+Nummer, E-Mail oder Adresse. Ohne die Einstellungen bei Vercel
+(`LEAD_ALARM_SCHLUESSEL`, `LEAD_ALARM_AN`, `TWILIO_ACCOUNT_SID`,
+`TWILIO_AUTH_TOKEN`, `TWILIO_ABSENDER`, dazu `VITE_SUPABASE_PUBLISHABLE_KEY`)
+tut sie nichts und nennt nur, was fehlt. Der Schlüssel steht nie im
+Repository, in der Migration nur sein Prüfwert. `lead-alarm.test.ts`.
+
 ## Sprache
 
 Code, Kommentare, Commits und Antworten auf Deutsch. Kommentare sagen,
