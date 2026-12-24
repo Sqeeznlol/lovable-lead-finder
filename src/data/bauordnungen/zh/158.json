@@ -319,5 +319,53 @@
         ]
       }
     }
+  },
+  "kernzone": {
+    "zonen": [
+      "KA",
+      "KB",
+      "KS"
+    ],
+    "stufe": "eingelesen",
+    "gelesen": "2026-12-24",
+    "quelle": "Wortlaut aus docid 6111 (BZO vom 30. März/6. April 2009), am 24. Dezember 2026 gelesen; fünf Sätze maschinell im Text der angegebenen Seite gefunden (Silbentrennung entfernt), Art. 4 Abs. 1 von Auge (der Randtitel steht mitten im Satz). Ein zweiter Leser fehlt noch: darum «eingelesen», und die Regeln schränken nur ein, sie geben nichts frei.",
+    "regeln": [
+      {
+        "art": "bestand",
+        "titel": "Umbau oder Wiederaufbau im heutigen Profil",
+        "fundstelle": "Art. 3 Abs. 1 (S. 11)",
+        "wortlaut": "Bestehende Gebäude dürfen unter Beibehaltung des heutigen Gebäudeprofils - mit Ausnahme von zulässigen Dachaufbauten -, des herkömmlichen Erscheinungsbildes und unter dem Vorbehalt von Unterschutzstellungen ohne Berücksichtigung von Ausnützungsbeschränkungen gemäss Artikel 3 Absatz 3 umgebaut oder wiederaufgebaut werden."
+      },
+      {
+        "art": "ersatz",
+        "titel": "Ersatzbau nur mit geringfügigen Abweichungen",
+        "fundstelle": "Art. 3 Abs. 2 (S. 11)",
+        "wortlaut": "Beim Ersatzbau können aus Gründen der Hygiene, des Ortsbildschutzes und der Verkehrssicherheit geringfügige Abweichungen vom bisherigen Gebäudeprofil bewilligt oder angeordnet werden."
+      },
+      {
+        "art": "bezeichnet",
+        "titel": "Bezeichnete Gebäude: nur Umbau oder Ersatzbau",
+        "fundstelle": "Art. 4 Abs. 1 (S. 12)",
+        "wortlaut": "Für die bezeichneten Gebäude ist nur der Umbau oder Ersatzbau gemäss Artikel 3 Absätze 1 und 2 zugelassen."
+      },
+      {
+        "art": "gestaltung",
+        "titel": "Typologie der bestehenden Bauten übernehmen",
+        "fundstelle": "Art. 8 Abs. 1 (S. 13)",
+        "wortlaut": "Den Belangen des Ortsbildschutzes ist Rechnung zu tragen. Die Typologie und Charakteristik der bestehenden Bauten sind bei deren Ersatz und Umbau zu übernehmen."
+      },
+      {
+        "art": "dach",
+        "titel": "Dach wie in der Umgebung",
+        "fundstelle": "Art. 8 Abs. 2 (S. 13)",
+        "wortlaut": "Es sind nur Dächer mit den in der näheren Umgebung üblichen Neigungen, Dachformen und Dachmaterialien zulässig."
+      },
+      {
+        "art": "abbruch",
+        "titel": "Abbruch nur mit gesichertem Ersatzbau",
+        "fundstelle": "Art. 9 Abs. 2 (S. 14)",
+        "wortlaut": "Eine Abbruchbewilligung wird nur erteilt, wenn die Erstellung des Ersatzbaus gesichert ist oder wenn die Baulücke das Ortsbild nicht beeinträchtigt."
+      }
+    ]
   }
 }

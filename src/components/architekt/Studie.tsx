@@ -16,6 +16,8 @@ import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { Varianten } from '@/components/architekt/Varianten';
 import { Pruefliste } from '@/components/architekt/Pruefliste';
 import { pruefliste } from '@/lib/architekt/pruefliste';
+import { kernzoneLesen, kernzoneWarnung, schutzOffen, zweiWege } from '@/lib/architekt/schutz';
+import { KernzoneSchutz } from '@/components/architekt/KernzoneSchutz';
 import { calcWerte } from '@/lib/architekt/calc-werte';
 import { setzungKurz } from '@/lib/architekt/setzung-kurz';
 import { Bauprojekt, ProjektAnnahmen, ProjektOffen } from '@/components/architekt/Bauprojekt';
@@ -235,6 +237,9 @@ export function Studie({ wert, onZurueck }: {
   const haupt = hauptvariante(studie);
   // Hält die Empfehlung einen Mindestwert der Jury nicht, steht das oben rot (bewertung.ts).
   const befund = bewertungsBefund(haupt);
+  // Kernzone und Schutz (24. Dezember, Bergstrasse 12 in Stäfa): ein bezeichnetes Gebäude steht über allem rot.
+  const kern = kernzoneLesen(recht, lage);
+  const kernWarnung = kernzoneWarnung(kern);
   const gewaehlt = studie.varianten.find(x => x.art === (wahl ?? haupt?.art ?? 'realistisch')) ?? studie.varianten[0];
   const v = istVariante(gewaehlt) ? gewaehlt : null;
   const nummern = [parzelle.nummer, ...studie.dazu];
@@ -255,9 +260,12 @@ export function Studie({ wert, onZurueck }: {
   // nur noch unter «Wie gezählt» (Julians PDF von Lachen: 3'147 oben, 2'819 im Projekt).
   const hnfSeite = (x: Variante) => hnfFuerSeite(x, x === v ? gezeichneteHnf(szenarienHier, fertigesProjekt) : null);
   const satzVon = (x: Variante) => `${m2(hnfSeite(x).wert)} Hauptnutzfläche in ${haeuser(x.koerper.length)} mit ${geschossText(x)}`;
-  const titel = v ? satzVon(v) : haupt ? 'In dieser Variante lässt sich kein Haus rechnen' : 'Kein Haus lässt sich rechnen';
+  const bestandGf = kern.bezeichnet && kern.bestand?.geschosse ? kern.bestand.m2 * kern.bestand.geschosse : null;
+  // Bezeichnetes Gebäude: oben steht der Bestand, der Neubau nur als Vergleich (schutz.ts).
+  const titel = kern.bezeichnet ? `Bezeichnetes Gebäude: Umbau oder Ersatz im Profil${bestandGf ? `, rund ${m2(bestandGf)} Geschossfläche` : ''}`
+    : v ? satzVon(v) : haupt ? 'In dieser Variante lässt sich kein Haus rechnen' : 'Kein Haus lässt sich rechnen';
   const grund = (x: Volumenstudie['varianten'][number]) => ('grund' in x ? x.grund : null);
-  const unter = v ? v.satz : grund(gewaehlt);
+  const unter = kern.bezeichnet && v ? `Zum Vergleich, nicht zugelassen: ein Neubau nach Baumassenziffer mit ${satzVon(v)}.` : v ? v.satz : grund(gewaehlt);
   const name = `Volumenstudie ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${nummern.join(' ')} ${recht.gemeinde}`.trim();
 
   const mitAttika = !!v && attiken(v) > 0;
@@ -283,6 +291,7 @@ export function Studie({ wert, onZurueck }: {
   return (
     <div ref={blatt} className="bericht-druck studie-druck space-y-3">
       {zurueck}
+      {kernWarnung && <p role="alert" data-teil="kernzone-warnung" className="text-sm text-destructive print:text-black">{kernWarnung}</p>}
       {befund && <p role="alert" className="text-sm text-destructive print:text-black">{befund}</p>}
       <Seite bild={BILD.calc} ueber={ort(nummern)} titel={titel} unter={unter}
         // Drei Kennzahlen, die für jede Variante gleich sind (roter Faden, Paket 8). Geschossfläche und genutzte Ziffer
@@ -301,7 +310,10 @@ export function Studie({ wert, onZurueck }: {
           <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> PDF</button>
         </div>}>
         {rechnet && laeuft}
-        <Pruefliste punkte={pruefliste({ recht, variante: v, befunde: fertigesProjekt?.befunde ?? null })} />
+        <Pruefliste punkte={pruefliste({ recht, variante: v, befunde: fertigesProjekt?.befunde ?? null, kernzone: kern, schutz: lage.schutz ?? null })} />
+        {(kern.kernzone || (lage.schutz?.ortsbilder?.length ?? 0) > 0 || (lage.schutz?.denkmaeler?.length ?? 0) > 0) && (
+          <KernzoneSchutz kern={kern} schutz={lage.schutz ?? null} wege={zweiWege(kern)} offen={schutzOffen(kern, lage.schutz)} />
+        )}
 
         {/* Während neu gerechnet wird, bleibt die bisherige Studie stehen, damit die Kästchen der Nachbarn nicht
             verschwinden. Dass sie überholt ist, sagt «Rechnet …» oben und bei den Kästchen. */}
@@ -312,7 +324,7 @@ export function Studie({ wert, onZurueck }: {
             <div className="min-w-0 xl:self-start print:static [@media(min-height:860px)]:xl:sticky [@media(min-height:860px)]:xl:top-24">
             <Abschnitt titel="Lageplan">
               <div className={`${TAFEL} p-3 sm:p-4`}>
-                <Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu} schnitt={schnittLinie} ort={v?.ort} aussen={fertigesProjekt?.aussen}
+                <Lageplan bestandBezeichnet={!!kern.bezeichnet} lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu} schnitt={schnittLinie} ort={v?.ort} aussen={fertigesProjekt?.aussen}
                   titel={`Lageplan der ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${aufzaehlen(nummern)} mit Baufeld${v ? ` und den Häusern der Variante «${v.titel}»` : ''}`} />
               </div>
               {v?.setzung && v.setzung.length > 0 && (

@@ -40,8 +40,10 @@ export function situationsMassstab(w: number, h: number, platz: { b: number; h: 
   return [500, 1000, 2000].find(m => (w * 1000) / m <= platz.b && (h * 1000) / m <= platz.h) ?? null;
 }
 
-export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, aussen, situation }: {
+export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, aussen, situation, bestandBezeichnet }: {
   lage: Lage;
+  /** Der Bestand ist im Kernzonenplan bezeichnet: er wird nicht abgebrochen, nur umgebaut oder ersetzt (schutz.ts). */
+  bestandBezeichnet?: boolean;
   /** Das Baufeld der gewählten Variante; ohne Variante das Feld mit den Grundabständen. */
   feld: Baufeld;
   koerper: Baukoerper[];
@@ -283,7 +285,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
             <rect x={1} y={1} width={16} height={10} className="fill-foreground/70 stroke-foreground" strokeWidth={1} />
             {mitAttika && <rect x={1} y={3.5} width={16} height={5} className="fill-foreground" />}
           </Zeichen>}
-          {mitBestand && <Zeichen was="Bestand, würde abgebrochen"><rect x={1} y={1} width={16} height={10} className="fill-foreground/[0.12] stroke-foreground/60" strokeWidth={1} strokeDasharray="4 3" /></Zeichen>}
+          {mitBestand && <Zeichen was={bestandBezeichnet ? 'Bestand, im Kernzonenplan bezeichnet: Umbau oder Ersatz im Profil' : 'Bestand, würde abgebrochen'}><rect x={1} y={1} width={16} height={10} className="fill-foreground/[0.12] stroke-foreground/60" strokeWidth={1} strokeDasharray="4 3" /></Zeichen>}
           {teile.gaerten && <Zeichen was="Garten, Sitzplatz"><rect x={0} y={1} width={18} height={10} fill={GARTEN} /><rect x={0} y={1} width={18} height={4} className="fill-foreground/[0.14]" /></Zeichen>}
           {teile.tueren.length > 0 && <Zeichen was="Hauseingang, Vorplatz, Weg"><path d="M2,6H16" className="stroke-foreground/55" strokeWidth={1.5} strokeDasharray="1 3" strokeLinecap="round" /><path d="M4,2L8,10H0Z" className="fill-foreground" /></Zeichen>}
           {teile.zugang && <Zeichen was="Zugang"><path d="M1,6H15M11,3L15,6L11,9" fill="none" className="stroke-foreground" strokeWidth={1.5} /></Zeichen>}

@@ -98,7 +98,7 @@ export function hauptzone(zonen: ZonenAnteil[]): ZonenRegeln | null {
  * (geodienste.ch), deren Liegenschaft ihren Kanton nennt. Gerechnet wird nur Zürich und Schwyz.
  */
 export async function grundlageLaden(ziel: LageZiel, signal?: AbortSignal, umkreis?: number): Promise<StudieGrundlage | null> {
-  const lage = await lageLaden(ziel, { signal, umkreis });
+  const lage = await lageLaden(ziel, { signal, umkreis, schutz: true });
   if (!lage) {
     const av = await liegenschaftAv(ziel, undefined, signal);
     if (!av || av.properties?.Kanton !== 'SZ') return null;

@@ -26,6 +26,7 @@
 import { enthaelt, rahmen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { gelaendeAus, lageBauen, mitte, parzelleAus, type LageRoh, type Roh } from '@/lib/architekt/lage';
 import type { Hoehenpunkt, Lage, RegisterGebaeude } from '@/lib/architekt/typen';
+import { DENKMAL_UMKREIS, ISOS_RAHMEN, denkmaelerAus, ortsbilderAus, type SchutzDaten } from '@/lib/architekt/schutz';
 
 export const LAGE_WFS = 'https://maps.zh.ch/wfs/OGDZHWFS';
 export const LAGE_HOEHE = 'https://api3.geo.admin.ch/rest/services/profile.json';
@@ -53,7 +54,7 @@ export const LAGE_EBENEN = {
 type Ebene = keyof typeof LAGE_EBENEN;
 
 export interface LageZiel { egrid?: string | null; punkt?: [number, number] }
-export interface LageOptionen { umkreis?: number; signal?: AbortSignal; fristMs?: number }
+export interface LageOptionen { umkreis?: number; signal?: AbortSignal; fristMs?: number; /** Denkmalschutz und ISOS mitholen (die Studie tut es). */ schutz?: boolean }
 
 const LV95 = 'urn:ogc:def:crs:EPSG::2056';
 const FES = 'xmlns:fes="http://www.opengis.net/fes/2.0"';
@@ -217,6 +218,28 @@ const heute = (): string => { const d = new Date(), zwei = (n: number) => String
  * Abfrage der Parzelle selbst aus, wirft die Funktion; fällt eine der
  * anderen aus, kommt die Lage trotzdem, und `luecken` sagt, was fehlt.
  */
+/** Denkmalschutzobjekte des Kantons (ogd-0368). */
+export const LAGE_DENKMAL = 'ms:ogd-0368_giszhpub_arv_kaz_denkmalschutzobjekte_p';
+
+/**
+ * Schutz in der Nähe: Denkmalschutzobjekte beim Kanton (WFS, Umkreis um die Parzelle) und ISOS-Ortsbilder beim Bund
+ * (identify in einem Rahmen; der Bund führt je Ortsbild nur einen Punkt, keinen Umriss). Beide Dienste erlauben den
+ * Abruf aus dem Browser. Fällt einer aus, bleibt seine Liste null, und die Studie sagt es.
+ */
+export async function schutzHolen(umriss: Flaeche, fristMs: number, signal?: AbortSignal): Promise<SchutzDaten> {
+  const a = wfsAnfrage(LAGE_DENKMAL, { FILTER: umkreisFilter(umriss, DENKMAL_UMKREIS) });
+  const [x0, y0, x1, y1] = rahmen(umriss);
+  const q = new URLSearchParams({
+    geometryType: 'esriGeometryEnvelope', geometry: [x0 - ISOS_RAHMEN, y0 - ISOS_RAHMEN, x1 + ISOS_RAHMEN, y1 + ISOS_RAHMEN].map(v => v.toFixed(0)).join(','),
+    layers: 'all:ch.bak.bundesinventar-schuetzenswerte-ortsbilder', tolerance: '0', returnGeometry: 'true', geometryFormat: 'esrijson', sr: '2056', lang: 'de',
+  });
+  const [denkmaeler, ortsbilder] = await Promise.all([
+    holen(a.adresse, a.init, fristMs, signal).then(featuresAus).then(f => denkmaelerAus(f, umriss)).catch(() => null),
+    holen(`${LAGE_REGISTER}?${q}`, undefined, fristMs, signal).then(x => ortsbilderAus(x, umriss)).catch(() => null),
+  ]);
+  return { denkmaeler, ortsbilder };
+}
+
 export async function lageLaden(ziel: LageZiel, opt: LageOptionen = {}): Promise<Lage | null> {
   const fristMs = opt.fristMs ?? LAGE_FRIST_MS, signal = opt.signal;
   const umkreis = Math.max(1, Math.min(200, opt.umkreis ?? LAGE_UMKREIS));
@@ -235,6 +258,7 @@ export async function lageLaden(ziel: LageZiel, opt: LageOptionen = {}): Promise
   const filter = umkreisFilter(parzelle.umriss, umkreis);
   // Das Register geht neben den Abfragen des Kantons an den Bund; ohne es fehlt nur der Schatten.
   const registerAbfrage = registerHolen(parzelle.umriss, umkreis, fristMs, signal).catch(() => null);
+  const schutzAbfrage = opt.schutz ? schutzHolen(parzelle.umriss, fristMs, signal) : Promise.resolve(null);
   const neben = (ebene: Ebene): Promise<Roh[] | null> => {
     const a = wfsAnfrage(LAGE_EBENEN[ebene], { FILTER: filter });
     return holen(a.adresse, a.init, fristMs, signal).then(featuresAus).catch(() => null);
@@ -245,6 +269,7 @@ export async function lageLaden(ziel: LageZiel, opt: LageOptionen = {}): Promise
     gelaendeHolen(parzelle.umriss, fristMs, signal).catch(() => null),
   ]);
   const register = await registerAbfrage;
+  const schutz = await schutzAbfrage;
   // Wer abbricht, will keine Lage voller Lücken, sondern keine.
   if (signal?.aborted) throw new DOMException('Abgebrochen.', 'AbortError');
   const roh: LageRoh = {
@@ -252,6 +277,9 @@ export async function lageLaden(ziel: LageZiel, opt: LageOptionen = {}): Promise
     liegenschaften, boden, einzelobjekte, baulinien, baulinienProjektiert, waldgrenzen, waldabstand, gewaesserabstand, gewaesserraum, ueberlagernd, ueberlagerndProjektiert, quartierplaene, gelaende,
   };
   const lage = lageBauen(roh);
+  if (schutz) lage.schutz = schutz;
+  if (schutz && !schutz.denkmaeler) lage.luecken.push('Die Denkmalschutzobjekte des Kantons liessen sich nicht laden: geschützte Nachbarn sind nicht genannt.');
+  if (schutz && !schutz.ortsbilder) lage.luecken.push('Das Bundesinventar ISOS antwortete nicht: ob ein geschütztes Ortsbild betroffen ist, ist nicht geprüft.');
   if (register) lage.register = register.gebaeude;
   else lage.luecken.push('Das Gebäuderegister antwortete nicht: die Höhen der Nachbarhäuser fehlen, ihr Schatten ist nicht gerechnet.');
   if (register?.voll) lage.luecken.push('Das Gebäuderegister gab nur die ersten 200 Gebäude im Umkreis: nicht jedes Nachbarhaus hat seine Höhe.');

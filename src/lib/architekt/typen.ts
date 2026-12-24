@@ -17,6 +17,7 @@
  * Namen von Eigentümern kommen hier nirgends vor: die Dienste des Kantons
  * liefern keine, und kein Typ hat ein Feld dafür.
  */
+import type { SchutzDaten } from './schutz';
 import type { Art } from '@/lib/machbarkeit';
 import type { Flaeche, Punkt } from '@/lib/architekt/geometrie';
 import type { Ort } from '@/lib/architekt/projekt/ort';
@@ -128,6 +129,8 @@ export interface Lage {
   gelaende: Hoehenpunkt[];
   /** Gebäude des Registers im Umkreis, für die Höhe der Nachbarhäuser (Schatten); fehlt, wenn nicht geladen. */
   register?: RegisterGebaeude[];
+  /** Denkmalschutzobjekte des Kantons und ISOS-Ortsbilder des Bundes in der Nähe; fehlt: nicht geholt (ältere Prüffälle, Schwyz). */
+  schutz?: SchutzDaten;
   /** Was nicht geholt werden konnte, je ein Satz. Die Studie sagt es, statt zu raten. */
   luecken: string[];
 }

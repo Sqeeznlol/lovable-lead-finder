@@ -16,8 +16,8 @@ const p = bauprojekt(v, s.recht);
 const befunde = 'grund' in p ? null : p.befunde;
 
 describe('Prüfliste', () => {
-  it('nennt sechs Punkte in fester Reihenfolge', () => {
-    expect(pruefliste({ recht: s.recht, variante: v, befunde }).map(x => x.titel)).toEqual(['Zone', 'Grenzabstand', 'Höhe', 'Ziffer', 'Parkplätze', 'Lift']);
+  it('nennt sieben Punkte in fester Reihenfolge', () => {
+    expect(pruefliste({ recht: s.recht, variante: v, befunde }).map(x => x.titel)).toEqual(['Zone', 'Ortsbild und Schutz', 'Grenzabstand', 'Höhe', 'Ziffer', 'Parkplätze', 'Lift']);
   });
   it('Kloten eingelesen: Abstand und Ziffer erfüllt, mit Artikel der Bauordnung', () => {
     const l = pruefliste({ recht: s.recht, variante: v, befunde });

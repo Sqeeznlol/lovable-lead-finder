@@ -133,6 +133,21 @@ export interface Bzo {
   belege?: { zone: string; von: number; bis: number; text: string }[];
   /** Abstände, Längen und Fassung für die Hülle; fehlt: nicht eingelesen. */
   huelle?: BzoHuelle;
+  /**
+   * Was die Bauordnung für Kernzonen über Bestand, Ersatz, Gestaltung und Abbruch sagt, im Wortlaut mit Fundstelle
+   * (24. Dezember, Julian zur Bergstrasse 12 in Stäfa: «Kernzone aufpassen»). Die Regeln schränken nur ein: die
+   * Studie rechnet mit ihnen keine Zahl, sie sagt, was für ein bestehendes oder bezeichnetes Gebäude gilt.
+   */
+  kernzone?: BzoKernzone;
+}
+
+export interface BzoKernzone {
+  /** Kürzel der Kernzonen, für die die Regeln gelten. */
+  zonen: string[];
+  stufe: 'eingelesen' | 'gegengeprueft';
+  gelesen: string;
+  quelle: string;
+  regeln: { art: 'bestand' | 'ersatz' | 'bezeichnet' | 'gestaltung' | 'dach' | 'abbruch'; titel: string; fundstelle: string; wortlaut: string }[];
 }
 
 /**

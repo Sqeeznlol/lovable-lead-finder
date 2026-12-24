@@ -10,10 +10,11 @@
  */
 import type { Baurecht, Herkunft, Variante } from './typen';
 import type { Befund } from './projekt/typen';
+import { DENKMAL_UMKREIS, ISOS_RAHMEN, type Kernzone, type SchutzDaten } from './schutz';
 
 export type PruefStand = 'erfuellt' | 'verletzt' | 'offen';
 export interface PruefPunkt {
-  titel: 'Zone' | 'Grenzabstand' | 'Höhe' | 'Ziffer' | 'Parkplätze' | 'Lift';
+  titel: 'Zone' | 'Ortsbild und Schutz' | 'Grenzabstand' | 'Höhe' | 'Ziffer' | 'Parkplätze' | 'Lift';
   stand: PruefStand;
   /** Offen, weil nur eine Annahme dahinter steht (grau); sonst offen, weil etwas fehlt. */
   annahme: boolean;
@@ -24,15 +25,29 @@ export interface PruefPunkt {
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
 const q = (h: Herkunft) => (h.art === 'annahme' && /^Annahme\b/.test(h.quelle) ? h.quelle : h.quelle);
 
-export function pruefliste(a: { recht: Baurecht; variante: Variante | null; befunde: Befund[] | null }): PruefPunkt[] {
-  const { recht: r, variante: v, befunde } = a;
+export function pruefliste(a: { recht: Baurecht; variante: Variante | null; befunde: Befund[] | null; kernzone?: Kernzone | null; schutz?: SchutzDaten | null }): PruefPunkt[] {
+  const { recht: r, variante: v, befunde, kernzone: k } = a;
+  // Ein im Kernzonenplan bezeichnetes Gebäude: Höhe und Ziffer gelten nur für Neubauten, der Neubau ist hier nicht
+  // zugelassen (Bergstrasse 12, Stäfa: vorher «erfüllt» an einem Neubau, den die Bauordnung ausschliesst).
+  const nurBestand = !!k?.bezeichnet;
+  const nurNeubau = (p: PruefPunkt): PruefPunkt => (!nurBestand || p.stand === 'offen' && !p.annahme ? p
+    : { ...p, stand: 'offen', annahme: false, wert: `${p.wert}; gilt nur für Neubauten, das bezeichnete Gebäude behält sein Profil` });
   // Ohne eingelesene Bauordnung kein Haken an ihren Massen (CLAUDE.md, Auitekt: «nicht eingelesen»).
   const gelesen = !!r.erlass && r.abstaendeGelesen;
   const ohneBzo = (titel: PruefPunkt['titel'], wert: string, quelle: string): PruefPunkt =>
     ({ titel, stand: 'offen', annahme: true, wert, quelle: `Annahme · Bauordnung nicht eingelesen; ${quelle}` });
   const out: PruefPunkt[] = [];
 
-  out.push({ titel: 'Zone', stand: 'erfuellt', annahme: false, wert: `${r.zone || r.kuerzel}${r.kuerzel && r.zone ? ` (${r.kuerzel})` : ''}`, quelle: 'Zonenplan des Kantons' });
+  const zone = `${r.zone || r.kuerzel}${r.kuerzel && r.zone ? ` (${r.kuerzel})` : ''}`;
+  const art4 = k?.regeln?.regeln.find(x => x.art === 'bezeichnet');
+  if (k?.bezeichnet) out.push({ titel: 'Zone', stand: v ? 'verletzt' : 'offen', annahme: false,
+    wert: `${zone}; das Haus ist im Kernzonenplan bezeichnet: nur Umbau oder Ersatzbau im bisherigen Profil${v ? ', der Neubau der Studie ist so nicht zugelassen' : ''}`,
+    quelle: `ÖREB-Kataster: ${k.bezeichnet.text}${art4 ? `; Bauordnung ${art4.fundstelle}` : ''}` });
+  else if (k?.kernzone) out.push({ titel: 'Zone', stand: 'offen', annahme: false,
+    wert: `${zone}; Kernzone: Typologie, Dach und Einordnung wie in der Umgebung, Bewilligung offen`,
+    quelle: `Zonenplan des Kantons${k.kernzonenplan ? `; ÖREB-Kataster: ${k.kernzonenplan.text}` : ''}` });
+  else out.push({ titel: 'Zone', stand: 'erfuellt', annahme: false, wert: zone, quelle: 'Zonenplan des Kantons' });
+  out.push(ortsbild(k ?? null, a.schutz ?? null));
 
   const ga = `${de(r.grundabstand.wert, 1)} m${r.grundabstandGross ? `, gross ${de(r.grundabstandGross.wert, 1)} m` : ''}`;
   if (!gelesen) out.push(ohneBzo('Grenzabstand', ga, q(r.grundabstand.herkunft)));
@@ -55,6 +70,7 @@ export function pruefliste(a: { recht: Baurecht; variante: Variante | null; befu
     else out.push({ titel: 'Ziffer', stand: v.ziffer.erreicht <= v.ziffer.zulaessig + 0.5 ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: q(r.ziffer.herkunft) });
   }
 
+  for (let i = 0; i < out.length; i++) if (out[i].titel === 'Höhe' || out[i].titel === 'Ziffer') out[i] = nurNeubau(out[i]);
   out.push(ausBefund('Parkplätze', befunde?.find(b => /^Parkplätze/.test(b.regel)) ?? null, 'kein Projekt mit Tiefgarage gezeichnet'));
   out.push(ausBefund('Lift', befunde?.find(b => b.regel === 'Lift') ?? null, 'kein Projekt gezeichnet'));
   return out;
@@ -66,4 +82,30 @@ function ausBefund(titel: PruefPunkt['titel'], b: Befund | null, fehlt: string):
   const wert = `${b.ist}; verlangt ${b.soll}`;
   if (b.quelle.art === 'Annahme') return { titel, stand: 'offen', annahme: true, wert, quelle: b.quelle.text };
   return { titel, stand: b.ok ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: b.quelle.text };
+}
+
+/**
+ * Ortsbild und Schutz: nie ein Haken. Bund und Kanton führen das ISOS nur als Punkt und die Denkmalschutzobjekte nur
+ * als Liste; das kommunale Inventar ist nicht öffentlich. Was gefunden ist, steht da, abgeklärt ist es erst bei
+ * Gemeinde und Denkmalpflege.
+ */
+function ortsbild(k: Kernzone | null, s: SchutzDaten | null): PruefPunkt {
+  const teile: string[] = [], quellen: string[] = [];
+  if (!s) return { titel: 'Ortsbild und Schutz', stand: 'offen', annahme: true, wert: 'ISOS und Denkmalschutz nicht abgefragt', quelle: 'Annahme · bei Gemeinde und Denkmalpflege nachfragen' };
+  if (s.ortsbilder == null) teile.push('ISOS nicht erreichbar');
+  else if (s.ortsbilder.length) teile.push(`ISOS ${s.ortsbilder.map(o => `«${o.titel}» (Nr. ${o.nummer}${o.abstand != null ? `, Mittelpunkt ${o.abstand.toLocaleString('de-CH')} m entfernt` : ''})`).join(', ')}; Gebiet und Erhaltungsziel nur im Aufnahmeplan`);
+  else teile.push(`kein ISOS-Ortsbild im Umkreis von ${(ISOS_RAHMEN / 1000).toLocaleString('de-CH')} km`);
+  if (s.ortsbilder != null) quellen.push('Bundesinventar ISOS (api3.geo.admin.ch)');
+  if (s.denkmaeler == null) teile.push('Denkmalschutzobjekte nicht erreichbar');
+  else {
+    const auf = s.denkmaeler.filter(d => d.abstand === 0);
+    const nah = s.denkmaeler.filter(d => d.abstand > 0);
+    teile.push(auf.length ? `Denkmalschutzobjekt auf der Parzelle (${auf.map(d => d.strasse).join(', ')})` : 'das Haus steht nicht im Datensatz der Denkmalschutzobjekte');
+    // «-» im Feld Schutz: inventarisiert, aber ohne Schutzvermerk (Goethestrasse 8 in Stäfa).
+    const geschuetzt = nah.filter(d => d.schutz && d.schutz !== '-').length;
+    if (nah.length) teile.push(`${nah.length} Objekte des Datensatzes bis ${DENKMAL_UMKREIS} m, ${geschuetzt} davon mit Schutzvermerk, das nächste ${nah[0].strasse}, ${nah[0].abstand} m von der Grenze`);
+    quellen.push('Denkmalschutzobjekte des Kantons (ogd-0368)');
+  }
+  if (k?.kernzone) teile.push('kommunales Inventar bei der Gemeinde erfragen');
+  return { titel: 'Ortsbild und Schutz', stand: 'offen', annahme: false, wert: teile.join('; '), quelle: quellen.join('; ') || 'nicht erreichbar' };
 }

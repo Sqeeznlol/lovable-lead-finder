@@ -744,6 +744,15 @@ seit dem 15. November der Typ der Machbarkeit.
     (Zone, Grenzabstand, Höhe, Ziffer, Parkplätze, Lift; `pruefliste.ts`): ohne
     eingelesene Bauordnung und bei Annahmen grau «offen, Annahme», nie ein Haken
     (`pruefliste.test.ts`, `varianten-karten.test.tsx`).
+  * Kernzone und Schutz (24. Dezember, Julian zur Bergstrasse 12 in Stäfa: «Kernzone aufpassen. ISOS,
+    Heimatschutz: alles klären»): vorher rechnete die Studie dort einen freien Neubau mit Flachdach und hakte Zone,
+    Höhe und Ziffer ab, obwohl der Kernzonenplan das Haus bezeichnet (Art. 4 Abs. 1 BZO Stäfa: nur Umbau oder
+    Ersatzbau im bisherigen Profil). Seither liest `schutz.ts` das bezeichnete Gebäude und den Kernzonenplan aus den
+    ÖREB-Festlegungen, die Kernzonen-Regeln im Wortlaut aus der Bauordnungsdatei (`kernzone`, Stäfa «eingelesen»:
+    sie schränken nur ein), dazu Denkmalschutzobjekte (Kanton, ogd-0368, 80 m) und ISOS (Bund, nur Mittelpunkt).
+    Ein bezeichnetes Gebäude: Titel und roter Satz oben sagen es, Zone «nicht erfüllt», Höhe und Ziffer «offen»,
+    zwei Wege (Erhalt, Ersatz im Profil) aus Vermessung und Register, der Neubau nur zum Vergleich. «Ortsbild und
+    Schutz» ist nie ein Haken. Prüffall `staefa-bergstrasse.test.ts`.
   * Abgabe nach der Projektleiterin (19. Dezember): jede Kette geht auf, jedes Glied trägt seine Zahl
     (`kettenTexte`); Podestfenster zwischen den Decken ohne Storen; Attikaglas über dem Geländer; der
     Fassadenschnitt liegt durch ein Fenster mit Bodenplatte, Sockel, Sturz, Storenkasten, Dachrand und
