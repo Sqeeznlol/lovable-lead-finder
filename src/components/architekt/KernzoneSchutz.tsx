@@ -49,7 +49,7 @@ export function KernzoneSchutz({ kern, schutz, wege, offen }: {
               : schutz.ortsbilder.length === 0 ? <li>Kein ISOS-Ortsbild in der Nähe.</li>
                 : schutz.ortsbilder.map(o => (
                   <li key={o.nummer}>ISOS Nr. {o.nummer} «{o.titel}»{o.kategorie ? `, ${o.kategorie}` : ''}{o.abstand != null ? `, Mittelpunkt ${o.abstand.toLocaleString('de-CH')} m entfernt` : ''}. Der Bund führt nur den Mittelpunkt: Gebiet und Erhaltungsziel der Parzelle stehen im Aufnahmeplan.
-                    {o.url && <> <a className="underline underline-offset-2" href={o.url} target={FENSTER.portal} rel="noreferrer">Aufnahme ansehen</a></>}
+                    {o.url && <> <a className="underline underline-offset-2" href={o.url} target={FENSTER.portal}>Aufnahme ansehen</a></>}
                   </li>))}
             {schutz.denkmaeler == null ? <li>Die Denkmalschutzobjekte des Kantons liessen sich nicht laden.</li>
               : schutz.denkmaeler.length === 0 ? <li>Kein Denkmalschutzobjekt des Kantons auf der Parzelle oder in der Nähe.</li>
