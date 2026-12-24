@@ -13,8 +13,9 @@
  * Verbindlich ist der ÖREB-Auszug des Kantons: er steht als PDF oben.
  */
 const API = 'https://api3.geo.admin.ch/rest/services/all/MapServer';
-// Kataster der belasteten Standorte aller Kantone, zusammengeführt (geodienste.ch).
-const KBS = 'https://wfs.geodienste.ch/kataster_belasteter_standorte_v1_5_0/deu';
+// Kataster der belasteten Standorte aller Kantone (geodienste.ch). Über /api/geodienste: wfs.geodienste.ch
+// sperrt den Abruf aus der Seite (CORS, «Reiter prüfen» am 24. Dezember).
+const KBS = '/api/geodienste';
 
 export type Belastung = { typ: string; status: string; behoerde: string | null; nummer: string | null; link: string | null };
 export type Zusatz = {
@@ -77,7 +78,7 @@ const text = (a: Attr | undefined, feld: string) => (a && typeof a[feld] === 'st
 
 export async function zusatzAbfragen(egrid: string, e: number, n: number): Promise<Zusatz> {
   const kbs = async () => {
-    const q = new URLSearchParams({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature',
+    const q = new URLSearchParams({ dienst: 'kbs',
       TYPENAMES: 'ms:belastete_standorte_flaechen,ms:belastete_standorte_punkte', BBOX: `${e - 150},${n - 150},${e + 150},${n + 150},urn:ogc:def:crs:EPSG::2056`, COUNT: '50' });
     const r = await fetch(`${KBS}?${q}`);
     return r.ok ? belastungenAus(await r.text(), egrid) : [];

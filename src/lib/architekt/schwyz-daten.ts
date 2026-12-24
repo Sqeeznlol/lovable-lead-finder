@@ -21,8 +21,9 @@ import { regelnAusSz } from '@/lib/architekt/schwyz';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import type { Lage, Sperrflaeche } from '@/lib/architekt/typen';
 
-export const AV_WFS = 'https://geodienste.ch/db/av_0/deu';
-export const NPL_WFS = 'https://geodienste.ch/db/npl_nutzungsplanung_v1_2_0/deu';
+// Über /api/geodienste: geodienste.ch sperrt den Abruf aus fremden Seiten (CORS, 24. Dezember).
+export const AV_WFS = 'av';
+export const NPL_WFS = 'npl';
 const LV95 = 'urn:ogc:def:crs:EPSG::2056';
 
 /**
@@ -66,7 +67,7 @@ async function holen(adresse: string, fristMs: number, signal?: AbortSignal): Pr
 }
 
 function wfs(dienst: string, ebene: string, filter: { BBOX: string } | { FILTER: string }): string {
-  return `${dienst}?${new URLSearchParams({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', OUTPUTFORMAT: 'geojson', TYPENAMES: ebene, ...filter })}`;
+  return `/api/geodienste?${new URLSearchParams({ dienst, OUTPUTFORMAT: 'geojson', TYPENAMES: ebene, ...filter })}`;
 }
 const bbox = ([x0, y0, x1, y1]: [number, number, number, number]) => ({ BBOX: `${x0},${y0},${x1},${y1},${LV95}` });
 
