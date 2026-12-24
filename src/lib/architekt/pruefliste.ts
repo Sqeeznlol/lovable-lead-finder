@@ -70,9 +70,11 @@ export function pruefliste(a: { recht: Baurecht; variante: Variante | null; befu
     else out.push({ titel: 'Ziffer', stand: v.ziffer.erreicht <= v.ziffer.zulaessig + 0.5 ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: q(r.ziffer.herkunft) });
   }
 
-  for (let i = 0; i < out.length; i++) if (out[i].titel === 'Höhe' || out[i].titel === 'Ziffer') out[i] = nurNeubau(out[i]);
   out.push(ausBefund('Parkplätze', befunde?.find(b => /^Parkplätze/.test(b.regel)) ?? null, 'kein Projekt mit Tiefgarage gezeichnet'));
   out.push(ausBefund('Lift', befunde?.find(b => b.regel === 'Lift') ?? null, 'kein Projekt gezeichnet'));
+  // Alles ausser Zone und Ortsbild misst den gezeichneten Neubau; beim bezeichneten Gebäude ist er nicht zugelassen,
+  // also darf auch kein Grenzabstand oder Lift an ihm einen Haken bekommen (Gegenprüfung 24. Dezember, Stäfa).
+  for (let i = 0; i < out.length; i++) if (out[i].titel !== 'Zone' && out[i].titel !== 'Ortsbild und Schutz') out[i] = nurNeubau(out[i]);
   return out;
 }
 

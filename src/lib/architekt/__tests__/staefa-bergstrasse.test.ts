@@ -58,6 +58,9 @@ describe('Stäfa, Bergstrasse 12 (Kernzone A, bezeichnetes Gebäude)', () => {
     expect(punkt('Höhe').stand).toBe('offen');
     expect(punkt('Ziffer').stand).toBe('offen');
     expect(punkt('Ziffer').wert).toMatch(/nur für Neubauten/);
+    // Gegenprüfung 24. Dezember: auch Grenzabstand, Parkplätze und Lift messen den unzulässigen Neubau, nie ein Haken.
+    expect(p.filter(x => x.titel !== 'Zone' && x.stand === 'erfuellt').map(x => x.titel)).toEqual([]);
+    expect(punkt('Grenzabstand').wert).toMatch(/nur für Neubauten/);
     // Ortsbild und Schutz: nie ein Haken.
     expect(punkt('Ortsbild und Schutz').stand).toBe('offen');
     expect(punkt('Ortsbild und Schutz').wert).toMatch(/Nr\. 6210/);
