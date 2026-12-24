@@ -11,6 +11,7 @@ import { FENSTER } from '@/lib/fenster';
 import { nachladen } from '@/lib/neue-fassung';
 
 // Die Visualisierung kommt mit ihrem eigenen Programmteil; Three.js lädt sie erst auf Knopfdruck.
+const VISUALISIERUNG_AN = false;
 const Visualisierung = nachladen(() => import('@/components/architekt/Visualisierung'), 'Visualisierung');
 
 /**
@@ -122,9 +123,13 @@ export function Bauprojekt({ projekt, variante, name, kanton = 'ZH' }: { projekt
         <button type="button" className={KNOPF} onClick={glb} disabled={laedt === 'glb'}><Box className="h-4 w-4" aria-hidden /> 3D-Modell (.glb)</button>
       </div>
 
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Visualisierung wird geladen …</p>}>
-        <Visualisierung projekt={p} variante={variante} name={name} />
-      </Suspense>
+      {/* 24. Dezember, Julian zu den Bildern «Vom Garten auf Augenhöhe»: dieselbe Kiste mit Flachdach wie in den
+          Ansichten. Ausgeblendet, bis die Hülle aus Recht und Nachbarn geprüft ist. */}
+      {VISUALISIERUNG_AN && (
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Visualisierung wird geladen …</p>}>
+          <Visualisierung projekt={p} variante={variante} name={name} />
+        </Suspense>
+      )}
 
       <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
         {p.haeuser.length > 1 && (
