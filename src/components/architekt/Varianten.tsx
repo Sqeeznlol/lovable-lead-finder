@@ -251,16 +251,9 @@ export function Varianten({ ergebnis, variante, name, gelaende, calc = null }: {
             {s.fassaden.map(f => <button key={f.art} type="button" aria-pressed={f.art === fa.art} onClick={() => setWandArt(f.art)} className={`min-h-11 rounded-[3px] border px-3 text-left text-sm ${f.art === fa.art ? 'bg-foreground/[0.06] font-medium' : ''}`}>{WAND_KURZ[f.art]} <span className="font-normal text-muted-foreground tabular-nums">{de(f.hnf)} m²</span></button>)}
           </div>
           {haus.gestalt && <p className="text-sm" data-teil="haustyp"><span className="font-medium">{haus.gestalt.typName}{projekt.haeuser.length > 1 ? ` (${haus.name})` : ''}:</span> {haus.gestalt.grund}{projekt.sprache?.ausnahme ? ` ${projekt.sprache.ausnahme}` : ''} <span className="text-muted-foreground">Quellen: {haus.gestalt.quellen.map(q => q.text).join('; ')}.</span></p>}
-          <Axonometrie s={s} f={fa} grundstueck={variante.baufeld.grundstueck} />
-          {s.projekt.haeuser.length > 1 && (
-            <div className="flex flex-wrap gap-2 print:hidden">
-              {s.projekt.haeuser.map((h, i) => <button key={h.name} type="button" aria-pressed={i === hausNr} onClick={() => setHausNr(i)} className={`min-h-11 rounded-[3px] border px-3 text-sm ${i === hausNr ? 'bg-foreground/[0.06] font-medium' : ''}`}>{h.name}</button>)}
-            </div>
-          )}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {bilder.map(a => <AnsichtBild key={a.seite} a={a} wand={fa.wand} />)}
-          </div>
-          <p className="text-xs text-muted-foreground tabular-nums">Dachrand {de(bilder[0].dach, 1)} m über dem Erdgeschoss. Fenster, Loggien und Treppenhaus aus dem Grundriss. {ANSICHT_QUELLE.eingang}. {ANSICHT_QUELLE.gelaender}. {ANSICHT_QUELLE.annahme}. {ANSICHT_QUELLE.zeichnung}.</p>
+          {/* 24. Dezember, Julian: «so baut kein Schwein ... Zeichnungen, die nicht der Realität entsprechen». Ansichten und
+              Axonometrie zeigten Kisten mit schwebendem Dach; bis die neue Hülle geprüft ist, stehen sie nicht da. */}
+          <p className="text-sm text-muted-foreground" data-teil="ansichten-in-arbeit">Ansichten und Axonometrie sind in Überarbeitung: Dach, Fassade und Form werden aus Recht und Nachbarn neu gezeichnet.</p>
         </div>
 
         <div className={`${TAFEL} space-y-3 p-3 sm:p-4`}>
