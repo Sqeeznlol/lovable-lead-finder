@@ -443,6 +443,13 @@ export const GEKAUFT = [
 
 export const STANDARD_MARKE = MARKEN[0];
 
+/**
+ * Marken, deren Titel nach dem Wert fragt. Wer dort sucht, will zuerst einen
+ * Betrag sehen: die Preise der Gemeinde stehen darum gleich unter den vier
+ * Zahlen statt weit unten (24. Dezember).
+ */
+export const WERT_MARKEN = ['grundstueckwert', 'parzellenwert', 'landwert24', 'hauswertrechner', 'hauswert24', 'hauswertcheck'];
+
 /** Die Marke zu einem Hostnamen, oder null, wenn es keine Marken-Domain ist. */
 export function markeFuerHost(host: string | null | undefined): Marke | null {
   const h = String(host ?? '').toLowerCase().replace(/^www\./, '').replace(/:\d+$/, '');

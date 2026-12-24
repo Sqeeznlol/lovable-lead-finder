@@ -3,14 +3,14 @@ import { CookieHinweis } from '@/components/CookieHinweis';
 import { setzeZustimmung } from '@/lib/zustimmung';
 import { einstiegFuer, sitzungsHerkunft } from '@/lib/werbe-herkunft';
 import { DATENQUELLEN, FRAGEN, SCHRITTE, VERGLEICH } from '@/lib/check-inhalt';
-import { preisZeilen, type Preise } from '@/lib/preise';
+import { preiseOben, preisZeilen, wohnbauland, type Preise } from '@/lib/preise';
 import { umkreisLaden, umkreisSatz, umkreisZeilen, type Umkreis } from '@/lib/umkreis';
 import { useParams } from 'react-router-dom';
 import type L from 'leaflet';
 import './check.css';
 import { datenbank } from '@/lib/datenbank';
 import { lv95NachWgs84 } from '@/lib/koordinaten';
-import { BETREIBER, BETREIBER_ADRESSE, BETREIBER_EMAIL, BETREIBER_UID, BETREIBER_UID_INHABER, markeFuerHost, markeNachId, STANDARD_MARKE, type Marke } from '@/lib/check-marken';
+import { BETREIBER, BETREIBER_ADRESSE, BETREIBER_EMAIL, BETREIBER_UID, BETREIBER_UID_INHABER, markeFuerHost, markeNachId, STANDARD_MARKE, WERT_MARKEN, type Marke } from '@/lib/check-marken';
 import { KATASTER } from '@/lib/check-hintergrund';
 import { useImBild } from '@/lib/im-bild';
 import { zaehlen } from '@/lib/check-zaehlen';
@@ -393,7 +393,11 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
     fetch('/preise.json').then(r => (r.ok ? r.json() : null)).then(setPreise).catch(() => setPreise(null));
   }, [befund?.bfs, preise]);
   const gemeindePreise = befund?.bfs ? preise?.gemeinden[String(befund.bfs)] ?? null : null;
-  const preis = preisZeilen(gemeindePreise, befund?.flaeche ?? null);
+  const wertSeite = WERT_MARKEN.includes(marke.id);
+  const preis = preisZeilen(gemeindePreise, wertSeite && !wohnbauland(befund?.zone) ? null : befund?.flaeche ?? null);
+  const preisTeile = wertSeite ? preiseOben(preis, marke.schwerpunkt === 'haus') : { oben: [], unten: preis };
+  // Erst sagen, dass Preise fehlen, wenn die Datei gelesen ist; ausserhalb der Bauzone (ohne bfs) gibt es sicher keine.
+  const ohnePreis = wertSeite && !!befund && !preis.length && (!befund.bfs || preise !== null);
   const zeilen = befund ? rechtZeilen(rechtslage && rechtslage !== 'fehlt' ? rechtslage : null, befund, ziffern) : [];
   const azAusPlan = ziffern?.az ?? null;
   const bmzAusPlan = azAusPlan == null ? ziffern?.bmz ?? null : null;
@@ -671,6 +675,23 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
                     )}
                   </div>
 
+                  {preisTeile.oben.length > 0 && gemeindePreise && (
+                    <div className="tafel preis-tafel">
+                      <h3>Preise in {gemeindePreise.name}</h3>
+                      <div className={`kacheln${preisTeile.oben.length === 1 ? ' eine' : ''}`}>
+                        {preisTeile.oben.map(z => <div key={z.titel}><small>{z.titel}</small><b>{z.wert}</b><em>{z.zusatz}</em></div>)}
+                      </div>
+                      <p>Richtwerte aus der amtlichen Statistik, keine Schätzung Ihrer Liegenschaft.</p>
+                    </div>
+                  )}
+                  {ohnePreis && (
+                    <div className="tafel preis-tafel">
+                      <h3>Was ist {marke.schwerpunkt === 'haus' ? 'Ihr Haus' : 'Ihr Land'} wert?</h3>
+                      <p>Für {befund?.bfs && befund.gemeinde ? befund.gemeinde : 'diese Parzelle'} liegen uns keine amtlichen Preise vor. Darum nennen wir hier keinen Betrag. Fachleute schätzen den Wert persönlich für Sie, kostenlos und unverbindlich.</p>
+                      {schritt === 0 && <button type="button" className="knopf leise preis-knopf" onClick={oeffnen}>Persönliche Einschätzung anfordern</button>}
+                    </div>
+                  )}
+
                   {befund?.flaeche != null && (
                     <div ref={rechnerRef} className={`tafel wegweiser ${schritt === 1 || schritt === 2 ? 'formular offen' : schritt === 3 ? 'rechner' : 'rechner schloss'}`}>
                       {schritt === 0 && (
@@ -877,11 +898,11 @@ export default function Check({ marke: vorgabe, modus }: { marke?: Marke; modus?
                             )}
                           </div>
                         )}
-                        {preis.length > 0 && gemeindePreise && (
+                        {preisTeile.unten.length > 0 && gemeindePreise && (
                           <div className="block">
-                            <h3>Preise in {gemeindePreise.name}</h3>
+                            <h3>{preisTeile.oben.length ? 'Weitere Preise' : 'Preise'} in {gemeindePreise.name}</h3>
                             <dl className="recht">
-                              {preis.map(z => (
+                              {preisTeile.unten.map(z => (
                                 <div key={z.titel}>
                                   <dt>{z.titel}</dt>
                                   <dd>{z.wert}{z.zusatz && <small>{z.zusatz}</small>}</dd>

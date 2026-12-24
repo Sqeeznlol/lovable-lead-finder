@@ -398,12 +398,24 @@
 .pc .einzelheiten{padding-top: 18px;}
 .pc .einzelheiten > .ueber{padding: 0 22px; margin-bottom: 4px;}
 
+/* Wert-Seiten: die Preise der Gemeinde gleich unter den vier Zahlen, ruhig wie diese. */
+.pc .preis-tafel{padding: 18px 0 16px;}
+.pc .preis-tafel h3{margin: 0; padding: 0 22px; font-size: 19px; font-weight: 600;}
+.pc .preis-tafel > p{margin: 0; padding: 8px 22px 0; font-size: 17px; line-height: 1.5; color: var(--grau);}
+.pc .preis-tafel .kacheln > div{padding: 12px 22px;}
+.pc .preis-tafel .kacheln b{font-size: 24px;}
+.pc .preis-tafel .kacheln em{font-size: 14px; color: var(--grau); line-height: 1.4;}
+.pc .preis-tafel .kacheln + p{font-size: 14px;}
+.pc .preis-tafel .kacheln.eine{grid-template-columns: 1fr;}
+.pc .preis-tafel .kacheln.eine > div{border-right: 0;}
+.pc .preis-tafel .preis-knopf{width: calc(100% - 44px); margin: 14px 22px 0;}
+
 /* Handy: zuerst die Zahlen und der Aufruf, dann die Karte, dann alles Weitere. */
 @media (max-width: 999px){
   .pc .raster{display: flex; flex-direction: column; gap: 16px;}
   .pc .seitenteil{display: contents;}
   .pc .seitenteil > *{margin-top: 0 !important;}
-  .pc .seitenteil > .kurz{order: 1;}
+  .pc .seitenteil > .kurz, .pc .seitenteil > .preis-tafel{order: 1;}
   .pc .seitenteil > .wegweiser{order: 2;}
   .pc .raster > .karte-tafel{order: 3; height: 300px;}
   .pc .seitenteil > .einzelheiten{order: 4;}
@@ -431,6 +443,10 @@
   .pc .kacheln > div{padding: 14px 16px;}
   .pc .kacheln b{font-size: 26px;}
   .pc .kacheln em{font-size: 13px;}
+  .pc .preis-tafel .kacheln > div{padding: 12px 16px;}
+  .pc .preis-tafel .kacheln b{font-size: 21px;}
+  .pc .preis-tafel h3, .pc .preis-tafel > p{padding-left: 16px; padding-right: 16px;}
+  .pc .preis-tafel .preis-knopf{width: calc(100% - 32px); margin: 14px 16px 0; padding: 0 8px; font-size: 16px;}
 }
 /* Eigenes Foto statt Luftbild (check-fotos.ts): dieselbe Fläche, als Bild mit Alt-Text. */
 .pc .buehne picture.eigenes{display: block; overflow: hidden;}

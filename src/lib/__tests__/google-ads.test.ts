@@ -13,10 +13,11 @@ async function frisch(idWert: string, labelWert: string, wahl: 'alle' | 'noetig'
   vi.stubEnv('VITE_GOOGLE_ADS_ID', idWert);
   vi.stubEnv('VITE_GOOGLE_ADS_LABEL', labelWert);
   document.head.innerHTML = '';
-  delete (window as unknown as { dataLayer?: unknown }).dataLayer;
-  delete (window as unknown as { gtag?: unknown }).gtag;
   const { setzeZustimmung } = await import('@/lib/zustimmung');
   setzeZustimmung(wahl);
+  // Erst nach der Wahl löschen: der Lauscher des vorigen Tests hört noch mit und braucht sein gtag.
+  delete (window as unknown as { dataLayer?: unknown }).dataLayer;
+  delete (window as unknown as { gtag?: unknown }).gtag;
   return import('@/lib/google-ads');
 }
 

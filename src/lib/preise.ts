@@ -37,3 +37,22 @@ export function preisZeilen(p: GemeindePreise | null | undefined, flaeche: numbe
   }
   return z;
 }
+
+// Der Baulandpreis der Gemeinde gilt für Wohnbauland. Mal die Fläche einer
+// Schul- oder Verkehrszone gäbe er einen Betrag, den niemand bezahlt.
+export const wohnbauland = (zone: string | null | undefined) => /wohn|misch|zentrum/i.test(zone ?? '');
+
+/**
+ * Für die Wert-Seiten: die zwei Preise, nach denen der Titel fragt (Haus oder
+ * Land), nach oben; der Rest bleibt bei den Einzelheiten, damit keine Zahl
+ * doppelt steht.
+ */
+export function preiseOben(zeilen: Zeile[], haus: boolean): { oben: Zeile[]; unten: Zeile[] } {
+  const reihe = haus ? ['Einfamilienhaus', 'Ihr Boden', 'Bauland'] : ['Ihr Boden', 'Bauland', 'Einfamilienhaus'];
+  const oben = reihe.map(t => zeilen.find(z => z.titel === t)).filter((z): z is Zeile => !!z).slice(0, 2);
+  // Unter der Tafel steht der Vorbehalt einmal für beide Zahlen, darum hier ohne. «rund» und
+  // «pro m²» gehören in die Bezeichnung: neben dem Betrag brach er auf dem Handy um.
+  const kurz = oben.map(z => z.titel === 'Ihr Boden' ? { ...z, titel: 'Ihr Boden, rund', wert: z.wert.replace(/^rund /, ''), zusatz: z.zusatz?.split('. ')[0] }
+    : z.titel === 'Bauland' ? { ...z, titel: 'Bauland pro m²', wert: z.wert.replace(/ pro m²$/, '') } : z);
+  return { oben: kurz, unten: zeilen.filter(z => !oben.includes(z)) };
+}

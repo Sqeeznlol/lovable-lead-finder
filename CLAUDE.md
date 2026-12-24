@@ -102,6 +102,11 @@ Handy-Fassung. Gebaut wird mit `<Seite>` aus `src/components/rahmen.tsx`.
     dem Handy liegt die Karte dazwischen. Jeder Tipp führt weiter, und die
     Seite rollt selbst zum Schritt (Wegweiser). Schrift ab 17px,
     Hauptknöpfe 58px.
+  * Wert-Seiten (24. Dezember, `WERT_MARKEN`): wo der Titel nach dem Wert
+    fragt, stehen die Preise der Gemeinde (nur ZH und BL) gleich unter den
+    vier Zahlen, vor dem nächsten Schritt. Ohne amtliche Preise sagt die
+    Seite das und nennt keinen Betrag. Baulandpreis mal Fläche nur in Wohn-,
+    Misch- und Zentrumszonen (`preiseOben`, `preise.test.ts`).
   * Angaben einzeln, immer im selben Feld: Name, Wohnadresse, Telefon,
     E-Mail, alle vier Pflicht (19. November: «Email ist Pflicht, keine
     freiwillige Option»). Erst danach der Bericht als echtes PDF
