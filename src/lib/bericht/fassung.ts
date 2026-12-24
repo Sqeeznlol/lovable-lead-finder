@@ -5,6 +5,7 @@
  * Hier steht nur, welche Blätter in welcher Folge kommen; was darauf steht, zeigt
  * `components/bericht/Seiten.tsx`. Die Zahl der Blätter ist fest, damit ein Druck nachzählbar ist (Test).
  */
+import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 import type { Bericht } from './index';
 
 /**
@@ -17,7 +18,7 @@ export const FASSUNGEN: Record<Fassung, string> = { investoren: 'Investoren', ve
 /** Hauptteil der Investorenfassung, in dieser Folge. */
 export const INVESTOREN = [
   'Deckblatt', 'Zusammenfassung', 'Lage', 'Baurecht', 'Setzung', 'Ausnützung', 'Varianten', 'Würdigung', 'Eingepasst und Bestand', 'Schnitt A–A',
-  'Ansichten', 'Wohnungen', 'Kennzahlen', 'Regelgeschoss', 'Kosten und Termine', 'Risiken', 'Energie', 'Wirtschaftlichkeit', 'Freigabepunkte',
+  ...(HUELLE_GEPRUEFT ? ['Ansichten' as const] : []), 'Wohnungen', 'Kennzahlen', 'Regelgeschoss', 'Kosten und Termine', 'Risiken', 'Energie', 'Wirtschaftlichkeit', 'Freigabepunkte',
 ] as const;
 
 /** Die Nachweise zur Investorenfassung: alles Prüfmaterial (Regel 7). Lange Listen laufen über mehrere Blätter. */

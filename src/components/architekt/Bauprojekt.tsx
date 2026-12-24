@@ -1,3 +1,4 @@
+import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 import { Suspense, useState } from 'react';
 import { Box, ExternalLink, FileDown } from 'lucide-react';
 import { Abschnitt, KNOPF, Reiter } from '@/components/rahmen';
@@ -120,7 +121,7 @@ export function Bauprojekt({ projekt, variante, name, kanton = 'ZH' }: { projekt
       )}
       <div className="flex flex-wrap gap-2 print:hidden">
         <button type="button" className={KNOPF} onClick={pdf} disabled={laedt === 'pdf'}><FileDown className="h-4 w-4" aria-hidden /> {laedt === 'pdf' ? 'Wird erstellt …' : 'Planset als PDF'}</button>
-        <button type="button" className={KNOPF} onClick={glb} disabled={laedt === 'glb'}><Box className="h-4 w-4" aria-hidden /> 3D-Modell (.glb)</button>
+        {HUELLE_GEPRUEFT && <button type="button" className={KNOPF} onClick={glb} disabled={laedt === 'glb'}><Box className="h-4 w-4" aria-hidden /> 3D-Modell (.glb)</button>}
       </div>
 
       {/* 24. Dezember, Julian zu den Bildern «Vom Garten auf Augenhöhe»: dieselbe Kiste mit Flachdach wie in den

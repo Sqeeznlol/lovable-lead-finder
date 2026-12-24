@@ -1,3 +1,4 @@
+import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 import type { CSSProperties, ReactNode } from 'react';
 import { Lageplan } from '@/components/architekt/Lageplan';
 import { Schnitt } from '@/components/architekt/Schnitt';
@@ -232,7 +233,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     </figure>
   );
   /** Das Projekt als Bild ohne Visualisierung: Axonometrie auf Sand, ohne Projekt der Lageplan (Marke 5: keine erfundenen Bilder). */
-  const bauBild = (klasse = 'aui-bild') => b.szenario && fassade && v
+  const bauBild = (klasse = 'aui-bild') => HUELLE_GEPRUEFT && b.szenario && fassade && v
     ? <div className={klasse} data-bild="axonometrie" style={{ background: 'var(--aui-sand)' }}><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} /></div>
     : <div className={klasse} data-bild="lageplan"><Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={s.dazu} titel={`Lageplan ${b.parzellen.join(', ')}`} /></div>;
   /**
@@ -766,7 +767,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade ? fassade.wand.name : 'Ausstattung'} bildHoehe={120}>
         {fassade && p && v ? (
           <div className="aui-spalten">
-            <div className="aui-bild">{ansichten(p.haeuser[0], fassade.dicke, v.ort?.gelaende ?? null).slice(0, 1).map(a => <AnsichtBild key={a.seite} a={a} wand={fassade.wand} />)}</div>
+            <div className="aui-bild">{HUELLE_GEPRUEFT ? ansichten(p.haeuser[0], fassade.dicke, v.ort?.gelaende ?? null).slice(0, 1).map(a => <AnsichtBild key={a.seite} a={a} wand={fassade.wand} />) : <Fassadenschnitt w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} geschosse={p.haeuser[0].koerper.geschosse.filter(y => y.art === 'voll').length} kote={p.haeuser[0].koerper.kote} attika={p.haeuser[0].koerper.geschosse.some(y => y.art === 'attika')} />}</div>
             <div className="space-y-4">
               <div className="aui-muster">{muster.map(m => <div key={m.name}><i style={{ background: m.farbe, backgroundImage: m.bild }} />{m.name}</div>)}</div>
               <p className="aui-text">{fassade.wand.ausdruck}. Wärmedämmung U {de(fassade.u, 2)} W/m²K.{fn.marke('berechnet · Wandaufbau des Auitekts; Farben wie in der Zeichnung, Annahme bis zur Materialwahl', x.noten)}</p>
@@ -834,12 +835,12 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     blaetter.push(umgebung(), kontakt());
   } else if (fassung === 'investoren') {
     blaetter.push(deckblatt(false), kernaussage(), lageBlatt(false), baurecht(), setzung(), ausnuetzung(), variantenBlatt(), wuerdigungBlatt(), weiterbauenBlatt(), schnittBlatt(),
-      ansichtenBlatt(), wohnungenBlatt(), kennzahlenBlatt(), regelBlatt(), kostenBlatt(), risikoBlatt(), energieBlatt(), wirtschaft(), freigabeBlatt());
+      ...(HUELLE_GEPRUEFT ? [ansichtenBlatt()] : []), wohnungenBlatt(), kennzahlenBlatt(), regelBlatt(), kostenBlatt(), risikoBlatt(), energieBlatt(), wirtschaft(), freigabeBlatt());
   } else {
     blaetter.push(deckblatt(false));
     // Die Blätter der Investorenfassung einmal bauen (die Fussnoten werden beim Bauen vergeben), nicht zeigen: so tragen die Fussnoten dieselben Nummern wie dort,
     // und die Quellen am Schluss gelten für beide Dokumente.
-    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ansichtenBlatt, wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt]
+    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ...(HUELLE_GEPRUEFT ? [ansichtenBlatt] : []), wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt]
       .forEach(f => void f());
 
     // A: Baurecht im Einzelnen (alle Regeln, ÖREB, Festlegungen).

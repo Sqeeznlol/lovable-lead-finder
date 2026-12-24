@@ -1,3 +1,4 @@
+import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 /**
  * Die Lücken 1 bis 8 zu echten Plänen (docs/smart-architekt.md, «Lücken zu echten Plänen»), je Lücke ein Test,
  * an den Prüffällen Lindengartenstrasse 6 (Kloten), Neubrunnenstrasse 15 und Tägernhügel 7 (Maur).
@@ -120,7 +121,7 @@ describe('Lücke 4: Planset in der Reihenfolge echter Pläne', () => {
       const ord = ['inhalt', 'situation', 'grundriss', 'dach', 'schnitt', 'ansicht', 'detail', 'umgebung', 'kennzahlen'];
       // Je Haus Grundrisse und Dach; über alle Häuser bleibt die Gruppe in der Reihenfolge.
       const gruppen = f.map(b => (b.art === 'dach' ? 'grundriss' : b.art)).filter((a, i, a2) => i === 0 || a !== a2[i - 1]);
-      expect(gruppen).toEqual(ord.filter(o => o !== 'dach'));
+      expect(gruppen).toEqual(ord.filter(o => o !== 'dach' && (HUELLE_GEPRUEFT || o !== 'ansicht')));
       const h = P[n].haeuser[0];
       const gr = f.filter(b => b.art === 'grundriss' && b.haus === 0).map(b => h.grundrisse[b.geschoss!].geschoss.von);
       expect(gr).toEqual([...gr].sort((a, b) => a - b));

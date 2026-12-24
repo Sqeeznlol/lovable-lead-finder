@@ -9,6 +9,7 @@
  *   Plankopf: Phase, Objekt mit Adresse, Planinhalt, Massstab, Plannummer, Datum, Format, «±0.00 = … m ü. M.»,
  *   Kataster-Nr., Bauherrschaft leer (BB S. 2-9; BP100 S. 4).
  */
+import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 import type { Bauprojekt } from './typen';
 
 export const PHASE = { nr: 31, text: 'Vorprojekt (SIA 112, Phase 31)' };
@@ -36,13 +37,13 @@ export function planfolge(p: Bauprojekt): Blatt[] {
   add({ art: 'situation', inhalt: 'Situation', massstab: '1:500', gruppe: 'Architektur' });
   p.haeuser.forEach((h, i) => {
     [...h.grundrisse].sort((a, b) => a.geschoss.von - b.geschoss.von).forEach(g => add({ art: 'grundriss', inhalt: `${h.name} Grundriss ${g.geschoss.name}`, massstab: '1:200', haus: i, geschoss: h.grundrisse.indexOf(g), gruppe: 'Architektur' }));
-    add({ art: 'dach', inhalt: `${h.name} Dachaufsicht`, massstab: '1:200', haus: i, gruppe: 'Architektur' });
+    if (HUELLE_GEPRUEFT) add({ art: 'dach', inhalt: `${h.name} Dachaufsicht`, massstab: '1:200', haus: i, gruppe: 'Architektur' });
   });
   p.haeuser.forEach((h, i) => {
     if (i === 0) add({ art: 'schnitt', inhalt: `${h.name} Schnitt A–A`, massstab: '1:200', haus: i, schnitt: 'A', gruppe: 'Architektur' });
     add({ art: 'schnitt', inhalt: `${h.name} Schnitt B–B durch das Treppenhaus`, massstab: '1:200', haus: i, schnitt: 'B', gruppe: 'Architektur' });
   });
-  p.haeuser.forEach((h, i) => add({ art: 'ansicht', inhalt: `${h.name} Ansichten`, massstab: '1:200', haus: i, gruppe: 'Architektur' }));
+  if (HUELLE_GEPRUEFT) p.haeuser.forEach((h, i) => add({ art: 'ansicht', inhalt: `${h.name} Ansichten`, massstab: '1:200', haus: i, gruppe: 'Architektur' }));
   add({ art: 'detail', inhalt: 'Fassadenschnitt mit Aufbauten', massstab: '1:20', haus: 0, gruppe: 'Details' });
   add({ art: 'umgebung', inhalt: 'Umgebung', massstab: '1:500', gruppe: 'Konzepte' });
   add({ art: 'kennzahlen', inhalt: 'Kennzahlen, Wohnungen, Befunde', massstab: 'o. M.', gruppe: 'Konzepte' });

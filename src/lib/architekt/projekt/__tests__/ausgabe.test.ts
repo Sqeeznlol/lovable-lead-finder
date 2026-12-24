@@ -1,3 +1,4 @@
+import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 import { describe, expect, it } from 'vitest';
 import { bauprojekt } from '@/lib/architekt/projekt';
 import { glb } from '@/lib/architekt/projekt/gltf';
@@ -33,12 +34,16 @@ describe('Planset (Schritt 7)', () => {
     const doc = planset(p, v, 'Auitekt Parzelle 1 Kloten');
     const folge = planfolge(p);
     expect(doc.getNumberOfPages()).toBe(folge.length);
-    expect(folge.length).toBe(2 + p.haeuser[0].grundrisse.length + 1 + 2 + 1 + 1 + 1 + 1);
+    // Ohne Dachaufsicht und Ansichten, solange die Hülle nicht geprüft ist (huelle-weiche.ts).
+    expect(folge.length).toBe(2 + p.haeuser[0].grundrisse.length + 2 + 1 + 1 + 1 + (HUELLE_GEPRUEFT ? 2 : 0));
+    if (!HUELLE_GEPRUEFT) expect(folge.some(b => b.art === 'ansicht' || b.art === 'dach')).toBe(false);
     const text = doc.output();
     expect(text).toContain('Projektstudie');
     for (const b of folge) expect(text).toContain(b.nr);
-    for (const t of ['Inhaltsverzeichnis', 'Dachaufsicht', 'Schnitt B-B durch das Treppenhaus', 'ANSICHT', 'Fassadenschnitt', 'Massstab 1:20', 'Legende', 'Kat.-Nr. 1', 'Bauherrschaft', 'm ü. M.']) expect(text, t).toContain(t);
+    for (const t of ['Inhaltsverzeichnis', 'Schnitt B-B durch das Treppenhaus', ...(HUELLE_GEPRUEFT ? ['Dachaufsicht', 'ANSICHT'] : []), 'Fassadenschnitt', 'Massstab 1:20', 'Legende', 'Kat.-Nr. 1', 'Bauherrschaft', 'm ü. M.']) expect(text, t).toContain(t);
     expect(text).toContain('Volumenstudie, ersetzt kein Baugesuch.');
+    // 24. Dezember: im PDF schwebte noch ein Zeltdach über dem Attika, als es auf der Seite schon weg war.
+    if (!HUELLE_GEPRUEFT) expect(text).not.toMatch(/ANSICHT (NORD|OST|SÜD|WEST|S\\334D)/);
     expect(text).not.toContain('Auitekt');
   });
 });
