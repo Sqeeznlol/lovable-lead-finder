@@ -8,6 +8,7 @@ import { studieRechnen } from '@/components/architekt/rechnen';
 import type { Ergebnis } from '@/components/architekt/plan';
 import { grundlageLaden, zielAus } from '@/lib/architekt/studie-daten';
 import { hauptvariante } from '@/lib/architekt/studie';
+import { kernzoneLesen, kernzoneWarnung, neubauGesperrt } from '@/lib/architekt/schutz';
 import { reihenLaden } from '@/lib/preis-herleitung';
 import { kalkulationLaden, phase, phaseText } from '@/lib/calc-ablauf';
 import { berichtModell, DRUCK_NAME, NAME, type Bericht as Modell } from '@/lib/bericht';
@@ -103,6 +104,17 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   if (grundlage.isError) return <div className="mx-auto max-w-[1200px] space-y-6">{kopf('Die Grundlagen fehlen')}<Leer titel="Der Kanton hat nicht geantwortet." aktion={{ text: 'Nochmals versuchen', onClick: () => void grundlage.refetch() }} /></div>;
   if (g && (!zone || zone.bauzone === false)) return <div className="mx-auto max-w-[1200px] space-y-6">{kopf('Hier wird nicht gebaut')}<Leer titel="Ohne Bauzone kein Bericht." /></div>;
   if (fertig?.fehler) return <div className="mx-auto max-w-[1200px] space-y-6">{kopf('Der Bericht liess sich nicht rechnen', `Technische Meldung: ${fertig.fehler}`)}</div>;
+  // Bezeichnetes Gebäude (Bergstrasse 12 in Stäfa, 25. Dezember): der Bericht zeichnete den Neubau mit Attika, den die
+  // Kernzone nicht zulässt. Ein Bericht über ein Haus, das niemand bauen darf, geht nie hinaus.
+  const kern = fertig?.studie && g ? kernzoneLesen(fertig.studie.recht, g.lage) : null;
+  if (kern && neubauGesperrt(kern)) {
+    return (
+      <div className="mx-auto max-w-[1200px] space-y-6">
+        {kopf('Hier ist kein freier Neubau zugelassen', kernzoneWarnung(kern)?.split(' Der Neubau nach')[0])}
+        <Leer titel="Darum gibt es für diese Parzelle noch keinen Bericht." aktion={{ text: 'Zurück', onClick: onZurueck }}>Die zulässigen Wege, Erhalt mit Umbau oder Ersatz im bisherigen Profil, stehen im Auitekt.</Leer>
+      </div>
+    );
+  }
   if (!modell) {
     return (
       <div className="mx-auto max-w-[1200px] space-y-6">

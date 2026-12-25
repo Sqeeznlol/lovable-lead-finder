@@ -425,14 +425,19 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
         {/* Masskette, was verlangt ist: der Grenzabstand je Seite, aus dem Baufeld der Studie. */}
         {verlangt.length > 0 && (
           <g data-teil="verlangt" className="stroke-accent/80" strokeWidth={0.75}>
-            {verlangt.map(v => {
+            {verlangt.map((v, i) => {
               const a = v.t, z = v.t + v.s * v.abstand, text = `mind. ${m2s(v.abstand)}`;
-              const passt = Math.abs(z - a) * k >= breiteVon(text) + 4;
+              const passtBei = (w: typeof v) => w.abstand * k >= breiteVon(`mind. ${m2s(w.abstand)}`) + 4;
+              const passt = passtBei(v);
+              // Auf dem Handy rücken beide Zahlen nach innen und lagen übereinander (Stäfa, 25. Dezember): die zweite steht unter der Linie.
+              const frei = verlangt.reduce((summe, w) => summe + (passtBei(w) ? 0 : breiteVon(`mind. ${m2s(w.abstand)}`) + 8), 0);
+              const innen = verlangt.length > 1 ? Math.abs((verlangt[0].t + verlangt[0].s * verlangt[0].abstand) - (verlangt[1].t + verlangt[1].s * verlangt[1].abstand)) * k : Infinity;
+              const unten = i > 0 && !passt && frei > innen;
               return (
                 <g key={`vl${v.t}`}>
                   <line x1={x(a)} y1={yVerlangt} x2={x(z)} y2={yVerlangt} />
                   {[a, z].map(t => <line key={t} x1={x(t) - 3} y1={yVerlangt + 3} x2={x(t) + 3} y2={yVerlangt - 3} strokeWidth={1.25} />)}
-                  <T x={passt ? x((a + z) / 2) : x(z) + v.s * 4} y={yVerlangt - 4} textAnchor={passt ? 'middle' : v.s > 0 ? 'start' : 'end'} className="fill-accent tabular-nums" stroke="none">{text}</T>
+                  <T x={passt ? x((a + z) / 2) : x(z) + v.s * 4} y={unten ? yVerlangt + 13 : yVerlangt - 4} textAnchor={passt ? 'middle' : v.s > 0 ? 'start' : 'end'} className="fill-accent tabular-nums" stroke="none">{text}</T>
                 </g>
               );
             })}
