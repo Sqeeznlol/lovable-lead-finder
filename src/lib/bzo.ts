@@ -33,7 +33,8 @@ export interface BzoZone {
   vollgeschosse: number | null;
   /** Anrechenbare Dachgeschosse, Attikageschoss, anrechenbare Untergeschosse: wie viele die Zone erlaubt. */
   dachgeschosse: number; attika: number; untergeschosse: number;
-  gebaeudehoehe: number;
+  /** null: die Grundmasstabelle nennt keine Höhe in Metern (Uster). */
+  gebaeudehoehe: number | null;
   /** Boni auf die Grundziffer (0.1 = 10 %); 0: in dieser Zone keiner. */
   familie: number; areal: number; gewerbe: number;
   /** Mindestarealfläche der Arealüberbauung, wo sie je Zone verschieden ist (Bülach: 3 000 oder 5 000 m²). */
@@ -186,7 +187,7 @@ export function bzoAbgleich(z: BzoZone, plan: Partial<Pick<ZonenRegeln, 'az' | '
   if (z.az != null && plan.az != null && Math.abs(plan.az - z.az) > 0.001) a.push(`Ausnützung: Zonenplan ${p(plan.az)}, Bauordnung ${p(z.az)}`);
   if (z.bmz != null && plan.bmz != null && Math.abs(plan.bmz - z.bmz) > 0.001) a.push(`Baumassenziffer: Zonenplan ${plan.bmz} m³/m², Bauordnung ${z.bmz} m³/m²`);
   // Wo die Bauordnung mit Baumasse rechnet, vergleicht nur die Höhe; Geschosse legt sie nicht fest.
-  if (z.bmz != null && plan.hoehe != null && Math.abs(plan.hoehe - z.gebaeudehoehe) > 0.001) a.push(`Höhe: Zonenplan ${plan.hoehe} m, Bauordnung ${z.gebaeudehoehe} m`);
+  if (z.bmz != null && plan.hoehe != null && z.gebaeudehoehe != null && Math.abs(plan.hoehe - z.gebaeudehoehe) > 0.001) a.push(`Höhe: Zonenplan ${plan.hoehe} m, Bauordnung ${z.gebaeudehoehe} m`);
   if (z.vollgeschosse == null) return a;
   if (plan.vollgeschosse != null && plan.vollgeschosse !== z.vollgeschosse) a.push(`Vollgeschosse: Zonenplan ${plan.vollgeschosse}, Bauordnung ${z.vollgeschosse}`);
   if (plan.dachgeschosse != null && plan.dachgeschosse !== z.dachgeschosse) a.push(`Dachgeschosse: Zonenplan ${plan.dachgeschosse}, Bauordnung ${z.dachgeschosse}`);

@@ -51,6 +51,18 @@ describe('Bauordnungen', () => {
     expect(Math.round(bzoHoechstens(1572, bzoZone(kloten, 'W4')!, 0.1, 0.77).hnf)).toBe(1997);
   });
 
+  it('jede Zone jeder eingelesenen Gemeinde rechnet, auch ohne Höhe in Metern (Uster stürzte ab, 25. Dezember)', () => {
+    for (const b of Object.values(BZO)) for (const [abkuerzung, z] of Object.entries(b.zonen)) {
+      const zone = { bezeichnung: 'Wohnzone', abkuerzung, gemeinde: b.gemeinde, az: z.az, bmz: z.bmz ?? null, uez: null,
+        vollgeschosse: z.vollgeschosse, dachgeschosse: z.dachgeschosse, untergeschosse: z.untergeschosse, hoehe: null, firsthoehe: null, quelle: 'kanton' } as unknown as ZonenRegeln;
+      const o = bewerten({ grundlage: { flaeche: 900, bebaubarM2: null, zone, gebaeude: [], registerVollstaendig: true },
+        annahmen: CALC_ANNAHMEN, kanton: 'ZH', hand: {}, jahr: 2026, umfeld: { gemeinde: b.gemeinde } }).bauordnung!;
+      expect(o.eingelesen, `${b.gemeinde} ${abkuerzung}`).toBe(true);
+      expect(JSON.stringify(o), `${b.gemeinde} ${abkuerzung}`).not.toMatch(/null m|NaN|undefined/);
+      if (z.gebaeudehoehe == null) expect(o.masse!.find(m => m.titel === 'Gebäudehöhe')?.wert).toBe('keine Zahl in der Bauordnung');
+    }
+  });
+
   it('eingetragen ist nur, was gelesen ist: mit Erlass, Stand, Datum und amtlicher Adresse', () => {
     for (const [schluessel, b] of Object.entries(BZO)) {
       expect(schluessel).toBe(`${b.kanton}:${b.gemeinde.toLowerCase()}`);

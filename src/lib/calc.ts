@@ -655,6 +655,8 @@ export const inStadtZuerich = (e: Pick<CalcEingabe, 'kanton' | 'umfeld'>): boole
 
 const pos = (v: number | null | undefined): number | null => (v != null && Number.isFinite(v) && v > 0 ? v : null);
 const de = (n: number, stellen = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: stellen });
+// Uster nennt für seine Wohnzonen keine Höhe in Metern: eine leere Angabe darf die Seite nie abstürzen lassen.
+const hoeheText = (z: { gebaeudehoehe: number | null }) => (z.gebaeudehoehe != null ? `${de(z.gebaeudehoehe, 1)} m` : 'keine Zahl in der Bauordnung');
 const prozent = (anteil: number) => Math.round(anteil * 100);
 /** Ein Satz endet mit einem Punkt -- auch wenn er auf «Mio.» ausgeht, nur mit einem. */
 const satz = (s: string) => (s.endsWith('.') ? s : `${s}.`);
@@ -796,7 +798,7 @@ function bauordnungLesen(o: {
     for (const x of b.belege ?? []) if (x.zone === zone.abkuerzung) stufen.push({ titel: 'in Projekten erreicht', hnf: o.flaeche * x.von, bis: o.flaeche * x.bis, text: `${x.text}; umgerechnet auf dieses Grundstück` });
     // Womit gerechnet ist, wenn nicht mit einer Stufe der Formel: das Projekt als eigene Zeile.
     if (o.fest && o.festTitel && o.hnf > 0) stufen.push({ titel: o.festTitel, hnf: o.hnf, text: o.festText ?? '', gerechnet: true, projekt: true });
-  } else if (z.bmz && z.vollgeschosse == null && o.flaeche > 0) {
+  } else if (z.bmz && z.vollgeschosse == null && z.gebaeudehoehe != null && o.flaeche > 0) {
     // Baumasse ohne Vollgeschosse (Bülach, 10. Dezember, Julian: «beides machen»): CALC teilt die Baumasse durch
     // die Geschosshöhe der Annahmen; daneben steht, was das Modell des Kantons aus derselben Baumasse macht.
     const volumen = o.flaeche * z.bmz * (1 + o.areal);
@@ -813,12 +815,12 @@ function bauordnungLesen(o: {
     masse: z.az != null ? [
       { titel: 'Ausnützung', wert: pz(z.az) }, { titel: 'Vollgeschosse', wert: de(z.vollgeschosse ?? 0) },
       { titel: 'Dachgeschosse, anrechenbar', wert: de(z.dachgeschosse) }, { titel: 'Attikageschoss', wert: de(z.attika) },
-      { titel: 'Untergeschosse, anrechenbar', wert: de(z.untergeschosse) }, { titel: 'Gebäudehöhe', wert: `${de(z.gebaeudehoehe, 1)} m` },
+      { titel: 'Untergeschosse, anrechenbar', wert: de(z.untergeschosse) }, { titel: 'Gebäudehöhe', wert: hoeheText(z) },
     ] : [
       // Eine Bauordnung mit Baumasse (Bülach) nennt keine Ausnützung und keine Zahl der Geschosse.
       ...(z.bmz != null ? [{ titel: 'Baumassenziffer, Hauptgebäude', wert: `${de(z.bmz, 2)} m³/m²` }] : []),
       { titel: 'Vollgeschosse', wert: z.vollgeschosse != null ? de(z.vollgeschosse) : 'frei im Rahmen der Höhen' },
-      { titel: z.firsthoehe === null && z.bmz != null && z.bmz >= 4 ? 'Gesamthöhe' : 'Gebäudehöhe', wert: `${de(z.gebaeudehoehe, 1)} m` },
+      { titel: z.firsthoehe === null && z.bmz != null && z.bmz >= 4 ? 'Gesamthöhe' : 'Gebäudehöhe', wert: hoeheText(z) },
       ...(z.firsthoehe ? [{ titel: 'Firsthöhe', wert: `${de(z.firsthoehe, 1)} m` }] : []),
       ...(z.freiflaeche ? [{ titel: 'Freiflächenziffer, mindestens', wert: `${prozent(z.freiflaeche)} %` }] : []),
     ],
