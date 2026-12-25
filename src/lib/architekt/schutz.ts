@@ -140,14 +140,14 @@ const bzoQuelle = (k: Kernzone, art: BzoKernzone['regeln'][number]['art'], sonst
 export function neubauGesperrt(k: Kernzone): boolean { return !!k.bezeichnet; }
 
 /**
- * Der rote Satz oben: steht ein bezeichnetes Gebäude auf der Parzelle, gilt die Volumenstudie nur zum Vergleich.
+ * Der rote Satz oben: steht ein bezeichnetes Gebäude auf der Parzelle, ist kein freier Neubau zugelassen.
  */
 export function kernzoneWarnung(k: Kernzone): string | null {
   if (!k.bezeichnet) return null;
   const r = regel(k, 'bezeichnet');
   const m2 = k.bestand ? ` (${de(k.bestand.m2)} m², das bestehende Haus)` : '';
   return `Im Kernzonenplan bezeichnetes Gebäude${m2}: ${r ? `«${r.wortlaut}» (Bauordnung ${r.fundstelle.replace(/ \((S\. \d+)\)/, ', $1')})` : 'nur Umbau oder Ersatzbau im bisherigen Profil, Bauordnung lesen'}. `
-    + 'Der Neubau nach Baumassenziffer unten gilt nur zum Vergleich; massgebend sind Erhalt und Ersatz im Volumen des Bestands.';
+    + 'Ein freier Neubau ist nicht zugelassen und wird nicht gezeichnet; massgebend sind Erhalt und Ersatz im Volumen des Bestands.';
 }
 
 /** Die zwei Wege, die eine Kernzone mit Bestand offenlässt, je mit Zahl und Herkunft. Kein Preis: den rechnet CALC. */

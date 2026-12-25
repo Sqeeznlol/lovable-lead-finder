@@ -16,7 +16,7 @@ import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { Varianten } from '@/components/architekt/Varianten';
 import { Pruefliste } from '@/components/architekt/Pruefliste';
 import { pruefliste } from '@/lib/architekt/pruefliste';
-import { kernzoneLesen, kernzoneWarnung, schutzOffen, zweiWege } from '@/lib/architekt/schutz';
+import { kernzoneLesen, kernzoneWarnung, neubauGesperrt, schutzOffen, zweiWege } from '@/lib/architekt/schutz';
 import { KernzoneSchutz } from '@/components/architekt/KernzoneSchutz';
 import { calcWerte } from '@/lib/architekt/calc-werte';
 import { setzungKurz } from '@/lib/architekt/setzung-kurz';
@@ -235,13 +235,16 @@ export function Studie({ wert, onZurueck }: {
   // ---- die Studie
   const { recht, lage } = studie;
   const haupt = hauptvariante(studie);
-  // Hält die Empfehlung einen Mindestwert der Jury nicht, steht das oben rot (bewertung.ts).
-  const befund = bewertungsBefund(haupt);
   // Kernzone und Schutz (24. Dezember, Bergstrasse 12 in Stäfa): ein bezeichnetes Gebäude steht über allem rot.
   const kern = kernzoneLesen(recht, lage);
   const kernWarnung = kernzoneWarnung(kern);
+  // Was dort nicht gebaut werden darf, wird auch nicht gezeichnet, auch nicht «zum Vergleich» (25. Dezember, Julian mit
+  // dem Schnitt A–A aus Stäfa: «immer dasselbe Haus»): keine Variante, kein Schnitt, kein Projekt, keine Kosten.
+  const gesperrt = neubauGesperrt(kern);
+  // Hält die Empfehlung einen Mindestwert der Jury nicht, steht das oben rot (bewertung.ts).
+  const befund = gesperrt ? null : bewertungsBefund(haupt);
   const gewaehlt = studie.varianten.find(x => x.art === (wahl ?? haupt?.art ?? 'realistisch')) ?? studie.varianten[0];
-  const v = istVariante(gewaehlt) ? gewaehlt : null;
+  const v = !gesperrt && istVariante(gewaehlt) ? gewaehlt : null;
   const nummern = [parzelle.nummer, ...studie.dazu];
   const grundstueckM2 = v?.grundstueckM2 ?? parzelle.flaeche + lage.nachbarn.filter(n => studie.dazu.includes(n.nummer)).reduce((s, n) => s + n.flaeche, 0);
   const feld = v?.baufeld ?? studie.feld;
@@ -261,11 +264,11 @@ export function Studie({ wert, onZurueck }: {
   const hnfSeite = (x: Variante) => hnfFuerSeite(x, x === v ? gezeichneteHnf(szenarienHier, fertigesProjekt) : null);
   const satzVon = (x: Variante) => `${m2(hnfSeite(x).wert)} Hauptnutzfläche in ${haeuser(x.koerper.length)} mit ${geschossText(x)}`;
   const bestandGf = kern.bezeichnet && kern.bestand?.geschosse ? kern.bestand.m2 * kern.bestand.geschosse : null;
-  // Bezeichnetes Gebäude: oben steht der Bestand, der Neubau nur als Vergleich (schutz.ts).
+  // Bezeichnetes Gebäude: oben steht der Bestand (schutz.ts).
   const titel = kern.bezeichnet ? `Bezeichnetes Gebäude: Umbau oder Ersatz im Profil${bestandGf ? `, rund ${m2(bestandGf)} Geschossfläche` : ''}`
     : v ? satzVon(v) : haupt ? 'In dieser Variante lässt sich kein Haus rechnen' : 'Kein Haus lässt sich rechnen';
   const grund = (x: Volumenstudie['varianten'][number]) => ('grund' in x ? x.grund : null);
-  const unter = kern.bezeichnet && v ? `Zum Vergleich, nicht zugelassen: ein Neubau nach Baumassenziffer mit ${satzVon(v)}.` : v ? v.satz : grund(gewaehlt);
+  const unter = gesperrt ? undefined : v ? v.satz : grund(gewaehlt);
   const name = `Volumenstudie ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${nummern.join(' ')} ${recht.gemeinde}`.trim();
 
   const mitAttika = !!v && attiken(v) > 0;
@@ -304,7 +307,7 @@ export function Studie({ wert, onZurueck }: {
           : fnz ? { titel: 'Flächennutzungsziffer', wert: recht.ziffer ? recht.ziffer.wert.toFixed(2) : '–' }
             : { titel: `Zulässige ${az ? 'Ausnützungsziffer' : 'Baumassenziffer'}`, wert: recht.ziffer ? (az ? `${de(recht.ziffer.wert * 100)} %` : `${de(recht.ziffer.wert, 2)} m³/m²`) : '–' },
         ]}
-        aktionen={<div className="flex flex-wrap gap-2 print:hidden">
+        aktionen={gesperrt ? undefined : <div className="flex flex-wrap gap-2 print:hidden">
           {/* Ein Knopf: das PDF ist der Aui-Bericht dieser Parzelle (docs/aui-marke.md), nie der Ausdruck dieser Seite
               (19. Dezember, Julian zum gedruckten Auitekt aus Lachen: «richtig Horror, 0 Struktur»). */}
           <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> PDF</button>
@@ -363,7 +366,7 @@ export function Studie({ wert, onZurueck }: {
             </Abschnitt>
             </div>
 
-            <div className="min-w-0">
+            {!gesperrt && <div className="min-w-0">
             <Abschnitt titel="Varianten">
               <div className="print:hidden"><Reiter<Variante['art']> wahl={gewaehlt.art} setWahl={setWahl} optionen={studie.varianten.map(x => ({ wert: x.art, titel: x.titel }))} /></div>
               {/* Im Druck steht nur die gewählte Variante da: der dunkle Reiter druckt ohne Hintergrund als weisse Schrift. */}
@@ -422,10 +425,10 @@ export function Studie({ wert, onZurueck }: {
                 </>
               )}
             </Abschnitt>
-            </div>
+            </div>}
           </div>
 
-          {studie.nachbarn.length > 0 && (
+          {!gesperrt && studie.nachbarn.length > 0 && (
             // Gedruckt nur, wenn Nachbarn dazugehören: die Kästchen selbst sind nichts für das Papier.
             <div className={studie.dazu.length ? undefined : 'print:hidden'}>
             <Abschnitt titel={studie.dazu.length ? `Gemeinsames Projekt mit ${studie.dazu.length > 1 ? 'den Parzellen' : 'Parzelle'} ${aufzaehlen(studie.dazu)}` : 'Nachbarn dazunehmen'}>
@@ -509,7 +512,7 @@ export function Studie({ wert, onZurueck }: {
 
           {/* Am Schluss genau zwei Aufklapper (roter Faden, Paket 8): was angenommen ist, und was noch offen ist. */}
           <div className="space-y-3">
-            {meine && zone && (
+            {!gesperrt && meine && zone && (
               <Aufklappbar titel="Grobkosten">
                 <Kosten studie={studie} projekte={meine.projekte} szenarien={meine.szenarien} zone={zone} />
               </Aufklappbar>

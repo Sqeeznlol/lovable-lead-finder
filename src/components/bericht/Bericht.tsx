@@ -110,7 +110,7 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   if (kern && neubauGesperrt(kern)) {
     return (
       <div className="mx-auto max-w-[1200px] space-y-6">
-        {kopf('Hier ist kein freier Neubau zugelassen', kernzoneWarnung(kern)?.split(' Der Neubau nach')[0])}
+        {kopf('Hier ist kein freier Neubau zugelassen', kernzoneWarnung(kern))}
         <Leer titel="Darum gibt es für diese Parzelle noch keinen Bericht." aktion={{ text: 'Zurück', onClick: onZurueck }}>Die zulässigen Wege, Erhalt mit Umbau oder Ersatz im bisherigen Profil, stehen im Auitekt.</Leer>
       </div>
     );

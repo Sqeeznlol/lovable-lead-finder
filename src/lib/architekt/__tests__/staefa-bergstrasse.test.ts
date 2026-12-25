@@ -74,7 +74,7 @@ describe('Stäfa, Bergstrasse 12 (Kernzone A, bezeichnetes Gebäude)', () => {
     // 108.5 m² × 3 Geschosse.
     expect(w[0].satz).toMatch(/× 3 Geschosse, rund 32[56] m² Geschossfläche/);
     expect(w.map(x => x.satz).join(' ')).not.toMatch(/CHF/);
-    expect(kernzoneWarnung(kern)).toMatch(/nur zum Vergleich/);
+    expect(kernzoneWarnung(kern)).toMatch(/freier Neubau ist nicht zugelassen/);
   });
 
   it('ISOS und Denkmalschutz aus den Diensten, offen bis zur Abklärung', () => {
