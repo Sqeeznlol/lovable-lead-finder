@@ -32,19 +32,57 @@ export type Seite = 'hinten' | 'vorn' | 'anfang' | 'ende';
  * Ein Fenster in der Aussenwand (oder zur Loggia): von a nach b auf der Fassadenlinie. Zur Loggia: `zu` ist die
  * Richtung vom Raum zur Loggia, `blick` die Fassade, zu der die Loggia offen ist.
  */
-export interface Fenster { a: Punkt; b: Punkt; seite: Seite | 'loggia'; flaeche: number; zu?: Seite; blick?: Seite }
+export interface Fenster {
+  a: Punkt; b: Punkt; seite: Seite | 'loggia'; flaeche: number; zu?: Seite; blick?: Seite;
+  /** Im Dachgeschoss unter dem Schrägdach (dachgeschoss.ts): im Giebel, in einer Lukarne oder in der Dachfläche. */
+  dach?: 'giebel' | 'lukarne' | 'dachfenster' | 'einschnitt';
+  /** Oberkante über dem Boden, wo sie nicht 0.50 m unter der Decke liegt (Giebel unter der Schräge). */
+  oben?: number;
+  /** Unterkante über dem Boden: gesetzt an den Fenstern von Treppenhaus und Keller (hausfenster.ts). */
+  unten?: number;
+  /** Fenstertür zum Aussenraum dieser Wohnung (aussenplatz.ts): bis zum Boden. */
+  tuer?: Aussenplatz['art'];
+  /** Über der Küchenzeile, mit Brüstung (kueche.ts). */
+  kueche?: true;
+}
+
+/** Der private Aussenraum einer Wohnung (aussenplatz.ts), im Achssystem: ein Sitzplatz oder Balkon liegt vor der Fassade `seite`. */
+export interface Aussenplatz { nr: string; art: 'sitzplatz' | 'balkon' | 'terrasse' | 'loggia'; seite: Seite; rechteck: Rechteck; m2: number }
+
+/** Der Raum unter einem Schrägdach (dachgeschoss.ts), Meter: `rand` von der Fassade bis zur Innenkante der Räume. */
+export interface Dachraum {
+  neigung: number; art: 'sattel' | 'walm'; walmEnden: [boolean, boolean];
+  /** Oberkante Dach an der Fassade über dem Boden des Dachgeschosses. */
+  kniestock: number;
+  rand: number;
+  /** Anteil der Bodenfläche mit der verlangten lichten Höhe `raumhoehe` (§ 304 PBG: mindestens die Hälfte). */
+  anteilHoch: number;
+  raumhoehe: number;
+  lichtRand: number;
+  lichtFirst: number;
+}
 
 /**
  * Eine Tür in einer Wand. `achse` ist die Richtung der Wand ('x': waagrecht im Plan), `bei` die Mitte der
  * Öffnung entlang der Wand, `wand` die Lage der Wand quer dazu (von, bis). Das Blatt schlägt nach `auf` (+1/−1 quer zur Wand).
  */
-export interface Tuer { achse: 'x' | 'y'; bei: number; wand: [number, number]; breite: number; auf: 1 | -1; ohneBlatt?: boolean }
+export interface Tuer { achse: 'x' | 'y'; bei: number; wand: [number, number]; breite: number; auf: 1 | -1; ohneBlatt?: boolean; /** Haustür (eingang.ts). */ haus?: true }
+
+/** Die Haustür an der Fassade `seite`, ihre Mitte `bei` entlang der Fassade (x oder y); `raum`: der Eingangsraum neben der Treppe (eingang.ts). */
+export interface Hauseingang { kern: number; seite: Seite; bei: number; breite: number; raum?: Rechteck }
+
+/** Ein Möbel im Raum (moebel.ts). */
+export interface MoebelStueck { art: 'bett' | 'schrank' | 'tisch' | 'sofa'; r: Rechteck }
+/** Ein Stück der Küchenzeile, 0.60 m tief, mit der Kante, von der aus man sie bedient (kueche.ts). */
+export interface KuechenZeile { r: Rechteck; front: 'x0' | 'x1' | 'y0' | 'y1' }
 
 export interface Raum {
   art: RaumArt;
   name: string;
   /** Umriss, gegen den Uhrzeigersinn; Rechtecke, wo der Raum aus mehreren besteht, vereint. */
   umriss: Punkt[];
+  /** Weitere Teile, die nur über den offenen Korridor zusammenhängen: ohne sie zeichnete der Plan dort Wand. */
+  weitere?: Punkt[][];
   teile: Rechteck[];
   m2: number;
   flaechenart: Flaechenart;
@@ -55,10 +93,16 @@ export interface Raum {
   kueche?: number;
   /** Nur Wohnen/Essen/Küche: wo die Küche liegt (Zeile an ihrer Rückwand). */
   kuecheZone?: Rechteck;
-  /** An welcher Kante der Küchenzone die Zeile steht; ohne: an y0. */
-  kuecheAn?: 'y0' | 'y1';
+  /** Die Küchenzeile, gerade oder über Eck (kueche.ts): nur sie wird gezeichnet. */
+  kuecheZeilen?: KuechenZeile[];
+  /** Möbel, wo sie mit den Wegen der Wohnung gestellt sind (moebel.ts). */
+  moebel?: MoebelStueck[];
   /** Nur Loggia: zu welchen Fassaden sie offen ist (über Eck zwei). */
   offen?: Seite[];
+  /** Nur Loggia im Giebel des Dachgeschosses: Oberkante der Öffnung über dem Boden, unter der Schräge. */
+  oben?: number;
+  /** Nur Loggia: ein Dacheinschnitt an der Traufe (dachgeschoss.ts), offen nach oben: von der Brüstung im Dach bis zum Glas, `seite` die Traufe. */
+  einschnitt?: 'vorn' | 'hinten';
 }
 
 export interface Wohnung {
@@ -74,13 +118,15 @@ export interface Wohnung {
   nnf: number;
   /** Korridor in der Wohnung. */
   vf: number;
+  /** Fläche des privaten Aussenraums (`aussenplatz`), m²; 0 ohne. */
   balkon: number;
+  aussenplatz?: Aussenplatz | null;
   /** Himmelsrichtungen der Fassaden mit Wohnräumen. */
   ausrichtung: string[];
   /** Weitester Weg in der Wohnung bis zur Wohnungstür, Luftlinie, Meter (VKF 16-15 Ziff. 2.4.4). */
   fluchtweg: number;
-  /** Grundrissmuster (raeume.ts): `laerm` Nebenraumschicht an der Strasse, `eck` Wohnen über Eck. */
-  muster?: 'korridor' | 'ohne' | 'einbuendig' | 'laerm' | 'eck';
+  /** Grundrissmuster (raeume.ts, `dach`: dachplan.ts): `laerm` Nebenraumschicht an der Strasse, `eck` Wohnen über Eck. */
+  muster?: 'korridor' | 'ohne' | 'einbuendig' | 'laerm' | 'eck' | 'dach';
 }
 
 export interface Kern {
@@ -95,6 +141,8 @@ export interface Kern {
   steigungen: number;
   steigung: number;
   auftritt: number;
+  /** Höhe des Zwischenpodests als Anteil der Geschosshöhe, wo es nicht die Hälfte ist (kern.ts). */
+  podestAnteil?: number;
 }
 
 export interface Befund {
@@ -112,6 +160,8 @@ export interface Befund {
 export interface Grundriss {
   geschoss: Geschoss;
   kurz: string;
+  /** Unter dem Schrägdach: kein Geschoss mit ebener Decke (dachgeschoss.ts). */
+  dachraum?: Dachraum;
   /** Was innerhalb der Aussenwand liegt, als Ringe (Achssystem). Im Attika mit dem Treppenhaus, wo es über den Rücksprung reicht. */
   innen: Flaeche;
   /** Aussenrand des Geschosses (mit Aussenwand). */
@@ -127,10 +177,16 @@ export interface Grundriss {
   /** Der tragende Teil davon: Wohnungstrennwände auf den Achsen und Wände des Treppenhauses (schwarz gezeichnet). */
   tragend: Flaeche;
   tueren: Tuer[];
+  /** Nur im Erdgeschoss: die Haustüren (eingang.ts), auch als Tür in `tueren`. */
+  eingaenge?: Hauseingang[];
+  /** Attika: Treppenhausaufbau über dem Rücksprung, mit Aussenwand (Ansicht, Axonometrie und Schnitt zeichnen ihn). */
+  aufbauten?: Rechteck[];
   /** Was dieses Geschoss nicht unterbringt, je ein Satz. */
   hinweise: string[];
   /** Sitzplätze der Gartenwohnungen dieses Geschosses (aussen.ts), im Achssystem, mit der Seite, vor der sie liegen. */
   garten?: { nr: string; seite: Seite; sitzplatz: Rechteck }[];
+  /** Balkone und Dachterrassen der Wohnungen dieses Geschosses (aussenplatz.ts). */
+  plaetze?: Aussenplatz[];
 }
 
 export type Gebaeudetyp = 'zweispaenner' | 'einspaenner';
@@ -147,18 +203,42 @@ export interface Haus {
   grundrisse: Grundriss[];
   /** Haustyp, Dach, Attika und Fassadenordnung (sprache.ts). */
   gestalt?: import('./sprache').Hausgestalt;
+  /** Bewohntes Dachgeschoss unter dem Schrägdach; ohne: kein Schrägdach, oder nur ein Estrich. */
+  dachraum?: Dachraum;
+  /** Fenster von Treppenhaus und Keller stehen fest (hausfenster.ts): die Ansicht liest sie nur noch. */
+  fensterFest?: true;
 }
 
 export interface Flaechen { HNF: number; NNF: number; VF: number; FF: number; KF: number; AF: number; GF: number; innen: number }
 
+/** Die ganze Parkierung (garage.ts): oberirdisch, wo Platz ist, sonst eine Tiefgarage; und der Keller. */
 export interface Tiefgarage {
+  /** Umriss der Tiefgarage; leer ohne. */
   umriss: Punkt[];
+  /** Namen der Häuser, unter denen sie liegt. */
+  unterHaus?: string[];
+  /** Alle gezeichneten Plätze zusammen. */
   plaetze: number;
+  oberirdisch: number;
+  unterirdisch: number;
+  /** Oberirdische Felder und Fahrflächen (Zufahrt, Fahrgasse), Landesnetz. */
+  felder: Punkt[][];
+  zufahrt: Punkt[][];
+  /** Woher die verlangte Zahl kommt. */
+  quelle: string;
+  /** Boden, den die oberirdische Parkierung nimmt, m². */
+  belegt: number;
   noetig: number;
   reihen: { a: Punkt; b: Punkt; felder: number }[];
-  rampe: { laenge: number; neigung: number };
-  keller: { anzahl: number; m2: number; platz: number };
+  rampe: { laenge: number; neigung: number; /** Lage der Rampe in der Garage. */ ring?: Punkt[] };
+  keller: { anzahl: number; m2: number; platz: number; /** Ob der Grundriss Kellerräume zeichnet. */ gezeichnet: boolean };
   satz: string;
+  /** Neues Gelände unter Zufahrt und Feldern (weg.ts). */
+  gelaende?: import('@/lib/architekt/typen').Wegstueck[];
+  /** Steilstes Stück der Zufahrt und des Geländes darunter, Anteil. */
+  zufahrtNeigung?: { belag: number; gelaende: number };
+  /** Mitte der Zufahrt von der Strasse her, mit der Höhe ihres Belags. */
+  zufahrtProfil?: { p: Punkt; z: number }[];
 }
 
 export interface Bauprojekt {

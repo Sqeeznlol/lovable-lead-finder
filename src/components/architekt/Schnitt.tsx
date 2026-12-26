@@ -1,9 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject, type SVGProps } from 'react';
+import { DACHRAND, hoechstesHaus, hoeheNachRecht, hoeheText, hoeheWoher } from '@/lib/architekt/projekt/hoehe';
+import { erdarbeiten, erdText as erdWort, tiefWo } from '@/lib/architekt/projekt/gelaende-neu';
+import type { Ort } from '@/lib/architekt/projekt/ort';
+import { platzImDach } from '@/lib/architekt/projekt/zeile-bild';
 import type { Flaeche } from '@/lib/architekt/geometrie';
+import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { Baukoerper, Baurecht, Grenzstueck, Lage } from '@/lib/architekt/typen';
 import {
-  SCHNITT_RAND, abschnitte, achseDurch, baulinienAufAchse, blickText, geschosseImSchnitt, grenzstueckBei, haeuserInAnsicht,
-  hoeheBei, jenseits, mittelUeber, profilAusEcken, profilHolen, sperrAufAchse, type Achse, type Profil,
+  DACH_DICKE, SCHNITT_RAND, abschnitte, achseDurch, aufAchse, daecherImSchnitt, daecherInAnsicht, baulinienAufAchse, blickText, geschosseImSchnitt, grenzstueckBei, haeuserInAnsicht,
+  hausZu, hoeheBei, huellenDach, jenseits, profilAmHaus, sperrAufAchse, type Achse, type Profil,
 } from '@/components/architekt/schnitt-daten';
 
 /**
@@ -14,8 +19,9 @@ import {
  *   - Geschnittene Decken und Aussenwände schwarz, die Räume weiss, das
  *     Untergeschoss im Erdreich. Andere Häuser der Variante, die hinter der
  *     Schnittebene stehen, dünn in Ansicht.
- *   - Das Gelände des Bundes entlang der Linie (swissALTI3D) mit Erdreich;
- *     unter dem Haus gestrichelt, an den Fassaden mit seiner Kote.
+ *   - Das Gelände aus derselben Quelle wie Ansichten, Schnitt B–B und
+ *     Axonometrie (`gelaendeAmHaus`): das neue ausgezogen, das gewachsene
+ *     gestrichelt, Abgrabung und Aufschüttung mit Mass, an den Fassaden Koten.
  *   - Was das Recht zulässt, an jeder Fassade ab dem Gelände gemessen
  *     (§ 280 PBG alt: ab dem gewachsenen Boden; neu: ab dem massgebenden
  *     Terrain), dazu der Rücksprung des Attikas: alt das Profil unter 45°,
@@ -27,9 +33,8 @@ import {
  *     ±0.00 mit Meereshöhe; ein Massstab.
  *
  * Nichts ist erfunden: Decken und Wände tragen die Stärken der Annahmen und
- * sagen es, das Gelände sagt, woher es kommt. Die Rechnung der Studie stellt
- * das Haus auf ebenen Boden; der Schnitt zeigt das wirkliche Gelände und
- * sagt, wo es davon abweicht. Schrift und Linien sind auf jedem Gerät gleich
+ * sagen es, das Gelände sagt, woher es kommt. ±0.00 ist die Kote der Studie,
+ * nie im Bild neu gerechnet. Schrift und Linien sind auf jedem Gerät gleich
  * gross: das Bild misst seine Breite.
  */
 const BREITE_VORAB = 326;
@@ -50,9 +55,9 @@ const HOEHE_NEBEN = 10;
 const SAUM = { paintOrder: 'stroke' as const, stroke: 'hsl(var(--card))', strokeWidth: 3.5, strokeLinejoin: 'round' as const };
 
 const de = (n: number, s = 1) => n.toLocaleString('de-CH', { maximumFractionDigits: s });
-const m2s = (n: number) => n.toFixed(2);
+const m2s = (n: number) => (Math.abs(n) < 0.005 ? 0 : n).toFixed(2);
 const kote = (n: number) => (Math.abs(n) < 0.005 ? '±0.00' : `${n > 0 ? '+' : '−'}${Math.abs(n).toFixed(2)}`);
-const KURZ = (g: { art: string; name: string }) => (g.art === 'attika' ? 'Attika' : g.art === 'unter' ? (g.name.startsWith('Sockel') ? 'Sockel' : 'UG') : g.name === 'Erdgeschoss' ? 'EG' : g.name.replace('Obergeschoss', 'OG'));
+const KURZ = (g: { art: string; name: string }) => (g.name.endsWith('Dachgeschoss') ? g.name.replace('Dachgeschoss', 'DG') : g.art === 'attika' ? 'Attika' : g.art === 'unter' ? (g.name.startsWith('Sockel') ? 'Sockel' : 'UG') : g.name === 'Erdgeschoss' ? 'EG' : g.name.replace('Obergeschoss', 'OG'));
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const breiteVon = (t: string) => t.length * ZEICHEN;
 
@@ -63,17 +68,19 @@ function T({ children, ...p }: SVGProps<SVGTextElement> & { children: ReactNode 
   return <text fontSize={SCHRIFT} {...p}>{children}</text>;
 }
 
-/** Wie das Gelände steht: noch nicht beim Bund, vom Bund, oder der Bund antwortet nicht. */
-type Gelaende = { stand: 'laedt' } | { stand: 'da'; profil: Profil } | { stand: 'fehlt' };
-type LageImSchnitt = Pick<Lage, 'parzelle' | 'nachbarn' | 'boden' | 'baulinien' | 'gelaende' | 'sperrflaechen'>;
-type RechtImSchnitt = Pick<Baurecht, 'hoehe' | 'attikaRuecksprung' | 'fassung'>;
+type LageImSchnitt = Pick<Lage, 'parzelle' | 'nachbarn' | 'boden' | 'baulinien' | 'sperrflaechen' | 'kanton'>;
+type RechtImSchnitt = Pick<Baurecht, 'hoehe' | 'attikaRuecksprung' | 'fassung' | 'bauweise'>;
+/** Fenster im Schnitt (Annahme): Brüstung und Sturz, Meter; im Dach steht keines. */
+const BRUESTUNG = 0.9, STURZ = 0.2;
 
 /** Bildpunkte (CSS, 96 je Zoll) je Meter bei einem Massstab 1:m auf Papier. */
 export const pxJeMeter = (m: number) => (1000 / m) * (96 / 25.4);
 
-export function Schnitt({ koerper, lage, grundstueck, recht, wand, grenze = [], dazu = [], profilLaden = profilHolen, druck }: {
+export function Schnitt({ koerper, projekt = null, lage, grundstueck, recht, wand, grenze = [], dazu = [], gelaende = null, druck }: {
   /** Die Häuser der Variante; die Linie liegt quer durch das erste. */
   koerper: Baukoerper[];
+  /** Das Bauprojekt zu diesen Häusern: daraus das Schrägdach, dasselbe wie in Ansicht und Grundriss. */
+  projekt?: Pick<Bauprojekt, 'haeuser'> | null;
   lage: LageImSchnitt;
   grundstueck: Flaeche;
   recht: RechtImSchnitt;
@@ -82,8 +89,8 @@ export function Schnitt({ koerper, lage, grundstueck, recht, wand, grenze = [], 
   /** Die Grenzstücke des Baufelds mit ihrem verlangten Abstand. */
   grenze?: Grenzstueck[];
   dazu?: string[];
-  /** Woher das Gelände entlang der Linie kommt; im Test ein Ersatz. */
-  profilLaden?: typeof profilHolen;
+  /** Das Gelände des Orts (`variante.ort.gelaende`), dasselbe wie in Ansichten und Axonometrie. */
+  gelaende?: Ort['gelaende'];
   /**
    * Für den Druck: feste Breite in CSS-Bildpunkten und die erlaubten Massstäbe. Der Schnitt nimmt den
    * grössten, bei dem das Grundstück Platz hat, und schreibt ihn hin (Aui-Bericht, Blatt Schnitt A–A).
@@ -97,18 +104,8 @@ export function Schnitt({ koerper, lage, grundstueck, recht, wand, grenze = [], 
   const haupt = stuecke.find(([a, z]) => a <= 1e-6 && z >= -1e-6) ?? null;
   const von = (haupt?.[0] ?? -(erstes?.tiefe ?? 10)) - SCHNITT_RAND, bis = (haupt?.[1] ?? (erstes?.tiefe ?? 10)) + SCHNITT_RAND;
 
-  const [bund, setBund] = useState<Gelaende>({ stand: 'laedt' });
-  useEffect(() => {
-    if (!achse) return;
-    const ab = new AbortController();
-    setBund({ stand: 'laedt' });
-    // Eine Antwort, die nach einem Wechsel der Variante kommt, gehört zur alten Linie: der Abbruch verwirft sie.
-    profilLaden(achse, von, bis, ab.signal).then(p => { if (!ab.signal.aborted) setBund({ stand: 'da', profil: p }); })
-      .catch(() => { if (!ab.signal.aborted) setBund({ stand: 'fehlt' }); });
-    return () => ab.abort();
-  }, [achse, von, bis, profilLaden]);
-  const ecken = useMemo(() => (achse ? profilAusEcken(achse, lage, von, bis) : null), [achse, lage, von, bis]);
-  const profil = bund.stand === 'da' ? bund.profil : ecken;
+  // Abgraben und Aufschütten stehen am Haus des Projekts (gelaende-neu.ts).
+  const profil = useMemo(() => (achse ? profilAmHaus(achse, lage, hausZu(projekt, erstes)?.haus.koerper ?? erstes, gelaende, von, bis, erstes.geschosse.flatMap(g => abschnitte(achse, g.umriss).flat())) : null), [achse, lage, projekt, erstes, gelaende, von, bis]);
 
   const bild = useRef<SVGSVGElement>(null);
   const [b, setB] = useState(druck?.breite ?? BREITE_VORAB);
@@ -124,53 +121,78 @@ export function Schnitt({ koerper, lage, grundstueck, recht, wand, grenze = [], 
   const id = `s${useId().replace(/:/g, '')}`;
 
   if (!erstes || !achse) return null;
-  return <Zeichnung {...{ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, haupt, von, bis, profil, bund, b, bild, id, massstaebe: druck?.massstaebe }} />;
+  return <Zeichnung {...{ koerper, projekt, lage, recht, wand, grenze, dazu, achse, stuecke, haupt, von, bis, profil, gelaendeOrt: gelaende, b, bild, id, massstaebe: druck?.massstaebe }} />;
 }
 
-function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, haupt, von, bis, profil, bund, b, bild, id, massstaebe }: {
-  koerper: Baukoerper[]; lage: LageImSchnitt; recht: RechtImSchnitt; wand: number; grenze: Grenzstueck[]; dazu: string[];
+function Zeichnung({ koerper, projekt, lage, recht, wand, grenze, dazu, achse, stuecke, haupt, von, bis, profil, gelaendeOrt, b, bild, id, massstaebe }: {
+  koerper: Baukoerper[]; projekt: Pick<Bauprojekt, 'haeuser'> | null; lage: LageImSchnitt; recht: RechtImSchnitt; wand: number; grenze: Grenzstueck[]; dazu: string[];
   achse: Achse; stuecke: [number, number][]; haupt: [number, number] | null; von: number; bis: number;
-  profil: Profil | null; bund: Gelaende; b: number; bild: RefObject<SVGSVGElement>; id: string; massstaebe?: number[];
+  profil: Profil | null; gelaendeOrt: Ort['gelaende']; b: number; bild: RefObject<SVGSVGElement>; id: string; massstaebe?: number[];
 }) {
   const erstes = koerper[0];
-  const bundDa = bund.stand === 'da';
 
-  // ±0.00 ist der Erdgeschossboden des ersten Hauses, auf dem mittleren Gelände darunter. Mit dem Profil des Bundes
-  // gemittelt über die Tiefe des Hauses auf der Linie; ohne es die Kote der Studie (Höhen an den Ecken der Parzelle).
+  // ±0.00 ist der Erdgeschossboden des ersten Hauses, wie ihn die Studie setzt (volumen.ts), in jeder Zeichnung derselbe.
   const eigeneRoh = geschosseImSchnitt(achse, [erstes]);
-  const voll0 = eigeneRoh.filter(g => g.art === 'voll');
-  const null0 = bundDa && profil && voll0.length
-    ? mittelUeber(profil.punkte, Math.min(...voll0.map(g => g.von)), Math.max(...voll0.map(g => g.bis)))
-    : erstes.kote ?? (profil ? hoeheBei(profil.punkte, 0) : null);
-  const gelaende = profil && null0 != null ? profil.punkte.map(p => ({ t: p.t, z: p.z - null0 })) : null;
+  const null0 = erstes.kote;
+  const relativ = (p: Profil['punkte'] | undefined) => (p && null0 != null ? p.map(q => ({ t: q.t, z: q.z - null0 })) : null);
+  const gelaende = relativ(profil?.punkte), gewachsen = relativ(profil?.gewachsen);
   const zBei = (t: number) => (gelaende ? hoeheBei(gelaende, t) : 0);
-  // Jedes weitere Haus steht auf dem mittleren Gelände unter ihm, wie das erste: mit dem Profil des Bundes daraus,
-  // sonst aus der Differenz der Koten der Studie (an der Neubrunnenstrasse mit 2797 stand es so 0.35 m zu hoch).
-  const versatz = (k: Baukoerper, i: number): number => {
-    if (i === 0) return 0;
-    if (bundDa && gelaende) {
-      const ts = k.geschosse.filter(g => g.art === 'voll').flatMap(g => g.umriss.map(p => (p[0] - achse.o[0]) * achse.u[0] + (p[1] - achse.o[1]) * achse.u[1]));
-      if (ts.length) return mittelUeber(gelaende, Math.min(...ts), Math.max(...ts));
-    }
-    return k.kote != null && erstes.kote != null ? k.kote - erstes.kote : 0;
-  };
+  // Nach Recht zählt das gewachsene Gelände, nicht das neue.
+  const zGewachsen = (t: number) => (gewachsen ? hoeheBei(gewachsen, t) : 0);
+  // Jedes weitere Haus steht auf seiner Kote.
+  const versatz = (k: Baukoerper): number => (k.kote != null && null0 != null ? k.kote - null0 : 0);
   const teile = geschosseImSchnitt(achse, koerper, versatz);
   if (!teile.length) return null;
   const ansicht = haeuserInAnsicht(achse, koerper, versatz);
+  // Schrägdächer nach den Nachbarn, aus dem Dachmodell der Ansichten.
+  const daecher = daecherImSchnitt(achse, koerper, projekt, versatz, wand);
+  const dachAnsicht = daecherInAnsicht(achse, koerper, projekt, ansicht.map(h => h.index), versatz, wand);
+  const dach0 = daecher.find(d => d.index === 0) ?? null;
 
   // Das erste Haus auf der Linie: Fassaden, Traufe, Attika.
   const eigene = teile.slice(0, eigeneRoh.length);
   const voll = eigene.filter(g => g.art === 'voll');
-  const attika = eigene.find(g => g.art === 'attika') ?? null;
+  const attika = eigene.find(g => g.art === 'attika' && !g.unterDach) ?? null;
   const hausVon = Math.min(...voll.map(g => g.von)), hausBis = Math.max(...voll.map(g => g.bis));
-  const traufe = Math.max(...voll.map(g => g.z1));
-  const dach = Math.max(...eigene.map(g => g.z1));
-  const hoehe = recht.hoehe;
+  // Quartiererhaltungszonen: das Schrägdach der Hülle (huelle-q.ts), je Haus.
+  const huellen = koerper.map(h => huellenDach(achse, h, versatz(h))).filter((d): d is NonNullable<typeof d> => !!d);
+  // Die Fassade reicht unter dem Schrägdach mit dem Kniestock bis zur Traufe.
+  const traufe = erstes.dach ? erstes.dach.traufe : dach0 ? Math.max(...dach0.traufe) : Math.max(...voll.map(g => g.z1));
+  const dach = dach0 ? dach0.first : Math.max(...eigene.map(g => g.z1));
+  // Dachrand des Flachdachs, wie Ansichten und Schnitt B–B ihn zeichnen: über jedem Geschoss, auf dem Dach liegt.
+  const raender = koerper.filter(k => !k.schraegdach && !k.dach).flatMap(k => {
+    const gs = geschosseImSchnitt(achse, [k], versatz).filter(g => g.art !== 'unter');
+    return gs.flatMap(g => [[g.von, g.von + 0.2], [g.bis - 0.2, g.bis]].filter(([a, z]) => !gs.some(o => o.z0 >= g.z1 - 0.01 && o.von < z - 0.01 && o.bis > a + 0.01)).map(([a, z]) => ({ a, z, unten: g.z1, oben: g.z1 + DACHRAND })));
+  });
+  const hoehe = recht.hoehe && erstes.hoeheMax ? { ...recht.hoehe, ...erstes.hoeheMax } : recht.hoehe;
   const gesamt = hoehe?.name === 'Gesamthöhe';
-  const fassaden = [{ t: hausVon, s: -1 as const, z: zBei(hausVon) }, { t: hausBis, s: 1 as const, z: zBei(hausBis) }];
+  // Wo die Linie durch ein Haus geht (über alle Geschosse), Abschnitte zusammengelegt.
+  const haeuserAufLinie: [number, number][] = [];
+  for (const [a, z] of teile.map(g => [g.von, g.bis] as [number, number]).sort((p, q) => p[0] - q[0])) {
+    const v = haeuserAufLinie[haeuserAufLinie.length - 1];
+    if (v && a <= v[1] + 0.05) v[1] = Math.max(v[1], z); else haeuserAufLinie.push([a, z]);
+  }
+  // Steht ein anderes Haus der Figur daran, liegt die Fassade erst an dessen Ende: an der Fuge gibt es weder Gelände noch
+  // Höhe (Winkel in Maur: das Mass stand mitten im Flügel).
+  const [anfang, ende] = haeuserAufLinie.find(([a, z]) => a <= hausVon + 1e-6 && z >= hausBis - 1e-6) ?? [hausVon, hausBis];
+  const rechtHier = { ...recht, kanton: lage.kanton };
+  /** Bis wohin die Höhe des Hauses zählt, das an dieser Stelle der Linie steht (hoehe.ts): an der Giebelseite die Traufe, nicht der First. */
+  const obenAn = (t: number) => {
+    const i = Math.max(0, koerper.findIndex(k => geschosseImSchnitt(achse, [k], versatz).some(g => g.art === 'voll' && Math.min(Math.abs(g.von - t), Math.abs(g.bis - t)) < 0.02)));
+    return (hoeheNachRecht(koerper[i], hausZu(projekt, koerper[i])?.haus ?? null, gelaendeOrt, rechtHier)?.oben ?? 0) + versatz(koerper[i]);
+  };
+  const fassaden = [{ t: anfang, s: -1 as const, z: zGewachsen(anfang), neu: zBei(anfang) }, { t: ende, s: 1 as const, z: zGewachsen(ende), neu: zBei(ende) }];
   // Gemessen ab dem Gelände an der Fassade bis zur Traufe; die Gesamthöhe bis zum höchsten Punkt.
-  const gemessen = fassaden.map(f => (gesamt ? dach : traufe) - f.z);
-  const zuHoch = hoehe ? fassaden.map((f, i) => ({ ...f, um: gemessen[i] - hoehe.wert })).filter(f => f.um > 0.005) : [];
+  const gemessen = fassaden.map(f => obenAn(f.t) - f.z);
+  // Die Linie schneidet das Haus nur in der Mitte: das Mass nach Recht gilt an der tiefsten Stelle rundum (hoehe.ts),
+  // dieselbe Zahl wie in der Prüfliste.
+  const mass = hoechstesHaus(koerper, projekt, gelaendeOrt, rechtHier);
+  // Die Höhe aus den Baulinien misst ab der Strasse (§ 280 Abs. 2 PBG), die der Zone ab dem Boden an der Fassade: die tiefere gilt.
+  const niveau = erstes.hoeheMax?.niveau;
+  const zulBei = (z: number) => (niveau != null && recht.hoehe && erstes.hoeheMax ? Math.min(z + recht.hoehe.wert, niveau + erstes.hoeheMax.wert) : z + (hoehe?.wert ?? 0));
+  const ueberZul = fassaden.map((f, i) => gemessen[i] + f.z - zulBei(f.z));
+  const zuHoch = hoehe ? fassaden.map((f, i) => ({ ...f, um: ueberZul[i] })).filter(f => f.um > 0.005) : [];
+
   const hang = Math.abs(fassaden[1].z - fassaden[0].z);
 
   // ---- Massstab und Ausschnitt
@@ -193,24 +215,25 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
   }
   const k = massstab != null ? pxJeMeter(massstab) : Math.min(platz / (w1 - w0), 16);
   const imBild = (t: number) => t >= w0 - 1e-6 && t <= w1 + 1e-6;
-  const zs = [...teile.map(g => g.z1), ...ansicht.flatMap(h => h.geschosse.map(g => g.z1)), ...(gelaende ?? []).filter(p => imBild(p.t)).map(p => p.z)];
-  const zulOben = hoehe ? Math.max(...fassaden.map(f => f.z + hoehe.wert)) : 0;
+  const zs = [...teile.map(g => g.z1), ...raender.map(r => r.oben), ...huellen.flatMap(d => d.aussen.map(q => q[1])), ...ansicht.flatMap(h => h.geschosse.map(g => g.z1)), ...daecher.map(d => d.first), ...dachAnsicht.flatMap(p => p.map(q => q[1])), ...[...(gelaende ?? []), ...(gewachsen ?? [])].filter(p => imBild(p.t)).map(p => p.z)];
+  const zulOben = hoehe ? Math.max(...fassaden.map(f => zulBei(f.z))) : 0;
   const oben = Math.max(...zs, zulOben, 0) + 2.4;
-  const tiefster = Math.min(...teile.map(g => g.z0 - DECKE), ...(gelaende ?? []).filter(p => imBild(p.t)).map(p => p.z), 0);
+  const tiefster = Math.min(...teile.map(g => g.z0 - DECKE), ...[...(gelaende ?? []), ...(gewachsen ?? [])].filter(p => imBild(p.t)).map(p => p.z), 0);
   const erdeBis = tiefster - 1.2;
   const x = (t: number) => LINKS + (t - w0) * k;
   const y = (z: number) => (oben - z) * k;
   const rechts = x(w1);
   const P = (t: number, z: number) => `${r2(x(t))},${r2(y(z))}`;
   const gelaendePfad = gelaende ? `M${gelaende.map(p => P(p.t, p.z)).join('L')}` : `M${P(w0, 0)}L${P(w1, 0)}`;
+  const gewachsenPfad = gewachsen ? `M${gewachsen.map(p => P(p.t, p.z)).join('L')}` : gelaendePfad;
   const gelaendeVon = gelaende ? gelaende[0].t : w0, gelaendeBis = gelaende ? gelaende[gelaende.length - 1].t : w1;
 
-  // Wo die Linie durch ein Haus geht (über alle Geschosse), Abschnitte zusammengelegt.
-  const haeuserAufLinie: [number, number][] = [];
-  for (const [a, z] of teile.map(g => [g.von, g.bis] as [number, number]).sort((p, q) => p[0] - q[0])) {
-    const v = haeuserAufLinie[haeuserAufLinie.length - 1];
-    if (v && a <= v[1] + 1e-6) v[1] = Math.max(v[1], z); else haeuserAufLinie.push([a, z]);
-  }
+  // Abgrabung und Aufschüttung neben dem Haus, je Seite das grösste Mass.
+  const paare = (gelaende ?? []).map(p => [p.t, p.z] as [number, number]), paareG = (gewachsen ?? []).map(p => [p.t, p.z] as [number, number]);
+  // Nie in einem anderen Haus, das die Linie quert: dort ist kein Gelände (Abnahme 25. Dezember, Winterthur: ein Mass mitten im EG).
+  const draussen = (t: number) => imBild(t) && !haeuserAufLinie.some(([a, z]) => t > a + 0.01 && t < z - 0.01);
+  const kErde = hausZu(projekt, erstes)?.haus.koerper ?? erstes, wo = paare.map(([t]) => tiefWo(kErde, aufAchse(achse, t)));
+  const erde = [erdarbeiten(paare, paareG, t => draussen(t) && t <= anfang + 1e-6, wo), erdarbeiten(paare, paareG, t => draussen(t) && t >= ende - 1e-6, wo)].flatMap((x, i) => x.map(q => ({ ...q, s: i ? 1 : -1 })));
 
   // ---- Grenzen: jedes Ende eines Abschnitts des Grundstücks. Was dahinter liegt, in der Mitte der Lücke: an der
   // Kehlhofstrasse tritt die Linie für einen Meter aus dem Grundstück und wieder hinein.
@@ -223,20 +246,66 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
   const baulinien = baulinienAufAchse(achse, lage, von, bis);
   const gewaesserraum = sperrAufAchse(achse, lage, w0, w1);
 
+  const yBasis = (oben - erdeBis) * k;
+
+  // ---- Schriften, die sich nicht überdecken dürfen (Abnahme 25. Dezember: «Aufschüttung» lag auf «Baulinie» und auf der
+  // Kote des Geländes). Erst stehen die festen (Koten des Geländes, Höhe nach Recht, Grenzen), dann sucht sich jede weitere Platz.
+  type Feld = [number, number, number, number];
+  const belegt: Feld[] = [];
+  const passt = (f: Feld) => !belegt.some(b2 => f[0] < b2[2] && f[2] > b2[0] && f[1] < b2[3] && f[3] > b2[1]);
+  /** Feld einer senkrechten Schrift ab dem Punkt (tx, ty) nach oben; links oder rechts der Linie. */
+  const senkrecht = (tx: number, ty: number, text: string, links: boolean): Feld => [links ? tx - SCHRIFT : tx, ty - breiteVon(text), links ? tx : tx + SCHRIFT, ty];
+  if (gelaende) for (const f of fassaden) { const tx = x(f.t) + f.s * 6, br = breiteVon(kote(f.neu)), ty = y(f.neu) + 4; belegt.push([f.s < 0 ? tx - br : tx, ty - 9, f.s < 0 ? tx : tx + br, ty + SCHRIFT]); }
+  if (hoehe) for (const [i, f] of fassaden.entries()) { const zul = zulBei(f.z), xm = x(f.t) + f.s * HOEHE_NEBEN, l = `${hoehe.name} ${m2s(zul - f.z)}`, pl = (zul - f.z) * k - 6, t = breiteVon(l) <= pl ? l : m2s(zul - f.z); belegt.push([xm - 3, y(zul), xm + 3, y(f.z)]); if (breiteVon(t) <= pl) belegt.push(senkrecht(xm + f.s * 3, y((f.z + zul) / 2) + breiteVon(t) / 2, t, fassaden[i].s < 0)); }
+  const grenzText = grenzen.map((t, i) => {
+    if (!imBild(t)) return null;
+    const ziel = hinter(t, i), aussen = i % 2 === 0 ? -1 : 1, z0 = zBei(t), raum = (oben - 0.5 - z0) * k - 6, kurz = ziel?.replace(/^Parzelle /, '') ?? null, tx = x(t) + aussen * 4;
+    for (const text of [ziel, kurz]) for (let ty = y(z0) - 4; text && ty - breiteVon(text) >= y(z0) - 4 - raum; ty -= 6) { const f = senkrecht(tx, ty, text, aussen < 0); if (passt(f)) { belegt.push(f); return { text, tx, ty, aussen }; } }
+    return null;
+  });
+  const linienText = baulinien.map(t => {
+    // Rechts an der Linie: links steht oft das Mass der zulässigen Höhe neben der Fassade.
+    for (const s of [1, -1]) for (let ty = y(zBei(t) + 0.6); ty - breiteVon('Baulinie') >= 0; ty -= 6) { const tx = x(t) + s * 3, f = senkrecht(tx, ty, 'Baulinie', s < 0); if (passt(f)) { belegt.push(f); return { t, tx, ty, s }; } }
+    return { t, tx: null, ty: 0, s: 1 };
+  });
+  const erdText = erde.map(q => {
+    const text = erdWort(q), br = breiteVon(text), xm = x(q.u) + q.s * 3, o = Math.min(y(q.gewachsen), y(q.neu)) - 5, u = Math.max(y(q.gewachsen), y(q.neu)) + SCHRIFT + 3;
+    for (const n of [0, 1, 2, 3, 4]) for (const ty of [u + n * 7, o - n * 7]) for (const s of [q.s, -q.s]) {
+      const a = s < 0 ? xm - 5 - br : xm + 5, f: Feld = [a, ty - SCHRIFT, a + br, ty + 2];
+      if (a < 2 || a + br > rechts || ty > yBasis - 2 || haeuserAufLinie.some(([p, z]) => a < x(z) && a + br > x(p)) || !passt(f)) continue;
+      belegt.push(f); return { ...q, text, tx: a, ty };
+    }
+    return { ...q, text, tx: null, ty: 0 };
+  });
+
+  // ---- Über dem obersten Dachgeschoss bleibt bis zum First ein Estrich: ein leerer Raum ohne Namen ist im Schnitt keiner.
+  const estrich = huellen.flatMap(d => {
+    const boden = Math.max(...teile.filter(g => g.unterDach && g.von >= d.von - 1e-6 && g.bis <= d.bis + 1e-6).map(g => g.z1)), hoch = Math.max(...d.innen.map(q => q[1]));
+    if (!Number.isFinite(boden) || hoch - boden < 0.5) return [];
+    return [{ ort: platzImDach([...d.aussen, ...d.innen].map(([t, z]): [number, number] => [t, -z]), boden, (breiteVon('Estrich') + 4) / k, SCHRIFT / k) }];
+  });
+
   // ---- Koten der Böden des ersten Hauses; stehen zwei näher als eine Zeile, bleibt die untere. ±0.00 bleibt immer
   // (mit der Meereshöhe darunter), darum hat die nächste darüber zwei Zeilen Abstand.
+  // Unter dem Schrägdach der Stadthäuser reicht das oberste Geschoss bis zum First des ganzen Dachs; die Linie trifft es oft tiefer. Die
+  // Kote steht am First, den der Schnitt zeichnet, ein Dachboden nur, wo er gezeichnet ist.
+  const eigenesDach = huellenDach(achse, erstes, versatz(erstes)), firstHier = eigenesDach ? Math.max(...eigenesDach.aussen.map(q => q[1])) : null;
   const koten: number[] = [];
-  for (const z of [...new Set(eigene.flatMap(g => [g.z0, g.z1]).map(r2))].sort((p, q) => p - q)) {
+  for (const z of [...new Set([...eigene.flatMap(g => g.unterDach && firstHier != null ? [g.z0, g.z1].filter(q => q < firstHier - 0.3) : [g.z0, !dach0 && !erstes.dach && g.z1 > dach - 0.01 ? g.z1 + DACHRAND : g.z1]), ...(dach0 ? [traufe, dach0.first] : erstes.dach ? [traufe, ...(firstHier != null ? [firstHier] : [])] : [])].map(r2))].sort((p, q) => p - q)) {
     const vorher = koten[koten.length - 1];
     const noetig = vorher != null && Math.abs(vorher) < 0.005 ? 26 : 13;
     if (Math.abs(z) < 0.005) { while (koten.length && (0 - koten[koten.length - 1]) * k < 13) koten.pop(); koten.push(z); continue; }
-    if (vorher == null || (z - vorher) * k >= noetig) koten.push(z);
+    if (vorher != null && (z - vorher) * k < noetig) {
+      // Der First des Stadthauses bleibt immer: steht der Boden darunter zu nah, weicht der.
+      if (firstHier == null || z !== r2(firstHier) || Math.abs(vorher) < 0.005) continue;
+      koten.pop();
+    }
+    koten.push(z);
   }
 
   // ---- Massketten. Oben, was gebaut ist; unten, was verlangt ist.
-  const yBasis = (oben - erdeBis) * k;
   const yIst = yBasis + 18;
-  const punkte = [...(haupt ? [haupt[0]] : []), ...[...new Set(eigene.filter(g => g.art !== 'attika').flatMap(g => [r2(g.von), r2(g.bis)]))].sort((p, q) => p - q), ...(haupt ? [haupt[1]] : [])];
+  const punkte = [...(haupt ? [haupt[0]] : []), ...[...new Set(teile.filter(g => g.art !== 'attika' && g.von >= anfang - 0.01 && g.bis <= ende + 0.01).flatMap(g => [r2(g.von), r2(g.bis)]))].sort((p, q) => p - q).filter((t, i, l) => i === 0 || t - l[i - 1] > 0.05), ...(haupt ? [haupt[1]] : [])];
   const kette = punkte.map(t => Math.min(w1, Math.max(w0, t)));
   const offen = punkte.map(t => !imBild(t));
   const unterKette = kette.slice(1).some((t, i) => offen[i] || offen[i + 1] || (t - kette[i]) * k < breiteVon(m2s(punkte[i + 1] - punkte[i])) + 4);
@@ -288,14 +357,25 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
               {h.geschosse.map((g, i) => <rect key={i} x={x(g.von)} y={y(g.z1)} width={(g.bis - g.von) * k} height={(g.z1 - g.z0) * k} />)}
             </g>
           ))}
+          {dachAnsicht.map((p, i) => <path key={`da${i}`} data-teil="dach-ansicht" d={`M${p.map(q => P(q[0], q[1])).join('L')}Z`} fill="none" className="stroke-foreground/55" strokeWidth={0.75} />)}
 
-          {/* Das Gelände ausserhalb der Häuser durchgezogen; unter dem Haus gestrichelt (siehe unten). */}
+          {/* Das neue Gelände ausserhalb der Häuser durchgezogen. */}
           <path data-teil="boden" d={gelaendePfad} fill="none" className="stroke-foreground" strokeWidth={1.5} strokeLinejoin="round" mask={`url(#${id}-frei)`} />
 
           {/* Die Räume weiss, dann was geschnitten ist schwarz: Decke unter jedem Boden, Decke über jedem Geschoss, Aussenwände. */}
-          {teile.map((g, i) => <rect key={`r${i}`} data-teil={g.art} x={x(g.von)} y={y(g.z1)} width={(g.bis - g.von) * k} height={(g.z1 - g.z0) * k} className="fill-card" />)}
+          {huellen.map((d, i) => <path key={`dr${i}`} d={`M${d.aussen.map(p => P(p[0], p[1])).join('L')}L${P(d.bis, d.fuss)}L${P(d.von, d.fuss)}Z`} className="fill-card" />)}
+          {teile.map((g, i) => !g.unterDach && <rect key={`r${i}`} data-teil={g.art} x={x(g.von)} y={y(g.z1)} width={(g.bis - g.von) * k} height={(g.z1 - g.z0) * k} className="fill-card" />)}
           <g data-teil="geschnitten" className="fill-foreground">
             {teile.flatMap((g, i) => {
+              if (g.unterDach) {
+                // Der Boden des zweiten Dachgeschosses, so weit der Raum unter der Schräge reicht; der des ersten ist die Decke darunter.
+                const d = huellen.find(q => g.von >= q.von - 1e-6 && g.bis <= q.bis + 1e-6);
+                // Über dem obersten Dachgeschoss ebenso eine Decke, wo bis zum Dach noch ein Estrich bleibt.
+                return [g.z0, g.z1].flatMap((z, j) => {
+                  const im = d?.innen.filter(p => p[1] >= z - DECKE) ?? [];
+                  return d && im.length && z > d.fuss + 0.1 && (j === 0 || z < Math.max(...im.map(p => p[1])) - 0.1) ? [<rect key={`b${i}${j}`} data-teil="dachboden" x={x(im[0][0])} y={y(z)} width={(im[im.length - 1][0] - im[0][0]) * k} height={DECKE * k} />] : [];
+                });
+              }
               const w = Math.min(wand, (g.bis - g.von) / 2);
               return [
                 <rect key={`b${i}`} x={x(g.von)} y={y(g.z0)} width={(g.bis - g.von) * k} height={DECKE * k} />,
@@ -304,46 +384,82 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
                 <rect key={`w${i}`} x={x(g.bis - w)} y={y(g.z1)} width={w * k} height={(g.z1 - g.z0) * k} />,
               ];
             })}
+            {/* Das Schrägdach: aussen das Profil, das § 281 PBG zulässt, innen um die Stärke des Dachs tiefer; dazu die Kniestöcke. */}
+            {huellen.map((d, i) => (
+              <g key={`da${i}`} data-teil="schraegdach">
+                <path d={`M${d.aussen.map(p => P(p[0], p[1])).join('L')}L${[...d.innen].reverse().map(p => P(p[0], Math.max(d.fuss, p[1]))).join('L')}Z`} />
+                {/* Zwischen zwei verschieden hohen Dächern die Wand: ohne sie klaffte der Schnitt (Q23). */}
+                {d.waende.map(w => <rect key={`dw${w.t}`} data-teil="dachwand" x={x(w.hoch > 0 ? w.t : w.t - 0.3)} y={y(w.oben)} width={0.3 * k} height={(w.oben - w.unten + 0.5) * k} />)}
+                {[[d.von, d.von + wand], [d.bis - wand, d.bis]].map(([a, z]) => {
+                  const o = Math.max(d.fuss, Math.min(...d.aussen.filter(p => p[0] >= a - 1e-6 && p[0] <= z + 1e-6).map(p => p[1])));
+                  return <rect key={a} x={x(a)} y={y(o)} width={(z - a) * k} height={(o - d.fuss) * k} />;
+                })}
+              </g>
+            ))}
           </g>
-          {teile.map((g, i) => (g.z1 - g.z0 - DECKE) * k >= SCHRIFT + 3 && (g.bis - g.von - 2 * wand) * k >= breiteVon(KURZ(g)) + 6 && (
+          {/* Quartiererhaltungszonen: Fenster in den Fassaden der Vollgeschosse, die Öffnung mit Glas; an einer Brandmauer und wo ein Haus
+              angebaut ist keines. Sonst nicht: die Fenster des Projekts sind raumhoch oder gar nicht dort (aussenplatz.ts). */}
+          <g data-teil="fenster">
+            {recht.bauweise && teile.flatMap((g, i) => {
+              const w = Math.min(wand, (g.bis - g.von) / 2), z0 = g.z0 + BRUESTUNG, z1 = g.z1 - DECKE - STURZ;
+              if (g.art !== 'voll' || (z1 - z0) * k < 3) return [];
+              return [{ t: g.von, a: g.von }, { t: g.bis, a: g.bis - w }].filter(e => { const s = grenzstueckBei(achse, grenze, e.t); return !(s?.art === 'nachbar' && s.abstand === 0) && !teile.some(o => o !== g && o.z1 > z0 && o.z0 < z1 && (Math.abs(o.von - e.t) < 0.3 && e.t === g.bis || Math.abs(o.bis - e.t) < 0.3 && e.t === g.von)); }).map(e => (
+                <g key={`f${i}${e.t}`}>
+                  <rect x={x(e.a)} y={y(z1)} width={w * k} height={(z1 - z0) * k} className="fill-card" />
+                  <line x1={x(e.a + w / 2)} y1={y(z1)} x2={x(e.a + w / 2)} y2={y(z0)} className="stroke-foreground" strokeWidth={0.75} />
+                </g>
+              ));
+            })}
+          </g>
+          {teile.map((g, i) => (g.z1 - g.z0 - DECKE) * k >= SCHRIFT + 3 && (g.bis - g.von - (g.unterDach ? 0 : 2 * wand)) * k >= breiteVon(KURZ(g)) + (g.unterDach ? 0 : 6) && (
             <T key={`t${i}`} x={x((g.von + g.bis) / 2)} y={y((g.z0 + g.z1 - DECKE) / 2)} textAnchor="middle" dominantBaseline="central" className="fill-muted-foreground">{KURZ(g)}</T>
           ))}
-          {/* Unter dem Haus das gewachsene Gelände, gestrichelt: so sieht man, wie tief es eingreift oder wo es aufsteht. */}
-          <path data-teil="gewachsen" d={gelaendePfad} fill="none" className="stroke-foreground/70" strokeWidth={0.75} strokeDasharray="3 2" clipPath={`url(#${id}-haus)`} />
+          {estrich.map((e, i) => e.ort && <T key={`es${i}`} data-teil="estrich" x={x(e.ort.x)} y={y(e.ort.z)} textAnchor="middle" className="fill-muted-foreground">Estrich</T>)}
+          {raender.map((r, i) => <rect key={`dr${i}`} data-teil="dachrand" x={x(r.a)} y={y(r.oben)} width={(r.z - r.a) * k} height={(r.oben - r.unten) * k} className="fill-foreground" />)}
+          {/* Schrägdach geschnitten: Dachraum weiss, Dachfläche als Band, Kniestock und Abseiten; dasselbe Dach wie in den Ansichten. */}
+          {daecher.map(d => {
+            const unten = d.oben.map(q => ({ t: q.t, z: q.z - DACH_DICKE }));
+            const zu = (t: number) => { const i = Math.max(1, unten.findIndex(q => q.t >= t)); const p = unten[i - 1], q = unten[i]; return p.z + ((q.z - p.z) * (t - p.t)) / (q.t - p.t || 1); };
+            const innen = [d.von, ...unten.map(q => q.t).filter(t => t > d.von + 1e-6 && t < d.bis - 1e-6), d.bis].map(t => P(t, Math.max(d.boden, zu(t) + DACH_DICKE / 2)));
+            const w = Math.min(wand, (d.bis - d.von) / 2), name = d.bewohnt ? 'DG' : 'Estrich', m = (d.von + d.bis) / 2;
+            return (
+              <g key={`dach${d.index}`} data-teil="dach">
+                <path d={`M${P(d.von, d.boden)}L${innen.join('L')}L${P(d.bis, d.boden)}Z`} className="fill-card" />
+                {[[d.von, d.von + w], [d.bis - w, d.bis]].map(([a, z]) => <path key={a} data-teil="kniestock" d={`M${P(a, d.boden)}L${P(a, Math.max(d.boden, zu(a) + 0.05))}L${P(z, Math.max(d.boden, zu(z) + 0.05))}L${P(z, d.boden)}Z`} className="fill-foreground" />)}
+                <path data-teil="dachflaeche" d={`M${d.oben.map(q => P(q.t, q.z)).join('L')}L${[...unten].reverse().map(q => P(q.t, q.z)).join('L')}Z`} className="fill-foreground" />
+                {d.abseiten.map(t => <line key={t} data-teil="abseite" x1={x(t)} y1={y(d.boden)} x2={x(t)} y2={y(zu(t))} className="stroke-foreground/60" strokeWidth={Math.max(1, 0.1 * k)} />)}
+                {(zu(m) - d.boden) * k >= SCHRIFT + 3 && <T x={x(m)} y={y((d.boden + zu(m)) / 2)} textAnchor="middle" dominantBaseline="central" className="fill-muted-foreground">{name}</T>}
+              </g>
+            );
+          })}
+          {/* Das gewachsene Gelände, gestrichelt, unter dem Haus und wo abgegraben oder aufgeschüttet wird. */}
+          <path data-teil="gewachsen" d={gewachsenPfad} fill="none" className="stroke-foreground/70" strokeWidth={0.75} strokeDasharray="3 2" />
 
           {/* Grenzen strichpunktiert; was dahinter liegt, senkrecht aussen an der Linie. */}
           {grenzen.map((t, i) => {
             if (!imBild(t)) return null;
-            const ziel = hinter(t, i), aussen = i % 2 === 0 ? -1 : 1;
-            const z0 = zBei(t), raum = (oben - 0.5 - z0) * k - 6;
-            const kurz = ziel?.replace(/^Parzelle /, '') ?? null;
-            const text = ziel && breiteVon(ziel) <= raum ? ziel : kurz && breiteVon(kurz) <= raum ? kurz : null;
-            const tx = x(t) + aussen * 4, ty = y(z0) - 4;
+            const g = grenzText[i];
             return (
               <g key={`g${i}`} data-teil="grenze">
                 <line x1={x(t)} y1={y(oben - 0.5)} x2={x(t)} y2={y(erdeBis)} className="stroke-foreground/70" strokeWidth={0.75} strokeDasharray="8 2 1.5 2" />
-                {text && <T x={tx} y={ty} transform={`rotate(-90 ${r2(tx)} ${r2(ty)})`} dominantBaseline={aussen < 0 ? 'auto' : 'hanging'} className="fill-muted-foreground" {...SAUM}>{text}</T>}
+                {g && <T x={g.tx} y={g.ty} transform={`rotate(-90 ${r2(g.tx)} ${r2(g.ty)})`} dominantBaseline={g.aussen < 0 ? 'auto' : 'hanging'} className="fill-muted-foreground" {...SAUM}>{g.text}</T>}
               </g>
             );
           })}
-          {baulinien.map(t => {
-            // Rechts an der Linie: links steht oft das Mass der zulässigen Höhe neben der Fassade.
-            const tx = x(t) + 3, ty = y(zBei(t) + 0.6);
-            return (
+          {linienText.map(({ t, tx, ty, s }) => (
               <g key={`bl${t}`} data-teil="baulinie">
                 <line x1={x(t)} y1={y(oben - 1.4)} x2={x(t)} y2={y(erdeBis)} className="stroke-destructive" strokeWidth={1} strokeDasharray="6 4" />
                 {/* Senkrecht an der Linie, wie im Plan: so kreuzt sie keine andere Beschriftung. */}
-                <T x={tx} y={ty} transform={`rotate(-90 ${r2(tx)} ${r2(ty)})`} dominantBaseline="hanging" className="fill-destructive" {...SAUM}>Baulinie</T>
+                {tx != null && <T x={tx} y={ty} transform={`rotate(-90 ${r2(tx)} ${r2(ty)})`} dominantBaseline={s < 0 ? 'auto' : 'hanging'} className="fill-destructive" {...SAUM}>Baulinie</T>}
               </g>
-            );
-          })}
+          ))}
           {/* Was das Recht zulässt, an jeder Fassade ab dem Gelände dort: ein Mass senkrecht neben der Fassade bis zur
               zulässigen Höhe, dort ein kurzer Strich nach aussen. Wird es überschritten, rot. */}
           {hoehe && fassaden.map((f, i) => {
-            const zul = f.z + hoehe.wert, xm = x(f.t) + f.s * HOEHE_NEBEN, rot = gemessen[i] - hoehe.wert > 0.005;
+            const zul = zulBei(f.z), xm = x(f.t) + f.s * HOEHE_NEBEN, rot = ueberZul[i] > 0.005;
             // Der Name, wo er Platz hat; sonst nur die Zahl (die Legende nennt den Namen).
-            const lang = `${hoehe.name} ${m2s(hoehe.wert)}`, platzH = (zul - f.z) * k - 6;
-            const text = breiteVon(lang) <= platzH ? lang : m2s(hoehe.wert), tx = xm + f.s * 3, ty = y((f.z + zul) / 2);
+            const lang = `${hoehe.name} ${m2s(zul - f.z)}`, platzH = (zul - f.z) * k - 6;
+            const text = breiteVon(lang) <= platzH ? lang : m2s(zul - f.z), tx = xm + f.s * 3, ty = y((f.z + zul) / 2);
             return (
               <g key={`h${i}`} data-teil="hoehe" className={rot ? 'stroke-destructive' : 'stroke-accent'} strokeWidth={0.9}>
                 <line x1={xm} y1={y(f.z)} x2={xm} y2={y(zul)} />
@@ -352,7 +468,7 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
                 <line x1={x(f.t)} y1={y(zul)} x2={x(f.t + f.s * 2.5)} y2={y(zul)} strokeDasharray="4 2" />
                 {breiteVon(text) <= (zul - f.z) * k - 6 && (
                   <T x={tx} y={ty} transform={`rotate(-90 ${r2(tx)} ${r2(ty)})`} textAnchor="middle" dominantBaseline={f.s < 0 ? 'auto' : 'hanging'}
-                     className={rot ? 'fill-destructive' : 'fill-accent'} stroke="none">{text}</T>
+                     className={rot ? 'fill-destructive' : 'fill-accent'} {...SAUM}>{text}</T>
                 )}
               </g>
             );
@@ -361,10 +477,11 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
               um die das Attika an den Traufseiten zurückversetzt sein muss (§ 275 Abs. 4 PBG). */}
           {attika && recht.attikaRuecksprung.wert > 0 && (
             <g data-teil="dachprofil" className="stroke-accent" fill="none" strokeWidth={0.9} strokeDasharray="5 3">
-              {fassaden.map(f => {
-                const um = (attika.z1 - traufe) * recht.attikaRuecksprung.wert;
+              {[{ t: hausVon, s: -1 }, { t: hausBis, s: 1 }].map(f => {
+                // Stadt Zürich: das Profil beginnt 1 m über dem Boden des Attikas (Art. 7a Abs. 1 BZO).
+                const ab = recht.bauweise ? 1 : 0, um = (attika.z1 - traufe - ab) * recht.attikaRuecksprung.wert;
                 return recht.attikaRuecksprung.wert >= 1
-                  ? <line key={f.t} x1={x(f.t)} y1={y(traufe)} x2={x(f.t - f.s * um)} y2={y(attika.z1)} />
+                  ? <line key={f.t} x1={x(f.t)} y1={y(traufe + ab)} x2={x(f.t - f.s * um)} y2={y(attika.z1)} />
                   : <line key={f.t} x1={x(f.t - f.s * um)} y1={y(traufe)} x2={x(f.t - f.s * um)} y2={y(attika.z1)} />;
               })}
             </g>
@@ -374,11 +491,23 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
 
         {/* Koten des Geländes an den Fassaden: ein offenes Dreieck, damit sie sich von den Böden unterscheiden. */}
         {gelaende && fassaden.map((f, i) => {
-          const tx = x(f.t) + f.s * 6, ty = y(f.z) + 4;
+          const tx = x(f.t) + f.s * 6, ty = y(f.neu) + 4;
           return (
             <g key={`gk${i}`} data-teil="gelaendekote">
-              <path d={`M${r2(x(f.t) + f.s * 6 - 3)},${r2(y(f.z) - 5)}h6l-3,5z`} fill="none" className="stroke-foreground" strokeWidth={0.9} />
-              <T x={tx} y={ty} textAnchor={f.s < 0 ? 'end' : 'start'} dominantBaseline="hanging" className="fill-foreground tabular-nums" {...SAUM}>{kote(f.z)}</T>
+              <path d={`M${r2(x(f.t) + f.s * 6 - 3)},${r2(y(f.neu) - 5)}h6l-3,5z`} fill="none" className="stroke-foreground" strokeWidth={0.9} />
+              <T x={tx} y={ty} textAnchor={f.s < 0 ? 'end' : 'start'} dominantBaseline="hanging" className="fill-foreground tabular-nums" {...SAUM}>{kote(f.neu)}</T>
+            </g>
+          );
+        })}
+        {/* Abgrabung und Aufschüttung: senkrechtes Mass zwischen gewachsenem und neuem Gelände. */}
+        {erdText.map(q => {
+          const xm = x(q.u) + q.s * 3, oben2 = Math.min(y(q.gewachsen), y(q.neu)), unten2 = Math.max(y(q.gewachsen), y(q.neu));
+          return (
+            <g key={`${q.art}${q.s}`} data-teil="erdarbeit" data-erde={q.art} data-mass={m2s(q.mass)} className="stroke-foreground" strokeWidth={0.9}>
+              <line x1={xm} y1={oben2} x2={xm} y2={unten2} />
+              {[oben2, unten2].map(yy => <line key={yy} x1={xm - 3} x2={xm + 3} y1={yy} y2={yy} />)}
+              {/* Findet das Wort keinen freien Platz, steht das Mass nur im Text unter dem Schnitt. */}
+              {q.tx != null && <T x={q.tx} y={q.ty} className="fill-foreground tabular-nums" stroke="none" {...SAUM}>{q.text}</T>}
             </g>
           );
         })}
@@ -455,20 +584,20 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
       <figcaption className="space-y-1 text-xs text-muted-foreground">
         <p>
           Schnitt A–A quer durch {koerper.length > 1 ? 'Haus A' : 'das Haus'}, {blickText(achse.blick)}.
-          {null0 != null && <> ±0.00 = {null0.toFixed(2)} m ü. M., der Erdgeschossboden auf dem mittleren Gelände unter dem Haus.</>}
+          {null0 != null && <> ±0.00 = {null0.toFixed(2)} m ü. M., der Erdgeschossboden in allen Zeichnungen{!recht.bauweise ? '' : erstes.hofgebaeude ? ', auf dem Gelände in der Mitte des Hofgebäudes (Annahme: eine Strassenseite, an der Art. 24cbis BZO misst, gibt es hier nicht)' : ', auf dem Gelände an der Strassenseite (Art. 24cbis Abs. 1 BZO)'}.</>}
           {ansicht.length > 0 && <> Dahinter in Ansicht: {ansicht.length === 1 ? `Haus ${hausBuchstabe(ansicht[0].index)}` : `die Häuser ${ansicht.map(h => hausBuchstabe(h.index)).join(' und ')}`} der Variante.</>}
         </p>
         <p>
-          Gelände: {bundDa ? 'swissALTI3D entlang der Linie, © swisstopo'
-            : bund.stand === 'laedt' ? 'wird beim Bund geholt; bis dahin aus den Höhen an den Ecken der Parzelle gemittelt'
-              : profil ? 'aus den Höhen an den Ecken der Parzelle gemittelt, nur über der Parzelle (der Höhendienst des Bundes antwortet nicht)'
-                : 'nicht geladen, eben gezeichnet'}; unter dem Haus gestrichelt.
-          {' '}Decken {de(DECKE * 100, 0)} cm, Aussenwände {de(wand * 100, 0)} cm: Annahmen.
+          Gelände: {profil?.quelle === 'bund' ? 'swissALTI3D (Raster 4 m), © swisstopo, dasselbe wie in Ansichten und Axonometrie'
+            : profil ? 'Ebene durch die Höhen an den Ecken der Parzelle, nur über der Parzelle (das Raster des Bundes ist nicht geladen)'
+              : 'nicht geladen, eben gezeichnet'}; neu ausgezogen, gewachsen gestrichelt{erde.length ? `; ${erde.map(q => `${q.s < 0 ? 'links' : 'rechts'} ${q.art} bis ${m2s(q.mass)} m`).join(', ')} (Annahme der Studie)` : ''}.
+          {dach0 && <> {koerper[0].schraegdach!.art === 'walm' ? 'Walmdach' : 'Satteldach'} {koerper[0].schraegdach!.neigung}°, dasselbe Dach wie im Bauprojekt: Traufe {kote(traufe)}, First {kote(dach0.first)}{dach0.bewohnt ? '' : ', darunter Estrich ohne Wohnung'}.</>}
+          {' '}Decken {de(DECKE * 100, 0)} cm, Aussenwände {de(wand * 100, 0)} cm: Annahmen.{estrich.length > 0 && ' Unter dem First Estrich, nicht gezählt.'}
         </p>
         {hoehe && (
           <p>
-            {hoehe.name} der Zone an jeder Fassade ab dem {recht.fassung === 'alt' ? 'gewachsenen Boden' : 'massgebenden Terrain'} gemessen
-            {attika && recht.attikaRuecksprung.wert > 0 ? (recht.attikaRuecksprung.wert >= 1 ? ', dazu das Profil unter 45° für das Attika' : ', dazu die Flucht, um die das Attika zurückversetzt sein muss') : ''}.
+            {hoehe.name} {niveau != null ? `aus dem Abstand der Baulinien ab der Strasse (${erstes.hoeheMax!.herkunft.quelle}), daneben die der Zone (${m2s(recht.hoehe?.wert ?? 0)} m)` : 'der Zone'} an jeder Fassade ab dem {recht.fassung === 'alt' ? 'gewachsenen Boden' : 'massgebenden Terrain'} gemessen
+            {attika && recht.attikaRuecksprung.wert > 0 ? (recht.attikaRuecksprung.wert >= 1 ? ', dazu das Profil unter 45° für das Attika' : ', dazu die Flucht, um die das Attika zurückversetzt sein muss') : ''}{erstes.dach ? `; das Schrägdach füllt das Profil unter 45° bis ${m2s((erstes.dach?.oben ?? 0) - (erstes.dach?.traufe ?? 0))} m über der Traufe (§ 281 PBG)` : ''}.
             {verlangt.length > 0 && ' Unten der verlangte Grenzabstand.'}
           </p>
         )}
@@ -480,12 +609,9 @@ function Zeichnung({ koerper, lage, recht, wand, grenze, dazu, achse, stuecke, h
               : 'Talseitig liesse sich ein Sockelgeschoss mit Gartenwohnungen freilegen; diese Variante rechnet ohne Untergeschoss.'} Die Zufahrt der Tiefgarage gehört auf die Seite, auf der das Gelände die Rampe kurz macht.
           </p>
         )}
-        {(zuHoch.length > 0 || (gelaende && hang >= 0.5)) && (
-          <p className="text-foreground">
-            {zuHoch.map(f => `An der Fassade ${f.s < 0 ? 'links' : 'rechts'} liegt die ${gesamt ? 'Oberkante' : 'Traufe'} ${m2s(f.um)} m über der zulässigen Höhe. `).join('')}
-            {gelaende && hang >= 0.5 ? `Das Gelände fällt über die Tiefe des Hauses um ${m2s(hang)} m; die Studie rechnet mit ebenem Boden, der Anschluss an das Gelände ist nicht geplant.` : ''}
-          </p>
-        )}
+        {mass && <p data-teil="hoehe-mass" className={mass.ok ? undefined : 'text-destructive'}>{hoeheText(mass)}, {hoeheWoher(mass)}{koerper.length > 1 ? ` (${mass.haus})` : ''}{mass.ok ? '' : ': überschritten'}.</p>}
+        {zuHoch.length > 0 && <p className="text-foreground">{zuHoch.map(f => `An der Fassade ${f.s < 0 ? 'links' : 'rechts'} liegt die ${gesamt ? 'Oberkante' : 'Traufe'} ${m2s(f.um)} m über der zulässigen Höhe. `).join('')}</p>}
+        {recht.bauweise && gewachsen && hang >= 0.5 && <p className="text-foreground">Das Gelände fällt über die Tiefe des Hauses um {m2s(hang)} m; der tiefste Punkt am Haus ist von der Gebäudehöhe abgezogen{koerper[0].geschosse.some(g => g.nurNebenraeume) ? ', der Keller reicht bis unter das Gelände' : ''}.</p>}
       </figcaption>
     </figure>
   );

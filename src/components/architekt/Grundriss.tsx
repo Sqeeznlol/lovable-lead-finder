@@ -1,10 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Flaeche, Punkt } from '@/lib/architekt/geometrie';
 import type { Grundriss as GrundrissDaten, Haus, Raum, Rechteck, Tuer } from '@/lib/architekt/projekt/typen';
+import { platzName } from '@/lib/architekt/projekt/aussenplatz';
 import { himmel } from '@/lib/architekt/projekt/regeln';
-import { kernRaeume } from '@/lib/architekt/projekt/kern';
+import { kernRaeume, letztesGeschoss, treppenloch, treppenZug } from '@/lib/architekt/projekt/kern';
 import { bodenkote, innenkette, kettenTexte, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
-import { wohnungMoebel, type Moebel } from '@/lib/architekt/projekt/moebel';
+import { umbrechen } from '@/lib/architekt/projekt/gelaende-neu';
+import { eingangPunkt } from '@/lib/architekt/projekt/eingang';
+import { eckstuetze, ringe } from '@/lib/architekt/projekt/raum';
+import { ausstattung, wohnungMoebel, type Moebel } from '@/lib/architekt/projekt/moebel';
 import type { Schnittmarke } from '@/lib/architekt/projekt/schnitt-b';
 import { RH_MIN, rhQuelle, raumstempel, wohnungKurz, type Raumstempel } from '@/lib/architekt/projekt/stempel';
 
@@ -82,14 +86,26 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
     const xs = w.raeume.flatMap(r => r.teile.flatMap(t => [t.x0, t.x1]));
     return { nr: w.nr, seite: 'vorn' as const, sitzplatz: { x0: Math.min(...xs), y0: T, x1: Math.max(...xs), y1: T + 2 } };
   })) : [];
-  const gx0 = Math.min(0, ...sitze.map(g => g.sitzplatz.x0 - 0.4)), gx1 = Math.max(L0, ...sitze.map(g => g.sitzplatz.x1 + 0.4));
-  const gy0 = Math.min(0, ...sitze.map(g => g.sitzplatz.y0 - 0.4)), gy1 = Math.max(T, ...sitze.map(g => g.sitzplatz.y1 + 0.4));
+  // Balkone und Dachterrassen (aussenplatz.ts) stehen auf jedem Geschoss, dieselben wie in Ansicht und Axonometrie.
+  const plaetze = geschoss.plaetze ?? [], vorne = [...sitze.map(g => g.sitzplatz), ...plaetze.map(p => p.rechteck)];
+  // Der Pfeil zum Hauseingang braucht 0.80 m vor der Fassade, an der Stirnseite mit der Kote daneben 2.20 m.
+  const ein = sitzplaetze ? (geschoss.eingaenge ?? []).map(e => eingangPunkt(e, haus.koerper)).map(({ p, n }) => ({ x: p[0] + 2.2 * n[0], y: p[1] + 0.8 * n[1] })) : [];
+  const gx0 = Math.min(0, ...vorne.map(r => r.x0 - 0.4), ...ein.map(e => e.x)), gx1 = Math.max(L0, ...vorne.map(r => r.x1 + 0.4), ...ein.map(e => e.x));
+  const gy0 = Math.min(0, ...vorne.map(r => r.y0 - 0.4)), gy1 = Math.max(T, ...vorne.map(r => r.y1 + 0.4));
   const L = gx1 - gx0, TB = gy1 - gy0;
   // Massstab: das Haus füllt die Breite; hochkant ist die Tiefe die Breite.
   // Höchstens 40 Bildpunkte je Meter: ein kleines Haus wird auf dem breiten Schirm nicht zum Poster.
   const k = Math.min(40, quer ? (b - RAND.l - RAND.r) / L : (b - RAND.l - RAND.r) / TB);
   const breiteBild = Math.min(b, (quer ? L : TB) * k + RAND.l + RAND.r);
-  const hoeheBild = (quer ? TB : L) * k + RAND.o + RAND.u;
+  const hoehePlan = (quer ? TB : L) * k + RAND.o + RAND.u;
+  // Die Zeile mit Kote und Raumhöhe bricht an ihren Punkten um: im obersten Geschoss war sie am Bildrand abgeschnitten.
+  const kote0 = bodenkote(geschoss, haus), letztes = letztesGeschoss(haus, geschoss), estrich = letztes && !geschoss.dachraum && !!haus.gestalt && haus.gestalt.dach !== 'flach';
+  const dg = geschoss.dachraum, rhText = `RH ${dg ? `${de(dg.lichtRand, 2)} bis ${de(dg.lichtFirst, 2)} m, ${de(dg.raumhoehe, 2)} m über ${de(dg.anteilHoch * 100)} % der Fläche` : `${de(geschoss.geschoss.bis - geschoss.geschoss.von - 0.3, 2)} m`}${quer && !dg ? ` ≥ ${de(RH_MIN, 2)} m (${rhQuelle(kanton)})` : ''}`;
+  const kotenZeilen = [`${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''}`, ...(estrich ? ['Estrich über Klappe im Treppenhaus (gestrichelt)'] : []), rhText].reduce<string[]>((z, t) => {
+    const v = z[z.length - 1];
+    return v != null && RAND.l + (v.length + t.length + 3) * SCHRIFT * 0.56 <= breiteBild - 4 ? [...z.slice(0, -1), `${v} · ${t}`] : [...z, t];
+  }, []).flatMap(t => umbrechen(t, Math.floor((breiteBild - 4 - RAND.l) / (SCHRIFT * 0.56))));
+  const hoeheBild = hoehePlan + (kotenZeilen.length - 1) * (SCHRIFT + 2);
   /** Achssystem → Bild. Quer: x nach rechts, y (zur Wohnseite) nach unten. Hochkant um 90° gedreht: Wohnseite links. */
   const P = useMemo(() => (p: Punkt): Punkt => (quer ? [RAND.l + (p[0] - gx0) * k, RAND.o + (p[1] - gy0) * k] : [RAND.l + (gy1 - p[1]) * k, RAND.o + (p[0] - gx0) * k]), [quer, k, gx0, gy0, gy1, RAND.l, RAND.o]);
   const pfad = (ringe: Punkt[][]) => ringe.map(r => `M${r.map(p => P(p).map(r2).join(',')).join('L')}Z`).join('');
@@ -109,20 +125,19 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
 
   // Massstab: 5 oder 10 m.
   const m = k * 10 > 120 ? 5 : 10;
-  const unten = hoeheBild - 16;
+  const unten = hoehePlan - 16;
 
   const hoehe = geschoss.geschoss.bis - geschoss.geschoss.von;
   const stempel: { r: Raum; s: Raumstempel }[] = [
-    ...geschoss.kerne.flatMap(c => kernRaeume(c)).map((r, i) => ({ r, s: raumstempel(r, 'TH', i + 1, hoehe) })),
-    ...geschoss.wohnungen.flatMap(w => w.raeume.map((r, i) => ({ r, s: raumstempel(r, wohnungKurz(w.nr), i + 1, hoehe) }))),
-    ...geschoss.frei.map((r, i) => ({ r, s: raumstempel(r, 'F', i + 1, hoehe) })),
+    ...geschoss.kerne.flatMap(c => kernRaeume(c)).map((r, i) => ({ r, s: raumstempel(r, 'TH', i + 1, hoehe, geschoss.dachraum) })),
+    ...geschoss.wohnungen.flatMap(w => w.raeume.map((r, i) => ({ r, s: raumstempel(r, wohnungKurz(w.nr), i + 1, hoehe, geschoss.dachraum) }))),
+    ...geschoss.frei.map((r, i) => ({ r, s: raumstempel(r, 'F', i + 1, hoehe, geschoss.dachraum) })),
   ];
-  const kote0 = bodenkote(geschoss, haus);
 
   // Farbe nur für die Botschaft (Plansprache, docs/aui-learnings.md Regel 39): Erschliessung grün, Aussenraum gelb,
   // Neben- und Funktionsräume grau, Wohnräume weiss. Gedruckt in Graustufen bleiben die Stufen unterscheidbar.
   const fill = (r: Raum) => (r.art === 'frei' ? `url(#${id}-schraffur)` : r.art === 'loggia' ? AUSSENRAUM : r.flaechenart === 'VF' ? ERSCHLIESSUNG : r.flaechenart === 'NNF' || r.flaechenart === 'FF' ? NEBENRAUM : 'hsl(var(--card))');
-  const legende = LEGENDE.map(l => ({ ...l, da: raeume.some(l.trifft) || (l.was === 'Aussenraum' && sitze.length > 0) }));
+  const legende = LEGENDE.map(l => ({ ...l, da: raeume.some(l.trifft) || (l.was === 'Aussenraum' && vorne.length > 0) }));
   const mstab = massstabTeile(m);
 
   return (
@@ -133,6 +148,15 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
             <line x1="0" y1="0" x2="0" y2="6" stroke="hsl(var(--foreground) / 0.22)" strokeWidth="1" />
           </pattern>
         </defs>
+        {plaetze.map(p => {
+          const r = p.rechteck, m = P([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2 + 0.15]);
+          return (
+            <g key={p.nr} data-teil={p.art}>
+              <path d={rechteckPfad(r)} fill={AUSSENRAUM} className="stroke-foreground" strokeWidth={1.25} />
+              <text x={r2(Math.min(breiteBild - 26, Math.max(26, m[0])))} y={r2(m[1])} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>{`${platzName(p.art).replace('Dachterrasse', 'Terrasse')} ${de(p.m2)}`}</text>
+            </g>
+          );
+        })}
         {sitzplaetze && (
           // Sitzplätze der Erdgeschosswohnungen vor der Wohnseite, so breit wie die Wohnung, 2.00 m tief (aussen.ts).
           <g data-teil="sitzplatz">
@@ -146,13 +170,15 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
                 </g>
               );
             })}
-            {geschoss.kerne.slice(0, 1).map((c, i) => {
-              // Der Hauseingang: Pfeil von aussen auf die Rückwand des Treppenhauses.
-              const xm = (c.rahmen.x0 + c.rahmen.x1) / 2, a = P([xm, -1.1]), z = P([xm, -0.1]);
+            {(geschoss.eingaenge ?? []).map((e, i) => {
+              // Der Hauseingang (eingang.ts): Pfeil von aussen auf die gezeichnete Haustür. Die Kote steht am ersten.
+              const { p, n } = eingangPunkt(e, haus.koerper), a = P([p[0] + 1.1 * n[0], p[1] + 1.1 * n[1]]), z = P([p[0] + 0.1 * n[0], p[1] + 0.1 * n[1]]);
+              // Quer zur Fassade steht die Kote neben dem Pfeil; an der Stirnseite zweizeilig über ihm, nie auf der Wand.
+              const seitlich = Math.abs(z[0] - a[0]) > Math.abs(z[1] - a[1]), links = a[0] > breiteBild - 150, zeilen = seitlich ? ['Eingang', kote0.absolut?.replace(' ü. M.', '') ?? ''] : [`Eingang ${kote0.absolut}`];
               return (
                 <g key={i}>
                   <line data-teil="eingang" x1={r2(a[0])} y1={r2(a[1])} x2={r2(z[0])} y2={r2(z[1])} className="stroke-foreground" strokeWidth={1.5} markerEnd={`url(#${id}-pfeil)`} />
-                  {kote0.absolut && <text data-teil="eingangskote" x={r2(a[0] + 6)} y={r2(a[1] - 4)} fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>{`Eingang ${kote0.absolut}`}</text>}
+                  {(i === 0 || !seitlich) && kote0.absolut && zeilen.map((t, j) => <text key={j} data-teil="eingangskote" x={r2(seitlich ? (z[0] > a[0] ? z[0] - 6 : z[0] + 6) : links ? breiteBild - 4 : Math.max(4, a[0] + 6))} y={r2(seitlich ? a[1] - 20 + j * 12 : a[1] + (z[1] < a[1] ? 12 : -4))} textAnchor={(seitlich ? z[0] > a[0] : links) ? 'end' : undefined} fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>{t}</text>)}
                 </g>
               );
             })}
@@ -160,7 +186,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
         )}
         {/* Räume. */}
         <g data-teil="raeume">
-          {raeume.map((r, i) => <path key={i} d={pfad([r.umriss])} fill={fill(r)} />)}
+          {raeume.map((r, i) => <path key={i} d={pfad(ringe(r))} fill={fill(r)} />)}
         </g>
         {/* Wände geschnitten: leichte grau, tragende (Achsen, Treppenhaus) und die Aussenwand schwarz. */}
         <path data-teil="waende" d={flaechePfad(geschoss.waende)} fill="hsl(var(--foreground) / 0.42)" fillRule="evenodd" />
@@ -170,13 +196,15 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
         {loggien.map((l, i) => {
           // Offen zu jeder Fassade, an der sie liegt (über Eck zu zweien): dort reicht sie durch die Aussenwand, mit Brüstung.
           const t = l.teile[0];
-          const sd = l.offen ?? ['vorn'];
+          const sd = l.einschnitt ? [] : l.offen ?? ['vorn'];
           const offen: Rechteck = { x0: t.x0 - (sd.includes('anfang') ? 0.4 : 0), y0: t.y0 - (sd.includes('hinten') ? 0.4 : 0), x1: t.x1 + (sd.includes('ende') ? 0.4 : 0), y1: t.y1 + (sd.includes('vorn') ? 0.4 : 0) };
           const kanten: [Punkt, Punkt][] = sd.map(x => (x === 'vorn' ? [[offen.x0, offen.y1], [offen.x1, offen.y1]] : x === 'hinten' ? [[offen.x0, offen.y0], [offen.x1, offen.y0]] : x === 'ende' ? [[offen.x1, offen.y0], [offen.x1, offen.y1]] : [[offen.x0, offen.y0], [offen.x0, offen.y1]]));
           return (
             <g key={i} data-teil="loggia">
               <path d={rechteckPfad(offen)} fill="hsl(var(--card))" />
-              <path d={rechteckPfad(offen)} fill={AUSSENRAUM} />
+              <path d={rechteckPfad(offen)} fill={AUSSENRAUM} {...(l.einschnitt ? { 'data-teil': 'dacheinschnitt', className: 'stroke-foreground', strokeWidth: 1.25 } : {})} />
+              {/* Über Eck trägt eine Stütze von 0.40 m die Hausecke, wie die Ansicht sie zeigt (Abnahme 24. Dezember). */}
+              {eckstuetze(l) && <path data-teil="stuetze" d={rechteckPfad(eckstuetze(l)!)} className="fill-foreground" />}
               {kanten.map(([p, q], j) => { const a = P(p), bb = P(q); return <line key={j} x1={r2(a[0])} y1={r2(a[1])} x2={r2(bb[0])} y2={r2(bb[1])} className="stroke-foreground" strokeWidth={1.25} />; })}
             </g>
           );
@@ -195,9 +223,15 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
             {c.laeufe.map((l, j) => (
               <g key={j}>
                 {l.stufen.map(([p, q], s) => { const a = P(p), z = P(q); return <line key={s} x1={r2(a[0])} y1={r2(a[1])} x2={r2(z[0])} y2={r2(z[1])} strokeWidth={0.6} />; })}
-                <polyline points={l.lauflinie.map(p => P(p).map(r2).join(',')).join(' ')} strokeWidth={0.8} markerEnd={`url(#${id}-pfeil)`} />
               </g>
             ))}
+            {((z: ReturnType<typeof treppenZug>) => <>
+              {z.linien.map((l, j) => <polyline key={`l${j}`} data-teil="lauflinie" points={l.map(p => P(p).map(r2).join(',')).join(' ')} strokeWidth={0.8} markerEnd={`url(#${id}-pfeil)`} />)}
+              {z.gelaender && <line data-teil="treppengelaender" x1={r2(P(z.gelaender[0])[0])} y1={r2(P(z.gelaender[0])[1])} x2={r2(P(z.gelaender[1])[0])} y2={r2(P(z.gelaender[1])[1])} strokeWidth={1.75} />}
+              {z.ab && <text x={r2(P(z.ab)[0] + 5)} y={r2(P(z.ab)[1] + 3)} fontSize={SCHRIFT - 1} className="fill-foreground" stroke="none" style={SAUM}>ab</text>}
+            </>)(treppenZug(c, letztes))}
+            {/* Über dem obersten Geschoss mit Schrägdach liegt ein Estrich: der Zugang ist eine Klappe in der Decke (Annahme 0.70 × 1.20 m). */}
+            {estrich && ((m: number) => <g data-teil="estrichklappe"><path d={rechteckPfad({ x0: m - 0.6, x1: m + 0.6, y0: c.rahmen.y1 - 0.95, y1: c.rahmen.y1 - 0.25 })} strokeWidth={0.8} strokeDasharray="4 2" /></g>)(treppenloch(c).x1 - 0.7)}
             {c.lift && ((t: Rechteck) => { const a = P([t.x0, t.y0]), z = P([t.x1, t.y1]), q = P([t.x1, t.y0]), w = P([t.x0, t.y1]);
               // Das Kreuz lässt die Mitte frei: dort steht der Stempel des Lifts (Jury 19. Dezember: «Lift liegt auf dem Kreuz»).
               const t3 = (u: Punkt, v: Punkt, f: number): Punkt => [u[0] + (v[0] - u[0]) * f, u[1] + (v[1] - u[1]) * f];
@@ -277,18 +311,18 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
         {/* Treppe beschriftet: Steigungen × Steigung / Auftritt in cm. */}
         <g data-teil="treppe-text">
           {geschoss.kerne.map((c, i) => {
-            const m = P([(c.rahmen.x0 + c.rahmen.x1) / 2 - (c.lift ? 1.4 : 0), c.rahmen.y0 + 0.65]);
+            const loch = treppenloch(c), m = P([(loch.x0 + loch.x1) / 2, c.rahmen.y0 + 0.65]);
             return <text key={i} x={r2(m[0])} y={r2(m[1])} textAnchor="middle" fontSize={SCHRIFT - 1} className="fill-foreground" style={SAUM}>{`${c.steigungen} × ${de(c.steigung * 100, 1)}/${de(c.auftritt * 100, 0)}`}</text>;
           })}
         </g>
         {/* Höhenkote des Bodens: ±0.00 ist der Boden des Erdgeschosses, in Meter über Meer. */}
-        <text data-teil="kote" x={r2(RAND.l)} y={r2(hoeheBild - 2)} fontSize={SCHRIFT} className="fill-foreground">{`${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''} · RH ${de(hoehe - 0.3, 2)} m${quer ? ` ≥ ${de(RH_MIN, 2)} m (${rhQuelle(kanton)})` : ''}`}</text>
+        <text data-teil="kote" fontSize={SCHRIFT} className="fill-foreground">{kotenZeilen.map((t, i) => <tspan key={i} x={r2(RAND.l)} y={r2(hoehePlan - 2 + i * (SCHRIFT + 2))}>{`${t}${i + 1 < kotenZeilen.length ? ' ' : ''}`}</tspan>)}</text>
         {/* Nordpfeil oben rechts, Massstab unten links. */}
-        <g data-teil="nordpfeil" transform={`translate(${r2(breiteBild - 20)},${r2(hoeheBild - 21)}) rotate(${r2((nordBild * 180) / Math.PI + 90)})`}>
+        <g data-teil="nordpfeil" transform={`translate(${r2(breiteBild - 20)},${r2(hoehePlan - 21)}) rotate(${r2((nordBild * 180) / Math.PI + 90)})`}>
           <circle r={12} fill="hsl(var(--card))" className="stroke-foreground" strokeWidth={0.8} />
           <path d="M0,-10L4.5,6L0,2.5L-4.5,6Z" className="fill-foreground" />
         </g>
-        <text x={r2(breiteBild - 38)} y={r2(hoeheBild - 17)} textAnchor="end" fontSize={SCHRIFT} fontWeight={600} className="fill-foreground">N</text>
+        <text x={r2(breiteBild - 38)} y={r2(hoehePlan - 17)} textAnchor="end" fontSize={SCHRIFT} fontWeight={600} className="fill-foreground">N</text>
         <g data-teil="massstab" className="stroke-foreground" strokeWidth={1.25} fill="none">
           {/* Balken 0-1-5-10 m wie im Werkplan (Regel 44): abwechselnd voll und leer, bleibt beim Verkleinern richtig. */}
           {mstab.felder.map(([a, z], i) => <rect key={i} data-teil="massstab-feld" x={r2(RAND.l + a * k)} y={r2(unten - 4)} width={r2((z - a) * k)} height={4} className={i % 2 ? 'fill-card' : 'fill-foreground'} strokeWidth={0.6} />)}
@@ -383,7 +417,7 @@ function Stempel({ r, s, P }: { r: Raum; s: Raumstempel; P: (p: Punkt) => Punkt 
   if (passt(s.nr, klein)) zeilen.push({ t: s.nr, art: 'nr' }); else if (passt(nrKurz, klein)) zeilen.push({ t: nrKurz, art: 'nr' });
   if (name) zeilen.push({ t: name, art: 'name' });
   zeilen.push({ t: flaeche, art: 'wert' });
-  const ffrh = `${s.ff != null ? `FF ${de(s.ff, 2)} · ` : ''}RH ${de(s.rh, 2)}`;
+  const ffrh = r.einschnitt ? 'offen' : `${s.ff != null ? `FF ${de(s.ff, 2)} · ` : ''}RH ${de(s.rh, 2)}${s.rhBis != null ? `–${de(s.rhBis, 2)}` : ''}`;
   if (passt(ffrh, klein)) zeilen.push({ t: ffrh, art: 'wert' });
   if (s.anteil != null) { const p = `${Math.round(s.anteil * 100)} % ${s.ok ? '≥' : '<'} 10 %${s.knapp ? ' knapp' : ''}`; if (passt(p, klein)) zeilen.push({ t: p, art: 'pruef', rot: !s.ok, gelb: s.knapp }); }
   const zh = SCHRIFT + 1;
@@ -439,7 +473,7 @@ function Kette({ punkte, P, k, lage, teil }: { punkte: number[]; P: (p: Punkt) =
   );
 }
 
-function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string }; P: (p: Punkt) => Punkt }) {
+function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string; tuer?: string }; P: (p: Punkt) => Punkt }) {
   // Die Leibung reicht durch die ganze Wand: aussen 0.40 m, zur Loggia 0.12 m. Nach aussen liegt die Wand auf der
   // Seite weg vom Raum; das zeigt die Seite des Fensters.
   const d = f.seite === 'loggia' ? 0.12 : 0.4;
@@ -447,11 +481,13 @@ function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string
   const n: Punkt = s === 'hinten' ? [0, -d] : s === 'vorn' ? [0, d] : s === 'anfang' ? [-d, 0] : s === 'ende' ? [d, 0] : [0, d];
   const ecken: Punkt[] = [f.a, f.b, [f.b[0] + n[0], f.b[1] + n[1]], [f.a[0] + n[0], f.a[1] + n[1]]];
   const bild = ecken.map(P);
-  const glas = (t: number) => { const p = P([f.a[0] + n[0] * t, f.a[1] + n[1] * t]), q = P([f.b[0] + n[0] * t, f.b[1] + n[1] * t]); return `M${r2(p[0])},${r2(p[1])}L${r2(q[0])},${r2(q[1])}`; };
+  // Eine Fenstertür ist eine Schiebetür: zwei Flügel, die sich in der Mitte überlappen, statt zweier Glaslinien.
+  const auf = (s: number, t: number): Punkt => [f.a[0] + (f.b[0] - f.a[0]) * s + n[0] * t, f.a[1] + (f.b[1] - f.a[1]) * s + n[1] * t];
+  const glas = (t: number, s0 = 0, s1 = 1) => { const p = P(auf(s0, t)), q = P(auf(s1, t)); return `M${r2(p[0])},${r2(p[1])}L${r2(q[0])},${r2(q[1])}`; };
   return (
     <g>
       <path d={`M${bild.map(p => p.map(r2).join(',')).join('L')}Z`} fill="hsl(var(--card))" />
-      <path d={`${glas(0.38)}${glas(0.62)}`} className="stroke-foreground" strokeWidth={0.7} fill="none" />
+      <path data-tuer={f.tuer} d={f.tuer ? `${glas(0.3, 0, 0.55)}${glas(0.7, 0.45, 1)}` : `${glas(0.38)}${glas(0.62)}`} className="stroke-foreground" strokeWidth={f.tuer ? 1.5 : 0.7} fill="none" />
       <path d={`M${r2(bild[0][0])},${r2(bild[0][1])}L${r2(bild[3][0])},${r2(bild[3][1])}M${r2(bild[1][0])},${r2(bild[1][1])}L${r2(bild[2][0])},${r2(bild[2][1])}`} className="stroke-foreground" strokeWidth={0.7} fill="none" />
     </g>
   );
@@ -519,28 +555,22 @@ function Massketten({ haus, P, k, weg }: { haus: Haus; P: (p: Punkt) => Punkt; k
   );
 }
 
+/** Küchenzeile, Wanne, Dusche, WC und Lavabo, wie `ausstattung` (moebel.ts) sie stellt: dieselbe Lage prüft begehbar.ts. */
 function Ausstattung({ r, P, tueren }: { r: Raum; P: (p: Punkt) => Punkt; tueren: Tuer[] }) {
-  const rect = (x0: number, y0: number, x1: number, y1: number, key: string) => {
-    const a = P([x0, y0]), b = P([x1, y1]);
-    return <rect key={key} x={r2(Math.min(a[0], b[0]))} y={r2(Math.min(a[1], b[1]))} width={r2(Math.abs(b[0] - a[0]))} height={r2(Math.abs(b[1] - a[1]))} rx={0.5} />;
-  };
-  if (r.art === 'wohnen' && r.kuecheZone) {
-    // Küchenzeile 0.62 m tief an der Rückwand der Küche.
-    const z = r.kuecheZone;
-    return r.kuecheAn === 'y1' ? rect(z.x0 + 0.05, z.y1 - 0.67, z.x1 - 0.05, z.y1 - 0.05, 'k') : rect(z.x0 + 0.05, z.y0 + 0.05, z.x1 - 0.05, z.y0 + 0.67, 'k');
-  }
-  if (r.art === 'bad' || r.art === 'dusche') {
-    const t = r.teile[0];
-    // Wanne oder Dusche an die Wand, in der keine Tür ist: liegt die Tür unten (y1), kommen sie nach oben.
-    const tuerUnten = tueren.some(d => d.achse === 'x' && d.bei > t.x0 && d.bei < t.x1 && Math.abs(d.wand[0] - t.y1) < 0.02);
-    const y = (oben: number, unten: number) => (tuerUnten ? [t.y0 + oben, t.y0 + unten] : [t.y1 - unten, t.y1 - oben]);
-    const teile = [];
-    const [w0, w1] = y(0.05, 0.8);
-    if (r.art === 'bad') teile.push(rect(t.x1 - Math.min(1.75, t.x1 - t.x0 - 0.1), w0, t.x1 - 0.05, w1, 'w'));
-    else { const [d0, d1] = y(0.05, 0.95); teile.push(rect(t.x1 - 0.95, d0, t.x1 - 0.05, d1, 'd')); }
-    const wc = P([t.x0 + 0.35, tuerUnten ? t.y0 + 0.45 : t.y1 - 0.45]);
-    teile.push(<circle key="c" cx={r2(wc[0])} cy={r2(wc[1])} r={2.6} />);
-    return <g>{teile}</g>;
-  }
-  return null;
+  return (
+    <g>
+      {ausstattung(r, tueren).map((x, i) => {
+        const a = P([x.r.x0, x.r.y0]), b = P([x.r.x1, x.r.y1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]), X = Math.min(a[0], b[0]), Y = Math.min(a[1], b[1]);
+        if (x.art === 'wc' || x.art === 'lavabo') return <rect key={i} data-einbau={x.art} x={r2(X)} y={r2(Y)} width={r2(w)} height={r2(h)} rx={x.art === 'wc' ? r2(Math.min(w, h) / 2) : 1} />;
+        // Die Küche mit einem Strich je 0.60 m Element, damit man sie nicht für ein Möbel hält.
+        const laengs = w >= h, n = x.art === 'kueche' ? Math.max(1, Math.round(Math.max(x.r.x1 - x.r.x0, x.r.y1 - x.r.y0) / 0.6)) : 1;
+        return (
+          <g key={i} data-einbau={x.art}>
+            <rect x={r2(X)} y={r2(Y)} width={r2(w)} height={r2(h)} rx={0.5} />
+            {Array.from({ length: n - 1 }, (_, j) => { const t = (j + 1) / n; return laengs ? <line key={j} x1={r2(X + w * t)} y1={r2(Y)} x2={r2(X + w * t)} y2={r2(Y + h)} strokeWidth={0.4} /> : <line key={j} x1={r2(X)} y1={r2(Y + h * t)} x2={r2(X + w)} y2={r2(Y + h * t)} strokeWidth={0.4} />; })}
+          </g>
+        );
+      })}
+    </g>
+  );
 }

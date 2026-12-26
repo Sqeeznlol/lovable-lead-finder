@@ -54,17 +54,18 @@ const PBG_SZ = 'https://www.lexfind.ch/tolv/259256/de';
  * Zürcher Praxis und sagt es. Vorher stand «§ 239b PBG ZH» fest im Code und erst ein Umschreiben danach machte
  * daraus Schwyzer Recht (Gegenprüfung Lachen, 19. Dezember).
  */
-export function kantonsRecht(kanton: string | undefined): { lift: string; attika: string; zugang: Quelle; zugang5: Quelle } {
+export function kantonsRecht(kanton: string | undefined): { lift: string; attika: string; aufbau: string; zugang: Quelle; zugang5: Quelle } {
   if (kanton === 'SZ') {
     const sz = (t: string): Quelle => ({ art: 'Gesetz', text: `§ 57 Abs. 3 PBG Schwyz: Mehrfamilienhäuser ab sechs Wohneinheiten anpassbar für Menschen mit Behinderungen; ${t}: Annahme (Zürcher Praxis)`, url: PBG_SZ });
     return {
       lift: 'Schwelle nach Zürcher Praxis, in Schwyz Annahme',
       attika: '§ 60 Abs. 3 lit. c PBG Schwyz',
+      aufbau: 'als kleiner technischer Aufbau, Annahme',
       zugang: sz('alle Wohnungen zugänglich ab mehr als acht'),
       zugang5: sz('die Schwelle der Zugänglichkeit und des Lifts'),
     };
   }
-  return { lift: '§ 239b PBG ZH', attika: '§ 292 PBG ZH', zugang: Q.zugang, zugang5: Q.zugang5 };
+  return { lift: '§ 239b PBG ZH', attika: '§ 292 PBG ZH', aufbau: 'kleinere technisch bedingte Aufbauten zählen nicht zu den Dachaufbauten (§ 292 PBG ZH)', zugang: Q.zugang, zugang5: Q.zugang5 };
 }
 
 /** Wände und Raster, Meter. */

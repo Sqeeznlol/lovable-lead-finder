@@ -40,7 +40,7 @@ describe('Planset (Schritt 7)', () => {
     const text = doc.output();
     expect(text).toContain('Projektstudie');
     for (const b of folge) expect(text).toContain(b.nr);
-    for (const t of ['Inhaltsverzeichnis', 'Schnitt B-B durch das Treppenhaus', ...(HUELLE_GEPRUEFT ? ['Dachaufsicht', 'ANSICHT'] : []), 'Fassadenschnitt', 'Massstab 1:20', 'Legende', 'Kat.-Nr. 1', 'Bauherrschaft', 'm ü. M.']) expect(text, t).toContain(t);
+    for (const t of ['Inhaltsverzeichnis', 'Schnitt B-B durch das Treppenhaus', ...(HUELLE_GEPRUEFT ? ['Dachaufsicht', 'ANSICHT'] : []), 'Fassadenschnitt', 'Massstab 1:25', 'Legende', 'Kat.-Nr. 1', 'Bauherrschaft', 'm ü. M.']) expect(text, t).toContain(t);
     expect(text).toContain('Volumenstudie, ersetzt kein Baugesuch.');
     // 24. Dezember: im PDF schwebte noch ein Zeltdach über dem Attika, als es auf der Seite schon weg war.
     if (!HUELLE_GEPRUEFT) expect(text).not.toMatch(/ANSICHT (NORD|OST|SÜD|WEST|S\\334D)/);

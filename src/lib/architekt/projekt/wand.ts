@@ -153,10 +153,26 @@ export const DACH: Aufbau = { name: 'Flachdach, extensiv begrünt', schichten: [
   { name: 'Dampfbremse', dicke: 0.005, lambda: null },
   { name: 'Stahlbeton', dicke: 0.22, lambda: 2.3 },
 ] };
+/** Schrägdach, von aussen nach innen; zusammen 0.40 m senkrecht bei 30° (DACH_AUFBAU), Dicken quer zur Dachfläche. */
+export const SCHRAEGDACH: Aufbau = { name: 'Schrägdach, hinterlüftet', schichten: [
+  { name: 'Tonziegel auf Lattung', dicke: 0.06, lambda: null },
+  { name: 'Konterlattung, Hinterlüftung', dicke: 0.045, lambda: null },
+  { name: 'Unterdach Holzfaserdämmung', dicke: 0.035, lambda: 0.045 },
+  { name: 'Sparren, dazwischen Dämmung Steinwolle', dicke: 0.18, lambda: 0.045 },
+  { name: 'Dampfbremse und Gipskarton', dicke: 0.025, lambda: null },
+] };
 /**
  * Boden über Terrain im Erdgeschoss ohne Untergeschoss: Bodenplatte 0.30 m (architekt-wissen Z. 405: max(0.30, 0.10 ×
  * Geschosse), Praxis), darunter Wärmedämmung und Magerbeton (Annahme bis zum Bauingenieur und zum Energienachweis).
  */
+/** Decke über dem unbeheizten Keller: Geschossdecke mit Dämmung darunter (Annahme: Dicke wie unter der Bodenplatte). */
+export const KELLERDECKE: Aufbau = { name: 'Decke über dem Keller', schichten: [
+  { name: 'Bodenbelag', dicke: 0.01, lambda: null },
+  { name: 'Unterlagsboden mit Bodenheizung', dicke: 0.07, lambda: 1.4 },
+  { name: 'Trittschalldämmung', dicke: 0.02, lambda: 0.035 },
+  { name: 'Kellerdecke Stahlbeton', dicke: 0.2, lambda: 2.3 },
+  { name: 'Dämmung unter der Kellerdecke', dicke: 0.12, lambda: 0.035 },
+] };
 export const BODENPLATTE: Aufbau = { name: 'Boden über Terrain', schichten: [
   { name: 'Bodenbelag', dicke: 0.01, lambda: null },
   { name: 'Unterlagsboden mit Bodenheizung', dicke: 0.07, lambda: 1.4 },

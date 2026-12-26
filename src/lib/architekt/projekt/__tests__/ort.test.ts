@@ -3,6 +3,7 @@
  * Gärten, Hang. Julian, 18. Dezember: «er macht nur Blöcke, überlegt nicht ob Balkon, ob das Terrain anders ist,
  * wo man das Treppenhaus hinbaut, den Garten».
  */
+import { hoechstesHaus } from '../hoehe';
 import { describe, expect, it } from 'vitest';
 import { flaecheMass, type Punkt } from '@/lib/architekt/geometrie';
 import { variante } from '@/lib/architekt/volumen';
@@ -12,7 +13,7 @@ import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import {
   besonnung, gelaendeEbene, hangUnterHaus, himmelsrichtung, lv95ZuWgs, nachNorden, sonnenstand, sonnentag, wohnseiteAmOrt, zurStrasse,
 } from '@/lib/architekt/projekt/ort';
-import { fall } from '../../__tests__/faelle';
+import { fall, steiler } from '../../__tests__/faelle';
 
 const grad = (r: number) => (r * 180) / Math.PI;
 const NORD = Math.PI / 2, SUED = -Math.PI / 2, OST = 0, WEST = Math.PI;
@@ -133,9 +134,11 @@ describe('Ort an den Prüffällen', () => {
     const spiel = p.befunde.find(b => b.regel === 'Spiel- und Erholungsflächen')!;
     expect(spiel).toMatchObject({ hart: true, ok: true });
     expect(p.aussen!.frei.soll).toBeCloseTo(0.2 * p.flaechen.HNF, 6);
-    // Erdgeschoss: jede Wohnung mit Sitzplatz und Garten vor der Wohnseite, im Grundstück.
+    // Erdgeschoss: Garten nur, wo der Boden vor dem Wohnen auf dem Gelände liegt (talseitig liegt es bis 2.3 m tiefer);
+    // die anderen Wohnungen haben eine Loggia (24. Dezember). Jeder Garten im Grundstück.
     const eg = p.haeuser[0].grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')!;
-    expect(p.aussen!.gaerten.map(g => g.nr)).toEqual(eg.wohnungen.map(w => w.nr));
+    expect(p.aussen!.gaerten.map(g => g.nr)).toEqual(eg.wohnungen.filter(w => w.aussenplatz?.art === 'sitzplatz').map(w => w.nr));
+    expect(eg.wohnungen.every(w => w.aussenplatz)).toBe(true);
     for (const g of p.aussen!.gaerten) {
       expect(g.sitzplatzM2).toBeGreaterThan(6);
       expect(g.m2).toBeGreaterThan(g.sitzplatzM2);
@@ -143,12 +146,22 @@ describe('Ort an den Prüffällen', () => {
     }
   });
 
-  it('Dietlikerstrasse 52: der Weg zum Eingang hat 8 % Gefälle, über 6 %: es braucht eine Rampe (WHA)', () => {
+  it('Dietlikerstrasse 52: zur Haustür an der Stirnseite stufenlos mit höchstens 6 % (WHA); am steilen Hang steht eine Treppe im Weg, und der Befund sagt es', () => {
+    // Bis zum 24. Dezember lag die Tür an der Rückseite (vor dem Zwischenpodest), der Weg dorthin hatte 8 %.
     const { p } = real('dietliker52');
     const e = p.aussen!.eingaenge[0];
-    expect(e.gefaelle!).toBeGreaterThan(0.06);
-    expect(e.rampe!).toBeCloseTo((e.gefaelle! * e.laenge) / 0.06, 6);
-    expect(p.befunde.find(b => b.regel === 'Weg zum Hauseingang')).toMatchObject({ ok: false });
+    // Seit dem 25. Dezember zählt das steilste Stück des Belags (weg.ts), nicht die Höhe an beiden Enden (4.6 %).
+    expect(e.gefaelle!).toBeLessThanOrEqual(0.06 + 1e-6);
+    expect(e.stufenlos).toBe(true);
+    expect(p.befunde.find(b => b.regel === 'Weg zum Hauseingang')).toMatchObject({ ok: true });
+    // Geht es nicht mit 6 %, steht eine Treppe im Weg (vorher stand da eine gerechnete Rampe, die niemand zeichnete). Am
+    // dreimal steiler nachgestellten Hang (nur Test).
+    const s = steiler('maurHang', 3), sv = variante(s.lage, s.recht, 'realistisch');
+    if ('grund' in sv) throw new Error(sv.grund);
+    const sp = bauprojekt(sv, s.recht) as Bauprojekt, steil = sp.aussen!.eingaenge.filter(x => !x.stufenlos);
+    expect(steil.length).toBeGreaterThan(0);
+    for (const x of steil) if (x.profil) expect(x.profil.treppen.length).toBeGreaterThan(0);
+    expect(sp.befunde.find(b => b.regel === 'Weg zum Hauseingang')!.ok && sp.befunde.find(b => b.regel === 'Stufenloser Zugang')!.ok).toBe(false);
     // Der Vorplatz: 1.40 × 1.70 m (HFA).
     expect(flaecheMass(e.vorplatz)).toBeCloseTo(1.4 * 1.7, 6);
   });
@@ -172,13 +185,15 @@ describe('Ort an den Prüffällen', () => {
     if ('grund' in mittel) throw new Error(mittel.grund);
     const km = mittel.koerper[0];
     expect(km.hang!.unterschied).toBeGreaterThanOrEqual(3);
-    expect(km.hang!.talGelaende!).toBeGreaterThan(0);
+    // Mit Wohnräumen läge es dort im Erdreich; als Keller steht das Haus tiefer (bodenAmHang).
     expect(km.sockel).toBeNull();
     expect(km.geschosse[0]).toMatchObject({ art: 'unter', name: 'Untergeschoss mit Keller und Technik' });
-    expect(mittel.pruefen.join(' ')).toContain('kein Sockel mit Gartenwohnungen');
+    expect(km.geschosse[0].nurNebenraeume).toBe(true);
+    expect(mittel.pruefen.join(' ')).toContain('Gerechnet ist darin kein Wohnraum');
     const pm = bauprojekt(mittel, f.recht) as Bauprojekt;
     expect(pm.haeuser[0].grundrisse.find(g => g.geschoss.art === 'unter')!.wohnungen).toEqual([]);
-    expect(pm.befunde.find(b => b.regel === 'Zufahrt der Tiefgarage am Hang')?.ist).toContain('nach Osten');
+    // Von der Zufahrt einer Tiefgarage spricht ein Befund nur, wo eine geplant ist.
+    expect(!!pm.befunde.find(b => b.regel === 'Zufahrt der Tiefgarage am Hang')).toBe(pm.garage!.unterirdisch > 0);
     // 50 %: der Boden des Sockels liegt talseitig über dem Gelände.
     const max = variante(steil(0.5), f.recht, 'maximal');
     if ('grund' in max) throw new Error(max.grund);
@@ -187,9 +202,12 @@ describe('Ort an den Prüffällen', () => {
     expect(himmelsrichtung(k.sockel!.fall)).toBe('Osten');
     expect(k.geschosse[0]).toMatchObject({ art: 'unter', name: 'Sockelgeschoss mit Gartenwohnungen' });
     expect(max.pruefen.join(' ')).toContain('talseitig liegt ein Geschoss frei');
-    // Die Ausnützung ändert der Hang nicht: der Sockel zählt wie das Untergeschoss (§ 255 PBG).
-    expect(max.ziffer.erreicht).toBeCloseTo(eben.ziffer.erreicht, 6);
-    expect(mittel.ziffer.erreicht).toBeCloseTo(eben.ziffer.erreicht, 6);
+    // Der Sockel zählt wie das Untergeschoss (§ 255 PBG). Weniger gebaut wird nur, wo das Haus talseitig über der zulässigen
+    // Höhe stünde: seit dem 25. Dezember verliert es dann ein Geschoss (hoehe.ts; vorher stand es dort bis 11 m zu hoch).
+    for (const x of [max, mittel]) {
+      expect(x.ziffer.erreicht).toBeLessThanOrEqual(eben.ziffer.erreicht + 0.5);
+      expect(x.vollgeschosse === 1 || hoechstesHaus(x.koerper, null, x.ort?.gelaende, f.recht)!.ok).toBe(true);
+    }
     // Auf ebenem Boden kein Sockel und kein Hang.
     expect(eben.koerper[0].sockel).toBeNull();
     expect(eben.koerper[0].hang).toBeNull();

@@ -280,7 +280,7 @@ export function szProjektBefunde(recht: Baurecht, v: Variante, p: Bauprojekt): B
   }
   const n = p.wohnungen.length;
   const noetig = Math.ceil(n * 1.5);
-  b.push({ regel: 'Abstellplätze 1.5 je Wohnung', hart: false, ok: !!p.garage && p.garage.plaetze >= noetig, ist: `${p.garage?.plaetze ?? 0} in der Tiefgarage`, soll: `≥ ${noetig} und Besucherplätze`, quelle: pbr('Art. 34 Abs. 1 lit. a') });
+  b.push({ regel: 'Abstellplätze 1.5 je Wohnung', hart: false, ok: !!p.garage && p.garage.plaetze >= noetig, ist: p.garage ? `${p.garage.oberirdisch} oberirdisch, ${p.garage.unterirdisch} in der Tiefgarage` : 'keine gezeichnet', soll: `≥ ${noetig} und Besucherplätze`, quelle: pbr('Art. 34 Abs. 1 lit. a') });
   const land = v.ziffer.flaeche;
   b.push({ regel: 'Erholungsfläche 12 % der anrechenbaren Landfläche', hart: false, ok: true, ist: 'nicht gezeichnet', soll: `≥ ${Math.ceil(land * 0.12).toLocaleString('de-CH')} m², besonnt, abseits des Verkehrs`, quelle: pbr('Art. 39 Abs. 2') });
   if (v.grundstueckM2 > 3000) b.push({ regel: 'Arealüberbauung möglich', hart: false, ok: true, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²`, soll: "> 3'000 m² anrechenbare Landfläche", quelle: pbr('Art. 14 Abs. 1') });

@@ -17,6 +17,7 @@
  * Namen von Eigentümern kommen hier nirgends vor: die Dienste des Kantons
  * liefern keine, und kein Typ hat ein Feld dafür.
  */
+import type { GelaendeRaster } from './gelaende-raster';
 import type { SchutzDaten } from './schutz';
 import type { Art } from '@/lib/machbarkeit';
 import type { Flaeche, Punkt } from '@/lib/architekt/geometrie';
@@ -106,7 +107,7 @@ export interface Festlegung {
 export interface Hoehenpunkt { punkt: Punkt; hoehe: number }
 
 /** Ein Gebäude im Gebäuderegister des Bundes (GWR): Koordinate und Zahl der Geschosse (GASTW), wo geführt. */
-export interface RegisterGebaeude { egid: number; punkt: Punkt; geschosse: number | null }
+export interface RegisterGebaeude { egid: number; punkt: Punkt; geschosse: number | null; /** Baujahr (GBAUJ), wo geführt. */ baujahr?: number | null }
 
 export interface Lage {
   /** Kanton, aus dessen Diensten die Lage stammt; fehlt: Zürich (alle Prüffälle vor dem 19. Dezember 2026). */
@@ -127,6 +128,8 @@ export interface Lage {
   festlegungen: Festlegung[];
   /** Gelände an den Ecken der Parzelle und an ihrem Schwerpunkt; leer, wenn der Dienst nicht antwortete. */
   gelaende: Hoehenpunkt[];
+  /** Das Gelände um die Parzelle als Raster (swissALTI3D, 4 m); fehlt, wenn nicht geholt: dann gilt die Ebene durch `gelaende`. */
+  gelaendeRaster?: GelaendeRaster;
   /** Gebäude des Registers im Umkreis, für die Höhe der Nachbarhäuser (Schatten); fehlt, wenn nicht geladen. */
   register?: RegisterGebaeude[];
   /** Denkmalschutzobjekte des Kantons und ISOS-Ortsbilder des Bundes in der Nähe; fehlt: nicht geholt (ältere Prüffälle, Schwyz). */
@@ -188,6 +191,8 @@ export interface Baurecht {
   freiflaeche: (Mass & { name: 'Freiflächenziffer' | 'Grünflächenziffer' }) | null;
   vollgeschosse: Mass | null;
   dachgeschosse: Mass | null;
+  /** Lukarnen und Dacheinschnitte: höchster Anteil an der Fassadenlänge (Bauordnung, sonst § 292 PBG) und ob Einschnitte zulässig sind. */
+  dachaufbau?: Mass & { einschnitt: boolean };
   attika: Mass | null;
   untergeschosse: Mass | null;
   /** Höhe der Fassade: Gebäudehöhe (alt) oder Fassadenhöhe (neu); «Gesamthöhe», wo die Zone nur diese nennt: dann gilt sie bis zum höchsten Punkt des Dachs. */
@@ -264,6 +269,10 @@ export interface Baufeld {
   grundstueck: Flaeche;
   grundstueckM2: number;
   grenze: Grenzstueck[];
+  /** Gewässerraum und Zonen mit Bauverbot: dort liegt auch kein Parkplatz und keine Tiefgarage (garage.ts). */
+  gesperrt?: Flaeche;
+  /** Die Abstandslinien von Wald und Gewässer, die dem Baufeld etwas wegnehmen: Lageplan und Planset zeichnen genau diese (lage.ts, `massgebendeLinien`). */
+  abstandslinien?: { art: Abstandslinie['art']; name: string; linien: Punkt[][] }[];
   /** Was bleibt. Mehrere Stücke, wo eine Engstelle das Feld teilt. */
   flaeche: Flaeche;
   m2: number;
@@ -288,7 +297,44 @@ export interface Geschoss {
   innen: number;
   /** Davon an die Ausnützung angerechnet (Dach-, Attika- und Untergeschosse nur über dem Freibetrag). */
   anrechenbar: number;
+  /**
+   * Untergeschoss nur mit Keller, Technik und Treppenhaus, ohne Wohnräume: zählt nie an die Ausnützung (§ 255 PBG zählt
+   * nur Räume, die dem Wohnen dienen) und nie an den Freibetrag. Die Studie setzt es am Hang, wo sie sonst kein
+   * Untergeschoss plant (Jury 24. Dezember, Maur, Tägernhügel 7).
+   */
+  nurNebenraeume?: true;
+  /**
+   * Dachgeschoss unter einem Schrägdach (`Baukoerper.dach`): `umriss` ist dann die Fläche ab 1.50 m lichter Höhe, nicht
+   * eine Fassade.
+   */
+  unterDach?: true;
+  /** Davon in Lukarnen oder Dachaufbauten bis an die Fassade (§ 292 PBG), m²: in gf und innen enthalten, nicht im Umriss. */
+  aufbauten?: number;
+  /** Nur hinter Wänden im Erdreich, m²: Keller, von `innen` schon abgezogen (Quartiererhaltungszonen am Hang, hang-q.ts). */
+  imErdreich?: number;
+  /** Die Lukarnen dieses Geschosses, jede mit ihrem Ort auf der Fassade: gezeichnet ist, was gerechnet ist (form-q.ts). */
+  lukarnen?: import('@/lib/architekt/form-q').Lukarne[];
 }
+
+/** Ein Schrägdach unter 45° mit waagrechter oberer Ebene (§ 281 PBG): Höhen über dem Erdgeschossboden, Meter. */
+export interface SchraegDach {
+  /** Der Umriss des obersten Vollgeschosses: seine Traufseiten tragen die Schräge, die übrigen Kanten sind Giebel. */
+  umriss: Punkt[];
+  traufen: [Punkt, Punkt][];
+  /** Boden des ersten Dachgeschosses. */
+  fuss: number;
+  /** Schnittlinie zwischen Fassade und Dachfläche. */
+  traufe: number;
+  /** Obere Ebene: Traufe und Firsthöhe der Zone. */
+  oben: number;
+  /** Stärke des Dachs, rechtwinklig zur Fläche. */
+  dicke: number;
+}
+
+/** Ein Haus, um das bergseitig abgegraben wird. `zugaenge`: Haustüren (Mitte an der Fassade, Richtung nach aussen), dort bis zum Boden. */
+export interface Graben { mitte: Punkt; laenge: number; tiefe: number; richtung: number; boden: number; zugaenge?: { o: Punkt; n: Punkt }[]; /** Nur der Zugang zur Haustür ist eingeschnitten, um das Haus bleibt das Gelände. */ nurZugang?: true; /** Aufgeschüttet bis `hoehe` (m ü. M.) unter diesen Rechtecken, z. B. Sitzplätzen, die unter dem Boden lägen. */ auffuellung?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Abgegraben bis `hoehe` unter einem Sitzplatz, vor dem das Gelände über seinem Belag läge (aussenplatz.ts: höchstens 0.40 m). */ abtrag?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Wege, Vorplätze und Zufahrten auf der Höhe ihres Belags (projekt/weg.ts). */ wege?: Wegstueck[] }
+/** Ein Stück Weg: ein Rechteck um `mitte`, längs `richtung`, das von `za` nach `zb` läuft, m ü. M. */
+export interface Wegstueck { mitte: Punkt; laenge: number; tiefe: number; richtung: number; za: number; zb: number }
 
 /** Ein Haus der Studie: ein Rechteck im Baufeld mit seinen Geschossen. */
 export interface Baukoerper {
@@ -301,7 +347,30 @@ export interface Baukoerper {
   hoehe: number;
   /** Höhe des Erdgeschossbodens, Meter über Meer; null, wenn das Gelände nicht geladen ist. */
   kote: number | null;
+  /**
+   * Gelände in der Mitte dieses Hauses über seinem Erdgeschossboden, Meter. Fehlt es, liegt der Boden auf dem Mittel.
+   * Mit der Ebene des Orts (ort.ts, `gelaendeAmHaus`) gibt es die Höhe an jedem Punkt; alle Häuser einer Figur lesen
+   * dieselbe Ebene, darum hat eine gemeinsame Ecke in jeder Zeichnung dieselbe Höhe.
+   */
+  gelaendeUeberEg?: number;
+  /** Mit Keller am Hang: das tiefste und das höchste Gelände an den Ecken dieses Hauses über dem Erdgeschossboden, Meter. */
+  gelaendeSpanne?: [number, number];
+  /** Am Hang bergseitig abgegraben (volumen.ts, HANG.abgraben): die Rechtecke des Gebäudes mit ihrem Boden, m ü. M. (`gelaendeAmHaus`). */
+  graben?: Graben[];
+  /** Figur am Hang: um so viel liegt der Erdgeschossboden dieses Hauses unter dem höchsten der Figur (Halb- oder Vollgeschosse), Meter. */
+  versatz?: number;
+  /** Wo der Schnitt A–A dieses Haus quert, Meter entlang der Länge (Achssystem des Projekts, schnitt-b.ts); ohne: in der Mitte. */
+  schnittA?: number;
   geschosse: Geschoss[];
+  /** Schrägdach über den Vollgeschossen, wo die Hülle eines trägt (huelle-q.ts); ohne: Flachdach, mit oder ohne Attika. */
+  dach?: SchraegDach;
+  /** Die Gebäudehöhe, die hier gilt, wo sie nicht die der Zone ist: aus dem Abstand der Verkehrsbaulinien (§§ 278 und 279 PBG), oder die der Hofgebäude.
+   * `niveau`: aus den Baulinien misst sie ab der Strasse (§ 280 Abs. 2 PBG), Meter über dem Erdgeschossboden; die der Zone gilt daneben. */
+  hoeheMax?: Mass & { niveau?: number };
+  /** So weit liegt der tiefste gewachsene Boden rund um das Haus unter dem Erdgeschossboden, Meter: ab dort misst die Gebäudehöhe (§ 280 Abs. 1 PBG). */
+  unterBoden?: number;
+  /** Hofgebäude hinter der Bautiefe (Stadt Zürich, Art. 24h und 24p). */
+  hofgebaeude?: true;
   /** Wohnseite als Winkel (0 = Ost), wo der Ort sie bestimmt hat; sonst die Längsseite, die mehr nach Süden schaut. */
   vorn?: number;
   /** Wo das Gelände unter dem Haus um mindestens eine Geschosshöhe fällt: talseitig liegt ein Geschoss frei (Sockel). */
@@ -318,16 +387,39 @@ export interface Baukoerper {
   zone?: string;
   /** Höchstens so viele Wohnungen in diesem Haus (Lachen W2: Art. 19 Abs. 3 PBR); das Projekt plant dann eine Wohnung je Geschoss. */
   wohnungenHoechstens?: number;
+  /** Schrägdach statt Attika, wie das Bauprojekt es plant (plan.ts); `bewohnt`: ein Dachgeschoss mit Wohnungen, sonst Estrich. */
+  schraegdach?: { art: 'sattel' | 'walm'; neigung: number; bewohnt: boolean };
 }
 
 export interface Annahme { titel: string; wert: string; herkunft: Herkunft }
 
+/**
+ * Was die Bauordnung vielleicht noch hergibt, aber erst das Bauamt sagen kann (huelle-q.ts). Zählt in keiner Zahl der
+ * Variante mit; `m2`: so viel Fläche innerhalb der Aussenwand käme dazu, gerechnet, nicht geschätzt.
+ */
+export interface Reserve { art: 'strasse' | 'abstand' | 'grenzbau' | 'naeherbau' | 'dach' | 'erker' | 'tiefe' | 'untergeschoss'; titel: string; m2: number; satz: string; artikel: string }
+
+/**
+ * Eine Frage ans Bauamt, die an der Variante hängt, kurz und mit Fläche: `mehr` kommt dazu, wenn es bestätigt ist, `weniger` fällt
+ * weg, wenn nicht (m² innerhalb der Aussenwand). Ohne `m2`: nicht gerechnet.
+ */
+export interface Klaerung { titel: string; artikel: string; m2: number | null; wenn: 'mehr' | 'weniger' | null; satz: string }
+
+/** Kein Haus: warum, und was das Grundstück trotzdem zulässt (bestehendes Haus, Fragen ans Bauamt). */
+/** `offen`: ob hier ein Haus steht, hängt an einer Angabe, die niemand belegt (Seite einer Baulinie): eine Frage, kein Nein. */
+export interface OhneHaus { grund: string; /** Ein Dienst antwortete nicht: das ist der Titel, nicht «kein Haus». */ ausfall?: string; offen?: boolean; /** Noch nicht gerechnet: die Seite zeigt schon, was da ist (rechnen.ts). */ laeuft?: true; bestand?: string[]; klaeren?: Klaerung[] }
+
+/** Wessen Zustimmung die Variante «Mit Zustimmung» braucht: Parzelle, nie ein Name; was sie unterschreitet, in Metern. */
+export interface Zustimmung { parzelle: string | null; grenze: { ist: number; soll: number } | null; haus: { ist: number; soll: number } | null }
+
 export interface Variante {
   /**
+   * `zustimmung`: nur in den Quartiererhaltungszonen der Stadt Zürich, was mit Näherbaurecht oder Zustimmung der Nachbarn
+   * möglich wäre; immer mit `vorbehalt`, darum nie Empfehlung und nirgends als erlaubt gezählt.
    * `villen` und `verdichtet` nur in Schwyz: wenige grosse Häuser mit höchstens den Wohneinheiten der Zone, und die
    * verdichtete Bauweise nach Art. 13 PBR Lachen (immer unter Vorbehalt).
    */
-  art: 'realistisch' | 'maximal' | 'villen' | 'verdichtet';
+  art: 'realistisch' | 'maximal' | 'zustimmung' | 'villen' | 'verdichtet';
   titel: string;
   /** Das Ergebnis in einem Satz. */
   satz: string;
@@ -336,6 +428,12 @@ export interface Variante {
   grundstueckM2: number;
   baufeld: Baufeld;
   koerper: Baukoerper[];
+  /**
+   * Wo die Geschosse dem Baufeld folgen statt einem Rechteck (Zonen ohne Ziffer der Stadt Zürich, huelle-q.ts): dieselben
+   * Häuser als grösstes Rechteck darin, mit denselben Vollgeschossen und Höhen: nur noch für Lage und Richtung im Entwurf.
+   * Gezeichnet wird `koerper` (projekt/zeile.ts), nie das Rechteck.
+   */
+  planKoerper?: Baukoerper[];
   vollgeschosse: number;
   /**
    * Was die Ziffer zulässt und was die Häuser davon brauchen: m² anrechenbare Fläche (AZ) oder m³ Baumasse (BMZ).
@@ -350,6 +448,10 @@ export interface Variante {
   gf: number;
   /** Fläche innerhalb der Aussenwand über alle bewohnten Geschosse: vergleichbar mit der «maximalen Geschossfläche» im Modell des Kantons. */
   innen: number;
+  /** Was die Hülle ohne Vereinfachung hergäbe (Zonen ohne Ziffer, form-q.ts), m² innerhalb der Aussenwand: theoretisch, nie die Zahl der Variante. */
+  huelle?: { innen: number; haus: number; /** Keine Form gefunden, die weniger als ein Zehntel verschenkt: dann ist das gezeichnete Haus nicht das Ergebnis. */ ohneForm?: true };
+  /** Unter dem Dach nur als Estrich erreichbar, m² innerhalb der Aussenwand: von `hnf` abgezogen (projekt/zeile.ts). */
+  estrich?: number;
   /** Davon in Attika- und Untergeschossen, die nach § 255 PBG nicht an die Ausnützung zählen. */
   innenFrei: number;
   /** Hauptnutzfläche: `innen` mal Julians Faktor (Annahme, bis Wohnungen gezeichnet sind). */
@@ -359,8 +461,38 @@ export interface Variante {
   /** Überbaute Fläche aller Häuser, m². */
   grundflaeche: number;
   annahmen: Annahme[];
+  /** Was nur mit einer Antwort des Bauamts gilt, je mit Zahl und Artikel: nirgends mitgezählt (Zonen ohne Ziffer der Stadt Zürich). */
+  reserven?: Reserve[];
+  /**
+   * Bestehende Häuser nebenan, näher als 7 m an der Grenze (Quartiererhaltungszonen): Abstand zur Grenze, verlangter und am
+   * fertigen Erdgeschoss gemessener Gebäudeabstand, Meter. `verlangt` 0: keiner (angebaut, oder hofseitig nach VB.2003.00340).
+   */
+  nachbarhaeuser?: { nachbar: string | null; zurGrenze: number; angebaut: boolean; neben: boolean; seitlich: boolean; verlangt: number; gemessen: number; /** Die kürzeste Strecke vom Neubau zum Haus, im Landesnetz: so steht das Mass im Lageplan. */ strecke?: [Punkt, Punkt];
+    /** Liegt eine Strasse dazwischen: mit Baulinien gesichert (kein Gebäudeabstand, § 272 PBG) oder ohne sie. */ strasse?: 'baulinie' | 'ohne';
+    /** Steht auf derselben Grenze, beginnt aber erst neben oder hinter dem Neubau: ob dort ein Gebäudeabstand gilt, ist offen. */ daneben?: true;
+    /** Am obersten Vollgeschoss, wo die Mehrhöhe mehr verlangt als am Erdgeschoss (§ 270 Abs. 2 PBG). */ oben?: { verlangt: number; gemessen: number };
+    /** Was ohne die Zustimmung des Nachbarn gälte, Meter (nur «Mit Zustimmung»). */ ohneZustimmung?: number }[];
+  /** Gemessen: wie nah das Haus den Grenzen kommt, an denen es nicht steht; `frei`: dort ist kein Abstand verlangt. */
+  zurGrenze?: { nachbar: string | null; gemessen: number; frei: boolean }[];
+  /** Nur ein Hofgebäude ohne eigene Strassenfront: der Zugang ist nicht geklärt. `strasse`: die nächste Strasse, Meter ab der Parzelle. */
+  zugangOffen?: { strasse: number | null; m2: number };
+  /** «Mit dem Bauamt klären»: die Fragen, an denen diese Variante hängt, die grösste Fläche zuerst. */
+  klaeren?: Klaerung[];
+  zustimmungen?: Zustimmung[];
+  /** Nachbarparzellen, an deren Grenze das Haus steht. */
+  aufGrenze?: string[];
+  /** Hofseitig ohne kantonalen Abstand gerechnet: das Bauamt muss es bestätigen. */
+  hofFrei?: boolean;
   /** Was eine Fachperson noch ansehen muss. */
   pruefen: string[];
+  /**
+   * Andere Figuren im selben Baufeld (figuren.ts): Zeile, Doppelhaus, Winkel, mit denselben Geschossen, nie über der
+   * Ziffer. Die Häuser einer Figur sind zusammengebaut (Brandmauer); `nicht`: welche Figur keinen Platz hat und warum.
+   */
+  figuren?: { art: import('@/lib/architekt/figuren').FigurArt; name: string; satz: string; koerper: Baukoerper[]; erreicht: number;
+    /** Was an der Variante der Figur anders ist als am Haus der Studie: Baufeld für ihre Fassaden, Flächen, Satz. */
+    werte: Pick<Variante, 'baufeld' | 'gf' | 'innen' | 'innenFrei' | 'hnf' | 'volumen' | 'grundflaeche' | 'begrenzt' | 'satz' | 'setzung'> }[];
+  figurenNicht?: { art: import('@/lib/architekt/figuren').FigurArt; grund: string }[];
   /** Der Ort, aus dem gesetzt ist (projekt/ort.ts), und was er an der Setzung geändert hat. */
   ort?: Ort;
   setzung?: string[];

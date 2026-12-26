@@ -19,6 +19,12 @@
     "areal": "Art. 23 bis 27"
   },
   "arealMin": 4000,
+  "dachaufbau": {
+    "anteil": 0.5,
+    "einschnitt": true,
+    "fundstelle": "Art. 39 Abs. 4 und 5",
+    "wortlaut": "Dachaufbauten dürfen insgesamt nicht breiter als 1/2 der betreffenden Fassadenlänge sein. Dacheinschnitte und Dachaufbauten sind nur im 1. Dachgeschoss zulässig."
+  },
   "hinweise": [
     "Grünflächenziffer mindestens 40 % in allen Wohnzonen (Art. 13, 15); die Baubehörde kann begründet weniger gestatten.",
     "Arealüberbauung: Ausnützung höchstens +10 %, externes Fachgutachten und Zustimmung einer Fachperson der Gemeinde (Art. 23, 25, 27).",

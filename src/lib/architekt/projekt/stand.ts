@@ -1,0 +1,125 @@
+/**
+ * Eine Variante, ein Haus (Abnahme 25. Dezember: Lageplan und Schnitt A–A hingen am Grundprojekt, Ansichten, Axonometrie
+ * und Grundrisse an der gewählten Karte; an der Kehlhofstrasse 22 in Maur stand oben ein Haus von 18.6 × 14.9 m mit einem
+ * Eingang, darunter das empfohlene Doppelhaus mit zweien).
+ *
+ *   varianteZu   die Variante der Studie mit den Häusern eines Projekts: Umriss, Boden, Gelände, Dach. Sie gehört zu
+ *                jedem Szenario und jeder Aussenwand (szenarien.ts), und jede Zeichnung liest nur sie.
+ *   empfehlung   welche Variante der Studie zählt: die ausgewogenste, ausser keines ihrer Projekte geht auf.
+ *   standVon     was die Seite, der Bericht und das Planset zeigen: Variante, Projekt und Aussenwand zu einer Wahl.
+ */
+import { bewerten, ausgewogenste } from '@/lib/architekt/bewertung';
+import { hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
+import type { Variante } from '@/lib/architekt/typen';
+import { dachEintragen } from './dach-eintragen';
+import type { Fassade, SzenarienErgebnis, Szenario } from './szenarien';
+import type { Bauprojekt, Befund, ProjektErgebnis } from './typen';
+import type { ZeilenErgebnis } from './zeile';
+
+/**
+ * Lässt das Projekt das oberste Geschoss weg (Lift oder stufenloser Zugang ab fünf Wohnungen, index.ts, szenarien.ts), zählen
+ * Flächen, Ziffer und Sätze der Variante es auch nicht mehr: sonst stünde oben ein Attika, das keine Zeichnung zeigt.
+ */
+function ohneOberstes(v: Variante, neu: Variante): void {
+  const weg = v.koerper.flatMap((k, i) => (neu.koerper[i].geschosse.some(g => g.art === 'attika') ? [] : k.geschosse.filter(g => g.art === 'attika')));
+  if (!weg.length) return;
+  const summe = (f: (g: (typeof weg)[number]) => number) => weg.reduce((s, g) => s + f(g), 0), m3 = summe(g => g.gf * (g.bis - g.von));
+  neu.gf -= summe(g => g.gf); neu.innen -= summe(g => g.innen); neu.innenFrei -= summe(g => g.innen - g.anrechenbar); neu.volumen -= m3;
+  neu.hnf = v.innen > 0 ? (v.hnf * neu.innen) / v.innen : v.hnf;
+  neu.ziffer = { ...neu.ziffer, erreicht: neu.ziffer.erreicht - (neu.ziffer.art === 'AZ' ? summe(g => g.anrechenbar) : m3) };
+  if (!neu.koerper.some(k => k.geschosse.some(g => g.art === 'attika'))) {
+    neu.satz = `${neu.satz.replace(/ und Attika(, wo das Haus tief genug ist)?/, '').split(':')[0]}: ohne Dachgeschoss und Attika, ${Math.round((neu.ziffer.erreicht / Math.max(1, neu.ziffer.zulaessig)) * 100)} % der ${neu.ziffer.art === 'AZ' ? 'Ausnützung' : 'Baumasse'} sind genutzt.`;
+    neu.pruefen = neu.pruefen.filter(x => !x.startsWith('Das Attikageschoss springt'));
+  }
+}
+
+/** Die Variante zu einem Projekt: seine Häuser, nicht die des Grundprojekts. `figur`: eine andere Figur im selben Baufeld. */
+export function varianteZu(v: Variante, p: Bauprojekt, figur?: NonNullable<Variante['figuren']>[number]): Variante {
+  const basis: Variante = figur ? { ...v, ...figur.werte, koerper: figur.koerper, ziffer: { ...v.ziffer, erreicht: figur.erreicht } } : v;
+  // Jedes Projekt trägt seine eigenen Körper: sonst schriebe das Dach des einen ins andere.
+  for (const h of p.haeuser) h.koerper = { ...h.koerper };
+  const koerper = basis.koerper.map(k => p.haeuser.find(h => Math.hypot(h.koerper.mitte[0] - k.mitte[0], h.koerper.mitte[1] - k.mitte[1]) < 0.01)?.koerper ?? { ...k });
+  const neu: Variante = { ...basis, koerper, pruefen: [...basis.pruefen] };
+  ohneOberstes(basis, neu);
+  dachEintragen(neu, p);
+  if (figur) neu.bewertung = bewerten(neu);
+  return neu;
+}
+
+type Rechnung = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; /** Quartiererhaltungszonen: das gezeichnete Haus je Variante (zeile.ts). */ zeilen?: (ZeilenErgebnis | null)[] };
+
+/**
+ * Harte Verletzungen des gezeichneten Hauses in den Quartiererhaltungszonen; null, wo die Variante nicht dazugehört. Ohne
+ * Zeichnung (noch gesucht, oder kein Grundriss gefunden) ist keine verletzt: das Volumen hält das Recht, und die Seite sagt,
+ * dass der Grundriss fehlt.
+ */
+function rotInHuelle(e: Rechnung, v: Variante): Befund[] | null {
+  if (!v.planKoerper) return null;
+  const z = e.zeilen?.find(x => x?.variante === v.art) ?? null;
+  return z && !('grund' in z) ? z.befunde.filter(b => b.hart && !b.ok) : [];
+}
+
+/** Ob eine Variante der Studie ein Projekt ohne harte Verletzung hat. */
+function gehtAuf(e: Rechnung, v: Variante): boolean {
+  const huelle = rotInHuelle(e, v);
+  if (huelle) return !huelle.length;
+  const i = e.studie.varianten.indexOf(v), sz = e.szenarien[i];
+  if (sz) return sz.empfohlen != null;
+  const p = e.projekte[i];
+  return !!p && !('grund' in p) && !p.befunde.some(b => b.hart && !b.ok);
+}
+
+/**
+ * Die Variante der Studie, die zählt. Geht keines ihrer Projekte auf (harte Verletzung oder kein Grundriss), eine andere,
+ * die aufgeht, «Maximal» zuletzt; geht keine auf, bleibt die ausgewogenste, und die Seite sagt es oben.
+ */
+export function empfohleneVariante(e: Rechnung): Variante | null {
+  const h = hauptvariante(e.studie);
+  if (!h || gehtAuf(e, h)) return h;
+  const gut = e.studie.varianten.filter((v): v is Variante => !('grund' in v) && !v.vorbehalt && v.art !== 'zustimmung' && gehtAuf(e, v));
+  return ausgewogenste(gut.filter(v => v.art !== 'maximal')) ?? gut[0] ?? h;
+}
+
+export interface Stand {
+  /** Die Variante der Studie, zu der die Wahl gehört; die Reiter «Realistisch», «Maximal». */
+  basis: Volumenstudie['varianten'][number];
+  /** Was jede Zeichnung zeigt; null, wo die Variante sich nicht rechnen lässt. */
+  variante: Variante | null;
+  szenarien: SzenarienErgebnis | null;
+  szenario: Szenario | null;
+  fassade: Fassade | null;
+  projekt: Bauprojekt | null;
+  /** Kein Projekt: warum. */
+  grund: string | null;
+}
+
+/** Die Wahl in der Adresse (`&variante=`): «realistisch», «realistisch.doppel» oder «realistisch.doppel.holz». */
+export const wahlText = (art: string, szenario?: string | null, wand?: string | null) => [art, szenario, szenario ? wand : null].filter(Boolean).join('.');
+
+/** Variante, Projekt und Aussenwand zu einer Wahl; ohne gültige Wahl die Empfehlung. */
+export function standVon(e: Rechnung, wahl?: string | null): Stand | null {
+  if (!e.studie.varianten.length) return null;
+  const [art, id, wand] = (wahl ?? '').split('.');
+  const h = empfohleneVariante(e), basis = e.studie.varianten.find(x => x.art === art) ?? h ?? e.studie.varianten[0];
+  const i = e.studie.varianten.indexOf(basis);
+  if ('grund' in basis) return { basis, variante: null, szenarien: null, szenario: null, fassade: null, projekt: null, grund: basis.grund };
+  const sz = e.szenarien[i] ?? null, szenario = sz ? sz.szenarien.find(x => x.id === id) ?? sz.szenarien.find(x => x.id === sz.zuerst) ?? sz.szenarien[0] : null;
+  if (szenario) {
+    const fassade = szenario.fassaden.find(f => f.art === wand) ?? szenario.fassaden[0];
+    return { basis, variante: fassade.variante, szenarien: sz, szenario, fassade, projekt: fassade.projekt, grund: null };
+  }
+  const p = e.projekte[i] ?? null;
+  return { basis, variante: basis, szenarien: sz, szenario: null, fassade: null, projekt: p && !('grund' in p) ? p : null, grund: p && 'grund' in p ? p.grund : p ? null : 'Kein Bauprojekt gerechnet.' };
+}
+
+/** Was oben steht, wenn die Empfehlung nicht aufgeht: ein Satz mit den Regeln; null, wenn sie aufgeht. */
+export function gehtNichtAuf(e: Rechnung): string | null {
+  const h = empfohleneVariante(e);
+  if (!h || gehtAuf(e, h)) return null;
+  const huelle = rotInHuelle(e, h);
+  if (huelle) return `Keine Variante geht auf; keine ist empfohlen: ${huelle.map(b => `${b.regel} (${b.ist}; verlangt ${b.soll})`).join('; ')}.`;
+  const s = standVon(e, h.art);
+  if (!s?.projekt) return `Keine Variante geht auf: ${s?.grund ?? 'kein Grundriss, der alle Mindestmasse hält'}`;
+  const rot = s.projekt.befunde.filter(b => b.hart && !b.ok);
+  return `Keine Variante geht auf; keine ist empfohlen. Gezeigt ist die mit den wenigsten Verletzungen${s.szenario ? `, «${s.szenario.name}»` : ''}: ${rot.map(b => `${b.regel} (${b.ist}; verlangt ${b.soll})`).join('; ')}.`;
+}

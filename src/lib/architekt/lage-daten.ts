@@ -19,10 +19,11 @@
  *   - Der Höhendienst nimmt per GET höchstens 4'094 Zeichen (die 92
  *     Punkte der Parzelle 1766 sind 3'251), per POST mit JSON 3'000
  *     Punkte in 0.8 s.
- *   - Eine Lage (dreizehn Abfragen, zwölf davon nebeneinander) brauchte
+ *   - Eine Lage (damals dreizehn Abfragen, zwölf davon nebeneinander) brauchte
  *     0.7 bis 2.7 Sekunden (fünf Prüffälle, je drei Läufe), die allererste
  *     nach einer Pause 4.3.
  */
+import { rasterUmParzelle } from '@/lib/architekt/gelaende-raster';
 import { enthaelt, rahmen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { gelaendeAus, lageBauen, mitte, parzelleAus, type LageRoh, type Roh } from '@/lib/architekt/lage';
 import type { Hoehenpunkt, Lage, RegisterGebaeude } from '@/lib/architekt/typen';
@@ -50,11 +51,12 @@ export const LAGE_EBENEN = {
   ueberlagernd: 'ms:ogd-0155_arv_basis_np_ul_flaeche_f',
   ueberlagerndProjektiert: 'ms:ogd-0155_arv_basis_np_ul_flaeche_proj_f',
   quartierplaene: 'ms:ogd-0021_arv_basis_np_ul_qp_f',
+  grundnutzungProjektiert: 'ms:ogd-0156_arv_basis_np_gn_zonenflaeche_proj_f',
 } as const;
 type Ebene = keyof typeof LAGE_EBENEN;
 
 export interface LageZiel { egrid?: string | null; punkt?: [number, number] }
-export interface LageOptionen { umkreis?: number; signal?: AbortSignal; fristMs?: number; /** Denkmalschutz und ISOS mitholen (die Studie tut es). */ schutz?: boolean }
+export interface LageOptionen { umkreis?: number; signal?: AbortSignal; fristMs?: number; /** Denkmalschutz und ISOS mitholen (die Studie tut es). */ schutz?: boolean; /** Das Gelände als Raster mitholen (die Studie tut es). */ raster?: boolean }
 
 const LV95 = 'urn:ogc:def:crs:EPSG::2056';
 const FES = 'xmlns:fes="http://www.opengis.net/fes/2.0"';
@@ -204,8 +206,8 @@ export function registerAus(treffer: { attributes?: Record<string, unknown> }[])
     const zahl = (v: unknown) => (v == null || v === '' ? NaN : Number(v));
     const egid = zahl(a.egid), e = zahl(a.gkode), n = zahl(a.gkodn);
     if (!Number.isFinite(egid) || !Number.isFinite(e) || !Number.isFinite(n) || je.has(egid)) continue;
-    const g = zahl(a.gastw);
-    je.set(egid, { egid, punkt: [e, n], geschosse: Number.isFinite(g) && g > 0 ? g : null });
+    const g = zahl(a.gastw), j = zahl(a.gbauj);
+    je.set(egid, { egid, punkt: [e, n], geschosse: Number.isFinite(g) && g > 0 ? g : null, ...(Number.isFinite(j) && j > 1000 ? { baujahr: j } : {}) });
   }
   return [...je.values()];
 }
@@ -258,25 +260,29 @@ export async function lageLaden(ziel: LageZiel, opt: LageOptionen = {}): Promise
   const filter = umkreisFilter(parzelle.umriss, umkreis);
   // Das Register geht neben den Abfragen des Kantons an den Bund; ohne es fehlt nur der Schatten.
   const registerAbfrage = registerHolen(parzelle.umriss, umkreis, fristMs, signal).catch(() => null);
+  // Die Höhen an den Ecken der Parzelle allein sagten in Maur an der Hausecke 1.4 m zu viel; ohne Raster gilt ihre Ebene.
+  const rasterAbfrage = opt.raster ? rasterUmParzelle(rahmen(parzelle.umriss), signal).catch(() => null) : Promise.resolve(null);
   const schutzAbfrage = opt.schutz ? schutzHolen(parzelle.umriss, fristMs, signal) : Promise.resolve(null);
   const neben = (ebene: Ebene): Promise<Roh[] | null> => {
     const a = wfsAnfrage(LAGE_EBENEN[ebene], { FILTER: filter });
     return holen(a.adresse, a.init, fristMs, signal).then(featuresAus).catch(() => null);
   };
-  const [liegenschaften, boden, einzelobjekte, baulinien, baulinienProjektiert, waldgrenzen, waldabstand, gewaesserabstand, gewaesserraum, ueberlagernd, ueberlagerndProjektiert, quartierplaene, gelaende] = await Promise.all([
+  const [liegenschaften, boden, einzelobjekte, baulinien, baulinienProjektiert, waldgrenzen, waldabstand, gewaesserabstand, gewaesserraum, ueberlagernd, ueberlagerndProjektiert, quartierplaene, grundnutzungProjektiert, gelaende] = await Promise.all([
     neben('liegenschaften'), neben('boden'), neben('einzelobjekte'), neben('baulinien'), neben('baulinienProjektiert'), neben('waldgrenzen'), neben('waldabstand'),
-    neben('gewaesserabstand'), neben('gewaesserraum'), neben('ueberlagernd'), neben('ueberlagerndProjektiert'), neben('quartierplaene'),
+    neben('gewaesserabstand'), neben('gewaesserraum'), neben('ueberlagernd'), neben('ueberlagerndProjektiert'), neben('quartierplaene'), neben('grundnutzungProjektiert'),
     gelaendeHolen(parzelle.umriss, fristMs, signal).catch(() => null),
   ]);
   const register = await registerAbfrage;
+  const raster = await rasterAbfrage;
   const schutz = await schutzAbfrage;
   // Wer abbricht, will keine Lage voller Lücken, sondern keine.
   if (signal?.aborted) throw new DOMException('Abgebrochen.', 'AbortError');
   const roh: LageRoh = {
     stand: heute(), umkreis, parzelle: haupt,
-    liegenschaften, boden, einzelobjekte, baulinien, baulinienProjektiert, waldgrenzen, waldabstand, gewaesserabstand, gewaesserraum, ueberlagernd, ueberlagerndProjektiert, quartierplaene, gelaende,
+    liegenschaften, boden, einzelobjekte, baulinien, baulinienProjektiert, waldgrenzen, waldabstand, gewaesserabstand, gewaesserraum, ueberlagernd, ueberlagerndProjektiert, quartierplaene, grundnutzungProjektiert, gelaende,
   };
   const lage = lageBauen(roh);
+  if (raster) lage.gelaendeRaster = raster;
   if (schutz) lage.schutz = schutz;
   if (schutz && !schutz.denkmaeler) lage.luecken.push('Die Denkmalschutzobjekte des Kantons liessen sich nicht laden: geschützte Nachbarn sind nicht genannt.');
   if (schutz && !schutz.ortsbilder) lage.luecken.push('Das Bundesinventar ISOS antwortete nicht: ob ein geschütztes Ortsbild betroffen ist, ist nicht geprüft.');

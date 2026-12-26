@@ -35,7 +35,7 @@ export function risiken(a: { studie: Volumenstudie; variante: Variante | null; p
   const ort = v?.ort ?? null;
   const g = ort?.gelaende ?? null;
   const aus: Risiko[] = [];
-  const ug = !!p?.garage || !!v?.koerper.some(k => k.geschosse.some(x => x.art === 'unter'));
+  const ug = !!p?.garage?.unterirdisch || !!v?.koerper.some(k => k.geschosse.some(x => x.art === 'unter'));
   const sockel = !!v?.koerper.some(k => k.sockel);
   const hangschnitt = !!g && g.spanne > HANGSCHNITT;
 

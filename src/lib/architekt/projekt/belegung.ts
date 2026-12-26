@@ -15,6 +15,7 @@
  * Geschossfläche verlangt die VKF zwei Treppenhäuser.
  */
 import { GROESSEN, KERN_BREITE, MASSE, MIX } from './katalog';
+import { WOHNUNG_GROSS } from './teilen';
 import { planeWohnung, type Lage, type WohnungsPlan } from './raeume';
 
 const { wandTragend: WT, raster } = MASSE;
@@ -30,13 +31,17 @@ export interface Belegung {
 
 const hnfVon = (p: WohnungsPlan) => p.raeume.filter(r => r.flaechenart === 'HNF').reduce((s, r) => s + r.m2, 0);
 
+/** Die breiteste Wohnung entlang der Fassade, Meter; wo sonst nichts aufgeht, 2 m mehr. */
+const BREITEST = 14.0;
 /** Wie schlecht eine Wohnung in ihre Grösse und den Mix passt; unendlich, wenn sie sich nicht planen lässt. */
 export function wohnungsKosten(p: WohnungsPlan | { grund: string }, mix: Record<number, number> = MIX, gewicht = 0.5): number {
   if ('grund' in p) return Infinity;
   const zi = Math.min(5.5, p.zimmer + 1.5);
   const g = GROESSEN[zi] ?? GROESSEN[4.5];
   const hnf = hnfVon(p);
-  return (Math.max(0, g.von - hnf) + Math.max(0, hnf - g.bis)) / 10 + (1 - (mix[zi] ?? 0)) * gewicht;
+  return (Math.max(0, g.von - hnf) + Math.max(0, hnf - g.bis)) / 10 + (1 - (mix[zi] ?? 0)) * gewicht
+    // Über 150 m² sucht niemand eine Wohnung im Mehrfamilienhaus: lieber eine mehr (Abnahme 25. Dezember; Annahme).
+    + Math.max(0, hnf - WOHNUNG_GROSS) / 4;
 }
 
 /** Die Muster, die für diese Länge in Frage kommen: Zweispänner mit 1 bis 6 Kernen, dann der Einspänner. */
@@ -57,7 +62,7 @@ function muster(kerneMin: number, kb: number, spiegeln: boolean, nurEinspaenner 
  * Die beste Belegung für ein Geschoss von `x0` bis `x1` (innen). `lage` ist das Regelgeschoss, an dem geplant
  * wird. `kerneMin`: so viele Treppenhäuser mindestens (VKF, 900 m²).
  */
-export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false, mix: Record<number, number> = MIX, gewicht = 0.5, zimmerMax = 4, kernKosten = 0.3, nurEinspaenner = false): Belegung | null {
+export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false, mix: Record<number, number> = MIX, gewicht = 0.5, zimmerMax = 4, kernKosten = 0.3, nurEinspaenner = false, breitest = BREITEST, schmalst = 3.0): Belegung | null {
   const Li = x1 - x0;
   const merk = new Map<string, number>();
   const kosten = (B: number, vk: number) => {
@@ -69,7 +74,7 @@ export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: nu
     }
     return c;
   };
-  const MIN = 3.0, MAX = 14.0;
+  const MIN = schmalst, MAX = breitest;
   let beste: Belegung | null = null;
   for (const t of muster(kerneMin, kb, spiegeln, nurEinspaenner)) {
     const nk = t.filter(x => x.art === 'kern').length;
@@ -106,5 +111,8 @@ export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: nu
     });
     beste = { muster: nk === 1 && t.length === 2 ? 'einspaenner' : 'zweispaenner', kerne: nk, teile, kosten: total };
   }
+  // Mit Lift geht zwischen einem und zwei Treppenhäusern eine Länge verloren (35 bis 36 m: zwei Wohnungen wären breiter als
+  // 14 m, vier schmaler als 6 m), und das Haus stand mit 20 Wohnungen ohne Lift da (Zufallsprüfung 25. Dezember).
+  if (!beste && breitest < BREITEST + 2) return belegen(x0, x1, lage, kerneMin, kb, spiegeln, mix, gewicht, zimmerMax, kernKosten, nurEinspaenner, BREITEST + 2, schmalst);
   return beste;
 }

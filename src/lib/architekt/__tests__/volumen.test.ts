@@ -18,7 +18,7 @@ function imFeld(v: Variante) {
 }
 
 describe('Volumen an den Prüffällen', () => {
-  it('Neubrunnenstrasse 15 (1’888 m², W4): die Ausnützung hat Platz; Tims 2’100 m² liegen zwischen «realistisch» und «maximal»', () => {
+  it('Neubrunnenstrasse 15 (1’888 m², W4): die Ausnützung hat Platz; Tims 2’100 m² erreicht sie ohne bewohntes Untergeschoss nicht', () => {
     const real = rechne('neubrunnen', 'realistisch').v, max = rechne('neubrunnen', 'maximal').v;
     expect(real.grundstueckM2).toBe(1888);
     expect(real.vollgeschosse).toBe(4);
@@ -34,18 +34,23 @@ describe('Volumen an den Prüffällen', () => {
     expect(real.innenFrei).toBeCloseTo(real.innen - real.ziffer.erreicht, 6);
     expect(real.hnf).toBeGreaterThan(1695);
     expect(real.hnf).toBeLessThan(2100);
-    expect(max.hnf).toBeGreaterThan(2100);
-    expect(max.koerper[0].geschosse[0]).toMatchObject({ art: 'unter', von: -3, bis: 0, anrechenbar: 0 });
-    expect(max.pruefen.join(' ')).toContain('Untergeschoss mit Wohnräumen');
+    // Bis zum 24. Dezember zählte «maximal» ein Untergeschoss als Wohnraum (2'230 m²), das niemand belichtet hatte: das
+    // Gelände fällt unter dem Haus nicht um ein Geschoss. Jetzt ist es Keller.
+    expect(max.hnf).toBeCloseTo(real.hnf, 0);
+    expect(max.koerper[0].geschosse[0]).toMatchObject({ art: 'unter', von: -3, bis: 0, anrechenbar: 0, nurNebenraeume: true });
+    expect(max.satz).not.toContain('Untergeschoss');
+    expect(max.pruefen.join(' ')).toContain('Gerechnet ist darin kein Wohnraum');
     imFeld(real); imFeld(max);
   });
 
   it('die Geschosse stehen als Körper da: Vollgeschosse übereinander, das Attika an den Längsseiten um seine Höhe zurück (altes Recht)', () => {
     const k = rechne('neubrunnen', 'realistisch').v.koerper[0];
-    expect(k.geschosse.map(g => g.name)).toEqual(['Erdgeschoss', '1. Obergeschoss', '2. Obergeschoss', '3. Obergeschoss', 'Attika']);
-    expect(k.geschosse.map(g => [g.von, g.bis])).toEqual([[0, 3], [3, 6], [6, 9], [9, 12], [12, 15]]);
+    // Das Gelände fällt unter dem Haus um über 2 m: darunter ein Keller ohne Wohnräume (HANG in volumen.ts).
+    expect(k.geschosse.map(g => g.name)).toEqual(['Untergeschoss mit Keller und Technik', 'Erdgeschoss', '1. Obergeschoss', '2. Obergeschoss', '3. Obergeschoss', 'Attika']);
+    expect(k.geschosse.map(g => [g.von, g.bis])).toEqual([[-3, 0], [0, 3], [3, 6], [6, 9], [9, 12], [12, 15]]);
+    expect(k.geschosse[0]).toMatchObject({ nurNebenraeume: true, anrechenbar: 0 });
     expect(k.hoehe).toBe(12);
-    const voll = k.geschosse[0], attika = k.geschosse[4];
+    const voll = k.geschosse[1], attika = k.geschosse[5];
     expect(voll.gf).toBeCloseTo(k.laenge * k.tiefe, 6);
     expect(voll.innen).toBeCloseTo((k.laenge - 0.8) * (k.tiefe - 0.8), 6);
     expect(attika.gf).toBeCloseTo(k.laenge * (k.tiefe - 6), 6);
@@ -101,7 +106,8 @@ describe('Volumen an den Prüffällen', () => {
     expect(real.ziffer.erreicht / real.ziffer.zulaessig).toBeGreaterThan(0.7);
     expect(real.ziffer.erreicht / real.ziffer.zulaessig).toBeLessThan(0.85);
     expect(max.ziffer.erreicht / max.ziffer.zulaessig).toBeGreaterThan(0.85);
-    expect(max.hnf).toBeGreaterThan(1600);
+    // Ohne das unbelichtete Untergeschoss 1'399 statt über 1'600 m² (24. Dezember).
+    expect(max.hnf).toBeGreaterThan(1350);
     expect(max.hnf).toBeLessThan(1895);
     expect(real.hnf).toBeLessThan(max.hnf);
   });

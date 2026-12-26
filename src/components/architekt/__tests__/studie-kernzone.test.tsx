@@ -22,5 +22,9 @@ it('die Studie zeichnet für ein bezeichnetes Gebäude keinen Neubau', async () 
   expect(screen.getByText('Lageplan')).toBeTruthy();
   // Die Wege, die offenstehen, bleiben da.
   expect(document.querySelector('[data-teil="kernzone-warnung"]')?.textContent).toMatch(/freier Neubau ist nicht zugelassen/);
-  expect(document.body.textContent).not.toMatch(/Schnitt [AB]–[AB]|und Attika|Neubau nach Baumassenziffer|zum Vergleich|Grobkosten|Nicht rechenbar/);
+  // Der einzige Schnitt gehört dem Vorschlag, Bestand mit Anbau; das Haus des Neubaus steht in keinem Lageplan.
+  expect(screen.getAllByText(/^Schnitt A–A$/, { selector: 'p' })).toHaveLength(1);
+  expect(document.querySelector('[data-teil="anbau-satz"]')).toBeTruthy();
+  expect(document.querySelector('[data-teil="haus"]')).toBeNull();
+  expect(document.body.textContent).not.toMatch(/Schnitt B–B|und Attika|Neubau nach Baumassenziffer|zum Vergleich|Grobkosten|Nicht rechenbar/);
 }, 60_000);

@@ -8,8 +8,11 @@ import { useUrlSetzen, useUrlWert } from '@/hooks/use-url-wert';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { rpc: async () => ({ data: [], error: null }) } }));
 // Geholt wird in der Studie nur an einer Stelle: sie ist hier nachgestellt, alles andere (auch der Wert der Adresse) bleibt echt.
 // Das Profil des Bundes wird im Test nicht abgerufen: der Schnitt nimmt dann die Höhen an den Ecken, und sagt es.
-vi.mock('@/components/architekt/schnitt-daten', async echt => ({ ...(await echt<typeof import('@/components/architekt/schnitt-daten')>()), profilHolen: vi.fn(() => Promise.reject(new Error('Im Test kein Netz.'))) }));
 vi.mock('@/lib/architekt/studie-daten', async echt => ({ ...(await echt<typeof import('@/lib/architekt/studie-daten')>()), grundlageLaden: vi.fn() }));
+// Die Dächer der Nachbarn werden im Test nicht geholt: jeder Test sagt, was swissBUILDINGS3D antwortet.
+vi.mock('@/lib/architekt/umgebung-holen', () => ({ umgebungHolen: vi.fn(async () => ({ gebaeude: [], stand: 'Test', kacheln: 1 })) }));
+import { umgebungHolen } from '@/lib/architekt/umgebung-holen';
+import { DAECHER_LAEDT } from '@/components/architekt/umgebung-am-ort';
 import { Studie } from '@/components/architekt/Studie';
 import { Lageplan } from '@/components/architekt/Lageplan';
 import { auftragRechnen, LAGEPLAN_RAND, lageplanAusschnitt, lageZumRechnen } from '@/components/architekt/plan';
@@ -17,7 +20,8 @@ import { studieRechnen } from '@/components/architekt/rechnen';
 import { Schnitt } from '@/components/architekt/Schnitt';
 import { achseDurch, blickText, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { rahmen } from '@/lib/architekt/geometrie';
-import { gezeichneteHnf, hauptvariante, hnfFuerSeite } from '@/lib/architekt/studie';
+import { hauptvariante, hnfFuerSeite } from '@/lib/architekt/studie';
+import { standVon } from '@/lib/architekt/projekt/stand';
 import { grundlageLaden, umkreisFuer, zielAus, zielText, type StudieGrundlage } from '@/lib/architekt/studie-daten';
 import type { Lage, Variante } from '@/lib/architekt/typen';
 import { FENSTER } from '@/lib/fenster';
@@ -46,11 +50,12 @@ const de = (n: number) => n.toLocaleString('de-CH', { maximumFractionDigits: 0 }
 /** Die Hauptnutzfläche, die die Seite nennt: die des gezeichneten Projekts, sonst die Schätzung (Julians PDF von Lachen). */
 const hnfAufSeite = (name: string, art: Variante['art'], dazu: string[] = []) => {
   const g = fall(name), e = auftragRechnen({ lage: g.lage, zone: g.zone!, dazu });
-  const i = e.studie!.varianten.findIndex(x => x.art === art), p = e.projekte[i];
-  return hnfFuerSeite(e.studie!.varianten[i] as Variante, gezeichneteHnf(e.szenarien[i], p && !('grund' in p) ? p : null)).wert;
+  const st = standVon({ studie: e.studie!, projekte: e.projekte, szenarien: e.szenarien }, art)!;
+  return hnfFuerSeite(st.variante!, st.projekt?.flaechen.HNF ?? null).wert;
 };
 const variante = (s: ReturnType<typeof rechnen>, art: Variante['art']) => s.varianten.find(x => x.art === art && !('grund' in x)) as Variante;
 const laden = vi.mocked(grundlageLaden);
+const messen = vi.mocked(umgebungHolen);
 
 beforeAll(() => {
   // jsdom kennt ihn nicht; die Reiter und der Lageplan messen damit ihre Breite.
@@ -90,7 +95,31 @@ const ueberzeile = () => {
 
 // Die ganze Seite in jsdom: seit den Plänen nach echtem Vorbild (Möbel, Stempel, Fassadenschnitt) gut 5 Sekunden je
 // Durchgang, schon vorher 4.8; die Frist misst hier nicht das Tempo auf einem Gerät.
-describe('Studie: die Seite', { timeout: 20_000 }, () => {
+describe('Studie: die Seite', { timeout: 60_000 }, () => {
+  it('Lindengartenstrasse 6: wartet ruhig auf die Dächer der Nachbarn, dann Satteldach in Titel, Schnitt und Grundriss', async () => {
+    laden.mockResolvedValue(fall('kloten-lindengartenstrasse-6'));
+    const roh = JSON.parse(readFileSync('src/lib/architekt/__tests__/umgebung/kloten.json', 'utf8'));
+    let da!: (x: Awaited<ReturnType<typeof umgebungHolen>>) => void;
+    messen.mockReturnValueOnce(new Promise(r => { da = r; }));
+    zeigen('CH510508087723');
+    await screen.findByText(DAECHER_LAEDT);
+    expect(text()).not.toMatch(/Flachdach|Attika/);
+    da({ gebaeude: roh.gebaeude, stand: 'swissBUILDINGS3D 3.0', kacheln: 9 });
+    await fertig();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/4 Vollgeschossen und Dachgeschoss$/);
+    expect(document.querySelector('[data-teil="dachflaeche"]')).toBeTruthy();
+    expect(text()).toMatch(/Dach wie 13 von 19 Nachbarn/);
+    expect(document.querySelector('[data-teil="ohne-umgebung"]')).toBeNull();
+  });
+  it('Lindengartenstrasse 6: antwortet swissBUILDINGS3D nicht, sagt ein Satz, warum ein Flachdach dasteht', async () => {
+    laden.mockResolvedValue(fall('kloten-lindengartenstrasse-6'));
+    messen.mockRejectedValueOnce(Object.assign(new Error('Frist'), { name: 'TimeoutError' }));
+    zeigen('CH510508087723');
+    await fertig();
+    expect(document.querySelector('[data-teil="ohne-umgebung"]')!.textContent).toContain('swissBUILDINGS3D antwortet nicht (keine Antwort in 15 Sekunden). Flachdach mit Attika: die Dächer der Nachbarn sind nicht gemessen.');
+    expect(screen.getByRole('button', { name: 'Nochmals messen' })).toBeTruthy();
+  });
+
   it('Neubrunnenstrasse 15 in Kloten: Satz mit Zahl, vier Tafeln in ihrer Reihenfolge, jede Zahl mit Fundstelle', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
     zeigen('CH707705790812');
@@ -138,7 +167,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     const links = [...document.querySelectorAll('a[target]')];
     expect(links.length).toBeGreaterThan(0);
     for (const a of links) expect(Object.values(FENSTER)).toContain(a.getAttribute('target'));
-  }, 20000);
+  }, 180000);
 
   it('Satz und Zahlen folgen der gewählten Variante: «Maximal» ändert Satz, Ausnützung und Geschossfläche', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
@@ -148,7 +177,8 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     // Die Zeile der Variante: Wert ohne Balken; die Geschossfläche steht hinter «Wie gezählt».
     const zeile = (titel: string) => screen.getAllByText(titel)[0].parentElement!.querySelector('dd')!.textContent;
     const soll = rechnen(KLOTEN), real = variante(soll, 'realistisch'), max = variante(soll, 'maximal');
-    expect(m2(max.hnf)).not.toBe(m2(real.hnf));
+    // In Kloten ist «Maximal» seit dem 24. Dezember gleich gross: das Untergeschoss ohne Licht zählt nicht als Wohnraum.
+    expect(max.hnf).toBeGreaterThanOrEqual(real.hnf - 1);
     const anteil = (v: Variante) => `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m²`;
     expect(zeile('Ausnützung genutzt')).toBe(anteil(real));
     expect(text()).toContain(`Hauptnutzfläche${m2(hnfAufSeite(KLOTEN, 'realistisch'))}`);
@@ -167,8 +197,33 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(!!document.querySelector('[data-teil="unter"]')).toBe(mitUnter(max));
     // Der Satz oben gehört der gewählten Variante (roter Faden, Paket 8).
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m2(hnfAufSeite(KLOTEN, 'maximal')));
-  }, 20000);
+  }, 180000);
 
+  it('Kehlhofstrasse 22, Maur: Lageplan, Schnitt A–A, Prüfliste und Grundriss zeigen dasselbe Haus, beim Öffnen und nach jedem Tipp', async () => {
+    // Bis zum 25. Dezember stand im Lageplan das Grundprojekt mit einem Eingang, darunter das empfohlene Doppelhaus mit zweien.
+    laden.mockResolvedValue(fall('maur-kehlhofstrasse-22'));
+    zeigen('CH333077158559');
+    await fertig();
+    const gleich = (was: string) => {
+      const plan = document.querySelector('svg[aria-label^="Lageplan"]')!;
+      const haeuser = Math.max(1, screen.queryAllByRole('tab').filter(x => /^Haus [A-Z]$/.test(x.textContent!.trim())).length);
+      expect(plan.querySelectorAll('[data-teil="haus"]').length, `${was}: Häuser im Lageplan`).toBe(haeuser);
+      // Zweispänner und Einspänner haben hier je Haus ein Treppenhaus, also einen Eingang.
+      expect(plan.querySelectorAll('[data-teil="eingang"]').length, `${was}: Eingänge`).toBe(haeuser);
+      const hoehe = [...document.querySelectorAll('dt, span, p')].map(x => x.textContent ?? '').find(t => /^\d+\.\d\d von \d/.test(t));
+      expect(hoehe, `${was}: Höhe in der Prüfliste`).toBeTruthy();
+      expect(document.querySelector('[data-teil="hoehe-mass"]')?.textContent, `${was}: Höhe im Schnitt`).toContain(/^[\d.]+ von [\d.]+/.exec(hoehe!)![0]);
+    };
+    gleich('beim Öffnen');
+    const karten = [...document.querySelectorAll('[data-szenario]')].map(x => x.getAttribute('data-szenario')!);
+    expect(karten.length).toBeGreaterThan(1);
+    for (const id of karten) {
+      fireEvent.click(document.querySelector(`[data-szenario="${id}"]`)!);
+      await waitFor(() => expect(screen.getByTestId('adresse').textContent).toContain(`variante=realistisch.${id}`));
+      expect(document.querySelector(`[data-szenario="${id}"]`)!.getAttribute('aria-pressed')).toBe('true');
+      gleich(id);
+    }
+  });
   it('roter Faden, Paket 8: drei Kennzahlen, die Geschossfläche einmal hinter «Wie gezählt», am Schluss drei Aufklapper', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
     zeigen('CH707705790812');
@@ -198,7 +253,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(nachher[2].textContent).toContain('Befunde mit Quelle');
     expect(nachher[1].textContent).toMatch(/Volumen.*Projekt/);
     expect(nachher[0].textContent).toMatch(/Studie ±25 %|Lädt die Preise|keinen Neubau/);
-  }, 20000);
+  }, 180000);
 
   it('ein angekreuzter Nachbar steht in der Adresse, und die Studie rechnet das gemeinsame Projekt', async () => {
     laden.mockResolvedValue(fall('kloten-dietlikerstrasse-50'));
@@ -218,7 +273,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent!.startsWith(`${m2(hnfAufSeite('kloten-dietlikerstrasse-50', zusammen.art, ['2056']))} Hauptnutzfläche`)).toBe(true);
     expect(screen.getAllByText('Grundstück')[0].parentElement!.textContent).toBe(`Grundstück${m2(zusammen.grundstueckM2)}`);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
-  }, 20000);
+  }, 180000);
 
   it('Bülach nennt keine Vollgeschosse: ihre Zahl steht als Annahme da', async () => {
     laden.mockResolvedValue(fall(BUELACH));
@@ -233,14 +288,15 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(annahmen.textContent).toContain(`Vollgeschosse${a.wert}`);
     expect(annahmen.textContent).toContain('Annahme: die Bauordnung legt keine Zahl fest');
     // Offen steht die Zahl; hinter «Wie gezählt» derselbe Grund, nicht als amtlich.
-    expect(text()).toContain(`Vollgeschosse${v.vollgeschosse}Baumasse genutzt`);
+    // Seit dem 25. Dezember nennt die Zeile auch den Keller, den jedes Haus gezeichnet hat (gelaende-neu.ts).
+    expect(text()).toContain(`Vollgeschosse${v.vollgeschosse}, dazu der KellerBaumasse genutzt`);
     const gezaehlt = screen.getByText('Wie gezählt').closest('details')!;
     expect(gezaehlt.textContent).toContain(`VollgeschosseAnnahme: die Bauordnung legt keine Zahl fest; ${a.wert.replace(/^\d+, /, '')}`);
     // Baumasse statt Ausnützung, in Kubikmetern.
     expect(v.ziffer.art).toBe('BMZ');
     expect(text()).toContain(`Baumasse genutzt${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m³`);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
-  }, 20000);
+  }, 180000);
 
   it('ohne Zone rechnet nichts: die Seite sagt es und bietet an, es nochmals zu versuchen', async () => {
     laden.mockResolvedValue({ lage: fall(KLOTEN).lage, zone: null, ohneZone: 'antwortet-nicht' });
@@ -249,6 +305,34 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     expect(text()).not.toContain('Grundlagen:');
     fireEvent.click(screen.getByRole('button', { name: 'Nochmals versuchen' }));
     expect(laden).toHaveBeenCalledTimes(2);
+  });
+
+  it('fehlen die Nachbarparzellen, rechnet nichts: der Titel sagt es, «Nochmals laden» holt sie', async () => {
+    const g = fall('zuerich-schoeneggstrasse-18');
+    laden.mockResolvedValue({ ...g, lage: { ...g.lage, nachbarn: [] } });
+    zeigen('CH781999917182');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Die Nachbarparzellen fehlen' })).toBeTruthy();
+    expect(text()).not.toMatch(/Hauptnutzfläche/);
+    fireEvent.click(screen.getByRole('button', { name: 'Nochmals laden' }));
+    await waitFor(() => expect(laden).toHaveBeenCalledTimes(2));
+  });
+
+  it('Schöneggstrasse 18: ohne Zustimmung kein Neubau, das bestehende Haus und die Liste fürs Bauamt; «Mit Zustimmung» nie als erlaubt', async () => {
+    laden.mockResolvedValue(fall('zuerich-schoeneggstrasse-18'));
+    zeigen('CH781999917182');
+    await fertig();
+    const titel = () => screen.getByRole('heading', { level: 1 }).textContent!;
+    // Je Variante ein eigener Programmteil: bis die erste da ist, steht «rechnet noch» im Titel.
+    await waitFor(() => expect(titel()).toBe('Ohne Zustimmung der Nachbarn kein Neubau'), { timeout: 8000 });
+    expect(document.querySelector('[data-teil="bestand-moeglich"]')!.textContent).toMatch(/§ 357 Abs\. 1 PBG/);
+    const liste = () => document.querySelector('[data-teil="klaeren"]')!;
+    expect(liste().textContent).toMatch(/Näherbaurecht mit dem Nachbarn\+ \d+ m²Art\. 24o Abs\. 3 BZO/);
+    // Die Fragen stehen in der Liste, nicht noch einmal im Grund darüber.
+    expect(text().split('mit einem Näherbaurecht der Nachbarn').length - 1).toBeLessThanOrEqual(1);
+    fireEvent.click(screen.getAllByRole('tab', { name: 'Mit Zustimmung' })[0] ?? screen.getByRole('button', { name: 'Mit Zustimmung' }));
+    await waitFor(() => expect(titel()).toMatch(/^Nur mit Zustimmung der Nachbarn: /), { timeout: 8000 });
+    expect(document.querySelector('[data-teil="vorbehalt"]')!.textContent).toMatch(/^Keine Empfehlung\. Nur mit Zustimmung der Eigentümerschaft von Parzelle AU1345/);
+    expect(liste().textContent).toMatch(/Zustimmung von AU1345[^−]*− \d+ m²/);
   });
 
   it('führt der Zonenplan am Ort keine Zone, sagt die Seite das, nicht «antwortet nicht»', async () => {
@@ -268,7 +352,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     zeigen('CH707705790812', '&dazu=9999');
     await fertig();
     await waitFor(() => expect(laden.mock.calls.some(c => typeof c[2] === 'number' && c[2] >= 110)).toBe(true));
-  }, 20000);
+  }, 180000);
 
   it('«Auitekt» heisst es nur auf dem Schirm: das gedruckte PDF heisst «Volumenstudie»', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
@@ -282,7 +366,7 @@ describe('Studie: die Seite', { timeout: 20_000 }, () => {
     // Ausser in der Überzeile steht der Name nirgends: der Satz am Schluss und der Name der Datei bleiben «Volumenstudie».
     expect(text().split('Auitekt').length - 1).toBe(1);
     expect(text()).toContain('Volumenstudie, ersetzt kein Baugesuch.');
-  }, 20000);
+  }, 180000);
 
   it('wo der Kanton keine Parzelle führt, steht das da; «Zurück» ruft den Aufrufer', async () => {
     laden.mockResolvedValue(null);
@@ -343,7 +427,7 @@ describe('Studie: Lageplan und Schnitt', () => {
   });
 
   it('der Schnitt A–A geht quer durch Haus und Grundstück: Geschosse, Koten, Grenzen, Masskette, zulässige Höhe', () => {
-    const { unmount } = render(<Schnitt koerper={v.koerper} lage={studie.lage} grundstueck={v.baufeld.grundstueck} recht={studie.recht} wand={0.4} />);
+    const { unmount } = render(<Schnitt koerper={v.koerper} lage={studie.lage} grundstueck={v.baufeld.grundstueck} recht={studie.recht} wand={0.4} gelaende={v.ort?.gelaende} />);
     const haus = v.koerper[0];
     const zahl = (art: string) => haus.geschosse.filter(x => x.art === art).length;
     expect(zahl('voll')).toBe(v.vollgeschosse);
@@ -353,10 +437,14 @@ describe('Studie: Lageplan und Schnitt', () => {
     expect(document.querySelector('[data-teil="erdreich"]')).not.toBeNull();
     // Geschnitten ist schwarz: je Geschoss Decke unten, Decke oben und zwei Aussenwände.
     expect(document.querySelectorAll('[data-teil="geschnitten"] rect')).toHaveLength(4 * haus.geschosse.length);
-    // Koten von unten nach oben, ±0.00 ist der Erdgeschossboden, zuoberst die Decke des Attikas.
+    // Koten von unten nach oben, ±0.00 ist der Erdgeschossboden, zuoberst der Dachrand,
+    // 0.30 m über der obersten Decke wie in Ansicht und Schnitt B–B (bis zum 25. Dezember endete der Schnitt A–A an der Decke). Am Hang liegt
+    // darunter der Keller (volumen.ts, HANG): dann ist die unterste Kote sein Boden.
     const koten = [...document.querySelectorAll('[data-teil="kote"] text')].map(t => t.textContent);
-    expect(koten[0]).toBe('±0.00');
-    expect(koten[koten.length - 1]).toBe(`+${Math.max(...haus.geschosse.map(x => x.bis)).toFixed(2)}`);
+    const ug = haus.geschosse.find(x => x.art === 'unter');
+    expect(koten[0]).toBe(ug ? `−${Math.abs(ug.von).toFixed(2)}` : '±0.00');
+    expect(koten).toContain('±0.00');
+    expect(koten[koten.length - 1]).toBe(`+${(Math.max(...haus.geschosse.map(x => x.bis)) + 0.3).toFixed(2)}`);
     // Die zulässige Höhe der Zone an beiden Fassaden, je ab dem Gelände dort, und der Rücksprung des Attikas.
     const hoehe = studie.recht.hoehe!;
     const hoehen = [...document.querySelectorAll('[data-teil="hoehe"]')];
@@ -372,8 +460,8 @@ describe('Studie: Lageplan und Schnitt', () => {
     const masse = [...document.querySelectorAll('[data-teil="masskette"] text')].map(t => Number(t.textContent));
     expect(masse.reduce((x, y) => x + y, 0)).toBeCloseTo(g[1] - g[0], 1);
     expect(masse).toContain(Number(haus.tiefe.toFixed(2)));
-    // Ohne das Profil des Bundes sagt die Legende, woher das Gelände kommt.
-    expect(document.body.textContent).toContain('aus den Höhen an den Ecken der Parzelle gemittelt');
+    // Ohne das Raster des Bundes sagt die Legende, woher das Gelände kommt.
+    expect(document.body.textContent).toContain('Ebene durch die Höhen an den Ecken der Parzelle');
     expect(document.body.textContent).toContain(`Schnitt A–A quer durch das Haus, ${blickText(a.blick)}`);
     expect(document.body.textContent).toContain('Decken 30 cm, Aussenwände 40 cm: Annahmen');
     expect([...document.querySelectorAll('[data-teil="verlangt"] text')].map(t => t.textContent).every(t => /^mind\. \d+\.\d\d$/.test(t!))).toBe(true);
@@ -389,13 +477,14 @@ describe('Studie: Lageplan und Schnitt', () => {
     if (unter.length) expect([...document.querySelectorAll('[data-teil="kote"] text')][0].textContent).toBe(`−${Math.abs(unter[0].von).toFixed(2)}`);
   });
 
-  it('am Hang steht die zulässige Höhe an jeder Fassade ab dem Gelände dort: talseitig tiefer als bergseitig', async () => {
+  it('am Hang steht die zulässige Höhe an jeder Fassade ab dem Gelände dort: talseitig tiefer als bergseitig', () => {
     const haus = v.koerper[0], a = achseDurch(haus);
     // Ein Gelände, das über die Linie gleichmässig um 10 % fällt, um die Kote des Hauses.
-    const profilLaden = async (_: unknown, von: number, bis: number) => ({ quelle: 'bund' as const, punkte: Array.from({ length: 41 }, (_x, i) => { const t = von + ((bis - von) * i) / 40; return { t, z: 450 - 0.1 * t }; }) });
-    render(<Schnitt koerper={v.koerper} lage={studie.lage} grundstueck={v.baufeld.grundstueck} recht={studie.recht} wand={0.4} grenze={v.baufeld.grenze} profilLaden={profilLaden} />);
-    await screen.findByText(/swissALTI3D entlang der Linie/);
-    // ±0.00 ist das Mittel unter dem Haus: 450.00 bei der Mitte der Achse.
+    const eben = [-0.1 * a.u[0], -0.1 * a.u[1]] as [number, number];
+    const gelaende = { neigung: 0.1, fall: Math.atan2(a.u[1], a.u[0]), spanne: 4, punkte: 8, ebene: { mitte: haus.mitte, hoehe: 450, steigung: eben } };
+    const flach = v.koerper.map((k, i) => ({ ...k, gelaendeSpanne: undefined, graben: undefined, kote: i ? k.kote : 450 }));
+    render(<Schnitt koerper={flach} lage={studie.lage} grundstueck={v.baufeld.grundstueck} recht={studie.recht} wand={0.4} grenze={v.baufeld.grenze} gelaende={gelaende} />);
+    // ±0.00 ist die Kote der Studie, nie im Bild neu gerechnet (vorher das Mittel eines eigenen Profils).
     expect(document.querySelector('[data-teil="meereshoehe"]')!.textContent).toBe('= 450.00');
     const koten = [...document.querySelectorAll('[data-teil="gelaendekote"] text')].map(t => t.textContent);
     const halb = (haus.tiefe / 2) * 0.1;
@@ -403,7 +492,7 @@ describe('Studie: Lageplan und Schnitt', () => {
     // Die Masse der Höhe stehen je an ihrer Fassade: das bergseitige endet höher (kleineres y im Bild).
     const oben = [...document.querySelectorAll('[data-teil="hoehe"]')].map(g => Math.min(...[...g.querySelectorAll('line')].map(l => Number(l.getAttribute('y2')))));
     expect(oben[0]).toBeLessThan(oben[1]);
-    expect(document.body.textContent).toContain(`Das Gelände fällt über die Tiefe des Hauses um ${(haus.tiefe * 0.1).toFixed(2)} m`);
+    expect(document.body.textContent).not.toContain('nicht geplant');
     expect(blickText(a.blick)).toMatch(/^Blick nach /);
   });
 

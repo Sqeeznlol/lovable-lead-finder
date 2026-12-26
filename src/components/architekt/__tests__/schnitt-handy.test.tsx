@@ -18,7 +18,7 @@ it('zwei verlangte Abstände stehen nie übereinander', () => {
   const recht = baurecht(regelnAusZh(f.zone), 'ZH'), v = variante(f.lage, recht, 'realistisch');
   if ('grund' in v) throw new Error(v.grund);
   const { container } = render(<Schnitt koerper={v.koerper} lage={f.lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={0.4} grenze={v.baufeld.grenze}
-    profilLaden={() => Promise.reject(new Error('ohne Netz'))} druck={{ breite: 333, massstaebe: [400, 500] }} />);
+    druck={{ breite: 333, massstaebe: [400, 500] }} />);
   const texte = [...container.querySelectorAll('[data-teil="verlangt"] text')].map(t => {
     const x = Number(t.getAttribute('x')), breite = t.textContent!.length * 5.5, art = t.getAttribute('text-anchor');
     const von = art === 'end' ? x - breite : art === 'middle' ? x - breite / 2 : x;

@@ -89,6 +89,8 @@ export interface Bestand {
   m2: number;
   /** Geschosse laut Gebäuderegister; null: nicht geführt. */
   geschosse: number | null;
+  /** Baujahr laut Gebäuderegister; null: nicht geführt. */
+  baujahr?: number | null;
 }
 
 /** Das Haus auf der Parzelle: Fussabdruck aus der Vermessung, Geschosse aus dem Register. */
@@ -96,7 +98,27 @@ export function bestandAus(lage: Lage): Bestand | null {
   const m2 = lage.boden.filter(b => b.art === 'gebaeude').reduce((s, b) => s + flaecheMass(gemeinsam(lage.parzelle.umriss, b.umriss)), 0);
   if (m2 < 5) return null;
   const reg = (lage.register ?? []).filter(g => enthaelt(lage.parzelle.umriss, g.punkt) && g.geschosse);
-  return { m2, geschosse: reg.length ? Math.max(...reg.map(g => g.geschosse ?? 0)) : null };
+  const haupt = reg.sort((a, b) => (b.geschosse ?? 0) - (a.geschosse ?? 0))[0];
+  return { m2, geschosse: haupt ? haupt.geschosse : null, baujahr: haupt?.baujahr ?? null };
+}
+
+/** Die Kennzahl oben beim bezeichneten Gebäude: «Bestand 109 m², 3 Geschosse, 1902». */
+export function bestandKennzahl(b: Bestand): string {
+  return [`${de(b.m2)} m²`, b.geschosse ? `${b.geschosse} Geschosse` : null, b.baujahr ? String(b.baujahr) : null].filter(Boolean).join(', ');
+}
+
+/** Umkreis, in dem ein ISOS-Ortsbild genannt wird (Mittelpunkt; der Perimeter liefert der Dienst nicht). Annahme. */
+export const ISOS_NAH = 300;
+
+/**
+ * Nur Ortsbilder, die die Parzelle betreffen können: das Ortsbild der Gemeinde selbst (sein Perimeter umfasst das
+ * Dorf, Annahme; Stäfa Nr. 6210, Mittelpunkt 587 m entfernt) und jedes mit Mittelpunkt unter 300 m. Weiler weiter
+ * weg fallen weg (Mutzmalen, 942 m).
+ */
+export function ortsbilderNah(o: Ortsbild[] | null, gemeinde: string | null | undefined): Ortsbild[] | null {
+  if (!o) return o;
+  const g = (gemeinde ?? '').trim().toLowerCase();
+  return o.filter(x => (x.abstand != null && x.abstand < ISOS_NAH) || (!!g && x.titel.trim().toLowerCase() === g));
 }
 
 export interface Kernzone {

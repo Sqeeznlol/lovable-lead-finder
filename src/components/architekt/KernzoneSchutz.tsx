@@ -15,7 +15,7 @@ export function KernzoneSchutz({ kern, schutz, wege, offen }: {
     <section aria-label="Kernzone und Schutz" data-teil="kernzone-schutz" className="space-y-4 rounded-[3px] border bg-card p-3 text-sm">
       {wege.length > 0 && (
         <div className="space-y-1.5">
-          <p className={ETIKETT}>{kern.bezeichnet ? 'Zwei Wege, die die Bauordnung zulässt' : 'Wege in der Kernzone'}</p>
+          <p className={ETIKETT}>{kern.bezeichnet ? wege.length > 2 ? 'Zwei Wege, die die Bauordnung zulässt, und ein Vorschlag, den das Bauamt bestätigen muss' : 'Zwei Wege, die die Bauordnung zulässt' : 'Wege in der Kernzone'}</p>
           <ol className="space-y-2">
             {wege.map((w, i) => (
               <li key={w.titel} data-weg={i + 1}>

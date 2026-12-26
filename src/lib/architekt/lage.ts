@@ -15,7 +15,7 @@ import {
   abstandPunktStrecke, ausGeoJson, enthaelt, flaecheMass, gemeinsam, rahmen, ringOrdnen, schwerpunkt, verschieben,
   type Flaeche, type Punkt,
 } from '@/lib/architekt/geometrie';
-import type { Abstandslinie, Baulinie, Boden, BodenArt, Festlegung, Hoehenpunkt, Lage, Parzelle, Sperrflaeche } from '@/lib/architekt/typen';
+import type { Abstandslinie, Baufeld, Baulinie, Boden, BodenArt, Festlegung, Hoehenpunkt, Lage, Parzelle, Sperrflaeche } from '@/lib/architekt/typen';
 
 /** Ein Objekt des Dienstes, wie es als GeoJSON kommt. */
 export interface Roh {
@@ -46,6 +46,8 @@ export interface LageRoh {
   /** Überlagernde Festlegungen in Revision (öffentliche Auflage, Vorwirkung). */
   ueberlagerndProjektiert: Roh[] | null;
   quartierplaene: Roh[] | null;
+  /** Der Zonenplan in Revision: welche Zone neu gälte. In der Stadt Zürich lagen am 24. Dezember 2026 hunderte Zonenflächen mit Vorwirkung auf. */
+  grundnutzungProjektiert: Roh[] | null;
   gelaende: Hoehenpunkt[] | null;
 }
 
@@ -256,6 +258,12 @@ function festlegungText(p: Record<string, unknown>): string | null {
   return name.toLowerCase().startsWith(typ.toLowerCase()) ? name : `${typ}: ${name}`;
 }
 
+/** Eine Zonenfläche in Revision als Festlegung: «Neue Zone QII/4a: Quartiererhaltungszone II: max. 4 Vollgeschosse». */
+function neueZone(f: Roh): Roh {
+  const p = f.properties ?? {}, kurz = text(p.typ_gde_abkuerzung), lang = text(p.typ_gde_bezeichnung) ?? text(p.typ_zh_bezeichnung);
+  return { ...f, properties: { rechtsstatus: p.rechtsstatus, dokument: p.dokument, bezeichnung_gde: `Neue Zone${kurz ? ` ${kurz}` : ''}${lang ? `: ${lang}` : ''}` } };
+}
+
 /**
  * Ebenen ogd-0155 (überlagernde Festlegungen, auch die in Revision) und
  * ogd-0021 (Quartierpläne), dazu der Verzicht auf den Gewässerraum: was
@@ -319,7 +327,7 @@ export function gelaendeAus(antwort: unknown, punkte: Punkt[]): Hoehenpunkt[] | 
 
 const selbe = (a: Parzelle, b: Parzelle): boolean => (a.egrid && b.egrid ? a.egrid === b.egrid : a.nummer === b.nummer && a.bfs === b.bfs);
 
-const LUECKE = {
+export const LUECKE = {
   liegenschaften: 'Nachbarparzellen des Kantons liessen sich nicht laden: sie sind nicht eingerechnet.',
   boden: 'Die Bodenbedeckung des Kantons (Gebäude, Strassen, Gewässer, Wald) liess sich nicht laden: sie ist nicht eingerechnet.',
   einzelobjekte: 'Unterirdische Gebäude liessen sich nicht laden: sie sind nicht eingerechnet.',
@@ -332,6 +340,7 @@ const LUECKE = {
   ueberlagernd: 'Überlagernde Festlegungen des Kantons (Arealüberbauung, Gestaltungsplan, Parkplatzbedarf) liessen sich nicht laden: sie sind nicht genannt.',
   ueberlagerndProjektiert: 'Festlegungen in Revision liessen sich nicht laden: sie sind nicht genannt.',
   quartierplaene: 'Quartierpläne liessen sich nicht laden: sie sind nicht genannt.',
+  grundnutzungProjektiert: 'Der Zonenplan in Revision liess sich nicht laden: ob die Zone in Änderung ist, ist nicht geprüft.',
   gelaende: 'Die Geländehöhen des Bundes liessen sich nicht laden: das Gelände fehlt.',
 } as const;
 
@@ -375,7 +384,7 @@ export function lageBauen(roh: LageRoh): Lage | null {
       ...(roh.gewaesserabstand ?? []).flatMap(f => abstandslinieAus(f, 'gewaesserabstand')),
     ],
     sperrflaechen: gewaesserraum.map(sperrflaecheAus).filter(da),
-    festlegungen: festlegungenAus(parzelle, roh.ueberlagernd, roh.quartierplaene, roh.ueberlagerndProjektiert,
+    festlegungen: festlegungenAus(parzelle, roh.ueberlagernd, roh.quartierplaene, roh.ueberlagerndProjektiert, (roh.grundnutzungProjektiert ?? []).map(neueZone),
       gewaesserraum.filter(f => zahl(f.properties?.gewaesserraumfestlegung_code) === 1)),
     gelaende: roh.gelaende ?? [],
     luecken,
@@ -431,6 +440,15 @@ type Rahmen = [number, number, number, number];
 export function lageRahmen(lage: Pick<Lage, 'parzelle' | 'umkreis'>): Rahmen {
   const [x0, y0, x1, y1] = rahmen(lage.parzelle.umriss);
   return [x0 - lage.umkreis, y0 - lage.umkreis, x1 + lage.umkreis, y1 + lage.umkreis];
+}
+
+/**
+ * Die Abstandslinien, die dem Baufeld etwas wegnehmen, mit ihrem Namen für die Legende: Lageplan und Planset zeichnen genau diese.
+ * Ohne festgelegte Waldabstandslinie ist es die Waldgrenze, ab der die Studie 30 m freihält (baufeld.ts).
+ */
+export function massgebendeLinien(lage: Pick<Lage, 'abstandslinien'>, feld: Pick<Baufeld, 'abzuege'>): NonNullable<Baufeld['abstandslinien']> {
+  const NAMEN = [['waldabstand', 'Vor der Waldabstandslinie', 'Waldabstandslinie'], ['gewaesserabstand', 'Vor der Gewässerabstandslinie', 'Gewässerabstandslinie'], ['waldgrenze', '30 m ab der Waldgrenze', 'Waldgrenze, 30 m Abstand (Annahme)']] as const;
+  return NAMEN.filter(([, titel]) => feld.abzuege.some(a => a.titel === titel && a.m2 > 0)).map(([art, , name]) => ({ art, name, linien: lage.abstandslinien.filter(l => l.art === art).map(l => l.linie) }));
 }
 
 /** Die Stücke einer Linie, die im Rahmen liegen; die Laufrichtung bleibt (an ihr hängt die Wirkseite). */

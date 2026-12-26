@@ -22,8 +22,9 @@
  * (Norden = π/2), im Landesnetz. Der Unterschied zwischen Gitter- und
  * geographischem Norden liegt im Kanton Zürich unter 0.5° und bleibt weg.
  */
-import { abstandPunktStrecke, enthaelt, schwerpunkt, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
-import type { Grenzstueck, Herkunft, Lage } from '@/lib/architekt/typen';
+import { hoeheIm, imRaster, type GelaendeRaster } from '@/lib/architekt/gelaende-raster';
+import { abstandPunktStrecke, enthaelt, rahmen, schwerpunkt, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import type { Graben, Grenzstueck, Herkunft, Lage } from '@/lib/architekt/typen';
 
 /** Höhe eines Geschosses der Nachbarhäuser: dieselbe Annahme wie die Studie (Modell des Kantons, 3.00 m). */
 export const NACHBAR_GESCHOSS = 3.0;
@@ -149,6 +150,8 @@ export interface Zugang {
   mitte: Punkt;
   laenge: number;
   art: 'strasse' | 'weg';
+  /** Hinterliegende Parzelle: so weit führt der Zugang über Nachbarland, Meter (0: Strasse oder Weg liegen dort an der Grenze). */
+  ueber?: number;
 }
 
 export interface Gelaende {
@@ -159,6 +162,10 @@ export interface Gelaende {
   /** Höchster minus tiefster geladener Punkt, Meter. */
   spanne: number;
   punkte: number;
+  /** Gemessene Höhen um das ganze Grundstück; dann lesen Volumen und Zeichnungen sie statt der Ebene. */
+  raster?: GelaendeRaster;
+  /** Die Ebene in Zahlen: ihre Mitte, die Höhe dort (m ü. M.) und die Steigung je Meter nach Osten und Norden. */
+  ebene?: { mitte: Punkt; hoehe: number; steigung: Punkt };
 }
 
 export interface Ort {
@@ -207,7 +214,7 @@ export function gelaendeEbene(punkte: { punkt: Punkt; hoehe: number }[]): Gelaen
   const b = (sxz * syy - syz * sxy) / det, c = (syz * sxx - sxz * sxy) / det;
   const neigung = Math.hypot(b, c);
   const hs = punkte.map(p => p.hoehe);
-  return { neigung, fall: neigung >= 0.01 ? Math.atan2(-c, -b) : null, spanne: Math.max(...hs) - Math.min(...hs), punkte: punkte.length };
+  return { neigung, fall: neigung >= 0.01 ? Math.atan2(-c, -b) : null, spanne: Math.max(...hs) - Math.min(...hs), punkte: punkte.length, ebene: { mitte: [mx, my], hoehe: mz, steigung: [b, c] } };
 }
 
 /** Die Nachbarhäuser mit Höhe: Gebäude der Bodenbedeckung ausserhalb des Grundstücks, Geschosse aus dem Register. */
@@ -241,11 +248,30 @@ export function ortsanalyse(lage: Lage, grenze: Grenzstueck[], grundstueck: Flae
     const lang = vorne.reduce((a, b) => (b.laenge > a.laenge ? b : a));
     zugang = { richtung: Math.atan2(sy, sx), mitte: [(lang.a[0] + lang.b[0]) / 2, (lang.a[1] + lang.b[1]) / 2], laenge: vorne.reduce((s, g) => s + g.laenge, 0), art: anStrasse.length ? 'strasse' : 'weg' };
     saetze.push(`Zugang von ${zugang.art === 'strasse' ? 'der Strasse' : 'einem Weg'} im ${himmelsrichtung(zugang.richtung)} (${de(zugang.laenge)} m Grenze).`);
-  } else luecken.push('Keine Grenze an Strasse oder Weg gefunden: der Zugang ist nicht bestimmt.');
+  } else {
+    // Hinterliegende Parzelle: der Zugang führt über Land eines Nachbarn, dort, wo Strasse oder Weg am nächsten sind. Ohne ihn
+    // zeichnete die Studie ein Haus ohne Weg und sagte nichts dazu (Zufallsprüfung 25. Dezember: drei von 26 Projekten).
+    let nah: { d: number; p: Punkt; q: Punkt; art: Zugang['art'] } | null = null;
+    for (const b of lage.boden) if (b.art === 'strasse' || b.art === 'trottoir' || b.art === 'weg') for (const v of b.umriss) for (const x of v) x.forEach((a, i) => {
+      const z = x[(i + 1) % x.length];
+      for (const g of grenze) {
+        const p: Punkt = [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2], dx = z[0] - a[0], dy = z[1] - a[1], l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+        const q: Punkt = [a[0] + t * dx, a[1] + t * dy], d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+        if (!nah || d < nah.d - 1e-6) nah = { d, p, q, art: b.art === 'weg' ? 'weg' : 'strasse' };
+      }
+    });
+    const n = nah as { d: number; p: Punkt; q: Punkt; art: Zugang['art'] } | null;
+    if (n) {
+      zugang = { richtung: Math.atan2(n.p[1] - m[1], n.p[0] - m[0]), mitte: n.p, laenge: 0, art: n.art, ueber: n.d };
+      saetze.push(`Die Parzelle stösst an keine Strasse: der Zugang liegt im ${himmelsrichtung(zugang.richtung)}, wo ${n.art === 'strasse' ? 'eine Strasse' : 'ein Weg'} ${n.d < 1 ? 'auf einer Nachbarparzelle bis an die Grenze reicht' : `${de(n.d)} m entfernt ist`}. Das Wegrecht über das Nachbarland steht im Grundbuch und ist zu klären.`);
+    } else luecken.push('Keine Grenze an Strasse oder Weg gefunden: der Zugang ist nicht bestimmt.');
+  }
   const laerm = anStrasse.length && zugang ? zugang.richtung : null;
   if (laerm != null) saetze.push(`Lärmseite ist die Strasse im ${himmelsrichtung(laerm)}. Grundsatz, ob der Entwurf ihn hält, sagen die Befunde: Treppenhaus und Nebenräume dorthin, Wohnen, Zimmer und Aussenraum abgewandt (LSV Art. 31; Jurybericht Felsenrain).`);
 
-  const gelaende = gelaendeEbene(lage.gelaende);
+  const ebene = gelaendeEbene(lage.gelaende);
+  const raster = lage.gelaendeRaster && grundstueck.length && imRaster(lage.gelaendeRaster, rahmen(grundstueck)) ? lage.gelaendeRaster : null;
+  const gelaende = ebene && raster ? { ...ebene, raster } : ebene;
   if (!gelaende) luecken.push('Das Gelände des Bundes ist nicht geladen: Neigung und Talseite sind nicht bestimmt.');
   else if (gelaende.fall == null) saetze.push(`Das Gelände ist eben (unter 1 % Gefälle, ${de(gelaende.spanne, 1)} m Unterschied über ${gelaende.punkte} Punkte).`);
   else saetze.push(`Das Gelände fällt mit ${de(gelaende.neigung * 100, 1)} % nach ${himmelsrichtung(gelaende.fall)} (${de(gelaende.spanne, 1)} m über ${gelaende.punkte} Punkte).`);
@@ -345,6 +371,86 @@ export function hangUnterHaus(g: Gelaende | null, ring: Punkt[]): { fall: number
   const dx = Math.cos(g.fall), dy = Math.sin(g.fall);
   const t = ring.map(p => p[0] * dx + p[1] * dy);
   return { fall: g.fall, unterschied: (Math.max(...t) - Math.min(...t)) * g.neigung };
+}
+
+type GelaendeHier = Pick<Gelaende, 'neigung' | 'fall' | 'raster' | 'ebene'>;
+/**
+ * Das gewachsene Gelände an einem Punkt, m ü. M.: die eine Quelle für Volumen, Schnitte, Ansichten, Axonometrie, Planset
+ * und Parkierung (Abnahme 24. Dezember: an der Dietlikerstrasse 50 stand ±0.00 im Schnitt A–A auf 475.93, in den
+ * Ansichten auf 475.26). Aus dem Raster (swissALTI3D), sonst die Ebene durch die Höhen der Parzelle; null ohne beides.
+ */
+export function gelaendeHoehe(g: GelaendeHier | null | undefined, p: Punkt): number | null {
+  if (!g) return null;
+  if (g.raster) return hoeheIm(g.raster, p);
+  const e = g.ebene;
+  return e ? e.hoehe + e.steigung[0] * (p[0] - e.mitte[0]) + e.steigung[1] * (p[1] - e.mitte[1]) : null;
+}
+/** Ob das Gelände mehr sagt als «eben»: gemessen oder eine Ebene. */
+export const mitGelaende = (g: GelaendeHier | null | undefined): g is GelaendeHier => !!g && (g.fall != null || !!g.raster || !!g.ebene);
+
+/** Abgrabung am Haus: höchstens 1.00 m tief (HANG.abgraben, volumen.ts), 1.50 m breit, dann 1.50 m Böschung zurück (Annahme). */
+export const GRUBE = { tief: 1, breit: 1.5, boeschung: 1.5, unterBoden: 0.15, zugang: 2.4, steigung: 0.6, gesichert: 2, mauer: 0.3 } as const;
+
+/** Das gestaltete Gelände: das gewachsene `z` (m ü. M.), am Haus abgegraben und vor jeder Haustür bis zu ihrer Schwelle eingeschnitten. */
+function abgegraben(p: Punkt, z: number, graben: Graben[]): number {
+  let aus = z;
+  for (const g of graben) {
+    const c = Math.cos(g.richtung), s = Math.sin(g.richtung), dx = p[0] - g.mitte[0], dy = p[1] - g.mitte[1];
+    const d = Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - g.laenge / 2), Math.max(0, Math.abs(dy * c - dx * s) - g.tiefe / 2));
+    const t = g.nurZugang ? 0 : Math.min(GRUBE.tief, Math.max(0, z - (g.boden - GRUBE.unterBoden))) * Math.min(1, Math.max(0, 1 - (d - GRUBE.breit) / GRUBE.boeschung));
+    // Aufgeschüttet wird unter Sitzplätzen bis zu ihrem Belag, rundum geböscht (gelaende-neu.ts).
+    let auf = -Infinity;
+    const neben = (r: { mitte: Punkt; laenge: number; tiefe: number; richtung: number }) => { const c2 = Math.cos(r.richtung), s2 = Math.sin(r.richtung), ax = p[0] - r.mitte[0], ay = p[1] - r.mitte[1]; return Math.hypot(Math.max(0, Math.abs(ax * c2 + ay * s2) - r.laenge / 2), Math.max(0, Math.abs(ay * c2 - ax * s2) - r.tiefe / 2)); };
+    for (const r of g.auffuellung ?? []) auf = Math.max(auf, r.hoehe - neben(r) * GRUBE.steigung);
+    for (const r of g.abtrag ?? []) aus = Math.min(aus, Math.max(z - GRUBE.tief, r.hoehe + neben(r) * GRUBE.steigung));
+    if (t > 0) aus = Math.min(aus, z - t);
+    aus = Math.max(aus, auf);
+    // Der Hauszugang: ein Podest vor der Tür, dann Stufen hinauf (Zugänge sind von der Grenze ausgenommen, BZO Maur Art. 36 Abs. 1).
+    for (const { o, n } of g.zugaenge ?? []) {
+      const a = (p[0] - o[0]) * n[0] + (p[1] - o[1]) * n[1], q = Math.abs((p[0] - o[0]) * n[1] - (p[1] - o[1]) * n[0]);
+      if (a > -0.5 && q <= GRUBE.zugang / 2 + 1e-6) aus = Math.min(aus, g.boden - 0.02 + Math.max(0, a - 1.2) * GRUBE.steigung);
+    }
+  }
+  // Wege und Zufahrten liegen auf ihrem Belag, daneben wird geböscht; an einem Punkt gilt das nächste Stück (weg.ts).
+  let nah = Infinity, soll = 0;
+  for (const g of graben) for (const w of g.wege ?? []) {
+    const dx = p[0] - w.mitte[0], dy = p[1] - w.mitte[1];
+    if (Math.abs(dx) + Math.abs(dy) > 12) continue;
+    const c = Math.cos(w.richtung), s = Math.sin(w.richtung), u = dx * c + dy * s;
+    const d = Math.hypot(Math.max(0, Math.abs(u) - w.laenge / 2), Math.max(0, Math.abs(dy * c - dx * s) - w.tiefe / 2));
+    if (d < nah - 1e-9) { nah = d; soll = w.za + (w.zb - w.za) * Math.min(1, Math.max(0, 0.5 + u / w.laenge)); }
+  }
+  if (nah < Infinity) {
+    // An der Fassade steht eine Mauer statt der Böschung: dort hebt ein Weg das Gelände nur bis unter den Boden des Hauses.
+    const hier = aus, wand = graben.find(g => { const c = Math.cos(g.richtung), s = Math.sin(g.richtung), dx = p[0] - g.mitte[0], dy = p[1] - g.mitte[1]; return Math.abs(dx * c + dy * s) <= g.laenge / 2 + GRUBE.mauer && Math.abs(dy * c - dx * s) <= g.tiefe / 2 + GRUBE.mauer; });
+    // Ist der Hang selbst steiler als die Böschung, träfe sie ihn nie (Winterthur, 85 %: ein Einschnitt von 3.5 m hinter einem Parkfeld):
+    // nach 1.50 m steht sie steiler, als gesicherte Böschung oder Mauer (Annahme).
+    const weit = nah * GRUBE.steigung + Math.max(0, nah - GRUBE.breit) * (GRUBE.gesichert - GRUBE.steigung);
+    aus = Math.min(soll + weit, Math.max(soll - weit, aus));
+    if (wand && nah > 1e-6) aus = Math.min(aus, Math.max(hier, wand.boden - GRUBE.unterBoden));
+  }
+  return aus;
+}
+
+/**
+ * Das Gelände an einem Punkt über dem Erdgeschossboden eines Hauses, Meter: aus dem gemessenen Raster, sonst die Ebene
+ * des Orts durch die Höhe in der Mitte des Hauses (`gelaendeUeberEg`), bergseitig abgegraben, wo das Haus es braucht
+ * (`graben`; `gewachsen` ohne Abgrabung). Ansichten und Axonometrie lesen nur diese Funktion.
+ */
+export function gelaendeAmHaus(k: { mitte: Punkt; gelaendeUeberEg?: number; kote?: number | null; graben?: Graben[] }, g: GelaendeHier | null | undefined, gewachsen = false): (p: Punkt) => number {
+  if (!g) return () => 0;
+  const kote = k.kote, graben = !gewachsen && kote != null && k.graben?.length ? k.graben : null;
+  const fx = g.fall == null ? 0 : Math.cos(g.fall) * g.neigung, fy = g.fall == null ? 0 : Math.sin(g.fall) * g.neigung, z0 = k.gelaendeUeberEg ?? 0;
+  const roh = kote != null && gelaendeHoehe(g, k.mitte) != null ? (p: Punkt) => gelaendeHoehe(g, p)! - kote : (p: Punkt) => z0 - (p[0] - k.mitte[0]) * fx - (p[1] - k.mitte[1]) * fy;
+  return graben ? p => abgegraben(p, roh(p) + kote!, graben) - kote! : roh;
+}
+
+/** Punkte rund um einen Umriss, jede Ecke und dazwischen alle `schritt` Meter: wo das Gelände am Haus gemessen wird. */
+export function umfangPunkte(ring: Punkt[], schritt = 0.5): Punkt[] {
+  return ring.flatMap((a, i) => {
+    const b = ring[(i + 1) % ring.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / schritt));
+    return Array.from({ length: n }, (_, j): Punkt => [a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n]);
+  });
 }
 
 /** Kürzester Abstand eines Punkts zur Grundstücksgrenze, Meter. */

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ausGeoJson, enthaelt, flaecheMass, groesstesRechteck, hauptrichtungen, ohne, type Punkt } from '@/lib/architekt/geometrie';
-import { baufeld, grenzabstand, seiten } from '@/lib/architekt/baufeld';
+import { baufeld, grenzabstand, seiten, strassenseite } from '@/lib/architekt/baufeld';
 import { variante } from '@/lib/architekt/volumen';
 import { volumenstudie } from '@/lib/architekt/studie';
 import { hauptzone, punktInParzelle, zonenAnteile } from '@/lib/architekt/studie-daten';
@@ -21,7 +21,8 @@ function lageAus(o: { parzelle: Punkt[]; boden?: [BodenArt, Punkt[]][]; baulinie
     nachbarn: (o.nachbarn ?? []).map(([nummer, r]) => ({ nummer, egrid: null, bfs: null, flaeche: flaeche(r), umriss: [[r]] })),
     boden: (o.boden ?? []).map(([art, r]) => ({ art, text: art, egid: null, umriss: [[r]] })),
     unterirdisch: [],
-    baulinien: (o.baulinien ?? []).map(linie => ({ linie, wirkseite: 'rechts' as const, typ: 'Baulinie.Verkehr', verkehr: true, zustaendigkeit: 'kommunal' as const, datum: null, dokument: null })),
+    // Die Wirkseite schaut zur Strasse, wie beim Kanton; sie hängt an der Laufrichtung der Punkte.
+    baulinien: (o.baulinien ?? []).map(linie => ({ linie, wirkseite: strassenseite(linie, p => (o.boden ?? []).some(([art, r]) => art === 'strasse' && enthaelt([[r]], p))) > 0 ? 'links' as const : 'rechts' as const, typ: 'Baulinie.Verkehr', verkehr: true, zustaendigkeit: 'kommunal' as const, datum: null, dokument: null })),
     abstandslinien: (o.linien ?? []).map(([art, linie]) => ({ art, linie, wirkseite: null, dokument: null })),
     sperrflaechen: (o.gewaesserraum ?? []).map(r => ({ art: 'gewaesserraum' as const, text: 'Gewässerraum', umriss: [[r]], dokument: null })),
     festlegungen: [], gelaende: [], luecken: [],
@@ -220,13 +221,15 @@ describe('Volumen', () => {
     if (5625 >= b.arealAb!) expect(v.annahmen.map(a => a.titel)).toContain('Bonus auf die Baumasse');
   }, 120000);
 
-  it('Maur W1/25: ohne anrechenbares Untergeschoss gelten 30 % (Art. 34); «maximal» baut eines und rechnet mit 25 %', () => {
+  it('Maur W1/25: ohne anrechenbares Untergeschoss gelten 30 % (Art. 34); «maximal» auch, wo das Untergeschoss kein Licht hätte', () => {
     const recht: Baurecht = { ...maur(), ziffer: { ...maur().ziffer!, wert: 0.25, ohneUntergeschoss: { wert: 0.3, herkunft: { art: 'amtlich', quelle: 'Bauordnung Maur, Art. 34 (S. 12)' } } }, untergeschosse: { wert: 1, herkunft: { art: 'amtlich', quelle: 'Test' } } };
     const lage = lageAus({ parzelle: q(0, 0, 24, 26), boden: [SUED] });
     const real = rechne(lage, recht), max = rechne(lage, recht, 'maximal');
     expect(real.ziffer.zulaessig).toBeCloseTo(624 * 0.3, 6);
     expect(real.annahmen.find(a => a.titel === 'Ausnützungsziffer')!.wert).toContain('30 % statt 25 %');
-    expect(max.ziffer.zulaessig).toBeCloseTo(624 * 0.25, 6);
+    // Auf ebenem Land liegt das Untergeschoss im Erdreich: es ist Keller, nicht anrechenbar, also gilt die höhere Ziffer.
+    expect(max.ziffer.zulaessig).toBeCloseTo(624 * 0.3, 6);
+    expect(max.koerper[0].geschosse[0].nurNebenraeume).toBe(true);
   });
 
   it('unter einer Gesamthöhe muss auch das Attika Platz haben', () => {

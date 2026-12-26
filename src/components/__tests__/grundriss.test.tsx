@@ -31,7 +31,7 @@ describe('Grundriss (Schritt 3)', () => {
     for (const t of container.querySelectorAll('text')) expect(Number(t.getAttribute('font-size') ?? 11)).toBeGreaterThanOrEqual(10);
   });
   it('die Tafel zeigt Wohnungsliste, Flächen und Befunde, und Geschosse zur Wahl', () => {
-    const { container, getAllByText } = render(<Bauprojekt projekt={p} variante={v} name="Projektstudie" />);
+    const { container, getAllByText } = render(<Bauprojekt projekt={p} variante={v} name="Projektstudie" kanton="ZH" />);
     expect(getAllByText(/Wohnungsliste/).length).toBeGreaterThan(0);
     expect(container.textContent).toContain('Hauptnutzfläche (HNF)');
     // Befunde, Annahmen und Offenes stehen seit Paket 8 am Schluss der Studie («Annahmen», «Noch offen»).

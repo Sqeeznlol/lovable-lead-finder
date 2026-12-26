@@ -155,23 +155,61 @@ export function streifen(a: Punkt, b: Punkt, d: number, teile = 8): Ring {
 }
 
 /** Auf einen Hundertstelmillimeter: Punkte, die dieselben sein sollen, sind es dann auch für die Schnittrechnung. */
-const rund = (x: number) => Math.round(x * 1e5) / 1e5;
-const zuPc = (f: Flaeche): pc.MultiPolygon => f.map(v => v.map(r => { const q = r.map(([x, y]) => [rund(x), rund(y)] as pc.Pair); return [...q, q[0]]; }));
+const zuPc = (f: Flaeche, fein = 1e5): pc.MultiPolygon => {
+  const rund = (x: number) => Math.round(x * fein) / fein;
+  return f.map(v => v.map(r => { const q = r.map(([x, y]) => [rund(x), rund(y)] as pc.Pair); return [...q, q[0]]; }));
+};
+/**
+ * Die Schnittrechnung versagt selten, wo zwei Kanten fast aufeinanderliegen («Unable to complete output ring»; Parzelle
+ * Z014, 24. Dezember): dann noch einmal auf den Zehntel-, den ganzen und zuletzt fünf Millimeter gerundet.
+ */
+const mitRundung = (rechne: (fein: number) => pc.MultiPolygon): pc.MultiPolygon => {
+  for (const fein of [1e5, 1e4, 1e3]) try { return rechne(fein); } catch { /* gröber gerundet noch einmal */ }
+  return rechne(200);
+};
 const vonPc = (m: pc.MultiPolygon): Flaeche => m.map(v => v.map((r, i) => ringOrdnen(r, i > 0))).filter(v => v[0].length >= 3 && vieleckMass(v) > 1e-4);
 
+/**
+ * `polygon-clipping` bricht bei fast deckungsgleichen Kanten mit «Unable to complete output ring» ab (Lachen, 25. Dezember: sieben
+ * Wege, die sich ein Stück teilen, von einem Grundstück abgezogen; das ganze Bauprojekt fiel aus). Hilft auch gröberes Runden
+ * nicht (`mitRundung`), dann Stück um Stück, auf den Millimeter gerundet; ein Stück, das auch so nicht geht, bleibt stehen.
+ */
+function stueckweise(f: Flaeche, weg: Flaeche[]): Flaeche {
+  const mm = (x: Flaeche): Flaeche => x.map(v => v.map(r => r.map(([a, b]): Punkt => [Math.round(a * 1e3) / 1e3, Math.round(b * 1e3) / 1e3])));
+  let aus = mm(f);
+  for (const v of weg.flat()) try { if (aus.length) aus = vonPc(pc.difference(zuPc(aus), zuPc(mm([v])))); } catch { /* dieses Stück bleibt */ }
+  return aus;
+}
 export function ohne(f: Flaeche, ...weg: Flaeche[]): Flaeche {
   const w = weg.filter(x => x.length);
   if (!f.length || !w.length) return f;
-  return vonPc(pc.difference(zuPc(f), ...w.map(zuPc)));
+  try { return vonPc(mitRundung(k => pc.difference(zuPc(f, k), ...w.map(x => zuPc(x, k))))); } catch { return stueckweise(f, w); }
+}
+/**
+ * Dasselbe für einen Ring, nur an den Stücken, deren Rechteck er berührt: die Schnittrechnung kostet je Aufruf, und in einem
+ * Grundriss mit vierzig Räumen liegt fast jeder Streifen neben fast jedem Stück (vorher das halbe Zeichnen eines Geschosses).
+ */
+export function ohneNah(f: Flaeche, weg: Ring): Flaeche {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of weg) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const nah = (v: Vieleck) => {
+    let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity;
+    for (const [x, y] of v[0]) { if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; }
+    return a0 < x1 && a1 > x0 && b0 < y1 && b1 > y0;
+  };
+  const drin = f.filter(nah);
+  if (!drin.length) return f;
+  return drin.length === f.length ? ohne(f, [[weg]]) : [...f.filter(v => !drin.includes(v)), ...ohne(drin, [[weg]])];
 }
 export function gemeinsam(a: Flaeche, b: Flaeche): Flaeche {
   if (!a.length || !b.length) return [];
-  return vonPc(pc.intersection(zuPc(a), zuPc(b)));
+  // Der Schnitt ist, was von `a` bleibt, wenn man abzieht, was nicht in `b` liegt.
+  try { return vonPc(mitRundung(k => pc.intersection(zuPc(a, k), zuPc(b, k)))); } catch { return stueckweise(a, [stueckweise(a, [b])]); }
 }
 export function vereint(...f: Flaeche[]): Flaeche {
   const w = f.filter(x => x.length);
   if (!w.length) return [];
-  return w.length === 1 ? w[0] : vonPc(pc.union(zuPc(w[0]), ...w.slice(1).map(zuPc)));
+  return w.length === 1 ? w[0] : vonPc(mitRundung(k => pc.union(zuPc(w[0], k), ...w.slice(1).map(x => zuPc(x, k)))));
 }
 
 /**
@@ -252,7 +290,7 @@ export function mitAbstand(f: Flaeche, sperren: Sperre[]): Flaeche {
   let rest = f;
   for (const x of sperren) {
     if (x.abstand <= EPS || !rest.length) continue;
-    rest = ohne(rest, [[streifen(x.a, x.b, x.abstand)]]);
+    rest = ohneNah(rest, streifen(x.a, x.b, x.abstand));
   }
   return rest;
 }
@@ -303,7 +341,7 @@ function abschnitteGemeinsam(a: [number, number][], b: [number, number][]): [num
  * genau gegen die Fläche geprüft und sonst verkleinert. `lage`: wo das Haus steht, wenn mehr Platz ist, als es lang
  * ist (-1 am Anfang, 0 in der Mitte, 1 am Ende).
  */
-export function groesstesRechteck(f: Flaeche, richtung: number, maxLaenge: number, maxTiefe: number, minTiefe = 0, schritt = 0.25, lage: -1 | 0 | 1 = 0): Rechteck | null {
+export function groesstesRechteck(f: Flaeche, richtung: number, maxLaenge: number, maxTiefe: number, minTiefe = 0, schritt = 0.25, lage: -1 | 0 | 1 = 0, auchTiefer = false): Rechteck | null {
   if (!f.length) return null;
   const g = drehen(f, -richtung);
   const [, y0, , y1] = rahmen(g);
@@ -322,8 +360,9 @@ export function groesstesRechteck(f: Flaeche, richtung: number, maxLaenge: numbe
       if (tiefe + EPS < minTiefe) continue;
       for (const [a, b] of band) {
         const laenge = Math.min(b - a, maxLaenge);
-        // Die Längsseite ist die längere: sonst fände eine andere Richtung dasselbe Haus.
-        if (laenge + EPS < tiefe) continue;
+        // Die Längsseite ist die längere: sonst fände eine andere Richtung dasselbe Haus. `auchTiefer`: ein schmales Haus darf
+        // mit der kurzen Seite zur Wohnseite stehen.
+        if (!auchTiefer && laenge + EPS < tiefe) continue;
         const mass = laenge * tiefe;
         if (!best || mass > best.mass + 1e-6) {
           // Ist mehr Platz als das Haus lang ist: in die Mitte, oder an ein Ende, damit daneben ein zweites Platz hat.
@@ -347,7 +386,7 @@ export function groesstesRechteck(f: Flaeche, richtung: number, maxLaenge: numbe
     }
   }
   // Ein Einschnitt, schmaler als der Suchschritt, lag zwischen zwei Suchlinien: feiner suchen, statt nichts zu finden.
-  return schritt > 0.03 ? groesstesRechteck(f, richtung, maxLaenge, maxTiefe, minTiefe, schritt / 2, lage) : null;
+  return schritt > 0.03 ? groesstesRechteck(f, richtung, maxLaenge, maxTiefe, minTiefe, schritt / 2, lage, auchTiefer) : null;
 }
 
 /** Richtungen der Kanten einer Fläche, zusammengefasst auf `grad` genau, die längsten zuerst (0 bis 180°). */

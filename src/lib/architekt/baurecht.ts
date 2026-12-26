@@ -75,6 +75,7 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
   } : bmz ? { art: 'BMZ', wert: bmz, herkunft: grund } : null;
   // Zonen ohne Ziffer in der Stadt Zürich: die Hülle rechnet (Quartiererhaltungszonen), die Kernzone ist ein Befund.
   const bauweise = !ziffer ? bauweiseZuerich(zone.abkuerzung, ort) : null;
+  if (bauweise) bauweise.wohnanteil = zone.wohnanteilMin ?? null;
   const kernzone = !ziffer && !bauweise && istKernzoneZuerich(zone.abkuerzung, ort);
   if (bauweise) offen.push(`Die ${zone.abkuerzung} hat keine Ausnützungs- oder Baumassenziffer: wie viel gebaut wird, folgt aus Geschossen, Höhe, Bautiefe von ${bauweise.bautiefe?.wert ?? '–'} m und ${bauweise.geschlossen.erlaubt ? 'geschlossener Bauweise' : 'Grenzabständen'}; die Ausnützung ist ein Ergebnis. Die Bauflucht ist an der Strassengrenze angenommen (die vorherrschende Flucht der Nachbarn ist nicht gemessen).`);
   else if (kernzone) offen.push(KERNZONE_BEFUND);
@@ -126,6 +127,9 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
     attika: zahl(bz && b!.artikel.attika ? bz.attika : null, bz && b!.artikel.attika ? erlass(b!.artikel.attika) : grund),
     untergeschosse: zahl(bz ? (frei_geschosse ? null : bz.untergeschosse) : zone.untergeschosse, grund),
     hoehe, dachhoehe,
+    // Neue Fassung die Hälfte, bis 2017 ein Drittel (§ 292 PBG); wo die Bauordnung nicht gelesen ist, bleibt es beim Drittel und ohne Einschnitt.
+    dachaufbau: bz && b!.dachaufbau ? { wert: b!.dachaufbau.anteilZonen?.[zone.abkuerzung ?? ''] ?? b!.dachaufbau.anteil, einschnitt: b!.dachaufbau.einschnitt, herkunft: erlass(b!.dachaufbau.fundstelle) }
+      : { wert: 1 / 3, einschnitt: false, herkunft: { art: 'annahme', quelle: `§ 292 ${PBG_ALT}, wo die Bauordnung nichts anderes sagt; Dacheinschnitte nicht gelesen` } },
     grundabstand, grundabstandGross: gross, mehrlaenge,
     anStrasse: h?.anStrasse && ha?.anStrasse ? { ...h.anStrasse, herkunft: erlass(h.fund.anStrasse) } : null,
     gebaeudelaenge: ha?.laenge ? { wert: ha.laenge, herkunft: erlass(h!.fund.laenge) } : null,
@@ -169,7 +173,8 @@ export function baurechtZeilen(r: Baurecht): { gruppe: string; titel: string; we
   if (r.untergeschosse) zeile('Geschosse und Höhe', 'Anrechenbare Untergeschosse', `höchstens ${de(r.untergeschosse.wert)}`, r.untergeschosse.herkunft);
   if (r.hoehe) zeile('Geschosse und Höhe', r.hoehe.name, `höchstens ${m(r.hoehe.wert)}`, r.hoehe.herkunft);
   if (r.dachhoehe) zeile('Geschosse und Höhe', r.dachhoehe.name === 'Firsthöhe' ? 'Firsthöhe (Dach über der Gebäudehöhe)' : r.dachhoehe.name, `höchstens ${m(r.dachhoehe.wert)}`, r.dachhoehe.herkunft);
-  zeile('Geschosse und Höhe', 'Rücksprung des Attikageschosses an den Traufseiten', r.attikaRuecksprung.wert === 1 ? 'seine ganze Höhe' : 'seine halbe Höhe', r.attikaRuecksprung.herkunft);
+  if (r.bauweise) zeile('Geschosse und Höhe', 'Dachprofil des Attikas an den Traufseiten', 'unter 45°, angelegt höchstens 1 m über seinem Boden', { art: 'amtlich', quelle: 'BZO Stadt Zürich, Art. 7a Abs. 1 (S. 11)', url: BZO_ZUERICH.url });
+  else zeile('Geschosse und Höhe', 'Rücksprung des Attikageschosses an den Traufseiten', r.attikaRuecksprung.wert === 1 ? 'seine ganze Höhe' : 'seine halbe Höhe', r.attikaRuecksprung.herkunft);
   zeile('Abstände', r.grundabstandGross ? 'Kleiner Grundabstand' : 'Grundabstand', `mindestens ${m(r.grundabstand.wert)}`, r.grundabstand.herkunft);
   if (r.grundabstandGross) zeile('Abstände', 'Grosser Grundabstand', `mindestens ${m(r.grundabstandGross.wert)}${r.hauptseite ? `, ${r.hauptseite}` : ''}`, r.grundabstandGross.herkunft);
   for (const ml of r.mehrlaenge) {

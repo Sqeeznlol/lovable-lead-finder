@@ -14,6 +14,7 @@
  */
 import { enthaelt, abstandPunktStrecke, type Flaeche, type Punkt, type Ring } from '@/lib/architekt/geometrie';
 import { bauteile, type Quader } from '@/lib/architekt/projekt/gltf';
+import { dachmodell, type DachArt } from '@/lib/architekt/projekt/dach';
 import { lv95ZuWgs, sonnenstand, type Ort } from '@/lib/architekt/projekt/ort';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { WandArt } from '@/lib/architekt/projekt/wand';
@@ -58,7 +59,20 @@ export interface SzenenPlan {
   ausschnitt: [number, number, number, number];
   teile: Teil[];
   /** Je Haus die Dachkante (Rechteck im Landesnetz) und die Höhe des obersten Geschosses. */
-  daecher: { ring: Ring; hoehe: number; haus: number }[];
+  daecher: { ring: Ring; hoehe: number; haus: number; /** Schrägdach (hausform.ts): Ring läuft x0y0, x1y0, x1y1, x0y1, First längs. */ schraeg?: { neigung: number; walm: boolean } }[];
+  /**
+   * Das Schrägdach aus dem Dachmodell (dach.ts), dasselbe wie Ansicht und Axonometrie: jede Fläche (x, n, Höhe) mit
+   * ihrer Aussennormalen. Sie geht an der Aussenwand durch die Oberkante des obersten Vollgeschosses, liegt also auf den
+   * Mauern; vorher setzte die Visualisierung ein eigenes Dach mit dem Vordach auf Mauerhöhe (0.23 m Spalt über der
+   * Wand) und den First immer längs des ersten Hauses. Leer bei Flachdach.
+   */
+  dachTeile: { punkte: [number, number, number][]; art: DachArt; haus: number; normale: [number, number, number] }[];
+  /**
+   * Sockel je Haus unter dem untersten Geschoss bis 0.30 m unter das tiefste Gelände an seinen Ecken (Gelände wie
+   * bilder.ts: Ebene, 0.15 m unter dem Erdgeschoss), wo das Gelände unter den Boden fällt. Vorher schwebte am Hang
+   * (Maur, Tägernhügel 7) die Talseite über dem Rasen; Ansicht und Ortsmodell lassen die Wände bis aufs Gelände reichen.
+   */
+  sockel: { haus: number; ring: Ring; von: number; bis: number }[];
   grundstueck: Ring[];
   wasser: Ring[];
   nachbarn: { ring: Ring; hoehe: number }[];
@@ -141,21 +155,36 @@ export function abendsonne(ort: Punkt, tag: string): Sonne {
 export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?: Ort }, wahl: PlanWahl = {}): SzenenPlan {
   const o = p.haeuser[0].koerper.mitte;
   const L = lokal(o);
-  const teileLv = bauteile(p);
-  const teile = teileLv.map(t => ({ ...t, q: { ...t.q, a: L(t.q.a), b: L(t.q.b) } }));
   const k0 = p.haeuser[0].koerper.kote ?? null;
+  // Die Ebene des Geländes (`hang`) geht durch 0 in der Mitte des ersten Hauses. Liegt dessen Boden nicht auf dem
+  // Gelände dort (Keller am Hang, volumen.ts), steht das ganze Projekt um so viel höher.
+  const hz = -(p.haeuser[0].koerper.gelaendeUeberEg ?? 0);
+  // Schrägdach: das Dachgeschoss liegt im Dach (hausform.ts); seine Wände und sein Deckel fallen weg.
+  const schraeg = p.haeuser.map(h => (h.gestalt && h.gestalt.dach !== 'flach' && h.gestalt.neigung ? { neigung: h.gestalt.neigung, walm: h.gestalt.dach === 'walm' } : null));
+  const obenVoll = p.haeuser.map(h => { const dz = (h.koerper.kote ?? k0 ?? 0) - (k0 ?? 0) + hz; return Math.max(...h.grundrisse.filter(g => g.geschoss.art === 'voll').map(g => g.geschoss.bis)) + dz; });
+  const teileLv = bauteile(p).map(t => ({ ...t, q: { ...t.q, von: t.q.von + hz, bis: t.q.bis + hz } })).filter(t => !(schraeg[t.haus] && t.q.von >= obenVoll[t.haus] - 0.01));
+  const teile = teileLv.map(t => ({ ...t, q: { ...t.q, a: L(t.q.a), b: L(t.q.b) } }));
 
   // Dächer: je Haus und Geschoss die Decke über dem obersten Rechteck (das Attika kann kleiner sein).
   const daecher: SzenenPlan['daecher'] = [];
   p.haeuser.forEach((h, i) => {
-    const dz = (h.koerper.kote ?? k0 ?? 0) - (k0 ?? 0);
+    const dz = (h.koerper.kote ?? k0 ?? 0) - (k0 ?? 0) + hz;
     for (const g of h.grundrisse) {
+      if (schraeg[i] && g.geschoss.art === 'attika') continue;
       const w = p.wand ?? 0.4;
       const { x0, y0, x1, y1 } = g.band;
       const r: Ring = [[x0 - w, y0 - w], [x1 + w, y0 - w], [x1 + w, y1 + w], [x0 - w, y1 + w]];
-      daecher.push({ ring: r.map(q => L(inNetz(h, q))), hoehe: g.geschoss.bis + dz, haus: i });
+      const oben = schraeg[i] && Math.abs(g.geschoss.bis + dz - obenVoll[i]) < 0.01;
+      daecher.push({ ring: r.map(q => L(inNetz(h, q))), hoehe: g.geschoss.bis + dz, haus: i, ...(oben ? { schraeg: schraeg[i]! } : {}) });
     }
   });
+
+  const dzJe = p.haeuser.map(h => (h.koerper.kote ?? k0 ?? 0) - (k0 ?? 0) + hz);
+  const dachTeile: SzenenPlan['dachTeile'] = schraeg.some(Boolean)
+    ? dachmodell(p, p.wand ?? 0.4, dzJe).teile.filter(t => t.in == null).map(t => ({ art: t.art, haus: t.haus, normale: t.normale, punkte: t.punkte.map(([x, y, z]) => { const q = L([x, y]); return [q[0], q[1], z] as [number, number, number]; }) }))
+    : [];
+  // Höchster Punkt je Haus (First oder Dachrand), für Kamera und Rahmen.
+  const obenJe = (i: number) => Math.max(...daecher.filter(d => d.haus === i).map(d => d.hoehe), ...dachTeile.filter(t => t.haus === i).flatMap(t => t.punkte.map(q => q[2])));
 
   const grundstueck = aussenringe(v.baufeld.grundstueck).map(r => r.map(L));
   const wasser = (v.ort?.wasser ?? []).flatMap(aussenringe).map(r => r.map(L));
@@ -242,10 +271,19 @@ export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?:
     menschen.push({ x: m[0], n: m[1], blick: zufall(m[0], m[1]) * Math.PI * 2, ton: menschen.length });
   }
 
+  const sockel: SzenenPlan['sockel'] = [];
+  for (const i of new Set(teile.map(t => t.haus))) {
+    const fuss = Math.min(...teile.filter(t => t.haus === i).map(t => t.q.von));
+    const unterstes = daecher.filter(d => d.haus === i).reduce<SzenenPlan['daecher'][number] | null>((a, d) => (!a || d.hoehe < a.hoehe ? d : a), null);
+    if (!unterstes) continue;
+    const tief = Math.min(...unterstes.ring.map(([x, n]) => hang[0] * x + hang[1] * n - 0.15));
+    if (tief < fuss - 0.05) sockel.push({ haus: i, ring: unterstes.ring, von: tief - 0.3, bis: fuss });
+  }
+
   // Kameras: zum Garten (oder zum See) über Eck auf Augenhöhe, Vogelschau, Abend über die andere Ecke zur Sonne.
   const hb = bbox(daecher.flatMap(d => d.ring));
   const ziel: Punkt = [(hb.x0 + hb.x1) / 2, (hb.y0 + hb.y1) / 2];
-  const hoehe = Math.max(...daecher.map(d => d.hoehe), 3);
+  const hoehe = Math.max(...p.haeuser.map((_, i) => obenJe(i)), 3);
   const ausdehnung = Math.max(hb.x1 - hb.x0, hb.y1 - hb.y0, 12);
   const boden = (x: number, n: number) => hang[0] * x + hang[1] * n;
   let wasserRichtung: number | null = null;
@@ -268,7 +306,7 @@ export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?:
   const gruppe = new Set(hausMitte.map((q, i) => i).filter(i => Math.hypot(hausMitte[i][0] - hausMitte[haupt][0], hausMitte[i][1] - hausMitte[haupt][1]) < 26));
   const nahB = bbox(daecher.filter(d => gruppe.has(d.haus)).flatMap(d => d.ring));
   const zN: Punkt = [(nahB.x0 + nahB.x1) / 2, (nahB.y0 + nahB.y1) / 2];
-  const ecken = daecher.filter(d => gruppe.has(d.haus)).flatMap(d => d.ring.flatMap(q => [[q[0], q[1], boden(q[0], q[1])], [q[0], q[1], d.hoehe + 1.1]] as [number, number, number][]));
+  const ecken = daecher.filter(d => gruppe.has(d.haus)).flatMap(d => d.ring.flatMap(q => [[q[0], q[1], boden(q[0], q[1])], [q[0], q[1], Math.max(d.hoehe + 1.1, obenJe(d.haus))]] as [number, number, number][]));
   const ufer = (w: number) => { for (let a = 0; a < 400; a += 0.5) if (imWasser([zN[0] + Math.cos(w) * a, zN[1] + Math.sin(w) * a])) return a; return null; };
   if (wasser.length) {
     let best: Punkt | null = null, d = Infinity;
@@ -397,7 +435,7 @@ export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?:
   return {
     ursprung: o, kote: k0,
     ausschnitt: [mx - halb, my - halb, mx + halb, my + halb],
-    teile, daecher, grundstueck, wasser, nachbarn, wege, sitzplaetze, baeume, buesche, menschen, vorne, spiegel, hang, kameras,
+    teile, daecher, dachTeile, sockel, grundstueck, wasser, nachbarn, wege, sitzplaetze, baeume, buesche, menschen, vorne, spiegel, hang, kameras,
     material: wahl.material ?? materialAusWand(p.wand),
   };
 }

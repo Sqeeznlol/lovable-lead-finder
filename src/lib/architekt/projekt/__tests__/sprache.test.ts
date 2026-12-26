@@ -21,15 +21,15 @@ const projektVon = (name: Parameters<typeof fall>[0]) => {
 };
 
 describe('Haustyp nach Ort, Zone und Grösse', () => {
-  it('Maur Tägernhügel 7 (W1, zwei Geschosse): Villa mit gestaffelten Terrassen und raumhohem Wohnen', () => {
+  it('Maur Tägernhügel 7 (W1, zwei Geschosse): Villa mit Dachterrassen und raumhohem Wohnen', () => {
     const g = projektVon('maurHang').szenarien[0].projekt.haeuser[0].gestalt!;
     expect(g.typ).toBe('villa'); expect(g.aussenraum).toBe('terrassen'); expect(g.wohnenRaumhoch).toBe(true);
     expect(g.quellen.length).toBeGreaterThan(0);
   });
-  it('Lindengarten (vier Geschosse): Stadthaus mit Loggien und Gesims, nie Villa; nicht Gezeichnetes steht als offen da', () => {
+  it('Lindengarten (vier Geschosse): Stadthaus mit Loggien und Gesims, nie Villa; der Satz nennt den gezeichneten Aussenraum', () => {
     const g = projektVon('lindengarten').szenarien[0].projekt.haeuser[0].gestalt!;
     expect(g.typ).toBe('stadthaus'); expect(g.aussenraum).toBe('loggien');
-    expect(projektVon('lindengarten').szenarien[0].projekt.sprache!.offen.join(' ')).toMatch(/Balkone.*nicht gezeichnet/); expect(g.gesims).toBe(true);
+    expect(g.grund).toMatch(/Aussenraum: 1 Sitzplatz, 3 Loggien/); expect(g.gesims).toBe(true);
   });
   it('Neubrunnenstrasse 15 (lang): Zeile; der nicht gezeichnete Laubengang steht als offen da', () => {
     const p = projektVon('neubrunnen').szenarien[0].projekt;

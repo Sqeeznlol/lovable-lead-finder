@@ -367,5 +367,81 @@
         "wortlaut": "Eine Abbruchbewilligung wird nur erteilt, wenn die Erstellung des Ersatzbaus gesichert ist oder wenn die Baulücke das Ortsbild nicht beeinträchtigt."
       }
     ]
+  },
+  "gestaltung": {
+    "stufe": "eingelesen",
+    "gelesen": "2026-12-24",
+    "quelle": "Wortlaut aus docid 6111 (BZO vom 30. März/6. April 2009), am 24. Dezember 2026 mit pdftotext gelesen, Seiten nach dem PDF gezählt. Ein zweiter Leser fehlt: «eingelesen», die Regeln schränken nur ein.",
+    "regeln": [
+      {
+        "zonen": [
+          "KA",
+          "KB",
+          "KS"
+        ],
+        "art": "dachform",
+        "titel": "Dach wie in der näheren Umgebung",
+        "fundstelle": "Art. 8 Abs. 2 (S. 13)",
+        "wortlaut": "Es sind nur Dächer mit den in der näheren Umgebung üblichen Neigungen, Dachformen und Dachmaterialien zulässig."
+      },
+      {
+        "zonen": [
+          "KA",
+          "KB",
+          "KS"
+        ],
+        "art": "dachaufbau",
+        "titel": "Dachaufbauten: Lukarnen, Ochsenaugen, Schleppgauben, höchstens ein Drittel",
+        "fundstelle": "Art. 8 Abs. 3 (S. 13)",
+        "wortlaut": "Dachaufbauten sind insbesondere in Form von Giebellukarnen, Ochsenaugen und Schleppgauben zulässig. Sie sind nur im ersten Dachgeschoss zulässig und dürfen unter Vorbehalt kantonaler Festlegungen insgesamt nicht breiter als einen Drittel der betreffenden Fassadenlänge sein. Schleppgauben dürfen nicht höher als 1,2 m und nicht breiter als 1,6 m sein."
+      },
+      {
+        "zonen": [
+          "KA",
+          "KB",
+          "KS"
+        ],
+        "art": "dachfenster",
+        "titel": "Ein Dachfenster je 40 m² Dachfläche",
+        "fundstelle": "Art. 8 Abs. 4 (S. 13)",
+        "wortlaut": "Je 40 m2 der betreffenden Dachfläche ist höchstens 1 liegendes Dachfenster mit bis zu 0,3 m2 Fläche im Licht zulässig, sofern es der Belichtung von Nebenräumen oder der zusätzlichen Belichtung von Haupträumen dient. Bruchteile werden abgerundet."
+      },
+      {
+        "zonen": [
+          "KA",
+          "KB",
+          "KS"
+        ],
+        "art": "dacheinschnitt",
+        "titel": "Dacheinschnitte nur in bezeichneten Gebieten",
+        "fundstelle": "Art. 8 Abs. 5 (S. 14)",
+        "wortlaut": "Dacheinschnitte sind nur in den bezeichneten Gebieten und höchstens auf einem Viertel der betreffenden Dachseite zulässig. Sie dürfen zusammen mit den Dachaufbauten nicht länger als die Hälfte der betreffenden Fassadenlänge sein."
+      },
+      {
+        "zonen": [
+          "KA",
+          "KB",
+          "KS"
+        ],
+        "art": "umgebung",
+        "titel": "Mauern und Einfriedungen erhalten",
+        "fundstelle": "Art. 8 Abs. 6 (S. 14)",
+        "wortlaut": "Die herkömmliche Umgebungsgestaltung wie Mauern, Einfriedungen, ist zu erhalten oder wiederherzustellen. Garagen und Abstellplätze sind unauffällig einzupassen."
+      },
+      {
+        "zonen": null,
+        "art": "dachaufbau",
+        "titel": "Dachaufbauten nur im ersten Dachgeschoss",
+        "fundstelle": "Art. 31 Abs. 1 (S. 23)",
+        "wortlaut": "Unter Vorbehalt der Ortsbilder von regionaler und kantonaler Bedeutung sind Dachaufbauten und Dacheinschnitte ausser in der Industrie- und Gewerbezone nur im ersten Dachgeschoss zugelassen."
+      },
+      {
+        "zonen": null,
+        "art": "flachdach",
+        "titel": "Flachdächer über 30 m² begrünen",
+        "fundstelle": "Art. 31 Abs. 2 (S. 23)",
+        "wortlaut": "Flachdächer grösser als 30 m2 sind zu begrünen, soweit sie nicht als begehbare Terrassen benutzt oder für den Bau von Anlagen für die Nutzung von Sonnenenergie beansprucht werden."
+      }
+    ]
   }
 }

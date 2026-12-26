@@ -5,12 +5,20 @@
  */
 import { rahmen, type Flaeche } from '@/lib/architekt/geometrie';
 import { szProjektBefunde, szProjektUmschreiben } from '@/lib/architekt/schwyz';
+import { baurecht } from '@/lib/architekt/baurecht';
 import { lageKuerzen } from '@/lib/architekt/lage';
 import { volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/architekt/studie';
-import type { Geschoss, Lage } from '@/lib/architekt/typen';
+import type { Geschoss, Lage, Variante } from '@/lib/architekt/typen';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
-import { bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
+import { bauprojekt, type Bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
+import { estrichSatz, estrichWege, ganzeHnf, KNAPP_UNTER, SUCHE_HOECHST, zeilenprojekt, type ZeilenErgebnis } from '@/lib/architekt/projekt/zeile';
+import type { Vorrat } from '@/lib/architekt/projekt/zeile-spaenner';
+import { hoeheIm } from '@/lib/architekt/gelaende-raster';
+import { gelaendeBei } from '@/lib/architekt/volumen';
 import { szenarien, type SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
+import { hausformAusUmgebung, type Hausform } from '@/lib/architekt/projekt/hausform';
+import { dachEintragen } from '@/lib/architekt/projekt/dach-eintragen';
+import type { Umgebung } from '@/lib/architekt/umgebung';
 
 /** So viel Umgebung zeigt der Plan rund um das Grundstück, Meter. */
 export const LAGEPLAN_RAND = 12;
@@ -49,38 +57,109 @@ export function lageZumRechnen(lage: Lage, dazu: string[] = []): Lage {
 
 /** Was gerechnet werden soll: die Lage, wie sie vom Kanton kommt, ihre Zone und die dazugenommenen Nachbarn. */
 /** `ohneSzenarien`: nur Studie und Projekte (Tests; die Szenarien rechnen das Projekt je Variante drei- bis viermal). */
-export interface Auftrag { lage: Lage; zone: ZonenRegeln; dazu: string[]; zonen?: StudieWahl['zonen']; ohneSzenarien?: boolean }
+export interface Auftrag { lage: Lage; zone: ZonenRegeln; dazu: string[]; zonen?: StudieWahl['zonen']; ohneSzenarien?: boolean;
+  /** Nur diese Variante. */
+  nur?: StudieWahl['nur'];
+  /** Die gemessenen Nachbarn (umgebung-am-ort.ts): daraus die Hausform. Null: nicht gemessen, dann sagt die Hausform es. */
+  umgebung?: Umgebung | null }
 /** `projekte`: zu jeder rechenbaren Variante das Bauprojekt (Grundrisse, Wohnungen), in derselben Reihenfolge. */
+/** `zeilen`: das gezeichnete Haus der Quartiererhaltungszonen (projekt/zeile.ts), sonst null. */
 /** `szenarien`: zu jeder Variante drei bis vier ganze Projekte (projekt/szenarien.ts), in derselben Reihenfolge. */
-export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; fehler: null } | { studie: null; projekte: []; szenarien: []; fehler: string };
+export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; /** Dach und Masse aus den Nachbarn, mit dem Satz, warum. */ hausform: Hausform; fehler: null; /** Zwischenstand: Volumen da, Grundrisse oder weitere Varianten noch nicht. */ vorlaeufig?: true } | { studie: null; projekte: []; szenarien: []; zeilen: []; hausform: null; fehler: string; vorlaeufig?: undefined };
+
+/** Was der Programmteil neben der Seite meldet: zuerst das Volumen, dann das Ergebnis mit Grundrissen. */
+export interface Meldung { ergebnis: Ergebnis; letzte: boolean }
+export const GRUNDRISSE_FOLGEN = 'Die Studie sucht die Grundrisse noch …';
+/** Bis zu welcher Grundfläche (m²) die Studie für die Grundrisse auch andere Formen des Hauses versucht. */
+const FORMEN_BIS = 450;
+/** Estrich ist keine Wohnfläche: er geht von der Hauptnutzfläche ab (48 und 47 m² an zwei Prüfparzellen). Wie man hinkommt, sagt der gezeichnete Grundriss: bis zum 26. Dezember 2026 stand hier immer die Klapptreppe, auch neben einer Tür zum Treppenhaus. */
+function ohneEstrich(v: Variante, z: ZeilenErgebnis | null): void {
+  if (!z || 'grund' in z || z.estrich < 0.5 || v.estrich) return;
+  const faktor = v.innen > 0 ? v.hnf / v.innen : 0, m = Math.round(z.estrich).toLocaleString('de-CH');
+  v.estrich = z.estrich; v.hnf -= z.estrich * faktor; z.hnfGerechnet = v.hnf;
+  v.satz = `${v.satz} Davon sind ${m} m² Estrich, ${estrichSatz(estrichWege(z.geschosse))}: keine Wohnfläche und nicht in der Hauptnutzfläche.`;
+}
 
 /** Die Studie rechnen. Wirft nie: ein Fehler der Rechnung kommt als Meldung zurück, damit die Seite ihn zeigen kann. */
-export function auftragRechnen(a: Auftrag): Ergebnis {
+export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void): Ergebnis {
   try {
     // Der Kanton kommt mit der Lage (ohne Angabe Zürich); der Name der Gemeinde aus dem Zonenplan.
-    const studie = volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde, { dazu: a.dazu, zonen: a.zonen });
-    // Das Bauprojekt rechnet im selben Programmteil neben der Seite: je Variante 5 bis 75 ms an den Prüffällen.
-    const projekte = studie.varianten.map(v => {
-      if ('grund' in v) return { variante: v.art, grund: v.grund };
+    // Das Dach steht vor dem Volumen fest: der Kniestock zählt an die Höhe der Fassade.
+    const r0 = baurecht(a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde);
+    const hausform = hausformAusUmgebung(a.umgebung, /kern/i.test(`${r0.zone} ${r0.kuerzel}`));
+    const studie = volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde, { dazu: a.dazu, zonen: a.zonen, nur: a.nur, schraegdach: hausform.dach !== 'flach' });
+    // Das Volumen steht nach Sekunden, die Grundrisse brauchen in den Quartiererhaltungszonen länger: erst zeigen, dann suchen.
+    if (zwischen && studie.varianten.some(v => !('grund' in v) && v.planKoerper)) zwischen({ studie, projekte: studie.varianten.map(v => ({ variante: v.art, grund: 'grund' in v ? v.grund : GRUNDRISSE_FOLGEN })), szenarien: studie.varianten.map(() => null), zeilen: studie.varianten.map(() => null), hausform, fehler: null, vorlaeufig: true });
+    // Ohne Messung entscheidet das Projekt selbst (Kernzone Satteldach, sonst flach): die Hausform sagt dasselbe.
+    const recht = { ...studie.recht, kanton: a.lage.kanton ?? 'ZH', hausform };
+    // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht, in jeder Aussenwand.
+    const kantonal = (v: Variante, p: Bauprojekt) => { if (a.lage.kanton === 'SZ') { szProjektUmschreiben(p); p.befunde.push(...szProjektBefunde(studie.recht, v, p)); } };
+    // Die Szenarien rechnen je Variante drei- bis viermal das Projekt: an den Prüffällen 30 bis 420 ms. Zuerst sie:
+    // jedes trägt eine Kopie der Variante mit seinen Häusern, bevor das Grundprojekt sein Dach in die Studie einträgt.
+    const szenarienJe = studie.varianten.map(v => {
+      if ('grund' in v || v.planKoerper || a.ohneSzenarien) return null;
       try {
-        const p = bauprojekt(v, { ...studie.recht, kanton: a.lage.kanton ?? 'ZH' });
+        return szenarien(v, recht, kantonal);
+      } catch { return null; }
+    });
+    // Das Bauprojekt rechnet im selben Programmteil neben der Seite: je Variante 5 bis 75 ms an den Prüffällen.
+    // Realistisch und Maximal sind an 13 von 100 Prüfparzellen dasselbe Haus: derselbe Umriss mit demselben Vorrat gibt denselben Grundriss
+    // und wird nur einmal gesucht. Hilft, wo alle Varianten in einem Durchgang rechnen; die Seite gibt jeder einen eigenen Programmteil.
+    const gesucht = new Map<string, { z: ZeilenErgebnis; nachher: Vorrat }>();
+    const planen = (v: Variante, boden: Parameters<typeof zeilenprojekt>[2], vorrat: Vorrat): ZeilenErgebnis => {
+      const schluessel = JSON.stringify([v.koerper, v.baufeld.grenze, v.hnf, v.innen, vorrat]);
+      let x = gesucht.get(schluessel);
+      if (!x) { const z = zeilenprojekt(v, studie.lage, boden, vorrat); x = { z, nachher: { ...vorrat } }; gesucht.set(schluessel, x); }
+      Object.assign(vorrat, x.nachher);
+      return { ...x.z, variante: v.art };
+    };
+    const zeilen = studie.varianten.map((v, i): ZeilenErgebnis | null => {
+      if ('grund' in v || !v.planKoerper) return null;
+      const raster = v.ort?.gelaende?.raster;
+      const boden = (p: [number, number]) => (raster ? hoeheIm(raster, p) : gelaendeBei(studie.lage, p));
+      try {
+        const erst: Vorrat = { rest: SUCHE_HOECHST }, z = planen(v, boden, erst);
+        // Findet sich für die grösste Form kein Grundriss oder einer, der viel Fläche verliert, vielleicht für eine andere mit fast
+        // gleich viel Fläche: ein Haus, das man bewohnen kann, ist mehr wert als drei Prozent.
+        const gut = (x: ZeilenErgebnis, vx: Variante) => !('grund' in x) && ganzeHnf(x) >= KNAPP_UNTER * vx.hnf;
+        // Jede für sich, zuerst und am längsten die einfachere, die eher aufgeht (Q22, Q04). Über 450 m² fand an den 84 Prüfparzellen keine andere Form einen,
+        // über der Hälfte davon keine zweite.
+        // Die Suche rund um das Treppenhaus hat ihren Vorrat für alle Formen zusammen; steht schon ein Grundriss, ist er mit der ersten verbraucht.
+        const ohne = 'grund' in z, vorrat: Vorrat = { rest: SUCHE_HOECHST, ecke: ohne ? erst.ecke : 0 };
+        let beste = { v, z }, versucht = 0;
+        if (!gut(z, v) && v.grundflaeche <= FORMEN_BIS && v.koerper.length === 1 && !v.koerper[0].hofgebaeude) for (const form of [2, 1]) {
+          if (!gut(beste.z, beste.v)) vorrat.rest = form === 2 ? (SUCHE_HOECHST * 4) / 3 : SUCHE_HOECHST;
+          if (vorrat.rest <= 0) break;
+          const w = volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde, { dazu: a.dazu, zonen: a.zonen, nur: v.art, form }).varianten[i];
+          if ('grund' in w || versucht && 'grund' in beste.z && v.grundflaeche > FORMEN_BIS / 2) continue;
+          versucht++;
+          const y = planen(w, boden, vorrat);
+          if (!('grund' in y) && ('grund' in beste.z || ganzeHnf(y) > ganzeHnf(beste.z) * 1.02)) beste = { v: w, z: y };
+          if (gut(y, w)) break;
+        }
+        if (beste.v !== v) {
+          beste.v.annahmen.push({ titel: 'Form', wert: `gewählt, weil ihr Grundriss mehr Wohnfläche hat; die grösste gefundene Form brächte ${Math.max(0, Math.round(v.innen - beste.v.innen)).toLocaleString('de-CH')} m² mehr innerhalb der Aussenwand`, herkunft: { art: 'annahme', quelle: 'Annahme der Volumenstudie' } });
+          studie.varianten[i] = beste.v;
+        }
+        ohneEstrich(beste.v, beste.z); return beste.z;
+      }
+      catch (x) { return { variante: v.art, grund: `Die Zeichnungen liessen sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
+    });
+    const projekte = studie.varianten.map((v, i) => {
+      if ('grund' in v) return { variante: v.art, grund: v.grund };
+      const z = zeilen[i];
+      if (z) return { variante: v.art, grund: 'grund' in z ? z.grund : 'Das gerechnete Haus ist in der Studie gezeichnet; dieses Dokument übernimmt die Zeichnungen noch nicht.' };
+      try {
+        const p = bauprojekt(v, recht);
         // Schwyz prüft am Projekt, was Zürich nicht kennt (Wohneinheiten je Baute, Abstellplätze; schwyz.ts).
-        if (a.lage.kanton === 'SZ' && !('grund' in p)) { szProjektUmschreiben(p); p.befunde.push(...szProjektBefunde(studie.recht, v, p)); }
+        if (!('grund' in p)) kantonal(v, p);
+        // Lageplan, Schnitt und Sätze der Studie nennen dasselbe Dach wie das Projekt.
+        if (!('grund' in p)) dachEintragen(v, p);
         return p;
       } catch (x) { return { variante: v.art, grund: `Das Bauprojekt liess sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
     });
-    // Die Szenarien rechnen je Variante drei- bis viermal das Projekt: an den Prüffällen 30 bis 420 ms.
-    const szenarienJe = studie.varianten.map(v => {
-      if ('grund' in v || a.ohneSzenarien) return null;
-      try {
-        const sz = szenarien(v, { ...studie.recht, kanton: a.lage.kanton ?? 'ZH' });
-        // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht.
-        if (a.lage.kanton === 'SZ') for (const x of sz.szenarien) { szProjektUmschreiben(x.projekt); x.projekt.befunde.push(...szProjektBefunde(studie.recht, v, x.projekt)); }
-        return sz;
-      } catch { return null; }
-    });
-    return { studie, projekte, szenarien: szenarienJe, fehler: null };
+    return { studie, projekte, szenarien: szenarienJe, zeilen, hausform, fehler: null };
   } catch (x) {
-    return { studie: null, projekte: [], szenarien: [], fehler: x instanceof Error ? x.message : String(x) };
+    return { studie: null, projekte: [], szenarien: [], zeilen: [], hausform: null, fehler: x instanceof Error ? x.message : String(x) };
   }
 }

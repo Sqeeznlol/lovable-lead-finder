@@ -29,6 +29,20 @@
   },
   "arealMin": 3000,
   "gewerbeBedingung": "ein bis zwei Drittel der Fläche für Wohnen und Arbeiten sind Gewerbe",
+  "dachaufbau": {
+    "anteil": 0.3333333333333333,
+    "anteilZonen": {
+      "L2": 0.5,
+      "W2a": 0.5,
+      "W2b": 0.5,
+      "W2c": 0.5,
+      "WG2a": 0.5,
+      "WG2b": 0.5
+    },
+    "einschnitt": true,
+    "fundstelle": "Art. 20 (S. 10)",
+    "wortlaut": "Dachaufbauten und Dacheinschnitte sind in den zweigeschossigen Wohnzonen gesamthaft bis zu 1/2, in allen anderen Zonen bis zu 1/3 der zugehörigen Fassadenlänge gestattet."
+  },
   "hinweise": [
     "Gewerbe- und Familienbonus gibt es nicht zusammen (Art. 23 Abs. 2).",
     "Ob Familien- und Arealbonus zusammen gelten, sagt die Bauordnung nicht: mit der Baupolizei klären.",

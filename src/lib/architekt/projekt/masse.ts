@@ -68,10 +68,12 @@ export function kettenTexte(punkte: number[], k: number, zeichen: number): Kette
     const mass = punkte[i + 1] - punkte[i], text = massText(mass), mitte = (punkte[i] + punkte[i + 1]) / 2;
     const breite = text.length * zeichen * 0.9, a = mitte * k - breite / 2, b = mitte * k + breite / 2;
     const passt = breite <= mass * k - 2;
-    let reihe: 0 | 1 | 2 = passt && frei(0, a, b) ? 0 : frei(1, a, b) ? 1 : frei(2, a, b) ? 2 : frei(0, a, b) ? 0 : 2;
-    if (reihe === 2 && !frei(2, a, b)) reihe = 1;
-    belegt[reihe].push([a, b]);
-    out.push({ i, text, mitte, reihe, breite });
+    // Hat keine Reihe Platz (mehrere dünne Wände nebeneinander), rückt die Zahl nach rechts, wo sie am wenigsten weit muss.
+    const ende = (r: 1 | 2) => Math.max(a, ...belegt[r].map(x => x[1] + 2));
+    const reihe: 0 | 1 | 2 = passt && frei(0, a, b) ? 0 : frei(1, a, b) ? 1 : frei(2, a, b) ? 2 : frei(0, a, b) ? 0 : ende(1) <= ende(2) ? 1 : 2;
+    const um = reihe && !frei(reihe, a, b) ? ende(reihe) - a : 0;
+    belegt[reihe].push([a + um, b + um]);
+    out.push({ i, text, mitte: mitte + um / k, reihe, breite });
   }
   return out;
 }

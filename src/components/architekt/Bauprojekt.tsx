@@ -4,6 +4,7 @@ import { Box, ExternalLink, FileDown } from 'lucide-react';
 import { Abschnitt, KNOPF, Reiter } from '@/components/rahmen';
 import { Grundriss } from '@/components/architekt/Grundriss';
 import { SchnittTreppe } from '@/components/architekt/SchnittTreppe';
+import { platzName } from '@/lib/architekt/projekt/aussenplatz';
 import { schnittB, schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import type { Befund, Bauprojekt as Projekt, Flaechen } from '@/lib/architekt/projekt/typen';
@@ -31,7 +32,7 @@ const m2 = (n: number) => `${de(n)} m²`;
 
 const quelleText = (b: Befund) => `${b.quelle.art} · ${b.quelle.text}`;
 
-function BefundZeile({ b }: { b: Befund }) {
+export function BefundZeile({ b }: { b: Befund }) {
   const zeichen = b.ok ? 'eingehalten' : b.hart ? 'verletzt' : 'Hinweis';
   return (
     <li className="space-y-0.5 px-3 py-2 text-sm">
@@ -81,14 +82,14 @@ function FlaechenTafel({ f }: { f: Flaechen }) {
   );
 }
 
-export function Bauprojekt({ projekt, variante, name, kanton = 'ZH' }: { projekt: ProjektErgebnis; variante: Variante; name: string; kanton?: string | null }) {
+export function Bauprojekt({ projekt, variante, name, kanton }: { projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined }) {
   const [hausNr, setHausNr] = useState(0);
   const [geschossWahl, setGeschossWahl] = useState<string | null>(null);
   const [laedt, setLaedt] = useState<'pdf' | 'glb' | null>(null);
   if ('grund' in projekt) {
     return (
       <Abschnitt titel="Bauprojekt" unter={`Variante «${variante.titel}»`}>
-        <p className={`${TAFEL} p-4 text-sm text-muted-foreground`}>Kein Grundriss: {projekt.grund}</p>
+        <p className={`${TAFEL} p-4 text-sm text-muted-foreground`}>{/^Zu dieser/.test(projekt.grund) ? projekt.grund : `Kein Grundriss: ${projekt.grund}`}</p>
       </Abschnitt>
     );
   }
@@ -142,7 +143,7 @@ export function Bauprojekt({ projekt, variante, name, kanton = 'ZH' }: { projekt
           <p className="text-sm text-muted-foreground">{haus.typText}. Achsen der tragenden Wände {haus.achsen.slice(1).map((x, i) => de(x - haus.achsen[i], 2)).join(' · ')} m.</p>
         </div>
         <Grundriss haus={haus} geschoss={geschoss} marken={schnittmarken(haus, hausNr === 0)} sitzplaetze={!!geschoss.garten?.length} titel={`Grundriss ${geschoss.geschoss.name}, ${haus.name}: ${geschoss.wohnungen.length} ${geschoss.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'}`} kanton={kanton} />
-        {(() => { const b = schnittB(haus); return b ? <SchnittTreppe s={b} titel={`Schnitt B–B durch das Treppenhaus, ${haus.name}`} /> : null; })()}
+        {(() => { const b = schnittB(haus, variante.ort?.gelaende); return b ? <SchnittTreppe s={b} titel={`Schnitt B–B durch das Treppenhaus, ${haus.name}`} /> : null; })()}
         {geschoss.hinweise.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{geschoss.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
       </div>
 
@@ -151,7 +152,7 @@ export function Bauprojekt({ projekt, variante, name, kanton = 'ZH' }: { projekt
           <p className={ETIKETT}>Wohnungsliste</p>
           <ul className={`divide-y ${TAFEL} text-sm`}>
             <li className="hidden grid-cols-[1fr_5rem_4rem_5rem_4.5rem] gap-2 px-3 py-2 text-xs text-muted-foreground sm:grid">
-              <span>Nr. · Geschoss</span><span className="text-right">Zimmer</span><span className="text-right">Balkon</span><span className="text-right">HNF</span><span className="text-right">Richtung</span>
+              <span>Nr. · Geschoss</span><span className="text-right">Zimmer</span><span className="text-right">Aussen</span><span className="text-right">HNF</span><span className="text-right">Richtung</span>
             </li>
             {p.wohnungen.map(w => (
               <li key={w.nr} className="grid grid-cols-[1fr_auto] gap-x-3 px-3 py-2 sm:grid-cols-[1fr_4.5rem_4rem_4.5rem_7rem] sm:gap-2">
@@ -160,17 +161,17 @@ export function Bauprojekt({ projekt, variante, name, kanton = 'ZH' }: { projekt
                 <span className="hidden text-right tabular-nums text-muted-foreground sm:block">{w.balkon > 0 ? m2(w.balkon) : '–'}</span>
                 <span className="text-right font-medium tabular-nums">{m2(w.hnf)}</span>
                 <span className="hidden text-right text-sm text-muted-foreground sm:block">{w.ausrichtung.join(' ')}</span>
-                <span className="col-span-2 text-xs text-muted-foreground sm:hidden">{w.geschoss}{w.balkon > 0 ? ` · Loggia ${m2(w.balkon)}` : ''} · Fenster {w.ausrichtung.join(' ')}</span>
+                <span className="col-span-2 text-xs text-muted-foreground sm:hidden">{w.geschoss}{w.aussenplatz ? ` · ${platzName(w.aussenplatz.art)} ${m2(w.balkon)}` : ''} · Fenster {w.ausrichtung.join(' ')}</span>
               </li>
             ))}
             <li className="flex items-baseline justify-between px-3 py-2 font-medium"><span>{n} Wohnungen</span><span className="tabular-nums">{m2(p.flaechen.HNF)}</span></li>
           </ul>
-          <p className="text-xs text-muted-foreground">HNF nach SIA 416: Wohnen/Essen/Küche und Zimmer, ohne Bad, Reduit, Korridor und Loggia. Richtung: wohin die Wohnräume Fenster haben.</p>
+          <p className="text-xs text-muted-foreground">HNF nach SIA 416: Wohnen/Essen/Küche und Zimmer, ohne Bad, Reduit, Korridor und Aussenraum. Aussen: Sitzplatz, Loggia, Balkon oder Dachterrasse. Richtung: wohin die Wohnräume Fenster haben.</p>
         </div>
         <div className="min-w-0 space-y-1.5">
           <p className={ETIKETT}>Flächen nach SIA 416</p>
           <FlaechenTafel f={p.flaechen} />
-          {p.garage && <p className="text-sm">{p.garage.satz} Abstellräume: {m2(p.garage.keller.m2)} für {p.garage.keller.anzahl} Wohnungen (BBV I § 39) im Untergeschoss der Häuser, Platz rund {m2(p.garage.keller.platz)}.</p>}
+          {p.garage && <p className="text-sm">{p.garage.satz} Abstellräume: {m2(p.garage.keller.m2)} für {p.garage.keller.anzahl} Wohnungen (8 m² je Wohnung, bis zwei Zimmer 5 m²; {kanton === 'SZ' ? 'Annahme nach Zürcher Praxis' : 'BBV I § 39'}); {p.garage.keller.gezeichnet ? <>im gezeichneten Untergeschoss haben rund {m2(p.garage.keller.platz)} Platz, der Rest dient Velos und Technik.</> : 'ein Untergeschoss ist nicht gezeichnet, sie haben keinen Platz.'}</p>}
         </div>
       </div>
 

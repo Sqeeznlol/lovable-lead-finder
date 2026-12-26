@@ -10,7 +10,7 @@ import { befundeBuendeln, offenZusammenfassen, spanne } from '@/lib/architekt/pr
 import { fassadenschnitt } from '@/lib/architekt/projekt/fassadenschnitt';
 import { WANDAUFBAUTEN } from '@/lib/architekt/projekt/wand';
 import { kantonsRecht } from '@/lib/architekt/projekt/katalog';
-import { gezeichneteHnf, hausNamenVerschieben, hnfFuerSeite } from '@/lib/architekt/studie';
+import { hausNamenVerschieben, hnfFuerSeite } from '@/lib/architekt/studie';
 import { hauptseiteKlammer } from '@/lib/architekt/volumen';
 import type { Befund } from '@/lib/architekt/projekt/typen';
 
@@ -45,10 +45,6 @@ describe('Gegenprüfung von Julians PDF, Lachen', () => {
   });
 
   it('eine Hauptnutzfläche je Seite: gezeichnet vor geschätzt', () => {
-    const sz = { szenarien: [{ id: 'ruhig', hnf: 2819 }, { id: 'zimmer', hnf: 2900 }], empfohlen: 'ruhig' };
-    expect(gezeichneteHnf(sz, { flaechen: { HNF: 2713 } })).toBe(2819);
-    expect(gezeichneteHnf(null, { flaechen: { HNF: 2713 } })).toBe(2713);
-    expect(gezeichneteHnf(null, null)).toBeNull();
     expect(hnfFuerSeite({ hnf: 3147 }, 2819)).toMatchObject({ wert: 2819, gezeichnet: true });
     expect(hnfFuerSeite({ hnf: 3147 }, null)).toMatchObject({ wert: 3147, gezeichnet: false });
   });

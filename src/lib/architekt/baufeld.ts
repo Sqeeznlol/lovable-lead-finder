@@ -23,10 +23,11 @@
  * das Baufeld ist an den Ecken darum eine Spur zu klein, nie zu gross.
  */
 import {
-  abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, kanten, mitAbstand, ohne, rahmen, ringUmfang, streifen, vereint, zusammenlegen,
+  abstandPunktStrecke, abstandStrecken, enthaelt, flaecheMass, gemeinsam, kanten, mitAbstand, ohne, rahmen, ringUmfang, streifen, vereint, zusammenlegen,
   type Flaeche, type Punkt, type Ring, type Sperre,
 } from '@/lib/architekt/geometrie';
-import { ringDuenner } from '@/lib/architekt/lage';
+import { massgebendeLinien, ringDuenner } from '@/lib/architekt/lage';
+import { baulinieText, linieNahe, wirkseitenPruefen } from '@/lib/architekt/baulinien';
 import type { Abzug, Baufeld, Baulinie, Baurecht, Boden, Grenzstueck, Herkunft, Lage, Mehrlaenge, Parzelle } from '@/lib/architekt/typen';
 
 /** Kantonaler Mindestabstand zum Nachbarn, Meter (§ 270 Abs. 1 PBG, in beiden Fassungen gleich). */
@@ -65,6 +66,7 @@ export interface BaufeldWahl {
   haus?: Haus;
 }
 
+const m2 = (n: number) => `${(Math.round(n * 100) / 100).toLocaleString('de-CH')} m`;
 const m = (n: number) => `${(Math.round(n * 10) / 10).toLocaleString('de-CH')} m`;
 const KANTON: Herkunft = { art: 'amtlich', quelle: '§ 270 Abs. 1 PBG' };
 
@@ -149,9 +151,9 @@ function naechst(p: Punkt, linie: Punkt[], lieber?: Punkt): { d: number; fuss: P
 
 /**
  * Auf welcher Seite einer Verkehrsbaulinie die Strasse liegt: +1 links der
- * Laufrichtung, -1 rechts, 0 nicht erkennbar. Gemessen an der
- * Bodenbedeckung beidseits der Linie, nicht aus der Angabe «Wirkseite»
- * gelesen: so stimmt es auch, wenn eine Linie anders erfasst ist.
+ * Laufrichtung, -1 rechts, 0 nicht erkennbar. Gemessen an der Bodenbedeckung
+ * beidseits der Linie. Einfache Messung für die Tests; die Studie prüft die
+ * Wirkseite des Kantons mit `wirkseitenPruefen` (baulinien.ts).
  */
 export function strassenseite(linie: Punkt[], imStrassenraum: (p: Punkt) => boolean, weiten: number[] = [2, 5, 9]): -1 | 0 | 1 {
   let links = 0, rechts = 0;
@@ -221,6 +223,119 @@ function verbinden<T extends { linie: Punkt[] }>(linien: { b: T; seite: 1 | -1 }
   return out;
 }
 
+/** So weit von einer Baulinie weg wird ihr Raum verfolgt, Meter. */
+const RAUM_WEIT = 60;
+
+/**
+ * Der Baulinienraum auf dem Grundstück: was auf der Wirkseite einer Verkehrsbaulinie liegt, bis zur Linie gegenüber.
+ * Dort steht kein Gebäude (§ 99 PBG), gleich in welchem Winkel die Linie zur Strassenfront läuft. Bis zum 24. Dezember
+ * zählte nur, was neben einem Strassenstück herlief: an Q14 lief eine Linie quer durch die Parzelle, und das Haus
+ * stand zu drei Vierteln in ihrem Raum, ohne dass die Studie es sagte.
+ *
+ * Von jedem Meter der Linie geht ein Strahl zur Wirkseite. Trifft er das Grundstück, bevor er eine Strasse oder eine
+ * Linie mit umgekehrter Wirkseite kreuzt, liegt das Grundstück zwischen Linie und Strasse: gesperrt. Kreuzt er zuerst die
+ * Strasse, ist es die Linie der anderen Strassenseite: sie sperrt hier nichts (Dietlikerstrasse 50).
+ */
+function baulinienraum(nr: number, linien: { b: { linie: Punkt[] }; seite: 1 | -1 }[], grundstueck: Flaeche, strasse: (p: Punkt) => boolean, haus: (p: Punkt) => boolean): Flaeche[] {
+  const { b: { linie }, seite } = linien[nr];
+  const [x0, y0, x1, y1] = rahmen(grundstueck);
+  const raender = grundstueck.flatMap(v => v.flatMap(r => kanten(r)));
+  /** Wo der Strahl von p in Richtung n die Strecke kreuzt, Meter; null: gar nicht. */
+  const treffer = (p: Punkt, n: Punkt, a: Punkt, b: Punkt): number | null => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], det = n[1] * dx - n[0] * dy;
+    if (Math.abs(det) < 1e-9) return null;
+    const wx = a[0] - p[0], wy = a[1] - p[1], t = (wy * dx - wx * dy) / det, u = (n[0] * wy - n[1] * wx) / det;
+    return u >= 0 && u <= 1 ? t : null;
+  };
+  const eigene = quert(linie, grundstueck);
+  /** Abstand der Linie, die gegenüber steht und zurückschaut, von einem Punkt aus; unendlich ohne. */
+  const gegenueberBei = (ps: Punkt[], n: Punkt): number => {
+    let gegen = Infinity;
+    for (const g of linien) for (let j = 0; j + 1 < g.b.linie.length; j++) {
+      const c = g.b.linie[j], d = g.b.linie[j + 1], m = Math.hypot(d[0] - c[0], d[1] - c[1]);
+      if (m < 1e-6 || ((-(d[1] - c[1]) * n[0] + (d[0] - c[0]) * n[1]) / m) * g.seite > (g === linien[nr] ? -1e-6 : -0.2)) continue;
+      // An der eigenen Linie zählt der nächste Schnitt des ganzen Stücks, nicht nur der seiner Mitte: sonst ragt es über sie.
+      for (const q of g === linien[nr] ? ps : ps.slice(0, 1)) {
+        const t = treffer(q, n, c, d);
+        if (t != null && t > 0.05 && t < gegen) gegen = t;
+      }
+    }
+    return gegen;
+  };
+  // Läuft die Linie hinter dem Grundstück vorbei und endet die gegenüber früher als sie, ist ihr Raum daneben so breit wie dort,
+  // wo sie sich gegenüberstehen, nicht unbegrenzt: an Q16 sperrte so das Ende der Linie jenseits der Gasse N1601 192 statt
+  // 44 m² (25. Dezember 2026).
+  const breiten: number[] = [];
+  if (!eigene) for (let i = 0; i + 1 < linie.length; i++) {
+    const a = linie[i], b = linie[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    for (let k = 0; l > 1e-6 && k < Math.ceil(l); k++) {
+      const t = (k + 0.5) / Math.ceil(l), g = gegenueberBei([[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]], [(-(b[1] - a[1]) / l) * seite, ((b[0] - a[0]) / l) * seite]);
+      if (g <= RAUM_WEIT) breiten.push(g);
+    }
+  }
+  const breite = breiten.length > 3 ? breiten.sort((x, y) => x - y)[Math.floor(breiten.length / 2)] : Infinity;
+  interface Stueck { a: Punkt; b: Punkt; bis: number | null; leer: boolean; ganz: boolean }
+  const stuecke: Stueck[] = [];
+  for (let i = 0; i + 1 < linie.length; i++) {
+    const a = linie[i], b = linie[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 1e-6) continue;
+    const n: Punkt = [(-(b[1] - a[1]) / l) * seite, ((b[0] - a[0]) / l) * seite];
+    const teile = Math.ceil(l);
+    for (let k = 0; k < teile; k++) {
+      const auf = (t: number): Punkt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const s: Stueck = { a: auf(k / teile), b: auf((k + 1) / teile), bis: null, leer: false, ganz: false };
+      stuecke.push(s);
+      const p = auf((k + 0.5) / teile), ende: Punkt = [p[0] + n[0] * RAUM_WEIT, p[1] + n[1] * RAUM_WEIT];
+      if (Math.max(p[0], ende[0]) < x0 - 1 || Math.min(p[0], ende[0]) > x1 + 1 || Math.max(p[1], ende[1]) < y0 - 1 || Math.min(p[1], ende[1]) > y1 + 1) { s.leer = true; continue; }
+      const ts = raender.map(k => treffer(p, n, k.a, k.b)).filter((t): t is number => t != null && t > 1e-6 && t <= RAUM_WEIT).sort((x, y) => x - y);
+      const drin = enthaelt(grundstueck, p);
+      if (!drin && !ts.length) { s.leer = true; continue; }
+      const ein = drin ? 0 : ts[0], aus = ts.length ? ts[ts.length - 1] : 0;
+      // Die Linie gegenüber: ihre Wirkseite schaut zurück. Hinter ihr endet der Raum, ebenso, wo der Strahl die eigene Linie
+      // noch einmal kreuzt (an einem Versatz läuft er sonst der Häuserzeile entlang, Z090).
+      let gegen = gegenueberBei([p, auf((k + 0.02) / teile), auf((k + 0.98) / teile)], n);
+      if (!Number.isFinite(gegen) && breite < ein) gegen = breite;
+      if (gegen <= ein + 1e-6) continue;
+      let zuerstStrasse = false;
+      // Läuft die Linie selbst über das Grundstück, ist sie seine: dann hält auch eine private Zufahrt daneben ihren Raum nicht auf.
+      if (!eigene) for (let t = 0.25; t < ein && !zuerstStrasse; t += 0.5) zuerstStrasse = strasse([p[0] + n[0] * t, p[1] + n[1] * t]);
+      if (zuerstStrasse) continue;
+      // Liegt die Linie hinter dem Grundstück und nicht auf ihm, muss ihr Raum bis zu einer Strasse oder zur Linie gegenüber
+      // reichen, ohne ein Haus dazwischen.
+      if (!eigene && !Number.isFinite(gegen)) {
+        let beleg = false;
+        for (let t = aus; t < RAUM_WEIT && !beleg; t += 0.5) {
+          const q: Punkt = [p[0] + n[0] * t, p[1] + n[1] * t];
+          if (strasse(q)) beleg = true; else if (haus(q)) break;
+        }
+        if (!beleg) continue;
+      }
+      s.bis = Math.min(gegen, aus + 0.5);
+      s.ganz = gegen > aus;
+    }
+  }
+  // Ein Strahl neben dem Grundstück vorbei sagt nichts; liegt er neben einem gesperrten, gehört sein Stück dazu (die Ecke).
+  for (let i = 0; i < stuecke.length; i++) {
+    if (!stuecke[i].leer) continue;
+    const v = [stuecke[i - 1], stuecke[i + 1]].filter(x => x && !x.leer && x.bis != null && x.ganz)[0];
+    if (v) { stuecke[i].bis = v.bis; stuecke[i].ganz = true; }
+  }
+  const out: Flaeche[] = [];
+  for (let i = 0; i < stuecke.length;) {
+    const s = stuecke[i];
+    if (s.bis == null) { i++; continue; }
+    // Reicht der Raum über das ganze Grundstück, gehen die Stücke zusammen: weniger Schnitte, und an Knicken bleibt nichts offen.
+    let j = i, weit = s.bis;
+    if (s.ganz) while (j + 1 < stuecke.length && stuecke[j + 1].ganz && stuecke[j + 1].bis != null) weit = Math.max(weit, stuecke[++j].bis!);
+    const punkte = [s.a, ...stuecke.slice(i, j + 1).map(x => x.b)];
+    // Zwischenpunkte auf einer Geraden weglassen.
+    const kurz = punkte.filter((p, k) => k === 0 || k === punkte.length - 1 || abstandPunktStrecke(p, punkte[k - 1], punkte[k + 1]) > 1e-6);
+    out.push(...hinterLinie(kurz, seite, weit));
+    i = j + 1;
+  }
+  return out;
+}
+
 /** Läuft die Linie über das Grundstück? Geprüft entlang der Strecke, nicht nur an den Stützpunkten. */
 function quert(linie: Punkt[], grundstueck: Flaeche): boolean {
   for (let i = 0; i + 1 < linie.length; i++) {
@@ -253,6 +368,7 @@ function seiteZu(linie: Punkt[], ziel: Punkt[][]): { seite: -1 | 0 | 1; weit: nu
   }
   return { seite: links === rechts ? 0 : links > rechts ? 1 : -1, weit };
 }
+const kantenVon = (f: Flaeche) => f.flatMap(v => (v[0] ? kanten(ringDuenner(v[0], UMRISS_GENAU).length >= 3 ? ringDuenner(v[0], UMRISS_GENAU) : v[0]) : []));
 const raender = (boden: Boden[]): Punkt[][] => boden.flatMap(b => b.umriss.flatMap(v => v.map(r => [...r, r[0]])));
 
 /** Stücke, die in einer Geraden liegen und denselben Abstand tragen, zu einer Strecke: weniger Schnitte, dasselbe Ergebnis. */
@@ -277,13 +393,104 @@ export interface Vorbereitet {
   fuer(haus?: Haus): Baufeld;
   /** Wie weit ein Punkt hinter der Bauflucht liegt (Baulinie, sonst Strassen- oder Wegabstand), Meter; unendlich ohne Strasse. */
   hinterFlucht(p: Punkt): number;
+  /**
+   * Abstand der Verkehrsbaulinien vor dem Grundstück, Meter: von der eigenen quer über die Strasse zur gegenüberliegenden.
+   * Er begrenzt nach altem Recht die Gebäudehöhe (§§ 278 und 279 PBG). An mehreren Strassen der grössere (§ 279 Abs. 3).
+   * Null, wo keine eigene Baulinie gilt oder gegenüber keine steht.
+   */
+  baulinienabstand: number | null;
+  /** Bis so weit hinter der Bauflucht, als Fläche; leer ohne Strasse. */
+  bisTiefe(meter: number): Flaeche;
+  /** Gassen und Wege ohne Beleg als Strasse, an denen das Grundstück liegt (nur Zonen ohne Strassenabstand): Parzelle, Breite, Länge der Front. */
+  gassen: { nachbar: string | null; breite: number; laenge: number; weg: boolean }[];
+  /** Bestehende Häuser auf Nachbarparzellen näher als 7 m an der Grenze (nur Quartiererhaltungszonen). */
+  nachbarhaeuser: Nachbarhaus[];
+  /**
+   * Alle übrigen Häuser bis 10 m (grösster Brandschutzabstand) an das Grundstück: jenseits einer Strasse oder etwas weiter weg. Über
+   * den Raum, den Verkehrsbaulinien sichern, wird kein Gebäudeabstand gemessen (§ 272 PBG); der Brandschutz fragt trotzdem.
+   */
+  weitere: { nachbar: string | null; umriss: Flaeche; zurGrenze: number; neben: boolean; strasse?: 'baulinie' | 'ohne' }[];
+  /** Gibt es an einer seitlichen Grenze innerhalb der Bautiefe einen Teil, an den nicht gebaut wird? */
+  grenzbauGesperrt: boolean;
+  /** Der Teil des Grundstücks hinter der Bautiefe, vor jedem Grenzabstand (Hofgebäude der Stadt Zürich); leer ohne Bautiefe. */
+  hinterBautiefe: Flaeche;
+  /** Verkehrsbaulinien am Grundstück, deren Strassenseite die Vermessung nicht belegt (baulinien.ts). */
+  linienUnklar: Baulinie[];
+  /** Nachbarparzellen, an die gebaut werden muss: Ersatz eines Hauses in geschlossener Bauweise (Art. 24g Abs. 3 BZO Zürich). */
+  vorgeschrieben: string[];
+  /** Eigene Front an einer belegten Strasse, Meter (Strecken der Bauflucht, auch einer Baulinie quer über das Grundstück). */
+  strassenfront: number;
+  /** Kann hier ein Haus an der Strasse stehen? Nein ohne eigene Front (`FRONT_AB`); in Zonen ohne Bautiefe immer ja. */
+  anStrasse: boolean;
+}
+
+/**
+ * Schmaler gilt eine Gasse ohne Baulinie in den Zonen ohne Strassenabstand nicht von selbst als Strasse, Meter
+ * (Annahme: weder § 265 PBG noch Art. 12 und 24o der Bauordnung nennen eine Breite; gemessen über Fahrbahn und
+ * Trottoir messen die belegten Strassen der Prüffälle ab 6.1 m, die Gasse N0313 4.0 m).
+ */
+export const STRASSE_AB = 6;
+
+/**
+ * So nah an der Grenze belegt eine Verkehrsbaulinie, die neben ihr herläuft und nach aussen wirkt, dahinter eine Strasse,
+ * Meter. Auf der Grenze Q18 zu N1802 liegt eine (23 m), die gegenüber ist 12 m entfernt; die Vermessung führt am Rand
+ * der Strassenparzelle aber «befestigte Fläche», und die Strasse galt als Nachbar mit 3.5 m Abstand und ohne Bautiefe:
+ * 162 statt 296 m² Grundfläche (Gegenprüfung vom 24. Dezember 2026).
+ */
+const LINIE_AN_GRENZE = 1;
+
+/**
+ * Kürzer ist es keine Strassenfront, sondern eine Zufahrt, Meter (Annahme: die kleinste Hausbreite der Studie, 6 m).
+ * Randgebäude stehen «entlang von Strassen und Plätzen» (Art. 24g und 24o Abs. 1 BZO Zürich). Für QII reicht jede Front:
+ * Art. 24l nennt keine Randgebäude, misst die Bautiefe aber ab Baulinie oder Strassenabstandslinie.
+ */
+export const FRONT_AB = 6;
+
+/** Gebäudeabstand zwischen zwei Häusern, die je 3.5 m Grenzabstand halten müssen (§ 271 PBG), Meter. */
+export const GEBAEUDEABSTAND = 2 * MINDESTABSTAND;
+/** So weit reicht der grösste Brandschutzabstand zwischen zwei Häusern (VKF-Brandschutzrichtlinie 15-15, Ziffer 2.2), Meter. */
+const WEITERE_BIS = 10;
+/** So nah an der Grenze gilt ein Nachbarhaus als angebaut, Meter (Mitte eines Grenzstücks bis zu seiner Wand). */
+const AN_DER_GRENZE = 0.5;
+
+/**
+ * Ein bestehendes Haus auf einer Nachbarparzelle, näher als 7 m an der Grenze, aus der Bodenbedeckung (24. Dezember 2026:
+ * bis dahin stand an Q04 eine 18 m hohe Grenzwand 1.7 m vor den Fenstern des Nachbarhauses, mit Haken «erfüllt»).
+ */
+export interface Nachbarhaus {
+  nachbar: string | null;
+  egid: number | null;
+  umriss: Flaeche;
+  /** Kleinster Abstand zur Grenze des Grundstücks, Meter, gemessen. */
+  zurGrenze: number;
+  /** An der seitlichen Grenze innerhalb der Bautiefe; sonst hofseitig (rückwärtig). */
+  seitlich: boolean;
+  /** Der Neubau schliesst an dieses Haus an: dann wird zu ihm kein Abstand gemessen. */
+  angebaut: boolean;
+  /** Eingeschossiges Nebengebäude: 3.5 m genügen (§ 273 PBG, alte Fassung). */
+  neben: boolean;
+  /** Gebäudeabstand, den ein Hausteil dieser Höhe hält, Meter; 0: keiner. */
+  verlangt(hoehe: number): number;
+}
+
+/** Was ans Bauamt gehört, zum Rechnen angenommen: nur für die Zahl «so viel mehr, wenn …», nie für die Variante selbst. */
+export interface WennBauamt {
+  /** Schmale Gassen und Wege gelten als «Strassen und Plätze» (Art. 24g und 24o Abs. 1 BZO Zürich). */
+  gasseAlsStrasse?: boolean;
+  /**
+   * In QI, Gebiet b, c und d, gilt hofseitig nur die Parallele in 12 m, kein kantonaler Abstand (Art. 24g Abs. 5 lit. b BZO
+   * Zürich; Verwaltungsgericht VB.2003.00340, E. 4.2 und 4.3). So rechnet die Variante «Maximal».
+   */
+  ohneKantonalenAbstand?: boolean;
+  /** Seitlich an jede Grenze, mit nur so vielen Metern Gebäudeabstand zu Häusern, die nicht auf ihr stehen. */
+  seitlichFrei?: number;
 }
 
 export function baufeld(lage: Lage, recht: Baurecht, wahl: BaufeldWahl = {}): Baufeld {
   return baufeldVorbereiten(lage, recht, wahl.dazu).fuer(wahl.haus);
 }
 
-export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] = []): Vorbereitet {
+export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] = [], wenn: WennBauamt = {}): Vorbereitet {
   const offen: string[] = [...lage.luecken];
   if (!lage.boden.length) offen.push('Ohne Bodenbedeckung ist nicht erkennbar, welche Grenze an der Strasse liegt: Baulinie und Strassenabstand sind im Baufeld nicht abgezogen, jede Grenze trägt den Abstand zum Nachbarn.');
   const parzellen = grundstueckParzellen(lage, dazu);
@@ -297,14 +504,19 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
 
   // ---- Verkehrsbaulinien und ihre Strassenseite
   const einzeln: { b: Baulinie; seite: 1 | -1 }[] = [];
-  for (const b of lage.baulinien) {
-    if (!b.verkehr) continue;
-    // Erst nahe suchen; liegt die Linie weit hinter der Fahrbahn (Vorgärten, Parkstreifen), auch weiter weg.
-    // Misst auch das nichts, gilt die Seite, die der Kanton zur Linie nennt (an 18 von 18 Linien der Prüffälle stimmt sie mit der Messung überein).
-    const seite = strassenseite(b.linie, p => !!strassenraum(p)) || strassenseite(b.linie, p => !!strassenraum(p), [14, 20, 28]) || (b.wirkseite === 'links' ? 1 : -1);
-    einzeln.push({ b, seite });
+  const geprueft = wirkseitenPruefen(lage.baulinien, lage.boden);
+  for (const [b, w] of geprueft) {
+    einzeln.push({ b, seite: w.seite });
+    if (w.stand === 'gedreht' && linieNahe(b, grundstueck, VOR_GRUNDSTUECK)) offen.push(`${baulinieText(b)}: der Kanton führt sie als «wirksam ${b.wirkseite}», nach der Amtlichen Vermessung liegt die Strasse auf der anderen Seite. Gerechnet ist mit der Vermessung.`);
   }
   const linien = verbinden(einzeln);
+  // Der Raum zwischen Baulinie und Strasse, soweit er auf dem Grundstück liegt: vor allem anderen gesperrt.
+  const verkehrsraum = finder(lage.boden.filter(b => STRASSENRAUM.has(b.art) || b.art === 'bahn'), b => b.umriss);
+  const fremdesHaus = finder(lage.boden.filter(b => b.art === 'gebaeude'), b => b.umriss);
+  const raeume = linien.map((_, nr) => baulinienraum(nr, linien, grundstueck, p => !!verkehrsraum(p) && !enthaelt(grundstueck, p), p => !!fremdesHaus(p) && !enthaelt(grundstueck, p)));
+  // Sagt die Vermessung nicht, auf welcher Seite die Strasse liegt, ist die Sperre eine Frage: kein «kein Haus» darauf.
+  const unklar = [...geprueft].filter(([b, w]) => w.stand === 'unklar' && linieNahe(b, grundstueck, VOR_GRUNDSTUECK)).map(([b]) => b);
+  for (const b of unklar) offen.push(`${baulinieText(b)}: weder die Vermessung noch eine Linie gegenüber zeigt, auf welcher Seite die Strasse liegt. Gerechnet ist mit der Angabe des Kantons («wirksam ${b.wirkseite}»); beim Bauamt nachfragen.`);
   if (lage.baulinien.some(b => !b.verkehr && quert(b.linie, grundstueck))) {
     offen.push('Auf dem Grundstück liegt eine Baulinie, die nicht dem Verkehr dient (Gewässer, Versorgung): sie ist nicht eingerechnet.');
   }
@@ -344,8 +556,22 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
     if (z.strasse + z.weg < summe / 2) return 'nachbar' as const;
     return z.strasse >= z.weg ? 'strasse' as const : 'weg' as const;
   };
+  // Eine Verkehrsbaulinie auf oder an der Grenze belegt die Strasse dahinter, auch wo die Vermessung am Rand der
+  // Strassenparzelle keine Fahrbahn führt (Q18). Sie muss neben dem Stück herlaufen und nach aussen wirken.
+  const anLinie = roh.map(r => linien.some(l => {
+    const n = naechst(r.mitte, l.b.linie, [r.b[0] - r.a[0], r.b[1] - r.a[1]]);
+    return !!n && n.d <= LINIE_AN_GRENZE && (-n.entlang[1] * r.aussen[0] + n.entlang[0] * r.aussen[1]) * l.seite > 0.95;
+  }));
+  const jeLaenge = new Map<string, { linie: number; alle: number }>();
+  davor.forEach((x, i) => {
+    if (!x.nachbar) return;
+    const z = jeLaenge.get(x.nachbar) ?? { linie: 0, alle: 0 };
+    z.alle += roh[i].laenge; if (anLinie[i]) z.linie += roh[i].laenge;
+    jeLaenge.set(x.nachbar, z);
+  });
+  const linieBelegt = (nr: string | null, i: number) => { const z = nr ? jeLaenge.get(nr) : null; return z ? z.linie > z.alle / 2 : anLinie[i]; };
   const art = roh.map((r, i) => {
-    const an = mehrheit(davor[i].nachbar, davor[i].an);
+    const boden = mehrheit(davor[i].nachbar, davor[i].an), an = boden === 'nachbar' && linieBelegt(davor[i].nachbar, i) ? 'strasse' as const : boden;
     let linie: { nr: number; d: number; schneiden: boolean } | null = null;
     if (an !== 'nachbar') linien.forEach((l, nr) => {
       const n = naechst(r.mitte, l.b.linie, [r.b[0] - r.a[0], r.b[1] - r.a[1]]);
@@ -357,57 +583,256 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
         // Zur Linie hin muss es über das eigene Grundstück gehen: sonst ist es die der anderen Strassenseite. Geprüft
         // gleich hinter der Grenze, nicht am Fusspunkt: der liegt am Ende der Front oft schon beim Nachbarn.
         const t = Math.min(0.3, n.d / 2) / Math.max(n.d, 1e-9);
-        if (n.d >= 0.05 && !enthaelt(grundstueck, [r.mitte[0] + (n.fuss[0] - r.mitte[0]) * t, r.mitte[1] + (n.fuss[1] - r.mitte[1]) * t])) return;
+        const dahinter: Punkt = [r.mitte[0] + (n.fuss[0] - r.mitte[0]) * t, r.mitte[1] + (n.fuss[1] - r.mitte[1]) * t];
+        if (n.d >= 0.05 && !enthaelt(grundstueck, dahinter)) return;
+        // Und dort muss ihr Raum liegen: an Q05 zählte ein Stück von 2 m an der Grundstücksecke zur Linie einer Querstrasse
+        // auf der anderen Strassenseite, 24 m weit weg, und die Bautiefe von 12 m begann erst dort.
+        if (n.d >= 0.05 && !raeume[nr].some(x => enthaelt(x, dahinter))) return;
       } else if (n.d > VOR_GRUNDSTUECK || enthaelt(grundstueck, n.fuss)) return;
       const tief = strassenseitig ? n.d : 0;
       if (!linie || tief < linie.d) linie = { nr, d: tief, schneiden: strassenseitig && n.d >= 0.05 };
     });
-    return { an, nachbar: davor[i].nachbar, linie: linie as { nr: number; d: number; schneiden: boolean } | null };
+    const gefunden = linie as { nr: number; d: number; schneiden: boolean } | null;
+    if (an !== 'nachbar' && !gefunden) {
+      // Die Front liegt im Raum einer Linie, die nicht neben ihr herläuft: gebaut wird erst hinter dieser Linie.
+      const innen: Punkt = [r.mitte[0] - r.aussen[0] * 0.3, r.mitte[1] - r.aussen[1] * 0.3];
+      const nr = raeume.findIndex(f => f.some(t => enthaelt(t, innen)));
+      if (nr >= 0) return { an, nachbar: davor[i].nachbar, linie: { nr, d: 0, quer: true } };
+    }
+    return { an, nachbar: davor[i].nachbar, linie: gefunden && { nr: gefunden.nr, d: gefunden.d, quer: gefunden.schneiden } };
   });
 
+  // QI und QIII bauen auf die Flucht; QII misst ab «der Baulinie oder der Strassenabstandslinie» (Art. 24l Abs. 3): ohne Baulinie 6 m.
+  const aufFlucht = recht.bauweise?.typ === 'QI' || recht.bauweise?.typ === 'QIII' ? recht.bauweise.aufFlucht : null;
+  // In den Quartiererhaltungszonen steht das Haus an «Strassen und Plätzen» auf der Flucht (Art. 24g und 24o Abs. 1): keine
+  // 6 m Abstand, dafür die ganze Bautiefe von dort. Eine Gasse von 4 m ohne Baulinie ist damit nicht belegt (Q03 an
+  // N0313: rund ein Drittel der Fläche hing daran). Dann gilt sie als Weg: 3.5 m (Art. 12 Abs. 1 BZO), keine Bautiefe.
+  const gassen: Vorbereitet['gassen'] = [];
+  const alsWeg = roh.map(() => false);
+  if (recht.bauweise) {
+    const verkehr = (p: Punkt) => !!strassenraum(p) || !!wege(p);
+    const jeGasse = new Map<string, { i: number[]; breiten: number[] }>();
+    roh.forEach((r, i) => {
+      if (art[i].an === 'nachbar' || art[i].linie || linieBelegt(art[i].nachbar, i)) return;
+      const bei = (t: number) => verkehr([r.mitte[0] + r.aussen[0] * t, r.mitte[1] + r.aussen[1] * t]);
+      let aussen = VOR_DER_GRENZE, innen = 0;
+      while (aussen < 30 && bei(aussen)) aussen += 0.1;
+      while (innen < 30 && bei(-innen - 0.05)) innen += 0.1;
+      const k = `${art[i].nachbar ?? ''}|${art[i].an}`, g = jeGasse.get(k) ?? { i: [], breiten: [] };
+      g.i.push(i); g.breiten.push(aussen + innen);
+      jeGasse.set(k, g);
+    });
+    for (const [k, g] of jeGasse) {
+      const breite = g.breiten.sort((x, y) => x - y)[Math.floor(g.breiten.length / 2)], weg = k.endsWith('|weg');
+      if (!weg && breite >= STRASSE_AB) continue;
+      gassen.push({ nachbar: art[g.i[0]].nachbar, breite, laenge: g.i.reduce((t, i) => t + roh[i].laenge, 0), weg });
+      if (!wenn.gasseAlsStrasse) for (const i of g.i) alsWeg[i] = true;
+    }
+  }
+
   // Wie weit die Bauflucht an jedem Strassenstück hinter der Grenze liegt: die Baulinie, sonst der Strassen- oder Wegabstand.
-  const flucht = roh.map((r, i) => art[i].an === 'nachbar' ? null
-    : { r, tief: art[i].linie?.d ?? (recht.bauweise ? 0 : art[i].an === 'strasse' ? recht.strasse.wert : recht.weg.wert) });
-  const fluchten = flucht.filter((x): x is NonNullable<typeof x> => !!x);
+  // Läuft die Linie über das Grundstück, ist sie selbst die Flucht, auch schräg oder im Bogen: ihr Stück auf dem Grundstück,
+  // mit der Strasse auf der Wirkseite. (Vorher Abstand zur Grenze weniger Tiefe der Linie: das stimmt nur, wo beide parallel sind.)
+  const querlinien = [...new Set(art.flatMap(x => (x.linie?.quer ? [x.linie.nr] : [])))].flatMap(nr => {
+    const { b, seite } = linien[nr];
+    return b.linie.slice(1).flatMap((q, i) => {
+      const p = b.linie[i], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      return l < 1e-6 ? [] : Array.from({ length: Math.ceil(l) }, (_, k): Roh => {
+        const auf = (t: number): Punkt => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        const a = auf(k / Math.ceil(l)), e = auf((k + 1) / Math.ceil(l));
+        return { a, b: e, laenge: l / Math.ceil(l), mitte: auf((k + 0.5) / Math.ceil(l)), aussen: [(-(q[1] - p[1]) / l) * seite, ((q[0] - p[0]) / l) * seite], richtung: Math.atan2(q[1] - p[1], q[0] - p[0]) };
+      });
+    }).filter(r => enthaelt(grundstueck, r.mitte) || enthaelt(grundstueck, r.a) || enthaelt(grundstueck, r.b)).map(r => ({ r, tief: 0, nr }));
+  });
+  const flucht = roh.map((r, i) => art[i].an === 'nachbar' || art[i].linie?.quer || alsWeg[i] ? null
+    : { r, tief: art[i].linie?.d ?? (aufFlucht ? 0 : art[i].an === 'strasse' ? recht.strasse.wert : recht.weg.wert) });
+  const fluchten = [...flucht.filter((x): x is NonNullable<typeof x> => !!x), ...querlinien.map(({ r, tief }) => ({ r, tief }))];
   const hinterFlucht = (p: Punkt): number => Math.min(Infinity, ...fluchten.map(x => abstandPunktStrecke(p, x.r.a, x.r.b) - x.tief));
 
   // ---- was feststeht: Strassenstücke, Baulinien, Gewässer, Wald
   const strassenstueck = (r: Roh, i: number): Grenzstueck => {
     const { an, nachbar, linie } = art[i];
-    const basis = { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar };
+    const basis: Pick<Grenzstueck, 'a' | 'b' | 'laenge' | 'art' | 'nachbar'> = { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar };
     if (linie != null) return { ...basis, baulinie: true, abstand: 0, grund: 'Verkehrsbaulinie tritt an die Stelle des Abstands',
       herkunft: { art: 'amtlich', quelle: '§ 264 PBG; Baulinien im ÖREB-Kataster' } };
+    if (alsWeg[i]) {
+      const g = gassen.find(x => x.nachbar === nachbar)!;
+      return { ...basis, art: 'weg', baulinie: false, abstand: recht.weg.wert, grund: `${g.weg ? 'Weg' : `Gasse von ${m(g.breite)} Breite`}, nicht als Strasse belegt: ${m(recht.weg.wert)} wie zu einem Weg`,
+        herkunft: { art: recht.weg.herkunft.art, quelle: `${recht.weg.herkunft.quelle}; BZO Stadt Zürich, Art. 12 Abs. 1 (S. 14)` } };
+    }
     // Quartiererhaltungszone: gebaut wird auf die vorherrschende Bauflucht, ohne Strassenabstand (BZO Zürich Art. 24o Abs. 6).
-    if (recht.bauweise) return { ...basis, baulinie: false, abstand: 0, grund: 'auf die Bauflucht (an der Strassengrenze angenommen)', herkunft: recht.bauweise.aufFlucht };
+    if (aufFlucht) return { ...basis, baulinie: false, abstand: 0, grund: 'auf die Bauflucht (an der Strassengrenze angenommen)', herkunft: aufFlucht };
     const mass = an === 'strasse' ? recht.strasse : recht.weg;
     return { ...basis, baulinie: false, abstand: mass.wert, grund: `${an === 'strasse' ? 'Strasse' : 'Weg'} ohne Baulinie ${m(mass.wert)}`, herkunft: mass.herkunft };
   };
   const fest: (Grenzstueck | null)[] = roh.map((r, i) => (art[i].an === 'nachbar' ? null : strassenstueck(r, i)));
   // Wie weit jedes Nachbarstück hinter der Bauflucht liegt, hängt nicht vom Haus ab.
-  const tiefe = roh.map((r, i) => (art[i].an === 'nachbar' ? hinterFlucht(r.mitte) : 0));
+  const tiefe = roh.map((r, i) => (art[i].an === 'nachbar' || alsWeg[i] ? hinterFlucht(r.mitte) : 0));
   // Seitlich ist eine Nachbargrenze, die quer zur nächsten Strassenfront steht; was der Front gegenüberliegt, ist rückwärtig.
+  // Eine Gasse, die nicht als Strasse belegt ist, hat ebenso eine Seite: das Haus jenseits der Gasse N0313 steht seitlich von
+  // Q03 und verlangt in den ersten 20 m keine Mehrhöhe (§ 270 Abs. 2 PBG). Es galt als rückwärtig: 9.45 statt 7 m.
   const seitlich = roh.map((r, i) => {
-    if (art[i].an !== 'nachbar') return false;
+    if (art[i].an !== 'nachbar' && !alsWeg[i]) return false;
     let nah: (typeof fluchten)[number] | null = null, d = Infinity;
     for (const x of fluchten) { const e = abstandPunktStrecke(r.mitte, x.r.a, x.r.b) - x.tief; if (e < d) { d = e; nah = x; } }
     return !!nah && Math.abs(nah.r.aussen[0] * r.aussen[0] + nah.r.aussen[1] * r.aussen[1]) < 0.7;
   });
 
+  // Quer zur Strasse, fast im rechten Winkel (bis 15°): die Flucht einer Brandmauer. Ein kurzer Versatz (bis 1.5 m) zwischen
+  // zwei solchen Stücken gehört dazu. In geschlossener Bauweise steht das Haus auf dieser Linie; wo sie hinter der
+  // Bautiefe weiterläuft, sperrt sie nichts: das Haus endet vorher, und keine Fassade schaut dorthin. (Q22, 24. Dezember:
+  // ihr Grenzabstand nahm dem Haus an beiden Enden je eine Ecke, und das Rechteck wurde 27.6 statt 36.1 m lang.)
+  const quer = roh.map((r, i) => {
+    if (art[i].an !== 'nachbar') return false;
+    let nah: (typeof fluchten)[number] | null = null, d = Infinity;
+    for (const x of fluchten) { const e = abstandPunktStrecke(r.mitte, x.r.a, x.r.b) - x.tief; if (e < d) { d = e; nah = x; } }
+    return !!nah && Math.abs(nah.r.aussen[0] * r.aussen[0] + nah.r.aussen[1] * r.aussen[1]) < 0.26;
+  });
+  const brandlinie = [...quer];
+  for (let i = 0; i < roh.length; i++) {
+    if (quer[i] || art[i].an !== 'nachbar' || !quer[(i - 1 + roh.length) % roh.length]) continue;
+    let l = 0, j = i;
+    while (l <= 1.5 && !quer[j % roh.length] && art[j % roh.length].an === 'nachbar' && j < i + roh.length) l += roh[j++ % roh.length].laenge;
+    if (l <= 1.5 && quer[j % roh.length] && art[j % roh.length].an === 'nachbar') for (let k = i; k < j; k++) brandlinie[k % roh.length] = true;
+  }
+  // Der Abstand der Baulinien: von jedem Strassenstück mit eigener Baulinie quer über die Strasse bis zur nächsten anderen.
+  const jeLinie = new Map<number, number[]>();
+  [...roh.map((r, i) => ({ r, l: art[i].linie })).filter(x => !x.l?.quer), ...querlinien.map(x => ({ r: x.r, l: { nr: x.nr } }))].forEach(({ r, l }) => {
+    if (!l) return;
+    const n = naechst(r.mitte, linien[l.nr].b.linie, [r.b[0] - r.a[0], r.b[1] - r.a[1]]);
+    if (!n) return;
+    const s = linien[l.nr].seite, q: Punkt = [-n.entlang[1] * s, n.entlang[0] * s];
+    let best = Infinity;
+    linien.forEach((g, nr) => {
+      if (nr === l.nr) return;
+      for (let k = 0; k + 1 < g.b.linie.length; k++) {
+        const a = g.b.linie[k], b = g.b.linie[k + 1], dx = b[0] - a[0], dy = b[1] - a[1], det = q[0] * -dy + q[1] * dx;
+        if (Math.abs(det) < 1e-9) continue;
+        const wx = a[0] - n.fuss[0], wy = a[1] - n.fuss[1];
+        const t = (wx * -dy + wy * dx) / det, u = (q[0] * wy - q[1] * wx) / det;
+        // Nur eine Linie, die ungefähr gleich läuft, liegt gegenüber; die der Querstrasse nicht.
+        if (u >= 0 && u <= 1 && t > 3 && t < best && Math.abs(dx * n.entlang[0] + dy * n.entlang[1]) > 0.8 * Math.hypot(dx, dy)) best = t;
+      }
+    });
+    if (Number.isFinite(best)) jeLinie.set(l.nr, [...(jeLinie.get(l.nr) ?? []), best]);
+  });
+  const mitten = [...jeLinie.values()].map(x => x.sort((p, q) => p - q)[Math.floor(x.length / 2)]);
+  const baulinienabstand = mitten.length ? Math.max(...mitten) : null;
+
   const tiefsteNachbar = Math.max(0, ...tiefe.filter((t, i) => art[i].an === 'nachbar' && Number.isFinite(t)));
   // Steht auf der Nachbarparzelle ein Gebäude an diesem Grenzstück (Mitte höchstens 0.5 m von seiner Wand, Gebäude
   // grösstenteils ausserhalb des Grundstücks)? Belegt, dass der Nachbar dort angebaut hat oder anbauen kann.
-  const fremdeHaeuser = lage.boden.filter(b => b.art === 'gebaeude').filter(b => {
-    const pts = b.umriss.flatMap(v => v[0]);
-    return pts.filter(p => !enthaelt(grundstueck, p)).length > pts.length / 2;
-  });
-  const amHaus = roh.map((r, i) => art[i].an === 'nachbar' && fremdeHaeuser.some(b => b.umriss.some(v => v.some(ring => {
-    for (let k = 0; k < ring.length; k++) if (abstandPunktStrecke(r.mitte, ring[k], ring[(k + 1) % ring.length]) <= 0.5) return true;
-    return false;
-  }))));
+  // Nach der Fläche, nicht nach den Ecken: an einer Brandmauer liegt oft die Hälfte der Ecken auf der Grenze selbst, und das
+  // angebaute Haus fiel heraus (Z064 an Z048, Z014 an Z095).
+  const fremdeHaeuser = lage.boden.filter(b => b.art === 'gebaeude' && flaecheMass(gemeinsam(grundstueck, b.umriss)) < flaecheMass(b.umriss) / 2);
+  const geschosse = (egid: number | null) => (egid == null ? null : lage.register?.find(g => g.egid === egid)?.geschosse ?? null);
+  const istNeben = (b: Boden) => /nebengeb/i.test(b.text) && (geschosse(b.egid) ?? 1) <= 1;
+  // Ragt es über die Grenze, liegt die Grenze in ihm, und seine Wand kann weiter als 0.5 m weg sein.
+  const beruehrt = (r: Roh, b: Boden) => enthaelt(b.umriss, r.mitte) || b.umriss.some(v => v.some(ring => kanten(ring).some(k => abstandPunktStrecke(r.mitte, k.a, k.b) <= AN_DER_GRENZE)));
+  const haeuserAn = roh.map((r, i) => (art[i].an !== 'nachbar' ? [] : fremdeHaeuser.filter(b => !istNeben(b) && beruehrt(r, b))));
+  const amHaus = haeuserAn.map(x => x.length > 0);
   // § 287 lit. c fragt, ob der Nachbar anbauen kann, nicht wo er schon steht: belegt ein Stück die Grenze zu einer
   // Nachbarparzelle, gilt es für die ganze Grenze zu ihr (Schöneggstrasse 18: das Eckstück zu AU1349 ist noch frei).
   const angebauteNachbarn = new Set(roh.flatMap((_, i) => (amHaus[i] && art[i].nachbar ? [art[i].nachbar] : [])));
   const angebaut = roh.map((_, i) => amHaus[i] || (!!art[i].nachbar && angebauteNachbarn.has(art[i].nachbar)));
+
+  // ---- Quartiererhaltungszonen: wo darf seitlich an die Grenze gebaut werden, und zu welchen Häusern gilt ein Abstand?
+  // Der erlaubte Grenzbau setzt voraus, «dass keine Verletzung kantonaler oder kommunaler Mindestabstände eintritt» (§ 287
+  // lit. a PBG); gemeint sind die Gebäudeabstände (BRKE I Nrn. 84 und 85/2008, E. 8.3). Der Reihe nach je Grenze:
+  //   steht der Nachbar an ihr, wird angebaut; steht er näher als 7 m, gelten 3.5 m zur Grenze und 7 m zum Haus (§§ 271, 274);
+  //   sonst entscheidet die Zone (`Bauweise.grenzbauFrei`).
+  // Baut die Studie weniger tief, als die Zone erlaubt (Realistisch: 15 statt 20 m), entscheidet über den Anbau trotzdem die
+  // Bautiefe der Zone: an Q12 hielt «Realistisch» 7 m zu dem Haus auf N1213, an das «Maximal» anbaut (25. Dezember 2026).
+  const bw = recht.bauweise ?? null, tiefeBw = bw?.bautiefe?.wert ?? 0, tiefeZone = bw?.tiefeZone ?? tiefeBw;
+  const hinten = roh.map((_, i) => !seitlich[i] && tiefe[i] >= Math.min(bw?.bautiefe?.wert ?? Infinity, tiefsteNachbar) - 2);
+  const anSeite = roh.map((_, i) => art[i].an === 'nachbar' && !hinten[i] && tiefe[i] <= tiefeBw + 1e-9);
+  // Geschlossen gebaut wird «entlang von Strassen und Plätzen» (Art. 24g Abs. 3 und 24l Abs. 2): mit einer Zufahrt von 5 m als
+  // einziger Front (Z036) ist jede Grenze seitlich, und das Haus stünde mit Zustimmung auf sechs Grenzen.
+  const strassenfront = fluchten.reduce((t, x) => t + x.r.laenge, 0);
+  const seite = roh.map((_, i) => !!bw?.geschlossen.erlaubt && strassenfront >= FRONT_AB && (anSeite[i] || (art[i].an === 'nachbar' && brandlinie[i] && !!bw.bautiefe)));
+  const parzelleVon = (b: Boden) => { let nachbar: string | null = null, m2 = 0; for (const n of lage.nachbarn) { const f = flaecheMass(gemeinsam(n.umriss, b.umriss)); if (f > m2) { m2 = f; nachbar = n.nummer; } } return nachbar; };
+  // Bis zum 25. Dezember 2026 fiel ein Haus jenseits einer Gasse still heraus (Q21: N2109 steht 4.2 m vor der Grenze).
+  const weitere: Vorbereitet['weitere'] = [];
+  const hausDaten = !bw ? [] : fremdeHaeuser.flatMap(b => {
+    const ks = b.umriss.flatMap(v => kanten(v[0]));
+    let nah = -1, d = Infinity, strasse = Infinity, mitLinie = false;
+    roh.forEach((r, i) => {
+      const e = Math.min(...ks.map(k => abstandStrecken(r.a, r.b, k.a, k.b)));
+      if (art[i].an === 'strasse' && !alsWeg[i]) { if (e < strasse) { strasse = e; mitLinie = !!art[i].linie; } }
+      else if (e < d - 1e-9) { d = e; nah = i; }
+    });
+    // Über die Strasse wird kein Gebäudeabstand gemessen (§ 272 PBG). Ein Haus nebenan liegt an der Strassenecke gleich nah
+    // an beiden Grenzen (Z014: das angebaute Haus galt zuerst als eines gegenüber).
+    const jenseits = strasse < d - 0.05;
+    if (nah < 0 || d >= GEBAEUDEABSTAND || jenseits) {
+      const e = Math.min(d, strasse);
+      if (e < WEITERE_BIS) weitere.push({ nachbar: parzelleVon(b), umriss: b.umriss, zurGrenze: e, neben: istNeben(b), ...(jenseits ? { strasse: mitLinie ? 'baulinie' as const : 'ohne' as const } : {}) });
+      return [];
+    }
+    const nachbar = parzelleVon(b);
+    return [{ b, d, nah, nachbar, neben: istNeben(b) }];
+  });
+  // Es zählt, ob das Haus einem Stück der Grenze näher als 7 m kommt, an das gebaut würde, nicht wo es ihr am nächsten steht:
+  // auf Z002 liegt dieser Punkt hinter der Bautiefe von Z019, und die Wand stand schräg 0 bis 1.2 m vor der Grenze,
+  // weder auf ihr noch 3.5 m davor.
+  const nahAn = (b: Boden, nr: string | null) => {
+    const ks = b.umriss.flatMap(v => kanten(v[0]));
+    return roh.some((r, i) => anSeite[i] && art[i].nachbar === nr && ks.some(k => abstandStrecken(r.a, r.b, k.a, k.b) < GEBAEUDEABSTAND));
+  };
+  type Seite = { an: boolean; haus: (typeof hausDaten)[number] | null };
+  const seiten = new Map<string | null, Seite>();
+  roh.forEach((_, i) => {
+    if (!anSeite[i] && !(art[i].an === 'nachbar' && seitlich[i] && tiefe[i] <= tiefeZone + 1e-9)) return;
+    const nr = art[i].nachbar, s = seiten.get(nr) ?? { an: false, haus: hausDaten.filter(h => !h.neben && h.nachbar === nr && nahAn(h.b, nr)).sort((x, y) => x.d - y.d)[0] ?? null };
+    if (amHaus[i]) s.an = true;
+    seiten.set(nr, s);
+  });
+  // «Beim Ersatz von Hauptgebäuden mit seitlich geschlossener Bauweise ist sie vorgeschrieben» (Art. 24g Abs. 3 BZO, nur QI;
+  // Art. 24l Abs. 2 und 24o Abs. 4 sagen es nicht). Steht das eigene Hauptgebäude heute auf der seitlichen Grenze und das des
+  // Nachbarn auch, muss der Neubau dort wieder anschliessen. Der Grenzabstand gilt nur, «sofern nicht der Grenzbau
+  // vorgeschrieben oder erlaubt ist» (§ 270 Abs. 1 PBG), und der Gebäudeabstand nur zwischen Gebäuden, «die Grenzabstände
+  // einhalten müssen» (§ 271): zu den Häusern dieses Nachbarn misst die Studie dort keinen.
+  const vorgeschrieben = new Set<string | null>();
+  if (bw?.typ === 'QI') {
+    const eigeneHaeuser = lage.boden.filter(b => b.art === 'gebaeude' && !istNeben(b) && (geschosse(b.egid) ?? 2) > 1 && flaecheMass(gemeinsam(grundstueck, b.umriss)) >= flaecheMass(b.umriss) / 2);
+    roh.forEach((r, i) => { if (seite[i] && anSeite[i] && haeuserAn[i].some(b => (geschosse(b.egid) ?? 2) > 1) && eigeneHaeuser.some(b => beruehrt(r, b))) vorgeschrieben.add(art[i].nachbar); });
+  }
+  // QII: ohne Zustimmung nur «an ein Gebäude innerhalb des bestehenden Profils» (Art. 7 Abs. 2 BZO). Das Profil: so weit das
+  // Haus auf der Grenze steht, so hoch wie seine Geschosse im Register mal 3 m (Annahme). Ein Stück daneben (2 m) zählt mit.
+  const profil = roh.map((_, i) => {
+    if (bw?.grenzbauFrei !== 'profil' || !seite[i]) return 0;
+    const n = roh.length;
+    const hier = [i, (i + 1) % n, (i - 1 + n) % n].filter(j => art[j].nachbar === art[i].nachbar).flatMap(j => haeuserAn[j]);
+    return Math.max(0, ...hier.map(b => (geschosse(b.egid) ?? 0) * 3));
+  });
+  /** Steht der Neubau an diesem Stück der seitlichen Grenze auf ihr? */
+  const grenzbau = (i: number, hoehe: number): boolean => {
+    if (!seite[i]) return false;
+    if (wenn.seitlichFrei != null) return true;
+    // Vor der Flucht steht kein Haus: dort nimmt die Grenze dem Haus an der Ecke nichts weg.
+    if (bw!.grenzbauFrei === 'profil') return tiefe[i] < 0 || (profil[i] > 0 && hoehe <= profil[i] + 1e-6);
+    const s = seiten.get(art[i].nachbar);
+    return !!s?.an || (bw!.grenzbauFrei === 'ja' && !s?.haus);
+  };
+  const anschluss = (b: Boden) => roh.some((_, i) => haeuserAn[i].includes(b) && tiefe[i] <= tiefeZone + 1e-9 && (grenzbau(i, 0) || (seitlich[i] && tiefe[i] > tiefeBw && !!seiten.get(art[i].nachbar)?.an && bw?.grenzbauFrei !== 'profil') || (!!bw?.geschlossen.rueckwaertig && hinten[i])));
+  const sichBeruehren = (x: Boden, y: Boden) => x.umriss.flatMap(v => kanten(v[0])).some(a => y.umriss.flatMap(v => kanten(v[0])).some(b => abstandStrecken(a.a, a.b, b.a, b.b) < 0.1));
+  const ohneHof = !!wenn.ohneKantonalenAbstand && bw?.typ === 'QI' && !!bw.gebiet && bw.gebiet !== 'a';
+  const nachbarhaeuser: Nachbarhaus[] = hausDaten.map(h => {
+    // Seitlich ist es auch, wenn nur sein nächster Punkt hinter der Bautiefe liegt (Z002 neben Z019).
+    const vorn = anSeite[h.nah] || (!h.neben && nahAn(h.b, h.nachbar));
+    // Angebaut: das Haus steht an einem Stück, auf dem auch der Neubau steht (seitlich, oder rückwärtig in QIII).
+    const angebaut = !h.neben && (anschluss(h.b) || (vorgeschrieben.has(h.nachbar) && vorn)
+      // Ein eingeschossiger Anbau am Haus auf der Grenze gehört zu ihm (Q11: zwei Anbauten hinter 7 Geschossen verlangten 7 m,
+      // und es blieb «kein Haus»).
+      || ((geschosse(h.b.egid) ?? 9) <= 1 && hausDaten.some(o => o !== h && !o.neben && o.nachbar === h.nachbar && anschluss(o.b) && sichBeruehren(o.b, h.b))));
+    const mehr = !(seitlich[h.nah] && tiefe[h.nah] <= 20);
+    return {
+      nachbar: h.nachbar, egid: h.b.egid, umriss: h.b.umriss, zurGrenze: h.d, seitlich: vorn, angebaut, neben: h.neben,
+      verlangt: hoehe => (angebaut || (ohneHof && !vorn) ? 0 : h.neben ? MINDESTABSTAND
+        : vorn && wenn.seitlichFrei != null ? wenn.seitlichFrei
+          : MINDESTABSTAND + (mehr && hoehe > 12 ? Math.min(16.5, MINDESTABSTAND + hoehe - 12) : MINDESTABSTAND)),
+    };
+  });
   const abzuegeFest: Abzug[] = [];
   let rest = grundstueck;
   const schritt = (liste: Abzug[], von: Flaeche, titel: string, herkunft: Herkunft, neu: Flaeche): Flaeche => {
@@ -416,13 +841,24 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
     return neu;
   };
 
-  // Hinter jeder Baulinie nur so weit sperren, wie die eigene Strassengrenze entfernt ist: weiter reicht ihr Raum auf dem Grundstück nicht.
-  const weit = new Map<number, number>();
-  for (const x of art) if (x.linie?.schneiden) weit.set(x.linie.nr, Math.max(weit.get(x.linie.nr) ?? 0, x.linie.d));
-  if (weit.size) {
+  if (raeume.some(f => f.length)) {
     let neu = rest;
-    for (const [nr, d] of weit) for (const t of hinterLinie(linien[nr].b.linie, linien[nr].seite, d + 0.5)) neu = ohne(neu, t);
+    for (const f of raeume) for (const t of f) neu = ohne(neu, t);
     rest = schritt(abzuegeFest, rest, 'Vor der Verkehrsbaulinie', { art: 'amtlich', quelle: '§§ 96 und 99 PBG; Baulinien im ÖREB-Kataster' }, neu);
+  }
+  // Reicht die Strasse auf das eigene Grundstück (Q14: private Zufahrt, zur Hälfte auf der Parzelle), beginnt das Haus
+  // hinter ihr, nicht an der Grenze in ihrer Mitte. Wo 6 m Strassenabstand oder eine Baulinie gelten, stellt sich die Frage nicht.
+  if (recht.bauweise) {
+    let neu = rest;
+    // Unter 1 m² ist es der Rundungsrest an der Grenze.
+    for (const b of lage.boden) if (STRASSENRAUM.has(b.art) && flaecheMass(gemeinsam(grundstueck, b.umriss)) > 1) neu = ohne(neu, b.umriss);
+    rest = schritt(abzuegeFest, rest, 'Strasse und Trottoir auf dem Grundstück', { art: 'amtlich', quelle: '§ 267 Abs. 1 PBG: Strasse ist das ganze Strassengebiet samt Trottoir; Bodenbedeckung der Amtlichen Vermessung' }, neu);
+  }
+  // Ragt ein Nachbarhaus auf das Grundstück (Z102 auf Z078: 30 m²), steht dort schon eines: der Neubau stand mitten in ihm.
+  if (recht.bauweise) {
+    let neu = rest;
+    for (const b of fremdeHaeuser) if (flaecheMass(gemeinsam(grundstueck, b.umriss)) > 1) neu = ohne(neu, b.umriss);
+    rest = schritt(abzuegeFest, rest, 'Nachbarhaus auf dem Grundstück', { art: 'amtlich', quelle: 'Bodenbedeckung der Amtlichen Vermessung' }, neu);
   }
   const strasse = fest.filter((g): g is Grenzstueck => !!g && g.abstand > 0);
   if (strasse.length) rest = schritt(abzuegeFest, rest, 'Abstand zu Strassen und Wegen ohne Baulinie', strasse[0].herkunft, mitAbstand(rest, zusammenfassen(strasse)));
@@ -500,18 +936,27 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
   if (recht.nichtbauzone) offen.push(`Gegenüber einer Nichtbauzone verlangt die Bauordnung ${m(recht.nichtbauzone.wert)} ab der Zonengrenze (${recht.nichtbauzone.herkunft.quelle}): die Zonengrenzen der Nachbarn sind nicht eingerechnet.`);
   // Bautiefe der Zone ohne Ziffer: gebaut wird nur bis zu dieser Tiefe hinter der Bauflucht (BZO Zürich Art. 24o Abs. 5).
   const bautiefe = recht.bauweise?.bautiefe ?? null;
-  if (bautiefe && fluchten.length) {
+  let hinterBautiefe: Flaeche = [];
+  const bisTiefe = (meter: number): Flaeche => {
     const baender: Sperre[] = [];
     for (const x of fluchten) {
-      const d = x.tief + bautiefe.wert, v = baender[baender.length - 1];
+      const d = x.tief + meter, v = baender[baender.length - 1];
       const gerade = v && Math.hypot(v.b[0] - x.r.a[0], v.b[1] - x.r.a[1]) < 1e-6 && Math.abs(v.abstand - d) < 1e-9
         && Math.abs(Math.sin(Math.atan2(v.b[1] - v.a[1], v.b[0] - v.a[0]) - x.r.richtung)) < 1e-4;
       if (gerade) v.b = x.r.b; else baender.push({ a: x.r.a, b: x.r.b, abstand: d });
     }
     let innen: Flaeche = [];
     for (const bd of baender) innen = innen.length ? vereint(innen, [[streifen(bd.a, bd.b, bd.abstand)]]) : [[streifen(bd.a, bd.b, bd.abstand)]];
-    rest = schritt(abzuegeFest, rest, `Hinter der Bautiefe von ${m(bautiefe.wert)}`, bautiefe.herkunft, gemeinsam(rest, innen));
-  } else if (bautiefe) offen.push('Ohne erkannte Strassengrenze ist die Bautiefe nicht abgezogen: das Baufeld ist eher zu gross.');
+    return innen;
+  };
+  // Ohne eigene Strassenfront kein Haus an der Strasse: der ganze Rest zählt als Hof. Bis zum 24. Dezember fiel dann die Bautiefe
+  // weg, und «Maximal» überbaute im Gebiet d den Innenhof Q15 von Grenze zu Grenze (2'754 m², acht Häuser rundum).
+  const anStrasse = !bautiefe || strassenfront >= (recht.bauweise!.typ === 'QII' ? 0.1 : FRONT_AB);
+  if (bautiefe) {
+    const innen = anStrasse ? bisTiefe(bautiefe.wert) : [];
+    hinterBautiefe = anStrasse ? ohne(rest, innen) : rest;
+    rest = schritt(abzuegeFest, rest, anStrasse ? `Hinter der Bautiefe von ${m(bautiefe.wert)}` : gassen.length ? 'Ohne belegte Strasse kein Randgebäude' : 'Ohne eigene Strassenfront kein Randgebäude', bautiefe.herkunft, anStrasse ? gemeinsam(rest, innen) : []);
+  }
   const restFest = rest;
   const offenFest = [...new Set(offen)];
 
@@ -548,18 +993,24 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
         abstand = mindest; herkunft = mindest > MINDESTABSTAND ? { art: 'amtlich', quelle: '§ 270 Abs. 2 PBG' } : KANTON;
         text = mindest > MINDESTABSTAND ? `kantonaler Mindestabstand ${m(mindest)} wegen der Höhe über 12 m` : `kantonaler Mindestabstand ${m(mindest)}`;
       }
-      // Geschlossene Bauweise (Quartiererhaltungszone): seitlich innerhalb der Bautiefe an die Grenze, ohne Abstand.
-      const bw = recht.bauweise;
+      // Geschlossene Bauweise (Quartiererhaltungszone): seitlich innerhalb der Bautiefe an die Grenze, wo sie frei ist.
       // Ein Versatz in der seitlichen Grenze (kurzes Stück parallel zur Strasse, mitten in der Tiefe) ist keine
       // rückwärtige Grenze: rückwärtig ist nur, was zuhinterst liegt (Schöneggstrasse 18: 1.5 m Versatz bei AU1348).
-      const hinten = !seitlich[i] && tiefe[i] >= Math.min(bw?.bautiefe?.wert ?? Infinity, tiefsteNachbar) - 2;
-      if (bw?.geschlossen.erlaubt && !hinten && tiefe[i] <= (bw.bautiefe?.wert ?? 0) + 1e-9) {
-        return { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false, abstand: 0, grund: 'geschlossene Bauweise, an die Grenze', herkunft: bw.geschlossen.herkunft };
+      if (bw && seite[i]) {
+        const s = seiten.get(nachbar), kopf = { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false };
+        if (grenzbau(i, h?.hoehe ?? 0)) return { ...kopf, abstand: 0, herkunft: bw.geschlossen.herkunft,
+          grund: s?.an ? 'geschlossene Bauweise, an das Haus auf der Grenze angebaut' : 'geschlossene Bauweise, an die Grenze' };
+        const text7 = s?.haus && !s.an ? `kein Grenzbau: das Haus nebenan steht ${m2(s.haus.d)} von der Grenze; Grenzabstand ${m(MINDESTABSTAND)}, zum Haus ${m(GEBAEUDEABSTAND)}` : null;
+        return { ...kopf, abstand: MINDESTABSTAND, herkunft: text7 && bw.grenzbauFrei === 'ja' ? { art: 'amtlich', quelle: `§§ 271, 274 und 287 lit. a PBG; ${bw.grenzabstand.herkunft.quelle}` } : bw.ohneGrenzbau,
+          grund: text7 ?? (bw.grenzbauFrei === 'profil' ? `kein Grenzbau ohne Zustimmung ausserhalb des Profils nebenan: Grenzabstand ${m(MINDESTABSTAND)}` : `kein Haus auf der Grenze: Grenzabstand ${m(MINDESTABSTAND)}`) };
+      }
+      if (ohneHof) {
+        return { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false, abstand: 0, grund: 'hofseitig nur die Parallele in 12 m (VB.2003.00340; vom Bauamt zu bestätigen)', herkunft: bw!.bautiefe!.herkunft };
       }
       // Rückwärtiger Grenzbau (QIII, Art. 24o Abs. 4): erlaubt, wo der Nachbar anbauen kann (§ 287 lit. c PBG); belegt
       // nur durch ein Gebäude, das auf der Nachbarparzelle an dieser Grenze steht. Dann gilt § 270 nicht, auch nicht
       // die Mehrhöhe (Abs. 1: «sofern nicht der Grenzbau … erlaubt ist»). Schöneggstrasse 18: AU1349, Gebäude 148729.
-      if (bw?.geschlossen.erlaubt && bw.geschlossen.rueckwaertig && hinten && tiefe[i] <= (bw.bautiefe?.wert ?? 0) + 1e-9 && angebaut[i]) {
+      if (bw?.geschlossen.erlaubt && bw.geschlossen.rueckwaertig && hinten[i] && tiefe[i] <= (bw.bautiefe?.wert ?? 0) + 1e-9 && angebaut[i]) {
         return { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, baulinie: false, abstand: 0, grund: 'rückwärtiger Grenzbau, der Nachbar ist angebaut',
           herkunft: { art: 'amtlich', quelle: `${bw.geschlossen.herkunft.quelle}; § 270 Abs. 1 und § 287 lit. c PBG (Fassung bis 28. Februar 2017): Grenzbau erlaubt, keine Mehrhöhe`, url: bw.geschlossen.herkunft.url } };
       }
@@ -575,12 +1026,25 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
       geschnitten = mitAbstand(restFest, zusammenfassen(nachbarn)).filter(v => flaecheMass([v]) >= KLEINSTES_FELD);
       schnitte.set(schluessel, geschnitten);
     }
-    const flaeche = nachbarn.length
-      ? schritt(abzuege, restFest, 'Grenzabstand zu den Nachbarn', nachbarn.some(g => g.herkunft.quelle === recht.grundabstand.herkunft.quelle) ? recht.grundabstand.herkunft : nachbarn[0].herkunft, geschnitten)
-      : geschnitten;
-    return { grundstueck, grundstueckM2, grenze, flaeche, m2: flaecheMass(flaeche), abzuege, offen: offenFest };
+    const nurGrenze = geschnitten, radien = nachbarhaeuser.map(x => x.verlangt(h?.hoehe ?? 0));
+    if (radien.some(x => x > 0)) {
+      const key = `${schluessel}|${radien.map(x => Math.round(x * 1000)).join(',')}`;
+      let mit = schnitte.get(key);
+      if (!mit) {
+        mit = nurGrenze;
+        nachbarhaeuser.forEach((x, k) => { if (radien[k] > 0) mit = mitAbstand(mit!, kantenVon(x.umriss).map(e => ({ a: e.a, b: e.b, abstand: radien[k] + UMRISS_GENAU }))); });
+        mit = mit.filter(v => flaecheMass([v]) >= KLEINSTES_FELD);
+        schnitte.set(key, mit);
+      }
+      geschnitten = mit;
+    }
+    if (nachbarn.length) schritt(abzuege, restFest, 'Grenzabstand zu den Nachbarn', nachbarn.some(g => g.herkunft.quelle === recht.grundabstand.herkunft.quelle) ? recht.grundabstand.herkunft : nachbarn[0].herkunft, nurGrenze);
+    if (geschnitten !== nurGrenze) schritt(abzuege, nurGrenze, 'Gebäudeabstand zu Nachbarhäusern', { art: 'amtlich', quelle: '§§ 271 und 274 PBG; Häuser aus der Bodenbedeckung der Amtlichen Vermessung' }, geschnitten);
+    const gesperrt = lage.sperrflaechen.filter(s => s.umriss.length && !/^(Zonengrenze|Gebäudeabstand)/.test(s.text)).flatMap(s => s.umriss);
+    const linien = massgebendeLinien(lage, { abzuege });
+    return { grundstueck, grundstueckM2, grenze, ...(linien.length ? { abstandslinien: linien } : {}), ...(gesperrt.length ? { gesperrt } : {}), flaeche: geschnitten, m2: flaecheMass(geschnitten), abzuege, offen: offenFest };
   };
-  return { fuer, hinterFlucht };
+  return { linienUnklar: unklar, vorgeschrieben: [...vorgeschrieben].filter((x): x is string => !!x), fuer, hinterFlucht, baulinienabstand, hinterBautiefe, bisTiefe, gassen, strassenfront, anStrasse, nachbarhaeuser, weitere, grenzbauGesperrt: roh.some((_, i) => anSeite[i] && seite[i] && !grenzbau(i, 12)) };
 }
 
 /** Die Grenze, zusammengefasst zu Seiten für die Anzeige: gleiche Art, gleicher Nachbar, gleicher Abstand, der Reihe nach. */

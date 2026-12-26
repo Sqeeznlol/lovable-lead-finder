@@ -140,6 +140,23 @@ export interface Bzo {
    * Studie rechnet mit ihnen keine Zahl, sie sagt, was für ein bestehendes oder bezeichnetes Gebäude gilt.
    */
   kernzone?: BzoKernzone;
+  /**
+   * Dachform, Dachaufbauten und Gestaltung im Wortlaut (24. Dezember, Julian: «die Form anpassen an Land, BZO»).
+   * `zonen` null: gilt in allen Zonen der Gemeinde (Stäfa Art. 31). Schränkt nur ein, rechnet keine Zahl.
+   */
+  gestaltung?: BzoGestaltung;
+  /**
+   * Wie breit Lukarnen und Dacheinschnitte zusammen je Fassade sein dürfen und ob Einschnitte zulässig sind, für die Zonen
+   * der Tafel (Wohnzonen; in Kernzonen gilt es nie). Im Wortlaut gelesen am 24. Dezember; ohne: ein Drittel nach § 292 PBG.
+   */
+  dachaufbau?: { anteil: number; anteilZonen?: Record<string, number>; einschnitt: boolean; fundstelle: string; wortlaut: string };
+}
+
+export interface BzoGestaltung {
+  stufe: 'eingelesen' | 'gegengeprueft';
+  gelesen: string;
+  quelle: string;
+  regeln: { zonen: string[] | null; art: 'dachform' | 'dachaufbau' | 'dachfenster' | 'dacheinschnitt' | 'flachdach' | 'umgebung'; titel: string; fundstelle: string; wortlaut: string }[];
 }
 
 export interface BzoKernzone {

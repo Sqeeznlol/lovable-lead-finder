@@ -1,0 +1,646 @@
+{
+ "name": "maur",
+ "mitte": [
+  2692396.4,
+  1242415.5
+ ],
+ "radius": 80.0,
+ "stand": "swissBUILDINGS3D 3.0, Fassung 20261116 (3d.geo.admin.ch), GWR über api3.geo.admin.ch",
+ "kacheln": 6,
+ "hang": {
+  "richtung": 13.1,
+  "neigungProzent": 17.7,
+  "quelle": "swissALTI3D über api3.geo.admin.ch/rest/services/height, je 20 m um den Mittelpunkt"
+ },
+ "strasse": {
+  "abstand": 12.2,
+  "richtung": 88.8,
+  "objektart": 11,
+  "quelle": "swissTLM3D Strassen (ch.swisstopo.swisstlm3d-strassen), nächste Strecke"
+ },
+ "gebaeude": [
+  {
+   "egid": 210189160,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692399.5,
+    1242411.0
+   ],
+   "abstandZurMitte": 0.0,
+   "umriss": [
+    [
+     2692393.08,
+     1242395.51
+    ],
+    [
+     2692389.2,
+     1242424.96
+    ],
+    [
+     2692407.78,
+     1242427.4
+    ],
+    [
+     2692411.66,
+     1242397.95
+    ]
+   ],
+   "dachaufsicht": 379.4,
+   "gelaende": 649.82,
+   "traufe": 651.41,
+   "first": 655.76,
+   "gesamthoehe": 5.94,
+   "dach": [
+    {
+     "flaeche": 211.1,
+     "neigung": 0,
+     "azimut": null
+    },
+    {
+     "flaeche": 94.6,
+     "neigung": 10,
+     "azimut": 330
+    },
+    {
+     "flaeche": 49.4,
+     "neigung": 10,
+     "azimut": 270
+    },
+    {
+     "flaeche": 16.0,
+     "neigung": 5,
+     "azimut": 345
+    },
+    {
+     "flaeche": 9.5,
+     "neigung": 5,
+     "azimut": null
+    }
+   ],
+   "gwr": {
+    "gastw": 2,
+    "gbauj": 2013,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 296,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 97370,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692368.2,
+    1242409.9
+   ],
+   "abstandZurMitte": 15.5,
+   "umriss": [
+    [
+     2692361.04,
+     1242421.86
+    ],
+    [
+     2692382.37,
+     1242408.89
+    ],
+    [
+     2692374.41,
+     1242395.8
+    ],
+    [
+     2692353.08,
+     1242408.77
+    ]
+   ],
+   "dachaufsicht": 308.6,
+   "gelaende": 651.9,
+   "traufe": 653.31,
+   "first": 660.26,
+   "gesamthoehe": 8.36,
+   "dach": [
+    {
+     "flaeche": 232.0,
+     "neigung": 20,
+     "azimut": 150
+    },
+    {
+     "flaeche": 96.0,
+     "neigung": 20,
+     "azimut": 330
+    }
+   ],
+   "gwr": {
+    "gastw": 3,
+    "gbauj": 1960,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 273,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 97384,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692403.5,
+    1242449.8
+   ],
+   "abstandZurMitte": 25.2,
+   "umriss": [
+    [
+     2692407.28,
+     1242459.37
+    ],
+    [
+     2692410.32,
+     1242442.54
+    ],
+    [
+     2692399.05,
+     1242440.51
+    ],
+    [
+     2692396.01,
+     1242457.34
+    ]
+   ],
+   "dachaufsicht": 183.6,
+   "gelaende": 646.63,
+   "traufe": 649.41,
+   "first": 652.83,
+   "gesamthoehe": 6.2,
+   "dach": [
+    {
+     "flaeche": 108.1,
+     "neigung": 30,
+     "azimut": 195
+    },
+    {
+     "flaeche": 100.5,
+     "neigung": 30,
+     "azimut": 15
+    }
+   ],
+   "gwr": {
+    "gastw": 3,
+    "gbauj": 1966,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 155,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 97406,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692378.7,
+    1242371.3
+   ],
+   "abstandZurMitte": 37.2,
+   "umriss": [
+    [
+     2692364.63,
+     1242372.25
+    ],
+    [
+     2692384.64,
+     1242385.46
+    ],
+    [
+     2692393.81,
+     1242371.56
+    ],
+    [
+     2692373.79,
+     1242358.36
+    ]
+   ],
+   "dachaufsicht": 309.3,
+   "gelaende": 648.44,
+   "traufe": 649.53,
+   "first": 654.5,
+   "gesamthoehe": 6.06,
+   "dach": [
+    {
+     "flaeche": 186.0,
+     "neigung": 0,
+     "azimut": null
+    },
+    {
+     "flaeche": 79.3,
+     "neigung": 20,
+     "azimut": 120
+    },
+    {
+     "flaeche": 52.4,
+     "neigung": 20,
+     "azimut": 300
+    }
+   ],
+   "gwr": {
+    "gastw": 2,
+    "gbauj": 1961,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 277,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 210131397,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692364.2,
+    1242451.7
+   ],
+   "abstandZurMitte": 39.2,
+   "umriss": [
+    [
+     2692375.35,
+     1242452.81
+    ],
+    [
+     2692369.36,
+     1242439.88
+    ],
+    [
+     2692354.48,
+     1242446.78
+    ],
+    [
+     2692360.48,
+     1242459.71
+    ]
+   ],
+   "dachaufsicht": 164.1,
+   "gelaende": 650.9,
+   "traufe": 654.54,
+   "first": 656.75,
+   "gesamthoehe": 5.85,
+   "dach": [
+    {
+     "flaeche": 73.5,
+     "neigung": 20,
+     "azimut": 240
+    },
+    {
+     "flaeche": 60.8,
+     "neigung": 20,
+     "azimut": 330
+    },
+    {
+     "flaeche": 41.5,
+     "neigung": 55,
+     "azimut": 60
+    },
+    {
+     "flaeche": 34.0,
+     "neigung": 60,
+     "azimut": 150
+    }
+   ],
+   "gwr": {
+    "gastw": 2,
+    "gbauj": 1967,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 185,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 97372,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692340.7,
+    1242428.5
+   ],
+   "abstandZurMitte": 49.9,
+   "umriss": [
+    [
+     2692336.98,
+     1242437.99
+    ],
+    [
+     2692350.05,
+     1242432.74
+    ],
+    [
+     2692344.49,
+     1242418.89
+    ],
+    [
+     2692331.42,
+     1242424.15
+    ]
+   ],
+   "dachaufsicht": 196.6,
+   "gelaende": 649.97,
+   "traufe": 653.1,
+   "first": 654.99,
+   "gesamthoehe": 5.02,
+   "dach": [
+    {
+     "flaeche": 121.1,
+     "neigung": 15,
+     "azimut": 345
+    },
+    {
+     "flaeche": 80.1,
+     "neigung": 15,
+     "azimut": 165
+    }
+   ],
+   "gwr": {
+    "gastw": 2,
+    "gbauj": 1960,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 162,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 97408,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692403.2,
+    1242354.2
+   ],
+   "abstandZurMitte": 52.3,
+   "umriss": [
+    [
+     2692413.28,
+     1242354.45
+    ],
+    [
+     2692400.83,
+     1242344.46
+    ],
+    [
+     2692393.15,
+     1242354.02
+    ],
+    [
+     2692405.6,
+     1242364.02
+    ]
+   ],
+   "dachaufsicht": 195.8,
+   "gelaende": 643.08,
+   "traufe": 646.4,
+   "first": 648.3,
+   "gesamthoehe": 5.22,
+   "dach": [
+    {
+     "flaeche": 121.8,
+     "neigung": 15,
+     "azimut": 315
+    },
+    {
+     "flaeche": 80.0,
+     "neigung": 15,
+     "azimut": 135
+    }
+   ],
+   "gwr": {
+    "gastw": 2,
+    "gbauj": 1961,
+    "gkat": 1020,
+    "gklas": 1121,
+    "ganzwhg": 2,
+    "garea": 143,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 97383,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692398.6,
+    1242488.7
+   ],
+   "abstandZurMitte": 62.2,
+   "umriss": [
+    [
+     2692404.09,
+     1242500.48
+    ],
+    [
+     2692407.61,
+     1242479.56
+    ],
+    [
+     2692391.17,
+     1242476.79
+    ],
+    [
+     2692387.64,
+     1242497.71
+    ]
+   ],
+   "dachaufsicht": 257.0,
+   "gelaende": 644.12,
+   "traufe": 647.2,
+   "first": 650.26,
+   "gesamthoehe": 6.14,
+   "dach": [
+    {
+     "flaeche": 151.3,
+     "neigung": 15,
+     "azimut": 195
+    },
+    {
+     "flaeche": 114.5,
+     "neigung": 15,
+     "azimut": 15
+    }
+   ],
+   "gwr": {
+    "gastw": 2,
+    "gbauj": 1965,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 204,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 97376,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692366.0,
+    1242487.8
+   ],
+   "abstandZurMitte": 67.7,
+   "umriss": [
+    [
+     2692356.64,
+     1242483.21
+    ],
+    [
+     2692364.03,
+     1242498.53
+    ],
+    [
+     2692376.22,
+     1242492.64
+    ],
+    [
+     2692368.83,
+     1242477.33
+    ]
+   ],
+   "dachaufsicht": 218.6,
+   "gelaende": 647.84,
+   "traufe": 651.07,
+   "first": 653.16,
+   "gesamthoehe": 5.32,
+   "dach": [
+    {
+     "flaeche": 131.2,
+     "neigung": 15,
+     "azimut": 330
+    },
+    {
+     "flaeche": 95.4,
+     "neigung": 20,
+     "azimut": 150
+    }
+   ],
+   "gwr": {
+    "gastw": 2,
+    "gbauj": 1961,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 140,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 210286802,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692387.8,
+    1242342.9
+   ],
+   "abstandZurMitte": 69.2,
+   "umriss": [
+    [
+     2692391.63,
+     1242340.45
+    ],
+    [
+     2692384.77,
+     1242339.32
+    ],
+    [
+     2692383.71,
+     1242345.78
+    ],
+    [
+     2692390.57,
+     1242346.91
+    ]
+   ],
+   "dachaufsicht": 39.6,
+   "gelaende": 643.85,
+   "traufe": 646.28,
+   "first": 646.29,
+   "gesamthoehe": 2.44,
+   "dach": [
+    {
+     "flaeche": 39.3,
+     "neigung": 0,
+     "azimut": null
+    }
+   ],
+   "gwr": {
+    "gastw": null,
+    "gbauj": 1982,
+    "gkat": 1060,
+    "gklas": 1274,
+    "ganzwhg": null,
+    "garea": 37,
+    "gstat": 1004
+   }
+  },
+  {
+   "egid": 97368,
+   "objektart": "Gebaeude Einzelhaus",
+   "mitte": [
+    2692325.4,
+    1242381.6
+   ],
+   "abstandZurMitte": 69.9,
+   "umriss": [
+    [
+     2692329.99,
+     1242393.32
+    ],
+    [
+     2692336.94,
+     1242375.88
+    ],
+    [
+     2692318.94,
+     1242368.7
+    ],
+    [
+     2692311.98,
+     1242386.14
+    ]
+   ],
+   "dachaufsicht": 302.5,
+   "gelaende": 651.11,
+   "traufe": 654.01,
+   "first": 658.18,
+   "gesamthoehe": 7.07,
+   "dach": [
+    {
+     "flaeche": 180.7,
+     "neigung": 20,
+     "azimut": 105
+    },
+    {
+     "flaeche": 52.3,
+     "neigung": 20,
+     "azimut": 300
+    },
+    {
+     "flaeche": 43.5,
+     "neigung": 20,
+     "azimut": 285
+    },
+    {
+     "flaeche": 29.3,
+     "neigung": 15,
+     "azimut": 285
+    },
+    {
+     "flaeche": 16.6,
+     "neigung": 5,
+     "azimut": null
+    }
+   ],
+   "gwr": {
+    "gastw": 2,
+    "gbauj": 1961,
+    "gkat": 1020,
+    "gklas": 1110,
+    "ganzwhg": 1,
+    "garea": 232,
+    "gstat": 1004
+   }
+  }
+ ]
+}

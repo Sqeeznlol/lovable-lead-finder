@@ -12,29 +12,29 @@
  * Gesprächspunkt»): unter 12 % steht die Prüfung gelb.
  */
 import { DECKE_DICKE } from './wand';
-import type { Raum } from './typen';
+import type { Dachraum, Raum } from './typen';
 
 export const FF_ANTEIL = 0.1;
 export const RH_MIN = 2.4;
 export const FF_KNAPP = 0.12;
 export const RH_QUELLE = 'PBG ZH § 304 (lichte Höhe 2.40 m, Kernzone 2.30 m)';
-export interface Raumstempel { nr: string; name: string; flaeche: string; ff: number | null; rh: number; anteil: number | null; ok: boolean | null; /** Erfüllt, aber unter 12 %. */ knapp: boolean }
+export interface Raumstempel { nr: string; name: string; flaeche: string; ff: number | null; rh: number; anteil: number | null; ok: boolean | null; /** Unter dem Schrägdach: von der Abseitenwand bis zum First. */ rhBis?: number; /** Erfüllt, aber unter 12 %. */ knapp: boolean }
 
 const zwei = (n: number) => n.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const wohnraum = (r: Raum) => r.art === 'wohnen' || r.art === 'zimmer';
 
 /** `wohnung`: Kurzname wie «EG-1» (Kern: «TH»), `lauf` ab 1. */
-export function raumstempel(r: Raum, wohnung: string, lauf: number, geschosshoehe: number): Raumstempel {
+export function raumstempel(r: Raum, wohnung: string, lauf: number, geschosshoehe: number, dach?: Pick<Dachraum, 'lichtRand' | 'lichtFirst'>): Raumstempel {
   const ff = r.fenster.length ? Math.round(r.fenster.reduce((s, f) => s + f.flaeche, 0) * 100) / 100 : null;
   const anteil = wohnraum(r) ? (ff ?? 0) / Math.max(0.01, r.m2) : null;
   return {
     nr: `${wohnung}.${String(lauf).padStart(2, '0')}`, name: r.name, flaeche: `${zwei(r.m2)} m²`,
-    ff, rh: Math.round((geschosshoehe - DECKE_DICKE) * 100) / 100, anteil,
+    ff, rh: Math.round((dach ? dach.lichtRand : geschosshoehe - DECKE_DICKE) * 100) / 100, ...(dach && !r.einschnitt ? { rhBis: Math.round(dach.lichtFirst * 100) / 100 } : {}), anteil,
     ok: anteil == null ? null : anteil >= FF_ANTEIL - 1e-9,
     knapp: anteil != null && anteil >= FF_ANTEIL - 1e-9 && anteil < FF_KNAPP - 1e-9,
   };
 }
-export const stempelText = (s: Raumstempel) => [`${s.nr} ${s.name}`, s.flaeche, `${s.ff != null ? `FF ${zwei(s.ff)} m² · ` : ''}RH ${zwei(s.rh)} m`, s.anteil != null ? `FF/BF ${Math.round(s.anteil * 100)} % ${s.ok ? '≥' : '<'} 10 %${s.knapp ? ' (knapp)' : ''}` : null].filter((x): x is string => !!x);
+export const stempelText = (s: Raumstempel) => [`${s.nr} ${s.name}`, s.flaeche, `${s.ff != null ? `FF ${zwei(s.ff)} m² · ` : ''}RH ${zwei(s.rh)}${s.rhBis != null ? ` bis ${zwei(s.rhBis)}` : ''} m`, s.anteil != null ? `FF/BF ${Math.round(s.anteil * 100)} % ${s.ok ? '≥' : '<'} 10 %${s.knapp ? ' (knapp)' : ''}` : null].filter((x): x is string => !!x);
 /** Kurzname der Wohnung aus ihrer Nummer («A EG-1» → «EG-1»). */
 export const wohnungKurz = (nr: string) => nr.split(' ').slice(1).join(' ') || nr;
 

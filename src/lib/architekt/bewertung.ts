@@ -6,7 +6,7 @@
  * Gemessen wird nur, was die Studie weiss: Richtung und Lage der Häuser, Grundstück, Sonne am 20. März, Gewässer,
  * Ziffer und Volumen. Kein Urteil über Architektur im Einzelnen; die Zahlen sind eine Annahme der Studie.
  */
-import { flaecheMass, groesstesRechteck, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { flaecheMass, groesstesRechteck, ohne, ringUmfang, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { besonnung } from '@/lib/architekt/projekt/ort';
 import type { Variante } from '@/lib/architekt/typen';
 
@@ -113,9 +113,8 @@ export function bewerten(v: Variante): Bewertung {
   let V = 0, A = 0;
   for (const k of ks) for (const g of k.geschosse) {
     if (g.art === 'unter') continue;
-    const [p0, p1, p2] = g.umriss;
-    const l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), t = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), h = g.bis - g.von;
-    V += l * t * h; A += 2 * (l + t) * h;
+    const m = flaecheMass([[g.umriss]]), h = g.bis - g.von;
+    V += m * h; A += ringUmfang(g.umriss) * h;
   }
   for (const k of ks) { const g = k.geschosse.find(x => x.art === 'voll'); if (g) A += 2 * flaecheMass([[g.umriss]]); }
   const kompaktheit = Math.round(Math.min(100, (A ? V / A / 3 : 0) * 100));
@@ -153,11 +152,23 @@ export function ausgewogenste(vs: Variante[]): Variante | null {
 }
 
 /**
+ * Ein Haus der Quartiererhaltungszone füllt seine Hülle in der Zeile. Die Mindestwerte stammen aus Siedlungen mit Park und Ziffer: ein
+ * Garten von 15 % des Grundstücks oder eine Ziffer, die es dort nicht gibt, sind im Blockrand kein Massstab (Abnahme vom 25. Dezember
+ * 2026: roter Satz «Freiraum» über jedem Haus in einer Baulücke).
+ */
+export const imBlockrand = (v: Variante | null | undefined): boolean => !!v?.planKoerper;
+/** Dieselben Zahlen im Blockrand als offene Angabe weiter unten, ohne Urteil. */
+export function blockrandAngabe(v: Variante | null): string | null {
+  const b = v?.bewertung;
+  if (!b || !imBlockrand(v) || !b.unter.includes('freiraum')) return null;
+  return `${b.saetze.freiraum.startsWith('Grösster Garten am Stück 0 m²') ? 'Auf dem Grundstück bleibt kein Garten, der 6 m breit ist.' : b.saetze.freiraum} Einen Mindestwert für den Freiraum gibt es im Blockrand in dieser Studie nicht; wie der Hof genutzt wird, ist offen.`;
+}
+/**
  * Hält die Empfehlung einen Mindestwert nicht, steht das oben als roter Befund (Jury zu c50fbe6, Befund 5): die Studie
  * empfiehlt dann nicht still, sondern sagt, woran es fehlt und mit welcher Zahl.
  */
 export function bewertungsBefund(v: Variante | null): string | null {
   const b = v?.bewertung;
-  if (!b || !b.unter.length) return null;
+  if (!b || !b.unter.length || imBlockrand(v)) return null;
   return `Keine Variante ohne Vorbehalt hält alle Mindestwerte der Jury; auch «${v!.titel}» nicht: ${b.unter.map(k => `${KRITERIUM_TITEL[k]} ${b.werte[k]} statt mindestens ${b.mindest[k]} (${b.saetze[k]})`).join('; ')}.`;
 }

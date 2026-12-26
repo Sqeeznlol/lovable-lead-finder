@@ -12,7 +12,7 @@ import {
   linieDuenner, linieImRahmen, mitte, parzelleAus, sperrflaecheAus, unterirdischAus, type LageRoh, type Roh,
 } from '@/lib/architekt/lage';
 import { LAGE_EBENEN, LAGE_HOEHE, LAGE_REGISTER, LAGE_WFS, lageLaden, registerAus, umkreisFilter, wfsAnfrage } from '@/lib/architekt/lage-daten';
-import { FAELLE as FAELLE_DATEIEN, FAELLE_AUSSER_ZH, FAELLE_GEGENPRUEFT, FAELLE_OHNE_ZIFFER } from './faelle';
+import { FAELLE as FAELLE_DATEIEN, FAELLE_AUSSER_ZH, FAELLE_GEGENPRUEFT, FAELLE_ABNAHME, FAELLE_ECKE, FAELLE_RECHNUNG, FAELLE_OHNE_ZIFFER, FAELLE_STRASSE } from './faelle';
 import type { Lage } from '@/lib/architekt/typen';
 
 // Ein Stück Kloten, um einen Ursprung im Landesnetz: Rechtecke genügen für die Übersetzung.
@@ -29,7 +29,7 @@ const BAULINIE = { objid: 'z1', typ_code: 0, typ_txt: 'Baulinie.Verkehr', wirksa
 const roh = (mehr: Partial<LageRoh> = {}): LageRoh => ({
   stand: '2026-12-18', umkreis: 40, parzelle: HAUPT,
   liegenschaften: [NEBENAN, HAUPT, STRASSE], boden: [], einzelobjekte: [], baulinien: [], baulinienProjektiert: [], waldgrenzen: [], waldabstand: [], gewaesserabstand: [], gewaesserraum: [],
-  ueberlagernd: [], ueberlagerndProjektiert: [], quartierplaene: [], gelaende: [], ...mehr,
+  ueberlagernd: [], ueberlagerndProjektiert: [], quartierplaene: [], grundnutzungProjektiert: [], gelaende: [], ...mehr,
 });
 
 describe('Übersetzung der Antworten des Kantons', () => {
@@ -136,6 +136,13 @@ describe('Übersetzung der Antworten des Kantons', () => {
     ]);
   });
 
+  it('eine Zone in Revision steht mit Kürzel und Bezeichnung bei den Festlegungen (Q04: neu QII/4a)', () => {
+    const neu = flaeche(-100, -100, 100, 100, { typ_gde_abkuerzung: 'QII/4a', typ_gde_bezeichnung: 'Quartiererhaltungszone II: max. 4 Vollgeschosse', rechtsstatus: 'laufendeAenderung.oeffentliche_Auflage', dokument: 'https://oerebdocs.zh.ch/documents?docid=94' });
+    expect(lageBauen(roh({ grundnutzungProjektiert: [neu] }))!.festlegungen).toEqual([
+      { text: 'Neue Zone QII/4a: Quartiererhaltungszone II: max. 4 Vollgeschosse', anteil: 1, rechtsstatus: 'laufendeAenderung.oeffentliche_Auflage', dokument: 'https://oerebdocs.zh.ch/documents?docid=94' },
+    ]);
+  });
+
   it('Gelände: die verlangten Punkte mit COMB; passt die Antwort nicht, gibt es keines', () => {
     const punkte: Punkt[] = [[E, N], [E + 30, N]];
     const antwort = [{ alts: { COMB: 476.9, DTM2: 476.9, DTM25: 476.9 }, dist: 0, easting: E + 0.002, northing: N }, { alts: { COMB: 475.1 }, dist: 30, easting: E + 30, northing: N }];
@@ -191,8 +198,8 @@ describe('lageBauen', () => {
     ]);
     expect(lage.baulinien).toEqual([]);
     expect(lage.gelaende).toEqual([]);
-    const alles = lageBauen(roh({ liegenschaften: null, boden: null, einzelobjekte: null, baulinien: null, baulinienProjektiert: null, waldgrenzen: null, waldabstand: null, gewaesserabstand: null, gewaesserraum: null, ueberlagernd: null, ueberlagerndProjektiert: null, quartierplaene: null, gelaende: null }))!;
-    expect(alles.luecken).toHaveLength(13);
+    const alles = lageBauen(roh({ liegenschaften: null, boden: null, einzelobjekte: null, baulinien: null, baulinienProjektiert: null, waldgrenzen: null, waldabstand: null, gewaesserabstand: null, gewaesserraum: null, ueberlagernd: null, ueberlagerndProjektiert: null, quartierplaene: null, grundnutzungProjektiert: null, gelaende: null }))!;
+    expect(alles.luecken).toHaveLength(14);
     for (const satz of alles.luecken) expect(satz).toMatch(/^[A-ZÄÖÜ].* liess(en)? sich nicht laden: .+\.$/);
     expect(alles.luecken.join(' ')).not.toMatch(/ß/);
   });
@@ -446,7 +453,7 @@ describe('Prüffälle im Einzelnen', () => {
 
   it('in keiner Datei steht ein Feld oder ein Wort für Eigentümer', () => {
     const dateien = readdirSync(ORDNER).filter(n => n.endsWith('.json'));
-    expect(dateien.sort()).toEqual([...Object.values(FAELLE_DATEIEN), ...Object.values(FAELLE_AUSSER_ZH), ...Object.values(FAELLE_OHNE_ZIFFER), ...Object.values(FAELLE_GEGENPRUEFT)].map(f => `${f}.json`).sort());
+    expect(dateien.sort()).toEqual([...new Set(['stadt-daecher', ...Object.values(FAELLE_ABNAHME), ...Object.values(FAELLE_ECKE), ...Object.values(FAELLE_DATEIEN), ...Object.values(FAELLE_AUSSER_ZH), ...Object.values(FAELLE_OHNE_ZIFFER), ...Object.values(FAELLE_STRASSE), ...Object.values(FAELLE_GEGENPRUEFT), ...Object.values(FAELLE_RECHNUNG)])].map(f => `${f}.json`).sort());
     const schluessel = new Set<string>();
     const sammeln = (v: unknown): void => {
       if (Array.isArray(v)) v.forEach(sammeln);
@@ -504,11 +511,24 @@ const ebeneIn = (klar: string): string | undefined => Object.values(LAGE_EBENEN)
 describe('lageLaden', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  it('holt für die Studie dazu das Gelände als Raster um die Parzelle; bleibt es aus, gilt die Ebene der Ecken', async () => {
+    const rufe = ueblich();
+    const lage = (await lageLaden({ egrid: 'CH357008770511' }, { raster: true }))!;
+    expect(rufe.filter(r => r.adresse.startsWith(LAGE_HOEHE))).toHaveLength(2);
+    // Parzelle 30 × 20 m, 40 m Rand: 55 m um die Mitte, auf 4 m gerundet 29 × 29 Punkte.
+    expect(lage.gelaendeRaster).toMatchObject({ schritt: 4, nx: 29, ny: 29 });
+    expect(lage.gelaende).toHaveLength(5);
+    vi.unstubAllGlobals();
+    ueblich((klar, ruf) => (klar.startsWith(LAGE_HOEHE) && ruf.init?.method === 'POST' ? { status: 413, json: {} } : undefined));
+    const ohne = (await lageLaden({ egrid: 'CH357008770511' }, { raster: true }))!;
+    expect(ohne.gelaendeRaster).toBeUndefined();
+    expect(ohne.gelaende).toHaveLength(5);
+  });
   it('holt zuerst die Parzelle über die EGRID, dann alles im Umkreis nebeneinander: jede Ebene einmal, dazu das Gelände', async () => {
     const rufe = ueblich();
     const lage = (await lageLaden({ egrid: 'CH357008770511' }))!;
-    // 1 Parzelle, 12 Ebenen, Gelände und Register.
-    expect(rufe).toHaveLength(15);
+    // 1 Parzelle, 13 Ebenen, Gelände und Register.
+    expect(rufe).toHaveLength(16);
     expect(rufe[0].klar).toContain(`TYPENAMES=${LAGE_EBENEN.liegenschaften}`);
     expect(rufe[0].klar).toContain('<fes:ValueReference>egris_egrid</fes:ValueReference><fes:Literal>CH357008770511</fes:Literal>');
     const umkreis = rufe.slice(1).filter(r => r.adresse.startsWith(LAGE_WFS));
@@ -517,7 +537,7 @@ describe('lageLaden', () => {
       'ms:ogd-0404_arv_basis_avzh_liegenschaften_f', 'ms:ogd-0401_arv_basis_avzh_bodenbedeckung_f', 'ms:ogd-0402_arv_basis_avzh_einzelobjekte_f',
       'ms:ogd-0158_arv_basis_abstandslinie_baulinie_l', 'ms:ogd-0158_arv_basis_abstandslinie_baulinie_proj_l', 'ms:ogd-0150_arv_basis_abstandslinie_waldgrenze_l', 'ms:ogd-0152_arv_basis_abstandslinie_wald_l',
       'ms:ogd-0153_arv_basis_abstandslinie_gewaesser_l', 'ms:ogd-0185_arv_basis_gewaesserraum_f', 'ms:ogd-0155_arv_basis_np_ul_flaeche_f',
-      'ms:ogd-0155_arv_basis_np_ul_flaeche_proj_f', 'ms:ogd-0021_arv_basis_np_ul_qp_f',
+      'ms:ogd-0155_arv_basis_np_ul_flaeche_proj_f', 'ms:ogd-0021_arv_basis_np_ul_qp_f', 'ms:ogd-0156_arv_basis_np_gn_zonenflaeche_proj_f',
     ]);
     for (const r of umkreis) {
       expect(r.klar).toContain('SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=geojson');
@@ -592,7 +612,7 @@ describe('lageLaden', () => {
     expect(boden[0].signal?.aborted).toBe(true);
     // Die anderen sind fertig geworden und nicht abgebrochen.
     expect(rufe.filter(r => r.signal?.aborted)).toHaveLength(1);
-    expect(rufe).toHaveLength(15);
+    expect(rufe).toHaveLength(16);
   });
 
   it('fällt die Parzelle selbst aus, wirft die Funktion und fragt nicht weiter', async () => {
@@ -629,7 +649,7 @@ describe('lageLaden', () => {
     vi.unstubAllGlobals();
     rufe = ueblich(klar => (klar.includes('egris_egrid') ? sammlung() : klar.includes('BBOX=') ? sammlung(HAUPT) : undefined));
     expect((await lageLaden({ egrid: 'CH111111111111', punkt: [E + 15, N + 10] }))!.parzelle.nummer).toBe('2055');
-    expect(rufe).toHaveLength(16);
+    expect(rufe).toHaveLength(17);
   });
 
   it('eine EGRID, die keine ist, kommt nicht in den Filter', async () => {
@@ -642,7 +662,7 @@ describe('lageLaden', () => {
     const rufe = ueblich();
     const lage = (await lageLaden({ egrid: 'CH357008770511' }, { umkreis: 25 }))!;
     expect(lage.umkreis).toBe(25);
-    expect(rufe.filter(r => r.klar.includes('<fes:Distance uom="m">25</fes:Distance>'))).toHaveLength(12);
+    expect(rufe.filter(r => r.klar.includes('<fes:Distance uom="m">25</fes:Distance>'))).toHaveLength(13);
   });
 
   it('ein sehr langer Umriss geht als POST mit dem Filter als XML (ab 8151 Zeichen antwortet der Kanton auf GET mit 414)', async () => {
@@ -652,7 +672,7 @@ describe('lageLaden', () => {
     const lage = (await lageLaden({ egrid: 'CH357008770511' }))!;
     expect(lage.parzelle.umriss[0][0]).toHaveLength(400);
     const umkreis = rufe.slice(1).filter(r => r.adresse.startsWith(LAGE_WFS));
-    expect(umkreis).toHaveLength(12);
+    expect(umkreis).toHaveLength(13);
     for (const r of umkreis) {
       expect(r.adresse).toBe(LAGE_WFS);
       expect(r.init?.method).toBe('POST');
@@ -697,7 +717,7 @@ describe('lageLaden', () => {
     const steuerung = new AbortController();
     const rufe = ueblich(klar => (klar.includes('DWithin') || klar.startsWith(LAGE_HOEHE) || klar.startsWith(LAGE_REGISTER) ? { haengt: true } : undefined));
     const laeuft = lageLaden({ egrid: 'CH357008770511' }, { signal: steuerung.signal, fristMs: 5000 });
-    await vi.waitFor(() => expect(rufe).toHaveLength(15));
+    await vi.waitFor(() => expect(rufe).toHaveLength(16));
     steuerung.abort();
     await expect(laeuft).rejects.toMatchObject({ name: 'AbortError' });
     expect(rufe.every(r => r.signal?.aborted)).toBe(false);

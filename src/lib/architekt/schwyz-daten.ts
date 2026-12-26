@@ -16,6 +16,7 @@
  */
 import { flaecheMass, gemeinsam, rahmen, enthaelt, vereint, type Flaeche } from '@/lib/architekt/geometrie';
 import { flaecheAus, lageBauen, parzelleAus, type LageRoh, type Roh } from '@/lib/architekt/lage';
+import { rasterUmParzelle } from '@/lib/architekt/gelaende-raster';
 import { gelaendeHolen, LAGE_FRIST_MS, LAGE_UMKREIS, registerHolen, type LageOptionen, type LageZiel } from '@/lib/architekt/lage-daten';
 import { regelnAusSz } from '@/lib/architekt/schwyz';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
@@ -145,6 +146,7 @@ export async function lageSzLaden(haupt: Roh, opt: LageOptionen = {}): Promise<S
   if (!parzelle) return null;
   const [x0, y0, x1, y1] = rahmen(parzelle.umriss);
   const r = bbox([x0 - umkreis, y0 - umkreis, x1 + umkreis, y1 + umkreis]);
+  const rasterAbfrage = opt.raster ? rasterUmParzelle(rahmen(parzelle.umriss), signal).catch(() => null) : Promise.resolve(null);
   const [liegenschaften, boden, zonen, gelaende, register] = await Promise.all([
     holen(wfs(AV_WFS, 'ms:RESF', r), fristMs, signal).then(f => f.map(resfAlsZh)).catch(() => null),
     holen(wfs(AV_WFS, 'ms:LCSF', r), fristMs, signal).then(f => f.map(lcsfAlsZh)).catch(() => null),
@@ -156,12 +158,14 @@ export async function lageSzLaden(haupt: Roh, opt: LageOptionen = {}): Promise<S
   const lage = lageSzBauen({
     lage: {
       stand: heute(), umkreis, parzelle: h, liegenschaften, boden, einzelobjekte: [], baulinien: [], baulinienProjektiert: [], waldgrenzen: [], waldabstand: [],
-      gewaesserabstand: [], gewaesserraum: [], ueberlagernd: [], ueberlagerndProjektiert: [], quartierplaene: [], gelaende,
+      gewaesserabstand: [], gewaesserraum: [], ueberlagernd: [], ueberlagerndProjektiert: [], quartierplaene: [], grundnutzungProjektiert: [], gelaende,
     },
     zonen,
   });
   if (!lage) return null;
   if (register) lage.register = register.gebaeude;
+  const raster = await rasterAbfrage;
+  if (raster) lage.gelaendeRaster = raster;
   const gemeinde = GEMEINDE_SZ[parzelle.bfs ?? -1] ?? null;
   return { lage, gemeinde, zonen: zonen ? zonenAnteileSz(parzelle.umriss, zonen, gemeinde) : null };
 }

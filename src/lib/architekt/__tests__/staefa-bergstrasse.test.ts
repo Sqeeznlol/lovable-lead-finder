@@ -15,7 +15,7 @@ import { regelnAusZh } from '@/lib/machbarkeit-daten';
 import { baurecht } from '@/lib/architekt/baurecht';
 import { variante } from '@/lib/architekt/volumen';
 import { pruefliste } from '@/lib/architekt/pruefliste';
-import { denkmaelerAus, kernzoneLesen, kernzoneWarnung, ortsbilderAus, schutzOffen, zweiWege } from '@/lib/architekt/schutz';
+import { bestandKennzahl, ortsbilderNah, denkmaelerAus, kernzoneLesen, kernzoneWarnung, ortsbilderAus, schutzOffen, zweiWege } from '@/lib/architekt/schutz';
 import type { Lage } from '@/lib/architekt/typen';
 
 const f = JSON.parse(readFileSync(join(__dirname, 'faelle', 'staefa-bergstrasse-12.json'), 'utf8')) as { adresse: string; zone: Record<string, unknown>; lage: Lage };
@@ -51,16 +51,23 @@ describe('Stäfa, Bergstrasse 12 (Kernzone A, bezeichnetes Gebäude)', () => {
   it('die Prüfliste hakt am Neubau nichts ab, was die Kernzone ausschliesst', () => {
     const v = variante(f.lage, recht, 'realistisch');
     if ('grund' in v) throw new Error(v.grund);
-    const p = pruefliste({ recht, variante: v, befunde: null, kernzone: kern, schutz: f.lage.schutz });
+    const p = pruefliste({ recht, variante: v, projekt: null, kernzone: kern, schutz: f.lage.schutz });
     const punkt = (t: string) => p.find(x => x.titel === t)!;
     expect(punkt('Zone').stand).toBe('verletzt');
     expect(punkt('Zone').quelle).toMatch(/Art\. 4 Abs\. 1/);
     expect(punkt('Höhe').stand).toBe('offen');
     expect(punkt('Ziffer').stand).toBe('offen');
-    expect(punkt('Ziffer').wert).toMatch(/nur für Neubauten/);
+    expect(punkt('Ziffer').wert).toMatch(/gilt nicht für den Bestand/);
+    // Ohne die Zahl des Neubaus (24. Dezember).
+    expect(punkt('Ziffer').wert).not.toMatch(/\d/);
+    expect(punkt('Höhe').wert).not.toMatch(/\d/);
     // Gegenprüfung 24. Dezember: auch Grenzabstand, Parkplätze und Lift messen den unzulässigen Neubau, nie ein Haken.
     expect(p.filter(x => x.titel !== 'Zone' && x.stand === 'erfuellt').map(x => x.titel)).toEqual([]);
-    expect(punkt('Grenzabstand').wert).toMatch(/nur für Neubauten/);
+    expect(punkt('Grenzabstand').wert).toMatch(/gilt nicht für den Bestand/);
+    // Ohne Neubau (die Seite reicht keinen mehr hinein) dieselben Sätze, nie «kein Projekt gezeichnet» neben dem Vorschlag.
+    const ohne = pruefliste({ recht, variante: null, projekt: null, kernzone: kern, schutz: f.lage.schutz });
+    expect(ohne.map(x => x.wert).join(' ')).not.toMatch(/kein Projekt gezeichnet|keine Variante gerechnet/);
+    expect(ohne.find(x => x.titel === 'Lift')!.wert).toMatch(/kein Neubau zugelassen/);
     // Ortsbild und Schutz: nie ein Haken.
     expect(punkt('Ortsbild und Schutz').stand).toBe('offen');
     expect(punkt('Ortsbild und Schutz').wert).toMatch(/Nr\. 6210/);
@@ -89,6 +96,12 @@ describe('Stäfa, Bergstrasse 12 (Kernzone A, bezeichnetes Gebäude)', () => {
     expect(o.join(' ')).toMatch(/neuer Kernzonenplan/i);
   });
 
+  it('Kennzahl oben: Bestand statt Baumassenziffer; ISOS nur das Ortsbild der Gemeinde (Mutzmalen 942 m fällt weg)', () => {
+    expect(bestandKennzahl(kern.bestand!)).toBe('109 m², 3 Geschosse, 1902');
+    expect(ortsbilderNah(f.lage.schutz!.ortsbilder, recht.gemeinde)?.map(o => o.nummer)).toEqual([6210]);
+    expect(ortsbilderNah([{ nummer: 1, titel: 'Weiler', kategorie: null, url: null, abstand: 250 }], 'Stäfa')).toHaveLength(1);
+  });
+
   it('liest die Antworten der Dienste ohne Ausfall', () => {
     expect(ortsbilderAus({ results: [{ attributes: { nummer: 1, name: 'A' } }, { attributes: { nummer: 1, name: 'A' } }] })).toHaveLength(1);
     expect(() => ortsbilderAus({ fehler: 1 })).toThrow();
@@ -104,6 +117,6 @@ describe('Stäfa, Bergstrasse 12 (Kernzone A, bezeichnetes Gebäude)', () => {
     expect(k2.kernzone).toBe(false);
     expect(k2.bezeichnet).toBeNull();
     expect(kernzoneWarnung(k2)).toBeNull();
-    expect(pruefliste({ recht: r2, variante: null, befunde: null, kernzone: k2 }).find(x => x.titel === 'Zone')?.stand).toBe('erfuellt');
+    expect(pruefliste({ recht: r2, variante: null, projekt: null, kernzone: k2 }).find(x => x.titel === 'Zone')?.stand).toBe('erfuellt');
   });
 });

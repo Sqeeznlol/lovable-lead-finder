@@ -17,6 +17,15 @@ export interface Landeskoordinaten {
 }
 
 export function wgs84NachLv95(lat: number, lon: number): Landeskoordinaten {
+  const [y, x] = wgs84NachLv95Ungerundet(lat, lon);
+  return { e: Math.round(y * 100) / 100, n: Math.round(x * 100) / 100 };
+}
+
+/**
+ * Dieselbe Näherung ohne Rundung: für Dachflächen aus den 3D-Kacheln (umgebung-kacheln.ts), deren Neigung aus
+ * Zentimetern zwischen nahen Ecken gerechnet wird: 1 cm Rundung auf einer Kante von 30 cm sind fast 2° Neigung.
+ */
+export function wgs84NachLv95Ungerundet(lat: number, lon: number): [number, number] {
   // Beide Winkel zuerst in Sekunden, dann auf den Nullpunkt Bern
   // bezogen und auf 10'000 gestaucht -- so verlangt es die Formel.
   const b = (lat * 3600 - 169028.66) / 10000;
@@ -37,7 +46,7 @@ export function wgs84NachLv95(lat: number, lon: number): Landeskoordinaten {
     194.56 * l * l * b +
     119.79 * b * b * b;
 
-  return { e: Math.round(y * 100) / 100, n: Math.round(x * 100) / 100 };
+  return [y, x];
 }
 
 /**

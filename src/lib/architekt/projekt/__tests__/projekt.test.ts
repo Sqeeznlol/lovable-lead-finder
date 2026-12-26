@@ -12,6 +12,7 @@ import { raum } from '@/lib/architekt/projekt/raum';
 import { felder } from '@/lib/architekt/projekt/garage';
 import type { Bauprojekt, Raum, Wohnung } from '@/lib/architekt/projekt/typen';
 import { testVariante } from './hilfe';
+import { KUECHE_KLEIN } from '@/lib/architekt/projekt/kueche';
 
 const projekt = (name: keyof typeof FAELLE, art: 'realistisch' | 'maximal' = 'realistisch', dazu: string[] = []): Bauprojekt => {
   const f = fall(name);
@@ -59,16 +60,19 @@ describe('Belegung (Schritt 1)', () => {
       expect(Math.abs(summe - (L - 2 * W))).toBeLessThan(0.01);
     }
   });
-  it('Haus 30 × 14 m: ein Treppenhaus, je Geschoss zwei Wohnungen; 60 m: mehr Treppenhäuser', () => {
+  it('Haus 30 × 14 m: ein Treppenhaus, je Geschoss zwei Wohnungen, dazu höchstens eine Kleinwohnung; 60 m: mehr Treppenhäuser', () => {
     const p = bauprojekt(testVariante(30, 14, 4)) as Bauprojekt;
     expect(p.haeuser[0].typ).toBe('zweispaenner');
     expect(p.haeuser[0].grundrisse[0].kerne).toHaveLength(1);
-    expect(p.haeuser[0].grundrisse.every(g => g.wohnungen.length === 2)).toBe(true);
+    // 25. Dezember: über 122 m² HNF gibt eine Wohnung den Bereich vor dem Treppenhaus als eigene ab (teilen.ts).
+    expect(p.haeuser[0].grundrisse.every(g => g.wohnungen.length === 2 || (g.wohnungen.length === 3 && g.wohnungen.filter(w => w.zimmer < 2).length === 1))).toBe(true);
     const lang = bauprojekt(testVariante(60, 14, 4)) as Bauprojekt;
     expect(lang.haeuser[0].grundrisse[0].kerne.length).toBeGreaterThanOrEqual(2);
   });
-  it('ein Haus unter 8 m Tiefe ergibt keinen Grundriss, mit Grund', () => {
-    const p = bauprojekt(testVariante(30, 7.5, 3));
+  // Bis zum 25. Dezember 8 m; seither plant die Studie auf kleinen Parzellen schmale Häuser ab 7.20 m (SCHMALHAUS, volumen.ts).
+  it('ein Haus unter 7 m Tiefe ergibt keinen Grundriss, mit Grund; eines von 7.5 m schon', () => {
+    expect('grund' in bauprojekt(testVariante(30, 7.5, 3))).toBe(false);
+    const p = bauprojekt(testVariante(30, 6.9, 3));
     expect('grund' in p && p.grund).toMatch(/zu wenig tief/);
   });
   it('über 900 m² Geschossfläche zwei Treppenhäuser (VKF 16-15 Ziff. 2.4.2)', () => {
@@ -123,7 +127,7 @@ describe('Wohnungen und Räume (Schritt 2)', () => {
         }
         if (r.art === 'bad') { const t = r.teile[0]; expect(Math.max(t.x1 - t.x0, t.y1 - t.y0)).toBeGreaterThanOrEqual(2.5 - 1e-6); expect(Math.min(t.x1 - t.x0, t.y1 - t.y0)).toBeGreaterThanOrEqual(1.8 - 1e-6); }
         if (r.art === 'korridor') { const t = r.teile[0]; expect(Math.min(t.x1 - t.x0, t.y1 - t.y0)).toBeGreaterThanOrEqual(1.2 - 1e-6); }
-        if (r.art === 'wohnen') expect(r.kueche ?? 0).toBeGreaterThanOrEqual(6);
+        if (r.art === 'wohnen') expect(r.kueche ?? 0).toBeGreaterThanOrEqual((w.zimmer < 2 ? KUECHE_KLEIN : 6) - 1e-6);
       }
       expect(p.befunde.filter(b => b.hart && !b.ok)).toEqual([]);
     }
@@ -198,12 +202,15 @@ describe('Flächen und Geometrie (Schritt 3 und 4)', () => {
       }
     }
   });
-  it('rechnet je Haus unter 300 ms', () => {
+  // Bis zum 24. Dezember 300 ms; seither sucht die Küche ihre Wand, und jeder Weg wird nachgelaufen. Gemessen am grössten
+  // Haus (Neubrunnenstrasse, 24 Wohnungen) warm 270 ms, beim ersten Mal 440 ms, neben der Seite im Worker.
+  // 25. Dezember: zu grosses Wohnen wird aufgeteilt (teilen.ts); jede Lage eines Zimmers läuft durch die Wege: kalt 1070 ms.
+  it('rechnet je Haus unter 1500 ms', () => {
     for (const name of Object.keys(FAELLE) as (keyof typeof FAELLE)[]) {
       const f = fall(name); const v = variante(f.lage, f.recht, 'maximal');
       if ('grund' in v) continue;
       const t = performance.now(); bauprojekt(v, f.recht);
-      expect((performance.now() - t) / v.koerper.length, name).toBeLessThan(300);
+      expect((performance.now() - t) / v.koerper.length, name).toBeLessThan(1500);
     }
   });
 });
@@ -215,7 +222,17 @@ describe('Prüffälle, festgehalten', () => {
     // 243 → 317), Ankleide statt Zimmer über 4.60 m und WC ab 4.5 Zimmern (Neubrunnenstrasse 1617 → 1579).
     // 19. Dezember, zweite Jury: im Erdgeschoss ersetzt der Sitzplatz die Loggia, ihre Fläche gehört dem Wohnen
     // (Neubrunnenstrasse 1579 → 1610, Dietlikerstrasse 52 298 → 305, Maur 479 → 494).
-    ['neubrunnen', 20, 1610], ['dietliker50', 4, 317], ['dietliker52', 5, 305], ['buelach', 3, 197], ['maur', 6, 494],
+    // 24. Dezember: jede Wohnung hat einen gezeichneten Aussenraum. Wo der Erdgeschossboden nicht auf dem Gelände liegt
+    // (Neubrunnenstrasse talseitig 2.3 m darüber) und ohne Balkon, nimmt die Loggia Wohnfläche: 1610 → 1586, 317 → 312,
+    // 305 → 298, 197 → 182.
+    // 24. Dezember, Begehbarkeit: der Eingangsraum neben der Treppe nimmt im Erdgeschoss 5.7 m² je Treppenhaus, wovon ein
+    // Teil zurückkommt (1586 → 1580, 494 → 491); das Entrée ab 3.5 Zimmern ist Verkehrsfläche, rund 2 m² je Wohnung
+    // (312 → 306, 298 → 293). Bülach: die Haustür an der Stirnseite kostet nichts.
+    // 25. Dezember: Wohnen über seinem Mass (bis 75 m² in 2.5 Zimmern, die Mitte über 6 m vom Fenster) gibt ein Zimmer oder in der
+    // dunklen Mitte ein Reduit ab; das Reduit ist Nebennutzfläche: 1580 → 1521 (davon rund ein Drittel Entrées, die der Wohnung mit einem Zimmer mehr zustehen), 306 → 303, 182 → 179, 491 → 463, so viele Wohnungen wie vorher.
+    // 25. Dezember, vierte Abnahme: geplant wird mit dem abgegrabenen Gelände, das gezeichnet wird. Vor dem Wohnen im Erdgeschoss
+    // liegt es eben, ein Sitzplatz ersetzt die Loggia: 303 → 309, 293 → 301.
+    ['neubrunnen', 20, 1521], ['dietliker50', 4, 309], ['dietliker52', 5, 301], ['buelach', 3, 179], ['maur', 6, 463],
   ];
   for (const [name, n, hnf] of erwartet) it(`${name}: ${n} Wohnungen, rund ${hnf} m² HNF`, () => {
     const p = projekt(name);
@@ -240,11 +257,20 @@ describe('Tiefgarage (Schritt 6)', () => {
     expect(felder(25, 11)).toEqual({ plaetze: 0, reihen: 0 });
   });
   it('die Plätze passen in die Garage, jeder mit mindestens 25 m² samt Gasse; Abstellräume nach BBV I § 39', () => {
-    const p = bauprojekt(testVariante(30, 14, 4)) as Bauprojekt;
+    // Mit gezeichnetem Keller und einer Strasse vor dem Grundstück: Zufahrt und Rampe sind geprüft (garage.ts).
+    const v = testVariante(30, 14, 4), k = v.koerper[0], [r] = v.baufeld.grundstueck[0], e = k.geschosse[0];
+    k.geschosse.unshift({ ...e, name: 'Untergeschoss mit Keller und Technik', art: 'unter', von: -3, bis: 0, anrechenbar: 0, nurNebenraeume: true });
+    v.baufeld.grenze = [{ a: r[0], b: r[1], laenge: 70, art: 'strasse', nachbar: null, baulinie: false, abstand: 6, grund: '', herkunft: { art: 'annahme', quelle: '' } }];
+    const p = bauprojekt(v) as Bauprojekt;
     const g = p.garage!;
+    expect(g.unterirdisch).toBeGreaterThan(0);
+    // Ohne Strasse keine Zufahrt, also keine Garage; ohne gezeichneten Keller kein Platz für Abstellräume.
+    const ohne = (bauprojekt(testVariante(30, 14, 4)) as Bauprojekt).garage!;
+    expect([ohne.plaetze, ohne.keller.gezeichnet, ohne.keller.platz]).toEqual([0, false, 0]);
+    expect(ohne.satz).toContain('Plätze bleiben offen');
     expect(g.noetig).toBe(Math.ceil(p.wohnungen.length * 1.1));
     const m2 = Math.abs(ringMass(g.umriss));
-    expect(g.plaetze * 25).toBeLessThanOrEqual(m2);
+    expect(g.unterirdisch * 25).toBeLessThanOrEqual(m2);
     expect(g.keller.m2).toBe(p.wohnungen.reduce((s, w) => s + (w.zimmer < 3 ? 5 : 8), 0));
     expect(g.keller.platz).toBeGreaterThanOrEqual(g.keller.m2);
     void alleRaeume;
@@ -252,11 +278,13 @@ describe('Tiefgarage (Schritt 6)', () => {
 });
 
 describe('Jury vom 18. Dezember: Befunde, je einer ein Test', () => {
-  it('1. unter fünf Wohnungen kein Lift, das Treppenhaus 2.60 m breit; Bülach HNF/innen ≥ 0.65', () => {
+  it('1. unter fünf Wohnungen kein Lift, das Treppenhaus 2.60 m breit; Bülach HNF/innen der Wohngeschosse ≥ 0.65', () => {
     const p = projekt('buelach');
     expect(p.wohnungen.length).toBeLessThan(5);
     for (const g of p.haeuser[0].grundrisse) for (const c of g.kerne) { expect(c.lift).toBeNull(); expect(c.rahmen.x1 - c.rahmen.x0).toBeCloseTo(2 * MASSE.laufBreite + MASSE.auge, 6); }
-    expect(p.flaechen.HNF / p.flaechen.innen).toBeGreaterThanOrEqual(0.65);
+    // Ohne den Keller, den seit dem 24. Dezember jedes Haus hat.
+    const innen = p.haeuser[0].grundrisse.filter(g => !g.geschoss.nurNebenraeume).reduce((s, g) => s + flaecheMass(g.innen), 0);
+    expect(p.flaechen.HNF / innen).toBeGreaterThanOrEqual(0.65);
     expect(p.befunde.find(b => b.regel === 'Lift')!.ok).toBe(true);
     // Ab fünf Wohnungen wieder mit Lift.
     const n = projekt('neubrunnen');

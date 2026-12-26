@@ -9,6 +9,7 @@ import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import { uWert, wandBefunde, wandDicke, WANDAUFBAUTEN, U_SOLL, hoehenklasse } from '@/lib/architekt/projekt/wand';
 import { ansichten } from '@/lib/architekt/projekt/ansicht';
+import { eingaengeVon } from '@/lib/architekt/projekt/eingang';
 import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
 import { glb } from '@/lib/architekt/projekt/gltf';
 import { fall, FAELLE } from '../../__tests__/faelle';
@@ -25,7 +26,8 @@ describe('Varianten je Parzelle', () => {
     for (const name of ['lindengarten', 'neubrunnen'] as const) {
       const { e } = rechnen(name);
       expect(e.szenarien.length).toBeGreaterThanOrEqual(2);
-      expect(e.szenarien.length + e.nichtErreicht.length).toBe(4);
+      // Vier Szenarien des Mix und drei Figuren (figuren.ts): jede steht als Variante oder mit Grund da.
+      expect(e.szenarien.length + e.nichtErreicht.length).toBe(7);
       for (const x of e.nichtErreicht) expect(x.grund.length).toBeGreaterThan(10);
       for (const a of e.szenarien) for (const b of e.szenarien) if (a !== b)
         expect(a.mixText === b.mixText && Math.abs(a.hnf - b.hnf) <= 0.02 * a.hnf).toBe(false);
@@ -40,7 +42,8 @@ describe('Varianten je Parzelle', () => {
     for (const name of ['lindengarten', 'neubrunnen', 'maurHang'] as const) {
       const { v, e } = rechnen(name);
       for (const s of e.szenarien) {
-        expect(s.ausnuetzung * v.ziffer.flaeche).toBeLessThanOrEqual(v.ziffer.erreicht + 1e-6);
+        // Eine andere Figur kann mehr der Ziffer nutzen als das Haus der Studie, nie mehr als zulässig.
+        expect(s.ausnuetzung * v.ziffer.flaeche).toBeLessThanOrEqual((s.figur.art === 'studie' ? v.ziffer.erreicht : v.ziffer.zulaessig) + 1e-6);
         expect(s.dicke).toBeGreaterThanOrEqual(VOLUMEN_ANNAHMEN.wand);
         expect(s.projekt.wand).toBeCloseTo(s.dicke, 6);
       }
@@ -174,10 +177,12 @@ describe('Aussehen', () => {
     const { e } = rechnen('lindengarten');
     const h = e.szenarien[0].projekt.haeuser[0];
     const a = ansichten(h, e.szenarien[0].dicke);
-    const hinten = a.find(x => x.seite === 'hinten')!;
-    expect(hinten.eingaenge.length).toBe(h.grundrisse.find(g => g.kurz === 'EG')!.kerne.length);
-    for (const t of hinten.eingaenge) { expect(t.u1 - t.u0).toBeCloseTo(1, 6); expect(t.vordach.z0).toBeGreaterThan(t.z1); }
-    for (const x of a.filter(x => x.seite !== 'hinten')) expect(x.eingaenge).toHaveLength(0);
+    // Seit der Abnahme vom 24. Dezember an der Stirnseite auf das Geschosspodest: an der Rückseite lag das Zwischenpodest.
+    const seite = eingaengeVon(h)[0].seite, dort = a.find(x => x.seite === seite)!;
+    expect(seite).toBe('ende');
+    expect(dort.eingaenge.length).toBe(h.grundrisse.find(g => g.kurz === 'EG')!.kerne.length);
+    for (const t of dort.eingaenge) { expect(t.u1 - t.u0).toBeCloseTo(1, 6); expect(t.vordach.z0).toBeGreaterThan(t.z1); }
+    for (const x of a.filter(x => x.seite !== seite)) expect(x.eingaenge).toHaveLength(0);
   });
   it('Attika: auf den Längsseiten steht die Dachterrasse mit Geländer vor dem Rücksprung', () => {
     const { e } = rechnen('lindengarten');

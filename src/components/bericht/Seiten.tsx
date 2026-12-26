@@ -7,6 +7,9 @@ import { Uebersicht } from '@/components/architekt/Uebersicht';
 import { schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import { freiTitel } from '@/lib/architekt/projekt/stempel';
 import { geschosseText } from '@/lib/bericht/geschosse';
+import { parkText } from '@/lib/architekt/projekt/garage';
+import { fassadenOptionen } from '@/lib/architekt/projekt/fassadenschnitt';
+import { mitAttika } from '@/lib/architekt/projekt/dach-eintragen';
 import { AnsichtBild, Axonometrie, TON, TON_DUNKEL } from '@/components/architekt/Varianten';
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
@@ -15,7 +18,7 @@ import { ansichten } from '@/lib/architekt/projekt/ansicht';
 import { himmelsrichtung } from '@/lib/architekt/projekt/ort';
 import { schwerpunkt } from '@/lib/architekt/geometrie';
 import { luftbildLv95 } from '@/lib/luftbild';
-import { DRUCK_NAME, FUSS_SATZ, HINWEIS, WEG, type Bericht, type Kennzahl } from '@/lib/bericht';
+import { DRUCK_NAME, FUSS_SATZ, HINWEIS, WEG, flaecheText, type Bericht, type Gezeichnet, type Kennzahl } from '@/lib/bericht';
 import { BEWILLIGUNG_QUELLE } from '@/lib/bericht/bauzeit';
 import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preisFreigegeben, preisGerundet, stuecke, type Fassung } from '@/lib/bericht/fassung';
 import { WUERDIGUNG_FOLGE } from '@/lib/bericht/zusammenfassung';
@@ -205,15 +208,15 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   })();
   const fassade = b.szenario?.fassaden[0] ?? null;
   const tg = p?.garage ?? null;
-  const attika = !!v?.koerper.some(k => k.geschosse.some(g => g.art === 'attika'));
+  const attika = !!v?.koerper.some(mitAttika), dachgeschoss = !attika && !!v?.koerper.some(k => k.schraegdach?.bewohnt);
   const massgebend = bw.massgebend ? WEG[bw.massgebend] : null;
   const anteil = v && v.ziffer.zulaessig > 0 ? v.ziffer.erreicht / v.ziffer.zulaessig : null;
   // Ohne Ziffer (Quartiererhaltungszone) ist die Ausnützung ein Ergebnis der Hülle, kein Anteil an einer zulässigen.
   const huelle = !!v?.ziffer.huelle;
   const ergebnis = v && huelle ? `Keine Ziffer: die Hülle ergibt eine Ausnützung von ${proz(v.ziffer.erreicht / Math.max(1, v.ziffer.flaeche))}` : null;
   const kurzAussage = v && p
-    ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}${attika ? ' mit Attika' : ''}`
-    : v ? `${m2(v.hnf)} Hauptnutzfläche in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}` : 'Hier lässt die Studie kein Haus zu';
+    ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}${attika ? ' mit Attika' : dachgeschoss ? ' mit Dachgeschoss' : ''}`
+    : v ? `${flaecheText(b.gezeichnet[v.art] ?? { wohnungen: v.hnf, laden: 0 })} in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}` : 'Hier lässt die Studie kein Haus zu';
   /** Luftbild mit der Parzelle; `voll` füllt das ganze Feld (Titel), Bild und Umriss gleich beschnitten, die Parzelle in der Mitte. */
   const luftbild = (bildLabel: string, voll = false) => (
     <figure className={`relative overflow-hidden bg-muted ${voll ? 'h-full w-full' : 'rounded-[3px]'}`}>
@@ -234,7 +237,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   );
   /** Das Projekt als Bild ohne Visualisierung: Axonometrie auf Sand, ohne Projekt der Lageplan (Marke 5: keine erfundenen Bilder). */
   const bauBild = (klasse = 'aui-bild') => HUELLE_GEPRUEFT && b.szenario && fassade && v
-    ? <div className={klasse} data-bild="axonometrie" style={{ background: 'var(--aui-sand)' }}><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} /></div>
+    ? <div className={klasse} data-bild="axonometrie" style={{ background: 'var(--aui-sand)' }}><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} gelaende={v.ort?.gelaende ?? null} /></div>
     : <div className={klasse} data-bild="lageplan"><Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={s.dazu} titel={`Lageplan ${b.parzellen.join(', ')}`} /></div>;
   /**
    * Titelbild: mit der Weiche die Visualisierung (Bild «garten»), sonst das Luftbild SWISSIMAGE mit der Parzelle,
@@ -282,9 +285,11 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
 
   // Varianten: nur Unterschiede, die zählen (andere Wohnungszahl oder über 3 % Fläche).
   const zaehlt = (x: { wohnungen: number; hnf: number }, e: { wohnungen: number; hnf: number }) => x.wohnungen !== e.wohnungen || Math.abs(x.hnf - e.hnf) > 0.03 * Math.max(e.hnf, 1);
-  const empfohlen = b.szenarien?.szenarien.find(x => x.id === b.szenarien!.empfohlen) ?? null;
+  const empfohlen = b.szenarien?.szenarien.find(x => x.id === (b.szenario?.id ?? b.szenarien!.zuerst)) ?? null;
   const projektVarianten = empfohlen ? b.szenarien!.szenarien.filter(x => x === empfohlen || zaehlt(x, empfohlen)) : [];
-  const volumen = s.varianten.filter(x => !('grund' in x)).slice(0, 3) as Exclude<typeof s.varianten[number], { grund: string }>[];
+  /** Wie die gezeigte Variante heisst: die Empfehlung der Studie, oder nur gewählt (stand.ts). */
+  const wort = b.istEmpfehlung ? 'Empfehlung' : 'gewählt';
+  const volumen = s.varianten.map(x => (v && x.art === v.art ? v : x)).filter(x => !('grund' in x) && x.art !== 'zustimmung').slice(0, 3) as Exclude<typeof s.varianten[number], { grund: string }>[];
 
   const befunde = (p?.befunde ?? []).filter(x => !x.ok);
   // Gleiche Befunde je Haus einmal sagen (Regel 7).
@@ -294,7 +299,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   });
   const offen = [
     ...(tg && tg.plaetze < tg.noetig ? [`Parkierung: ${tg.plaetze} von ${tg.noetig} nötigen Plätzen`] : []),
-    ...(p && !tg ? ['Parkierung: keine Tiefgarage geplant'] : []),
+    ...(p && !tg ? ['Parkierung: keine geplant'] : []),
     ...(befunde.some(x => x.hart) ? [`${befunde.filter(x => x.hart).length} Regel${befunde.filter(x => x.hart).length > 1 ? 'n' : ''} im Grundriss verletzt`] : []),
     ...(ohneKalk ? ['Kalkulation: Vorgaben von CALC, Bestand und Abbruch nicht geladen'] : []),
   ];
@@ -417,19 +422,21 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     );
   };
 
+  /** In der Tabelle: die Wohnungen, ein Laden daneben beim Namen. */
+  const flaecheKurz = (g: Gezeichnet | undefined, schaetzung: number) => (g ? `${m2(g.wohnungen)}${g.laden > 0.5 ? ` und ${m2(g.laden)} Laden` : ''}` : m2(schaetzung));
   const variantenBlatt = () => {
     const x = blatt('Varianten');
     const zeilen: ReactNode[][] = [
-      ...volumen.map(y => [`${y.titel}${y === v ? ' · Empfehlung' : ''}`, m2(y.hnf), String(y.koerper.length), y.ziffer.huelle ? `${proz(y.ziffer.erreicht / Math.max(1, y.ziffer.flaeche))} (Ergebnis)` : y.ziffer.zulaessig > 0 ? proz(y.ziffer.erreicht / y.ziffer.zulaessig) : '–']),
+      ...volumen.map(y => [`${y.titel}${y === v ? ` · ${wort}` : ''}`, flaecheKurz(b.gezeichnet[y.art], y.hnf), String(y.koerper.length), y.ziffer.huelle ? `${proz(y.ziffer.erreicht / Math.max(1, y.ziffer.flaeche))} (Ergebnis)` : y.ziffer.zulaessig > 0 ? proz(y.ziffer.erreicht / y.ziffer.zulaessig) : '–']),
       ...projektVarianten.filter(y => y !== empfohlen).map(y => [`Projekt «${y.name}»`, m2(y.hnf), `${y.wohnungen} Whg.`, y.gegen || '–']),
     ].slice(0, ZEILEN_HAUPT);
     const nichtZaehlend = (b.szenarien?.szenarien.length ?? 0) - projektVarianten.length;
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `Empfohlen: «${v.titel}»` : 'Keine Variante lässt ein Haus zu'}
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `${b.istEmpfehlung ? 'Empfohlen' : 'Gewählt, nicht empfohlen'}: «${v.titel}»` : 'Keine Variante lässt ein Haus zu'}
              unter={nichtZaehlend > 0 ? `${nichtZaehlend} weitere Projektvarianten unterscheiden sich kaum und stehen nicht da.` : undefined}>
         <Tabelle gross kopf={['Variante', 'HNF', 'Häuser / Wohnungen', 'Ziffer / Unterschied']} rechts={[1, 2]} zeilen={zeilen} />
         <div data-empfehlung>
-          <p className="aui-etikett">Empfehlung{v ? ` «${v.titel}»` : ''}{b.wuerdigungen[0] ? ` mit Projekt «${b.wuerdigungen[0].name}»` : ''}: in der Weiterbearbeitung prüfen</p>
+          <p className="aui-etikett">{b.istEmpfehlung ? 'Empfehlung' : 'Gewählt'}{v ? ` «${v.titel}»` : ''}{b.wuerdigungen[0] ? ` mit Projekt «${b.wuerdigungen[0].name}»` : ''}: in der Weiterbearbeitung prüfen</p>
           <ol className="aui-satzliste" style={{ listStyle: 'none', paddingLeft: 0 }}>{b.weiterbearbeitung.map((t, i) => <li key={i}>{i + 1}. {druckText(t)}</li>)}</ol>
         </div>
         {b.szenarien && b.szenarien.nichtErreicht.length > 0 && <p className="aui-uz">Hier nicht erreichbar: {b.szenarien.nichtErreicht.map(y => `«${y.name}»`).join(', ')}.</p>}
@@ -501,10 +508,10 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `Schnitt A–A, ${geschosseText(v.koerper)}` : 'Schnitt A–A'}>
         {v ? (<>
-          <div className="aui-bild nur-schirm"><Schnitt koerper={v.koerper} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={s.dazu} /></div>
+          <div className="aui-bild nur-schirm"><Schnitt koerper={v.koerper} projekt={b.projekt} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={b.projekt?.wand ?? VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={s.dazu} gelaende={v.ort?.gelaende} /></div>
           {/* Im Druck in runder Massstab auf 261 mm: Schrift 11 px = 8.25 pt. */}
           <div className="nur-druck aui-schnitt-druck" style={{ width: SCHNITT_DRUCK }}>
-            <Schnitt koerper={v.koerper} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={s.dazu} druck={{ breite: SCHNITT_DRUCK, massstaebe: SCHNITT_MASSSTAEBE }} />
+            <Schnitt koerper={v.koerper} projekt={b.projekt} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={b.projekt?.wand ?? VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={s.dazu} gelaende={v.ort?.gelaende} druck={{ breite: SCHNITT_DRUCK, massstaebe: SCHNITT_MASSSTAEBE }} />
           </div>
           <p className="aui-legende" data-legende>
             <span><i style={{ background: 'var(--aui-text)' }} />geschnitten</span>
@@ -525,9 +532,9 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade ? `${fassade.wand.name}, ${fassade.wand.ausdruck}` : 'Ansichten'} bildHoehe={120}>
         {b.szenario && fassade && p && v ? (
           <div className="aui-spalten">
-            <div className="aui-bild"><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} /></div>
+            <div className="aui-bild"><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} gelaende={v.ort?.gelaende ?? null} /></div>
             <div className="grid min-w-0 gap-3" style={{ '--bild-hoehe': '56mm' } as CSSProperties}>
-              {ansichten(p.haeuser[0], fassade.dicke, v.ort?.gelaende ?? null).slice(0, 2).map(a => <div key={a.seite} className="aui-bild"><AnsichtBild a={a} wand={fassade.wand} /></div>)}
+              {ansichten(p.haeuser[0], fassade.dicke, v.ort?.gelaende ?? null, p.haeuser).slice(0, 2).map(a => <div key={a.seite} className="aui-bild"><AnsichtBild a={a} wand={fassade.wand} /></div>)}
             </div>
           </div>
         ) : <p className="aui-text">Ohne Bauprojekt keine Ansichten.</p>}
@@ -725,7 +732,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
             <Zahl titel="Zimmer" wert={zim.length ? (zim.length > 1 ? `${de(zim[0], 1)} bis ${de(zim[zim.length - 1], 1)}` : de(zim[0], 1)) : '–'} />
             <Zahl titel="Wohnfläche" wert={typen.length ? `${de(Math.min(...typen.map(t => t.hnfMin)))} bis ${m2(Math.max(...typen.map(t => t.hnfMax)))}` : '–'} note={fn.marke('berechnet · Hauptnutzfläche nach SIA 416 aus den Grundrissen', x.noten)} />
             {/* Parkplätze nur, wenn gelöst: «0 in der Tiefgarage» wirbt nicht (Jury 19. Dezember). */}
-            {tg && tg.plaetze > 0 && <Zahl titel="Parkplätze" wert={de(tg.plaetze)} unter="in der Tiefgarage" />}
+            {tg && tg.plaetze > 0 && <Zahl titel="Parkplätze" wert={de(tg.plaetze)} unter={parkText(tg)} />}
           </div>
         </div>
       </Blatt>
@@ -745,7 +752,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
             <div className="aui-kennzahlen aui-stapel">
               <Zahl titel="Anzahl" wert={de(t.anzahl)} />
               <Zahl titel="Wohnfläche" wert={spanne(t.hnfMin, t.hnfMax)} note={fn.marke('berechnet · Hauptnutzfläche nach SIA 416 aus den Grundrissen', x.noten)} />
-              {t.aussen >= 3 && <Zahl titel="Aussenraum" wert={m2(t.aussen)} unter="Loggia oder Sitzplatz, im Mittel" />}
+              {t.aussen >= 3 && <Zahl titel="Aussenraum" wert={m2(t.aussen)} unter="Sitzplatz, Loggia, Balkon oder Terrasse, im Mittel" />}
               <Zahl titel="Lage im Haus" wert={de(t.geschosse.length)} unter={t.geschosse.join(', ')} />
             </div>
           ) : <p className="aui-text">{typen.length === 1 ? 'Alle Wohnungen sind vom selben Typ.' : ''}</p>}
@@ -761,13 +768,13 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       { name: `Fassade, ${fassade.wand.name}`, farbe: TON[fassade.wand.art], bild: STRUKTUR[fassade.wand.art] },
       { name: 'Laibung und Schatten', farbe: TON_DUNKEL[fassade.wand.art], bild: undefined },
       { name: 'Fenster, Rahmen in Bronze', farbe: 'hsl(30 18% 32%)', bild: 'linear-gradient(90deg, transparent 0 8%, hsl(205 25% 55% / .55) 8% 92%, transparent 92%)' },
-      { name: 'Dach und Terrasse', farbe: 'hsl(40 12% 82%)', bild: 'repeating-linear-gradient(0deg, transparent 0 23%, hsl(40 8% 70%) 23% 25%), repeating-linear-gradient(90deg, transparent 0 23%, hsl(40 8% 70%) 23% 25%)' },
+      p.haeuser[0].koerper.schraegdach ? { name: 'Ziegeldach', farbe: 'hsl(12 38% 42%)', bild: 'repeating-linear-gradient(0deg, transparent 0 14%, hsl(10 35% 24%) 14% 16%)' } : { name: 'Dach und Terrasse', farbe: 'hsl(40 12% 82%)', bild: 'repeating-linear-gradient(0deg, transparent 0 23%, hsl(40 8% 70%) 23% 25%), repeating-linear-gradient(90deg, transparent 0 23%, hsl(40 8% 70%) 23% 25%)' },
     ] : [];
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade ? fassade.wand.name : 'Ausstattung'} bildHoehe={120}>
         {fassade && p && v ? (
           <div className="aui-spalten">
-            <div className="aui-bild">{HUELLE_GEPRUEFT ? ansichten(p.haeuser[0], fassade.dicke, v.ort?.gelaende ?? null).slice(0, 1).map(a => <AnsichtBild key={a.seite} a={a} wand={fassade.wand} />) : <Fassadenschnitt w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} geschosse={p.haeuser[0].koerper.geschosse.filter(y => y.art === 'voll').length} kote={p.haeuser[0].koerper.kote} attika={p.haeuser[0].koerper.geschosse.some(y => y.art === 'attika')} />}</div>
+            <div className="aui-bild">{HUELLE_GEPRUEFT ? ansichten(p.haeuser[0], fassade.dicke, v.ort?.gelaende ?? null, p.haeuser).slice(0, 1).map(a => <AnsichtBild key={a.seite} a={a} wand={fassade.wand} />) : <Fassadenschnitt w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} {...fassadenOptionen(p.haeuser[0], v?.ort?.gelaende)} />}</div>
             <div className="space-y-4">
               <div className="aui-muster">{muster.map(m => <div key={m.name}><i style={{ background: m.farbe, backgroundImage: m.bild }} />{m.name}</div>)}</div>
               <p className="aui-text">{fassade.wand.ausdruck}. Wärmedämmung U {de(fassade.u, 2)} W/m²K.{fn.marke('berechnet · Wandaufbau des Auitekts; Farben wie in der Zeichnung, Annahme bis zur Materialwahl', x.noten)}</p>
@@ -804,7 +811,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const x = blatt('Umgebung');
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={tg && tg.plaetze > 0 ? 'Garten, Zugang und Parkierung' : 'Garten und Zugang'} bildHoehe={130}
-             unter={[lagepunkte[0]?.wert, tg && tg.plaetze > 0 ? `${tg.plaetze} Plätze in der Tiefgarage` : null].filter(Boolean).join(' · ') || undefined}>
+             unter={[lagepunkte[0]?.wert, tg && tg.plaetze > 0 ? `${tg.plaetze} Plätze ${parkText(tg)}` : null].filter(Boolean).join(' · ') || undefined}>
         <div className="aui-bild aui-situation"><Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={s.dazu} ort={v?.ort} aussen={p?.aussen} situation={SITUATION} titel={`Situation ${b.parzellen.join(', ')} mit Garten, Zugang und Parkierung`} /></div>
       </Blatt>
     );
@@ -869,7 +876,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     ));
     anhang(ANHANG[5], () => fassade && p ? (
       <div className="aui-bild aui-fassadenschnitt" style={{ '--bild-hoehe': '118mm' } as CSSProperties}>
-        <Fassadenschnitt w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} geschosse={p.haeuser[0].koerper.geschosse.filter(y => y.art === 'voll').length} kote={p.haeuser[0].koerper.kote} attika={p.haeuser[0].koerper.geschosse.some(y => y.art === 'attika')} />
+        <Fassadenschnitt w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} {...fassadenOptionen(p.haeuser[0], v?.ort?.gelaende)} />
       </div>
     ) : <p className="aui-text">Ohne Bauprojekt kein Wandaufbau.</p>, fassade ? `Fassadenschnitt 1:20, ${fassade.wand.name}` : undefined);
     anhang(ANHANG[6], () => (

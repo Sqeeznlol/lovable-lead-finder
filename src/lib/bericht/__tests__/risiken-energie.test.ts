@@ -36,7 +36,8 @@ describe('Risiken, Energie und Termine', () => {
       // Ohne Sondierung und ohne Radonkarte nie eine geschätzte Stufe.
       expect(r.find(x => x.titel === 'Radon')!.wahrscheinlichkeit).toBe('offen');
       expect(r.find(x => x.titel === 'Baugrund und Grundwasser')!.wahrscheinlichkeit).toBe('offen');
-    }, 60_000);
+      // Lachen rechnet sieben Häuser, rund eine Minute: dieselbe Frist wie in dachplan.test.tsx.
+    }, 240_000);
     it(`${name}: Energie mit PV aus der Dachfläche, Recht je Kanton`, () => {
       const b = bericht(name);
       const e = b.energie!;

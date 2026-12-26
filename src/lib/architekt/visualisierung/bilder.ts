@@ -480,6 +480,61 @@ function quader(a: Punkt, b: Punkt, dicke: number, von: number, bis: number, que
   return geo;
 }
 
+/**
+ * Sattel- oder Walmdach über dem Ring (x0y0, x1y0, x1y1, x0y1; First längs x0→x1), 0.4 m Vordach. Das Material ist zweiseitig
+ * (Wicklung gleichgültig). Giebel (Satteldach) als Wand.
+ */
+function schraegDach(r: Ring, z: number, s: { neigung: number; walm: boolean }): { dach: THREE.BufferGeometry; giebel: THREE.BufferGeometry | null } {
+  const [a, b, c, d] = r;
+  const lx = Math.hypot(b[0] - a[0], b[1] - a[1]), ly = Math.hypot(d[0] - a[0], d[1] - a[1]);
+  const ux = [(b[0] - a[0]) / lx, (b[1] - a[1]) / lx], uy = [(d[0] - a[0]) / ly, (d[1] - a[1]) / ly];
+  const P = (x: number, y: number, h: number) => [a[0] + ux[0] * x + uy[0] * y, h, -(a[1] + ux[1] * x + uy[1] * y)];
+  const v = 0.4, zf = z + Math.tan((s.neigung * Math.PI) / 180) * (ly / 2 + v);
+  const ein = s.walm ? Math.min(lx / 2 + v, ly / 2 + v) : 0;
+  const E = [P(-v, -v, z), P(lx + v, -v, z), P(lx + v, ly + v, z), P(-v, ly + v, z)];
+  const F0 = P(-v + ein, ly / 2, zf), F1 = P(lx + v - ein, ly / 2, zf);
+  const tri: number[][][] = [[E[0], E[1], F1], [E[0], F1, F0], [E[2], E[3], F0], [E[2], F0, F1]];
+  if (s.walm) tri.push([E[3], E[0], F0], [E[1], E[2], F1]);
+  const geo = (t: number[][][]) => {
+    const pos = t.flatMap(x => [...x[0], ...x[1], ...x[2]]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  const zg = z + Math.tan((s.neigung * Math.PI) / 180) * (ly / 2);
+  const giebel = s.walm ? null : geo([[P(0, 0, z), P(0, ly, z), P(0, ly / 2, zg)], [P(lx, 0, z), P(lx, ly, z), P(lx, ly / 2, zg)]]);
+  return { dach: geo(tri), giebel };
+}
+
+/**
+ * Eine ebene Fläche des Dachmodells (x, n, Höhe), in Dreiecke zerlegt; die Dreiecke drehen wie die Aussennormale, damit
+ * auch einseitige Stoffe (Giebel aus Mauerwerk) von aussen sichtbar sind.
+ */
+function vieleck(punkte: [number, number, number][], normale: [number, number, number]): THREE.BufferGeometry | null {
+  if (punkte.length < 3) return null;
+  // In der Ebene zerlegen: die Achse mit dem grössten Anteil der Normalen fällt weg.
+  const ax = [0, 1, 2].reduce((b, i) => (Math.abs(normale[i]) > Math.abs(normale[b]) ? i : b), 0);
+  const [i, j] = [0, 1, 2].filter(k => k !== ax);
+  const flach = punkte.map(q => new THREE.Vector2(q[i], q[j]));
+  const dreiecke = THREE.ShapeUtils.triangulateShape(flach, []);
+  if (!dreiecke.length) return null;
+  // Welt: x = Ost, y = Höhe, z = −Nord (eine Drehung: der Umlaufsinn bleibt).
+  const W = (q: [number, number, number]) => [q[0], q[2], -q[1]];
+  const nW = [normale[0], normale[2], -normale[1]];
+  const pos: number[] = [];
+  for (const [a, b, c] of dreiecke) {
+    const A = W(punkte[a]), B = W(punkte[b]), C = W(punkte[c]);
+    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    pos.push(...(n[0] * nW[0] + n[1] * nW[1] + n[2] * nW[2] >= 0 ? [...A, ...B, ...C] : [...A, ...C, ...B]));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 function platte(r: Ring, von: number, bis: number): THREE.BufferGeometry {
   const s = new THREE.Shape(r.map(([x, n]) => new THREE.Vector2(x, n)));
   const geo = new THREE.ExtrudeGeometry(s, { depth: bis - von, bevelEnabled: false });
@@ -517,14 +572,14 @@ function stoffe(material: WandArt): Stoffe {
     raum: new THREE.MeshStandardMaterial({ map: raumTextur(), roughness: 0.9, emissive: 0xffc890, emissiveIntensity: 0, emissiveMap: null }),
     rahmen: new THREE.MeshStandardMaterial({ color: 0x6b5034, metalness: 0.8, roughness: 0.38 }),
     gelaender: new THREE.MeshPhysicalMaterial({ color: 0xe4f0ea, metalness: 0, roughness: 0.03, transmission: 0.96, thickness: 0.02, ior: 1.52, envMapIntensity: 1, transparent: true, opacity: 0.85 }),
-    dach: new THREE.MeshStandardMaterial({ color: 0x8b8a84, roughness: 0.95 }),
+    dach: new THREE.MeshStandardMaterial({ color: 0x8b8a84, roughness: 0.95, side: THREE.DoubleSide }),
   };
 }
 
 /** Die Häuser: Wände, Decken, Dächer, Glas mit Rahmen und Raum dahinter, Geländer an Loggien und vor dem Attika. */
 function haeuser(plan: SzenenPlan, st: Stoffe): { gruppe: THREE.Group; raeume: THREE.Mesh | null; abendLicht: THREE.Mesh | null } {
   const gruppe = new THREE.Group();
-  const wand: THREE.BufferGeometry[] = [], sockel: THREE.BufferGeometry[] = [], decke: THREE.BufferGeometry[] = [], glas: THREE.BufferGeometry[] = [], raum: THREE.BufferGeometry[] = [], licht: THREE.BufferGeometry[] = [], rahmen: THREE.BufferGeometry[] = [], gel: THREE.BufferGeometry[] = [], dach: THREE.BufferGeometry[] = [];
+  const wand: THREE.BufferGeometry[] = [], sockel: THREE.BufferGeometry[] = [], decke: THREE.BufferGeometry[] = [], glas: THREE.BufferGeometry[] = [], raum: THREE.BufferGeometry[] = [], licht: THREE.BufferGeometry[] = [], rahmen: THREE.BufferGeometry[] = [], gel: THREE.BufferGeometry[] = [], dach: THREE.BufferGeometry[] = [], ziegel: THREE.BufferGeometry[] = [];
   const unten = Math.min(...plan.teile.map(t => t.q.von));
   // Mitte je Haus: dorthin liegt das Innere hinter einem Fenster.
   const mitte = new Map<number, Punkt>();
@@ -575,7 +630,17 @@ function haeuser(plan: SzenenPlan, st: Stoffe): { gruppe: THREE.Group; raeume: T
   // Dächer: auf dem obersten Geschoss jedes Hauses Flachdach mit Dachrand (Blech); wo ein Geschoss über ein kleineres
   // Attika hinausragt, ist das eine Dachterrasse mit Geländer an seiner Kante (wie ansicht.ts). Kein Rand und kein
   // Geländer zwischen zwei gleich grossen Geschossen (Jury: «Geländer über die ganze Fassade»).
+  // Schrägdach aus dem Dachmodell (dach.ts) wie Ansicht und Axonometrie: Ziegelflächen, Giebel aus Mauerwerk, Lukarnen,
+  // Kamin. Ein Haus ohne Teile im Modell (alte Pläne) behält das einfache Dach über seinem Rechteck.
+  const lukFenster: THREE.BufferGeometry[] = [], blech: THREE.BufferGeometry[] = [], kamin: THREE.BufferGeometry[] = [];
+  const mitModell = new Set(plan.dachTeile.map(t => t.haus));
+  for (const t of plan.dachTeile) {
+    const g = vieleck(t.punkte, t.normale);
+    if (!g) continue;
+    (t.art === 'ziegel' ? ziegel : t.art === 'lukarneDach' || t.art === 'lukarneWand' || t.art === 'aufbau' || t.art === 'aufbauDach' ? blech : t.art === 'giebel' || t.art === 'knie' ? wand : t.art === 'einschnitt' || t.art === 'lukarneFenster' || t.art === 'giebelLoggia' || t.art === 'giebelFenster' || t.art === 'dachFenster' ? lukFenster : kamin).push(g);
+  }
   for (const d of dachFlaechen(plan.daecher)) {
+    if (d.schraeg) { if (mitModell.has(d.haus)) continue; const s = schraegDach(d.ring, d.hoehe, d.schraeg); ziegel.push(s.dach); if (s.giebel) wand.push(s.giebel); continue; }
     const darueber = d.gelaender;
     dach.push(platte(d.ring, d.hoehe, d.hoehe + 0.3));
     for (let i = 0; i < d.ring.length; i++) {
@@ -592,6 +657,8 @@ function haeuser(plan: SzenenPlan, st: Stoffe): { gruppe: THREE.Group; raeume: T
       }
     }
   }
+  // Am Hang steht das Haus auf einem Sockel bis ins Gelände (plan.ts, `sockel`).
+  for (const k of plan.sockel) sockel.push(platte(k.ring, k.von, k.bis));
   const netz = (g: THREE.BufferGeometry[], m: THREE.Material, schatten = true) => {
     const geo = zusammen(g);
     if (!geo) return null;
@@ -600,7 +667,7 @@ function haeuser(plan: SzenenPlan, st: Stoffe): { gruppe: THREE.Group; raeume: T
     gruppe.add(x);
     return x;
   };
-  netz(wand, st.wand); netz(sockel, st.sockel); netz(decke, st.decke); netz(dach, st.dach); netz(glas, st.glas, false); netz(rahmen, st.rahmen); netz(gel, st.gelaender, false);
+  netz(wand, st.wand); netz(sockel, st.sockel); netz(decke, st.decke); netz(dach, st.dach); netz(ziegel, new THREE.MeshStandardMaterial({ color: 0x9a5a44, roughness: 0.9, side: THREE.DoubleSide })); netz(glas, st.glas, false); netz(lukFenster, new THREE.MeshStandardMaterial({ color: 0x2f3a44, roughness: 0.2, metalness: 0.1 }), false); netz(blech, new THREE.MeshStandardMaterial({ color: 0x6f7478, roughness: 0.55, metalness: 0.4, side: THREE.DoubleSide })); netz(kamin, st.decke); netz(rahmen, st.rahmen); netz(gel, st.gelaender, false);
   const raeume = netz(raum, st.raum, false);
   const abendLicht = netz(licht, st.raum.clone(), false);
   return { gruppe, raeume, abendLicht };

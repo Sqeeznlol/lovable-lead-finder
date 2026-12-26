@@ -11,13 +11,17 @@ import { baurecht, baurechtZeilen } from '@/lib/architekt/baurecht';
 import { baufeld, seiten } from '@/lib/architekt/baufeld';
 import { VARIANTE_TITEL, variante, type VolumenAnnahmen } from '@/lib/architekt/volumen';
 import { vereint, zusammenlegen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
-import type { Baufeld, Baurecht, Lage, Parzelle, Sperrflaeche, Variante } from '@/lib/architekt/typen';
+import type { Baufeld, Baurecht, Lage, OhneHaus, Parzelle, Sperrflaeche, Variante } from '@/lib/architekt/typen';
+import { LUECKE } from '@/lib/architekt/lage';
 import { ausgewogenste, bewerten } from '@/lib/architekt/bewertung';
 import { szText, VERDICHTET_PLUS, VERDICHTET_VORBEHALT } from '@/lib/architekt/schwyz';
 
+/** Warum ohne Nachbarparzellen nicht gerechnet wird; die Seite bietet dazu «Nochmals laden» an. */
+export const OHNE_NACHBARN = 'Die Nachbarparzellen liessen sich beim Kanton nicht laden: ohne sie ist nicht bekannt, zu wem welcher Abstand gilt und wer angebaut hat. Nochmals laden.';
+export const RECHNET_NOCH = 'Diese Variante rechnet noch …';
 export const HINWEIS = 'Volumenstudie, ersetzt kein Baugesuch.';
 
-export type Ergebnis = Variante | { art: Variante['art']; titel: string; grund: string };
+export type Ergebnis = Variante | ({ art: Variante['art']; titel: string } & OhneHaus);
 
 export interface Volumenstudie {
   lage: Lage;
@@ -41,6 +45,12 @@ export interface Volumenstudie {
 export interface StudieWahl {
   dazu?: string[];
   annahmen?: Partial<VolumenAnnahmen>;
+  /** Ob das Projekt nach den Nachbarn ein Schrägdach bekommt (hausform.ts): sein Kniestock zählt an die Höhe. */
+  schraegdach?: boolean;
+  /** Nur diese Variante rechnen; die übrigen stehen als «rechnet noch» da (je Variante ein Programmteil, rechnen.ts). */
+  nur?: Variante['art'];
+  /** Quartiererhaltungszonen: das so vielte Haus mit einer anderen Form (huelle-q.ts). */
+  form?: number;
   /** Alle Zonen der Hauptparzelle mit ihrem Anteil (0 bis 1), wo der Zonenplan über die ganze Parzelle gelesen ist. */
   zonen?: { name: string; anteil: number; gerechnet: boolean; regeln?: ZonenRegeln; umriss?: Flaeche }[];
 }
@@ -108,7 +118,7 @@ function jeZoneSzReihe(lage: Lage, teile: SzTeil[], art: Variante['art'], o: Stu
       quelle: '§ 63 Abs. 1 und 3 PBG Schwyz: Summe der Grenzabstände, wie wenn eine Grenze dazwischen läge (grosser Abstand angenommen)',
     }));
     const lageT: Lage = { ...lage, sperrflaechen: [...lage.sperrflaechen, ...andere, ...haeuser] };
-    const wahl = { dazu: [], annahmen: o.annahmen, anteilInZone: t.anteil, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) };
+    const wahl = { dazu: [], annahmen: o.annahmen, schraegdach: o.schraegdach, anteilInZone: t.anteil, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) };
     // Eine Parzelle, eine Ordnung (Jury zu c50fbe6, Befund 3: «die WG3-Zeile steht auf 21°, die W2-Häuser auf 12°»): die
     // Häuser der weiteren Zonen stehen parallel oder rechtwinklig zu denen der ersten. Frei gedreht nur, wenn die Ordnung
     // mehr als 5 % der Ziffer dieser Zone kostet; das steht dann mit dem Verlust als Satz da.
@@ -207,6 +217,13 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
   // Ohne Bodenbedeckung ist nicht erkennbar, wo die Strasse liegt: jede Grenze gälte als Nachbargrenze, die Baulinie
   // fiele weg, und das Haus stünde zu nah an der Strasse (Dietlikerstrasse 50: 616 statt 479 m² Geschossfläche). Dann lieber kein Haus.
   const ohneBoden = lage.boden.length === 0 ? 'Die Bodenbedeckung der Amtlichen Vermessung liess sich nicht laden: ohne sie ist nicht erkennbar, wo die Strasse liegt. Nochmals laden.' : null;
+  // Fällt die Abfrage der Nachbarparzellen aus, gelten alle Nachbarn als einer: an Q18 standen dann 711 statt 557 m² im
+  // Titel, der Hinweis erst weiter unten. Jede Parzelle hat Nachbarn; ohne sie wird nicht gerechnet.
+  const ohneNachbarn = lage.nachbarn.length === 0 ? OHNE_NACHBARN : null;
+  // Die Quartiererhaltungszonen bauen auf die Baulinie: ohne sie stünde das Haus womöglich im Baulinienraum (§ 99 PBG).
+  const ohneLinien = recht.bauweise && lage.luecken.includes(LUECKE.baulinien) ? 'Die Baulinien liessen sich beim Kanton nicht laden: ohne sie ist nicht bekannt, wo das Haus an der Strasse beginnt. Nochmals laden.' : null;
+  // Der Ausfall ist der Titel, nicht «kein Haus» (Z071 mit sieben Geschossen galt als «kein Haus, heute unbebaut»; 25. Dezember 2026).
+  const ausfall = ohneBoden ? 'Die Bodenbedeckung der Vermessung antwortet nicht: hier ist nichts gerechnet' : ohneNachbarn ? 'Die Nachbarparzellen fehlen: hier ist nichts gerechnet' : ohneLinien ? 'Die Baulinien des Kantons antworten nicht: hier ist nichts gerechnet' : null;
   // Schwyz: liegt die Parzelle in mehreren rechenbaren Bauzonen, rechnet jede Zone für sich (ohne dazugenommene Nachbarn).
   const szTeile: SzTeil[] = kanton === 'SZ' && !dazu.length ? (o.zonen ?? [])
     .filter((z): z is typeof z & { regeln: ZonenRegeln; umriss: Flaeche } => !!z.regeln && !!z.umriss && z.regeln.bauzone !== false && z.anteil >= ZONE_AB)
@@ -219,13 +236,14 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
   // (die Grösse nennt es nicht); dazu die verdichtete Bauweise (Art. 13 PBR Lachen) statt «Maximal».
   const szRecht = kanton === 'SZ' && !!recht.ziffer?.grundflaeche;
   const mitVillen = szRecht && (jeZone ? szTeile.some(t => t.recht.wohneinheitenJeBaute) : !!recht.wohneinheitenJeBaute);
-  const arten: Variante['art'][] = szRecht ? ['realistisch', ...(mitVillen ? ['villen' as const] : []), 'verdichtet'] : ['realistisch', 'maximal'];
+  const arten: Variante['art'][] = szRecht ? ['realistisch', ...(mitVillen ? ['villen' as const] : []), 'verdichtet'] : ['realistisch', 'maximal', ...(!recht.ziffer && recht.bauweise ? ['zustimmung' as const] : [])];
   const titel = (art: Variante['art']) => (art === 'realistisch' && mitVillen ? 'Mehr kleinere Häuser' : VARIANTE_TITEL[art]);
   const varianten: Ergebnis[] = arten.map(art => {
-    if (ohneBoden) return { art, titel: titel(art), grund: ohneBoden };
-    const v = jeZone ? jeZoneSz(lage, szTeile, art, o)
-      : variante(lage, recht, art, { dazu, annahmen: o.annahmen, anteilInZone, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
-    if ('grund' in v) return { art, titel: titel(art), grund: v.grund };
+    if (o.nur && o.nur !== art) return { art, titel: titel(art), grund: RECHNET_NOCH, laeuft: true };
+    if (ausfall) return { art, titel: titel(art), grund: (ohneBoden ?? ohneNachbarn ?? ohneLinien)!, ausfall };
+    const v: Variante | OhneHaus = jeZone ? jeZoneSz(lage, szTeile, art, o)
+      : variante(lage, recht, art, { dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, anteilInZone, figuren: true, ...(o.form ? { form: o.form } : {}), ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
+    if ('grund' in v) return { ...v, art, titel: titel(art) };
     v.titel = titel(art);
     // Die Sätze der Rechnung nennen Zürcher Paragraphen; in Schwyz gilt für Häuser auf demselben Grundstück § 63 Abs. 3 PBG.
     if (kanton === 'SZ') {
@@ -270,21 +288,18 @@ export function hauptvariante(s: Volumenstudie): Variante | null {
   return ausgewogenste(s.varianten.filter((v): v is Variante => !('grund' in v) && !v.vorbehalt));
 }
 
-/** Die Hauptnutzfläche des gezeichneten Projekts: der empfohlenen Projektvariante, sonst des Bauprojekts; null: keines. */
-export function gezeichneteHnf(
-  sz: { szenarien: { id: string; hnf: number }[]; empfohlen: string } | null | undefined,
-  projekt: { flaechen: { HNF: number } } | null | undefined,
-): number | null {
-  const e = sz?.szenarien.find(x => x.id === sz.empfohlen);
-  return e ? e.hnf : projekt ? projekt.flaechen.HNF : null;
-}
-
 /**
- * Welche Hauptnutzfläche die Seite oben und in der Tafel nennt: eine einzige. Ist ein Projekt gezeichnet, dessen
+ * Welche Hauptnutzfläche die Seite oben und in der Tafel nennt: eine einzige, die der Wohnungen. Laden oder Büro im Erdgeschoss (`laden`) steht
+ * daneben, nie darin (29 von 272 Grundrissen, 25. Dezember 2026). Ist ein Projekt gezeichnet, dessen
  * Summe der Wohnungen (SIA 416); sonst die Schätzung der Volumenstudie mit ihrem Anteil an der Fläche innerhalb der
  * Aussenwand. Vorher standen auf derselben Seite 3'147 m² (Schätzung) und 2'819 m² (gezeichnet), Lachen.
  */
-export function hnfFuerSeite(v: Pick<Variante, 'hnf'>, gezeichnet: number | null): { wert: number; herkunft: string; gezeichnet: boolean } {
-  if (gezeichnet != null && gezeichnet > 0) return { wert: gezeichnet, gezeichnet: true, herkunft: 'berechnet · Summe der Wohnungen der empfohlenen Projektvariante (SIA 416)' };
-  return { wert: v.hnf, gezeichnet: false, herkunft: 'Annahme · Schätzung der Volumenstudie, bis das Projekt gezeichnet ist' };
+export function hnfFuerSeite(v: Pick<Variante, 'hnf' | 'planKoerper'>, gezeichnet: number | null, laden = 0): { wert: number; laden: number; herkunft: string; gezeichnet: boolean } {
+  const g = laden > 0.5 ? laden : 0;
+  // Zone ohne Ziffer: die Grundrisse zeigen dasselbe Haus, das die Hülle hergibt; steht einer da, gilt seine Zahl, und die Schätzung steht als
+  // Vergleich dabei. Bis zum 25. Dezember 2026 nannte der Titel ab 90 % die Schätzung (an 149 von 235 Häusern) und die Tafel darunter die gezeichnete.
+  if (v.planKoerper && gezeichnet) return { wert: gezeichnet, laden: g, gezeichnet: true, herkunft: `berechnet · Summe der gezeichneten Wohnungen (SIA 416)${g ? `, mit Laden oder Büro ${Math.round(gezeichnet + g).toLocaleString('de-CH')} m²` : ''}, ${Math.round(((gezeichnet + g) / v.hnf) * 100)} % der Schätzung von ${Math.round(v.hnf).toLocaleString('de-CH')} m² (77 % der Fläche innerhalb der Aussenwand)` };
+  if (v.planKoerper) return { wert: v.hnf, laden: 0, gezeichnet: false, herkunft: 'Annahme · 77 % der Fläche innerhalb der Aussenwand über den ganzen Umriss' };
+  if (gezeichnet != null && gezeichnet > 0) return { wert: gezeichnet, laden: 0, gezeichnet: true, herkunft: 'berechnet · Summe der Wohnungen der gezeichneten Projektvariante (SIA 416)' };
+  return { wert: v.hnf, laden: 0, gezeichnet: false, herkunft: 'Annahme · Schätzung der Volumenstudie, bis das Projekt gezeichnet ist' };
 }

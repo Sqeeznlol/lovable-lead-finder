@@ -1,6 +1,7 @@
 import { useId } from 'react';
-import { fassadenschnitt } from '@/lib/architekt/projekt/fassadenschnitt';
-import { AUFBAU_QUELLE, SCHRAFFUR, type Baustoff, type Wandaufbau } from '@/lib/architekt/projekt/wand';
+import { umbrechen } from '@/lib/architekt/projekt/gelaende-neu';
+import { aufbauSatz, fassadenschnitt, kotenStapeln, type SchnittSchraeg } from '@/lib/architekt/projekt/fassadenschnitt';
+import { SCHRAFFUR, type Baustoff, type Wandaufbau } from '@/lib/architekt/projekt/wand';
 
 /**
  * Fassadenschnitt 1:20 durch eine Fensterachse (fassadenschnitt.ts): Bodenplatte und Sockel, Fenster mit Brüstung,
@@ -21,9 +22,12 @@ function Muster({ id, stoff }: { id: string; stoff: Baustoff }) {
   return <pattern id={id} patternUnits="userSpaceOnUse" width="1" height="1"><rect width="1" height="1" fill="hsl(var(--card))" /></pattern>;
 }
 
-export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika }: { w: Wandaufbau; geschosshoehe: number; geschosse?: number; kote?: number | null; attika?: boolean }) {
+/** Zeilenabstand der Koten, Meter der Zeichnung. */
+const KOTE_ZEILE = 0.12;
+
+export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika, schraeg, gelaende, keller }: { /** Neues Gelände vor der Fassade und Keller darunter (`fassadenOptionen`). */ gelaende?: number | null; keller?: boolean; w: Wandaufbau; geschosshoehe: number; geschosse?: number; kote?: number | null; attika?: boolean; /** Schrägdach statt Flachdach (`schraegVon`). */ schraeg?: SchnittSchraeg }) {
   const id = useId().replace(/:/g, '');
-  const f = fassadenschnitt(w, geschosshoehe, { geschosse, kote, attika });
+  const f = fassadenschnitt(w, geschosshoehe, { geschosse, kote, attika, schraeg, gelaende, keller });
   const [x0, z0, x1, z1] = f.rahmen;
   const rand = 0.15;
   const Y = (z: number) => -z;
@@ -34,8 +38,11 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika }: {
   ziele.forEach((p, i) => { lage[i] = i === 0 ? p.z : Math.min(p.z, lage[i - 1] - abstand); });
   // Unten nicht unter den Rahmen: von unten wieder hinaufschieben.
   for (let i = ziele.length - 1; i >= 0; i--) { const min = i === ziele.length - 1 ? z0 + 0.05 : lage[i + 1] + abstand; if (lage[i] < min) lage[i] = min; }
-  const links = x0 - 1.15;
-  const vb = [r3(links - rand), r3(Y(z1) - rand), r3(spalte + 0.25 - links + 2 * rand), r3(z1 - z0 + 2 * rand)];
+  // Koten: die Bezeichnung über der Linie, die Meereshöhe darunter.
+  const roh = f.koten.map(k => { const [text, hoehe] = k.text.split(' = '), zeilen = umbrechen(text, 16); return { z: k.z, zeilen, hoehe, ueber: zeilen.length * KOTE_ZEILE + 0.02, unter: hoehe ? 0.14 : 0.01 }; });
+  const kl = kotenStapeln(roh.map(k => k.z), roh.map(k => k.ueber), roh.map(k => k.unter), z0 - 0.05), koten = roh.map((k, i) => ({ ...k, lage: kl[i] }));
+  const links = x0 - 1.15, oben = Math.max(z1, ...koten.map(k => k.lage + k.ueber));
+  const vb = [r3(links - rand), r3(Y(oben) - rand), r3(spalte + 0.25 - links + 2 * rand), r3(oben - z0 + 2 * rand)];
   return (
     <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
       <figure className="min-w-0 space-y-1">
@@ -47,12 +54,13 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika }: {
           {/* Bruch: die Geschosse dazwischen sind gleich. */}
           {f.bruch.map((zb, i) => <path key={`b${i}`} data-teil="bruch" d={`M${r3(x0)},${r3(Y(zb))}L${r3((x0 + x1) / 2 - 0.08)},${r3(Y(zb))}l0.05,-0.08l0.06,0.16l0.05,-0.08L${r3(x1)},${r3(Y(zb))}`} fill="none" stroke="hsl(var(--foreground))" strokeWidth="0.012" />)}
           <line x1={r3(Math.max(...f.schichten.filter(q => q.teil === 'wand').map(q => q.x1)))} x2={r3(x1)} y1={Y(f.gelaende)} y2={Y(f.gelaende)} stroke="hsl(var(--foreground))" strokeWidth="0.015" />
-          {/* Koten links, mit Dreieck. */}
-          {f.koten.map((k, i) => (
-            <g key={`k${i}`} data-teil="kote">
+          {/* Koten links, mit Dreieck; wo zwei nah beieinander liegen, weicht die Schrift aus, die Linie führt zu ihrer Höhe. */}
+          {koten.map((k, i) => (
+            <g key={`k${i}`} data-teil="kote" data-z={r3(k.z)} data-lage={r3(k.lage)} data-ueber={r3(k.ueber)} data-unter={r3(k.unter)}>
               <path d={`M${r3(x0 - 0.05)},${r3(Y(k.z))}l-0.05,-0.06h0.1Z`} fill="hsl(var(--foreground))" />
-              <line x1={r3(x0 - 1.1)} x2={r3(x0)} y1={r3(Y(k.z))} y2={r3(Y(k.z))} stroke="hsl(var(--foreground))" strokeWidth="0.006" />
-              {k.text.split(' = ').map((t, j) => <text key={j} x={r3(x0 - 1.1)} y={r3(Y(k.z) - 0.03 + j * 0.11)} fontSize="0.11" fill={j ? 'hsl(var(--muted-foreground))' : 'hsl(var(--foreground))'}>{t}</text>)}
+              <path d={`M${r3(x0 - 1.1)},${r3(Y(k.lage))}H${r3(x0 - 0.2)}L${r3(x0 - 0.1)},${r3(Y(k.z))}H${r3(x0)}`} fill="none" stroke="hsl(var(--foreground))" strokeWidth="0.006" />
+              {k.zeilen.map((t, j) => <text key={j} x={r3(x0 - 1.1)} y={r3(Y(k.lage) - 0.03 - (k.zeilen.length - 1 - j) * KOTE_ZEILE)} fontSize="0.11" fill="hsl(var(--foreground))">{t}</text>)}
+              {k.hoehe && <text x={r3(x0 - 1.1)} y={r3(Y(k.lage) + 0.105)} fontSize="0.11" fill="hsl(var(--muted-foreground))">{k.hoehe}</text>}
             </g>
           ))}
           {/* Positionen: Hinweislinie vom Ziel zur Nummer. */}
@@ -85,7 +93,7 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika }: {
             <p className="text-xs text-muted-foreground tabular-nums">{a.schichten.map(x => `${x.name} ${de(x.dicke * 100, x.dicke * 100 % 1 ? 1 : 0)}`).join(' · ')}</p>
           </div>
         ))}
-        <p className="text-xs text-muted-foreground">{AUFBAU_QUELLE.text}.</p>
+        <p className="text-xs text-muted-foreground">{aufbauSatz(schraeg)}.</p>
       </div>
     </div>
   );

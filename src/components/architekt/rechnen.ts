@@ -17,7 +17,9 @@
  * mitten in einer Auslieferung fehlt sein Programmteil), rechnet die Seite
  * selbst: erst nach dem nächsten Bild, damit «Rechnet …» dasteht.
  */
-import { auftragRechnen, type Auftrag, type Ergebnis } from '@/components/architekt/plan';
+import { auftragRechnen, type Auftrag, type Ergebnis, type Meldung } from '@/components/architekt/plan';
+import { bauweiseZuerich } from '@/lib/architekt/zuerich-q';
+import type { Variante } from '@/lib/architekt/typen';
 
 /** Erst zeichnen, dann rechnen. Im verdeckten Fenster kommt kein Bild, darum die Frist. */
 function nachDemBild(tun: () => void): () => void {
@@ -28,23 +30,63 @@ function nachDemBild(tun: () => void): () => void {
   return () => { lief = true; clearTimeout(frist); if (bild && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(bild); };
 }
 
-/** Rechnet den Auftrag und meldet das Ergebnis genau einmal. Die Rückgabe bricht ab: danach kommt keine Meldung mehr. */
-export function studieRechnen(a: Auftrag, fertig: (e: Ergebnis) => void): () => void {
+type Art = Variante['art'];
+const ARTEN: Art[] = ['realistisch', 'maximal', 'zustimmung'];
+
+/** Die Teile je Variante zu einem Ergebnis; solange eines fehlt, vorläufig. */
+export function zusammenfuehren(teile: Map<Art, Meldung>, arten: Art[]): Ergebnis {
+  const da = [...teile.values()].map(t => t.ergebnis), gut = da.filter(e => e.studie);
+  if (!gut.length) return da[0];
+  const basis = gut[0], fertig = arten.every(a => teile.get(a)?.letzte);
+  const von = basis.studie!.varianten.map((v, i) => { const e = teile.get(v.art)?.ergebnis; return e?.studie ? { e, i } : { e: basis, i }; });
+  return {
+    studie: { ...basis.studie!, varianten: von.map(({ e, i }) => e.studie!.varianten[i]) },
+    projekte: von.map(({ e, i }) => e.projekte[i]), szenarien: von.map(({ e, i }) => e.szenarien[i]), zeilen: von.map(({ e, i }) => e.zeilen[i]), hausform: basis.hausform!, fehler: null,
+    ...(fertig ? {} : { vorlaeufig: true as const }),
+  };
+}
+
+/**
+ * Rechnet den Auftrag und meldet das Ergebnis genau einmal. Die Rückgabe bricht ab: danach kommt keine Meldung mehr.
+ *
+ * Mit `zwischen` meldet sie vorher, was schon da ist. In den Quartiererhaltungszonen der Stadt Zürich rechnet dann je Variante
+ * ein eigener Programmteil: an Z054 dauerte die Studie am Stück 126 Sekunden, und bis dahin stand nichts auf der Seite
+ * (Gegenprüfung vom 25. Dezember 2026).
+ */
+export function studieRechnen(a: Auftrag, fertig: (e: Ergebnis) => void, zwischen?: (e: Ergebnis) => void): () => void {
   let abgebrochen = false;
   const melden = (e: Ergebnis) => { if (!abgebrochen) fertig(e); };
-  const selbst = () => nachDemBild(() => melden(auftragRechnen(a)));
-  if (typeof Worker === 'undefined') { const ab = selbst(); return () => { abgebrochen = true; ab(); }; }
+  const arten: (Art | null)[] = zwischen && !a.nur && bauweiseZuerich(a.zone.abkuerzung, a.zone.gemeinde) ? ARTEN : [null];
+  const teile = new Map<Art, Meldung>();
+  const auftrag = (art: Art | null): Auftrag => (art ? { ...a, nur: art } : a);
+  const da = (art: Art | null, m: Meldung) => {
+    if (abgebrochen) return;
+    if (!art) { if (m.letzte) melden(m.ergebnis); else zwischen?.(m.ergebnis); return; }
+    teile.set(art, m);
+    const e = zusammenfuehren(teile, ARTEN);
+    if (ARTEN.every(x => teile.get(x)?.letzte)) melden(e); else if (e.studie) zwischen?.(e);
+  };
+  // Auf der Seite selbst eine Variante nach der anderen, dazwischen ein Bild.
+  let ab: (() => void) | null = null;
+  const selbst = (offen: (Art | null)[]) => {
+    const [art, ...rest] = offen;
+    ab = nachDemBild(() => { da(art, { ergebnis: auftragRechnen(auftrag(art)), letzte: true }); if (rest.length && !abgebrochen) selbst(rest); });
+  };
+  if (typeof Worker === 'undefined') { selbst(arten); return () => { abgebrochen = true; ab?.(); }; }
 
-  let neben: Worker | null = null, ab: (() => void) | null = null;
-  const ersatz = () => { neben?.terminate(); neben = null; if (!abgebrochen && !ab) ab = selbst(); };
+  let nebenan: Worker[] = [];
+  const ersatz = () => { nebenan.forEach(n => n.terminate()); nebenan = []; if (!abgebrochen && !ab) selbst(arten.filter(x => !x || !teile.get(x)?.letzte)); };
   try {
-    neben = new Worker(new URL('./rechnen.worker.ts', import.meta.url), { type: 'module' });
-    neben.onmessage = (e: MessageEvent<Ergebnis>) => { neben?.terminate(); neben = null; melden(e.data); };
-    neben.onerror = ersatz;
-    neben.onmessageerror = ersatz;
-    neben.postMessage(a);
+    for (const art of arten) {
+      const neben = new Worker(new URL('./rechnen.worker.ts', import.meta.url), { type: 'module' });
+      nebenan.push(neben);
+      neben.onmessage = (e: MessageEvent<Meldung>) => { if (e.data.letzte) neben.terminate(); da(art, e.data); };
+      neben.onerror = ersatz;
+      neben.onmessageerror = ersatz;
+      neben.postMessage(auftrag(art));
+    }
   } catch {
     ersatz();
   }
-  return () => { abgebrochen = true; neben?.terminate(); neben = null; ab?.(); };
+  return () => { abgebrochen = true; nebenan.forEach(n => n.terminate()); nebenan = []; ab?.(); };
 }

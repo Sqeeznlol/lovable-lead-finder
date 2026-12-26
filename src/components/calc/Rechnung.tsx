@@ -30,7 +30,7 @@ import { bzoArealMin, bzoFuer, bzoZone } from '@/lib/bzo';
 import { grundlageLaden } from '@/lib/machbarkeit-daten';
 import { wohnungText, type Wert } from '@/lib/preise';
 import { useUrlSetzen, useUrlWert } from '@/hooks/use-url-wert';
-import { studieWert } from '@/components/architekt/adresse';
+import { ohneBericht, studieWert } from '@/components/architekt/adresse';
 
 /**
  * Eine Kalkulation rechnen: Adresse eingeben, und alles steht da. Was
@@ -447,7 +447,8 @@ export function Rechnung({ start, anfrageId, entwurf, onGespeichert, onVerworfen
         <div className="flex flex-wrap gap-2 print:hidden">
           <button type="button" className={KNOPF} onClick={() => urlSetzen({ studie: studieZiel, kalkulation: entwurf?.id ?? null })}>Auitekt</button>
           {/* Mit gespeicherter Kalkulation rechnet der Bericht mit ihren Eingaben, sonst mit den Vorgaben von CALC. */}
-          <button type="button" className={KNOPF} onClick={() => urlSetzen({ bericht: studieZiel, kalkulation: entwurf?.id ?? null })}>Aui-Bericht</button>
+          {/* In den Quartiererhaltungszonen der Stadt Zürich zeichnet der Bericht das Haus noch nicht (Bericht.tsx). */}
+          {!ohneBericht(zone?.abkuerzung, basis.gemeinde) && <button type="button" className={KNOPF} onClick={() => urlSetzen({ bericht: studieZiel, kalkulation: entwurf?.id ?? null })}>Aui-Bericht</button>}
         </div>
       )}
       {zonenplanAus && (

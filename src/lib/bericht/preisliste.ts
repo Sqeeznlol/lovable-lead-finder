@@ -15,6 +15,8 @@ export const PREISLISTE_QUELLE = 'Annahme: Parterre −3 %, je Obergeschoss +1 %
 
 /** Der Zuschlag eines Geschosses: «Erdgeschoss», «2. Obergeschoss», «Attika», «Untergeschoss» (Sockel am Hang). */
 export function geschossFaktor(geschoss: string): number {
+  // Das Dachgeschoss unter der Schräge ist kein Attika mit Terrasse: ohne Zuschlag (Annahme).
+  if (/dachgeschoss/i.test(geschoss)) return 1;
   if (/attika/i.test(geschoss)) return 1 + GESCHOSS_FAKTOR.attika;
   const og = /^(\d+)\. Obergeschoss/.exec(geschoss);
   if (og) return 1 + GESCHOSS_FAKTOR.jeGeschoss * Number(og[1]);

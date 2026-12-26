@@ -744,6 +744,16 @@ seit dem 15. November der Typ der Machbarkeit.
     (Zone, Grenzabstand, Höhe, Ziffer, Parkplätze, Lift; `pruefliste.ts`): ohne
     eingelesene Bauordnung und bei Annahmen grau «offen, Annahme», nie ein Haken
     (`pruefliste.test.ts`, `varianten-karten.test.tsx`).
+  * Figuren und Dach (24. Dezember, Julian: «jede Zeichnung zeigt ein Haus, wie es gebaut wird»; Jury: die Varianten
+    unterschieden sich nur in der Aussenwand): neben dem Haus der Studie sucht `figuren.ts` im selben Baufeld Zeile,
+    Doppelhaus und Winkel (gleiche Richtung, Baufeld für die längste Fassade, nie über der Ziffer, mindestens 85 % des
+    Hauses der Studie); jede steht als Variante oder mit Grund unter «Hier nicht erreichbar». Lindengartenstrasse 6
+    in Kloten: keine hat Platz (5 m Grundabstand, Mehrlänge ab 14 m; das Doppelhaus von 2 × 8 m hat neben dem
+    Treppenhaus mit Lift keine Wohnung); Tägernhügel 7 in Maur: Winkel und Doppelhaus. An der Fuge kein Fenster
+    (`fugenVon`). Ansicht und Axonometrie lesen ein Dach (`projekt/dach.ts`): Walm mit gleicher Neigung, Giebel aus
+    Mauerwerk, Traufe 0.40 m, Lukarnen, Kamin auf dem First, im Winkel Kehlen, Doppelhaus unter einem Dach. Walmdach
+    nur, wo ein Viertel der geneigten Nachbardächer Walme sind (Kloten: 0, also Satteldach wie der Satz sagt).
+    `figuren.test.ts`, `dach.test.tsx`, `varianten-aussehen.test.tsx`.
   * Kernzone und Schutz (24. Dezember, Julian zur Bergstrasse 12 in Stäfa: «Kernzone aufpassen. ISOS,
     Heimatschutz: alles klären»): vorher rechnete die Studie dort einen freien Neubau mit Flachdach und hakte Zone,
     Höhe und Ziffer ab, obwohl der Kernzonenplan das Haus bezeichnet (Art. 4 Abs. 1 BZO Stäfa: nur Umbau oder
@@ -756,6 +766,126 @@ seit dem 15. November der Typ der Machbarkeit.
     Seit dem 25. Dezember (Julian mit den Schnitten aus Stäfa: «immer dasselbe Haus») zeichnen Studie und Bericht den
     nicht zugelassenen Neubau gar nicht mehr, auch nicht zum Vergleich (`neubauGesperrt`): was verboten ist, wird nie
     gezeichnet, und jede Sperre gilt an jeder Stelle, die das Haus zeigt (`studie-kernzone.test.tsx`, `bericht-kernzone.test.tsx`).
+  * Was die Form bestimmt (24. Dezember, Julian: «richtig wäre die Form anpassen an Land, BZO, … welche Nachbarn,
+    was für Gestaltungsplan gilt»): `grundlage.ts` sammelt vor jeder Form vier Schritte mit Zahl und Quelle (Land,
+    Recht mit Dach- und Gestaltungsvorschriften `gestaltung` der Bauordnungsdatei, Gestaltungsplan aus ÖREB ogd-0155
+    und ogd-0021 bzw. ÖREB Schwyz, Nachbarn aus `umgebung.ts`); oben in der Studie die Tafel «Was die Form bestimmt».
+    Nachgesehen 24. Dezember: auf keinem der drei Prüffälle ein Gestaltungsplan. Ohne Quelle nie «kein
+    Gestaltungsplan» (`grundlage.test.ts`). Schritt 5, die Formen daraus: siehe die zwei folgenden Punkte.
+  * Hausform aus der Umgebung (24. Dezember, Julian: «wieso sehen unsere Häuser immer genau gleich langweilig aus
+    wie ein Block?»): `tools/umgebung_messen.py` misst die Hüllen der Nachbarn (swissBUILDINGS3D 3.0, GWR, Gelände),
+    `projekt/hausform.ts` wählt daraus das Dach: Schrägdach, wo mehr Nachbarn geneigte als flache Dächer haben (in der
+    Kernzone immer, Art. 8 Abs. 2 BZO Stäfa), dann Dachgeschoss statt Attika; gedrungene Häuser Walm-, lange
+    Satteldach. Jede Form steht als Satz mit Zahl und als Annahme da. Ansicht, Axonometrie und Visualisierung zeichnen
+    das Dach; ohne gemessene Umgebung nur in der Kernzone (Satteldach 40°). Seit dem 24. Dezember kommt
+    die Messung auf der Seite an (Julian: «alle Häuser sehen immer noch genau so aus, warum»: bis dahin nur in Tests):
+    `useUmgebung` (`umgebung-am-ort.ts`) holt sie für Studie und Bericht, ohne die Häuser der eigenen Parzelle;
+    gerechnet wird erst danach (höchstens 15 s, sonst Flachdach und ein Satz). Titel, Lageplan, Schnitt A–A (aus
+    `dach.ts`), Fassadenschnitt, Planset und Bericht nennen dasselbe Dach (`Baukoerper.schraegdach`,
+    `umgebung-auftrag.test.tsx`). Ansichten und Axonometrie der Varianten und der Häuser der Stadt
+    Zürich (`ZeilenHaus.tsx`) stehen hinter `HUELLE_GEPRUEFT`. Gemessen: Kloten Satteldach (13 von 19), Maur Satteldach 25° (7 von 8), Stäfa
+    Satteldach 30° (14 von 34), Lachen flach (7 gegen 7).
+  * Dachgeschoss unter dem Schrägdach (24. Dezember, Kloten, Lindengartenstrasse 6: das Dach schnitt Fenster an, der
+    Giebel war blind): `projekt/dachgeschoss.ts` rechnet Plan, Fläche und Zeichnung aus einem Dach. Kniestock 0.90 m,
+    0.40 m hinter der Fassade (§ 275 Abs. 2 PBG alt); Räume ab 1.50 m lichter Höhe und nur, wo 2.40 m über der halben
+    Fläche vorhanden sind (§ 304), sonst Estrich ohne Nutzfläche; Fenster im Giebel, in Lukarnen (höchstens ein Drittel,
+    Art. 20 BZO Kloten) oder in der Dachfläche; Lift nur bis ins oberste Vollgeschoss (über acht Wohnungen bis oben, als
+    Befund). Kloten: DG 61 statt 34 m² HNF. Lässt die Zone kein Dachgeschoss zu (W2c), bleibt das Flachdach. Schnitt A–A
+    der Studie, Lageplan und `.glb` zeigen noch das Attika der Volumenstudie (`dachgeschoss.test.tsx`).
+  * Dach und Attika ganz genutzt (24. Dezember, Abnahme: Neubrunnenstrasse 15 mit 254 m² «nicht geplant», ein Treppenhaus ins
+    Nichts): `projekt/dachplan.ts` sucht im obersten Geschoss die Lage der Räume (Zimmer, Bad, WC aus dem Feld geschnitten, Wohnen
+    ist der Rest), statt ein Muster der Vollgeschosse zu setzen. Jeder Streifen ist eine Wohnung mit Aussenraum; was nicht geht,
+    heisst Estrich mit Grund. Unter dem Dach nie ein Balkon, sondern Loggia im Giebel oder Dacheinschnitt (Brüstung 1.00 m im
+    Dach), mit den Lukarnen zusammen höchstens so breit wie die Bauordnung sagt (`dachaufbau`: Kloten Art. 20 ein Drittel,
+    zweigeschossige Wohnzonen die Hälfte; Maur Art. 39 die Hälfte; sonst ein Drittel ohne Einschnitt). Geländer nur an Terrassen
+    (`terrassenGelaender`), Stütze in der Eckloggia, Balkon auf der Achse seiner Tür. Die Axonometrie wählt ihre Richtung
+    (`blickWahl`); Aufbauten der abgewandten Dachseite bleiben weg. HNF: Neubrunnen mit Satteldach 1'399 → 1'630, Maur 234 → 279,
+    Lachen 2'604 → 2'663 m² (`dachplan.test.tsx`).
+  * Bestand mit Anbau (24. Dezember, Vorprojekt «Variante Kernzone» zur Bergstrasse 12): beim bezeichneten Gebäude
+    ein dritter Weg, Bestand bleibt, Anbau im freien Baufeld nach den Grundmassen (`bestand-anbau.ts`). Dass neben dem
+    bezeichneten Gebäude gebaut werden darf, ist Annahme. Der Anbau berührt das Haus nur über das Treppenhaus quer in
+    der Fuge; jedes andere Fenster des Bestands bleibt unter 45° frei, sonst geht der Raum dahinter von der HNF ab
+    (`belichtungBestand`; ein Flügel lag 0.0 m am Südgiebel und mauerte ihn zu). Die Treppe steht in `fuge-treppe.ts`:
+    versetzte Podeste, jeder Lauf von Haus zu Haus, 2.10 m licht, gezeichnet in Schnitt und Grundriss. Das Baufeld ist
+    das des Anbaus (5 m vor der Südfassade), nicht das des verworfenen Neubaus. Bergstrasse 12: 505 m² HNF in
+    7 Wohnungen gegen rund 745 m² und 10 im Vorprojekt (68 %; das Vorprojekt legt ein Geschoss mehr in den Anbau); das
+    Vorprojekt ist Band, nicht Sollwert (`bestand-anbau.test.ts`). Alle vier Ansichten und die Haustür stehen da.
+    Oben steht «Bestand 109 m², 3 Geschosse, 1902», Höhe und
+    Ziffer ohne Zahl des Neubaus, kein Satz zu den Mindestwerten der Jury; ISOS nur das Ortsbild der Gemeinde und
+    jedes unter 300 m (`ortsbilderNah`). Die Pläne des Architekten gehören nie ins Repository.
+    Zeichnung und Rechnung zeigen dieselben Geschosse (24. Dezember: drei volle Fensterreihen unter einer Traufe auf
+    7.37 m, gerechnet 2 Vollgeschosse und Dach): die Traufe folgt aus Sockel und Geschossen (6.20 m), nie aus der
+    zulässigen Gebäudehöhe. Die Räume unter dem Dach gehören zu den Wohnungen darunter; am Bestand bleiben Fenster ein Schema, und der Satz
+    sagt es. Nie «wie die Nachbarn», wo die Dächer gemischt sind: der Satz zählt sie (`anbau-raeume.test.ts`).
+  * Nachbarn mit Höhe und Dach auf der Seite (24. Dezember): das Ortsmodell holt swissBUILDINGS3D im Browser
+    (`umgebung-holen.ts`, `OrtsmodellAmOrt.tsx`): Fassung aus `v1/tileset.json`, nur die neun Kacheln der Ebene 11
+    um die Parzelle (Name aus der Region der Wurzel, nachgesehen an 36'438 Blättern; die Unterbäume wären je 8.9 MB),
+    Draco mit dem Decoder von three.js, gemessen wie `tools/umgebung_messen.py` (`umgebung-kacheln.ts`; an denselben
+    Kacheln von Stäfa dieselben 40 Gebäude, Höhen und Dachflächen, `umgebung-kacheln.test.ts`). CORS ist beim Bund
+    frei, darum keine Funktion bei Vercel. Dachform geschätzt (Sattel, Walm, Pult, flach); DACH_MIN gilt als Traufe
+    nur, wenn die Neigung daraus nicht über 10° von der gemessenen abweicht (sonst Schleppdach: Stäfa EGID 76960,
+    2.0 m). Bis die Messung da ist und wenn sie ausfällt: Fussabdruck und ein Satz (`ortsmodell-am-ort.test.tsx`).
+  * Gelände im Ortsmodell (24. Dezember, Julian: «jede Zeichnung zeigt ein Haus, wie es gebaut wird»): bis dahin
+    stand alles auf einer Ebene, an der Bergstrasse 12 fällt der Hang 6.5 % nach Süden (Ebene über 30 m). Raster
+    aus swissALTI3D in einer Abfrage (`gelaende-raster.ts`: profile.json per POST mit `only_requested_points`,
+    41 × 41 Punkte zu 4 m, 0.7 s; ab 5'000 Punkten 413). Axonometrie (seit der Abnahme glatt, siehe unten) gestuft wie ein Kartonmodell (Platten zu
+    1 m bis zur halben Stufe, Marching Squares), Parzelle und Fussabdrücke auf ihrer Stufe; Ansichten mit dem Profil
+    an der vordersten Ecke des Hauses und dem Gelände dahinter bis zu seiner Rückseite. Jedes Haus steht auf seiner
+    Höhe: gemessen auf GELAENDEPUNKT (liegt im Mittel der Ecken, nachgesehen an 36 Gebäuden in Stäfa), sonst im Mittel der
+    Ecken; Anbau und Treppenhaus auf der des Bestands. Die Wände reichen bis auf das Gelände, der Sockel folgt ihm
+    (0.40 m bergseitig bis 1.51 m talseitig). Fehlt das Gelände: eben und ein Satz (`ortsmodell-gelaende.test.ts`).
+  * Lachen 151 und die Visualisierung mit der Hausform (24. Dezember): beim Flachdach steht der Grund wie beim
+    Schrägdach am Haus («7 flache gegen 7 geneigte … Gleichstand», nur mit gemessener Umgebung). In den Ansichten lag
+    der Dachrand des Attikas als Strich über die ganze Fassade in der Luft; jetzt trägt jedes Geschoss mit Dach seinen
+    Rand (`dachraender`), an der Stirn das Terrassengeländer neben dem Attika. Die Visualisierung nimmt das Dach aus
+    `dach.ts` wie Ansicht und Axonometrie (`dachTeile`: auf den Mauern, Giebel, Lukarnen, Kamin; vorher eigenes Dach
+    mit Spalt über der Wand) und stellt das Haus am Hang auf einen Sockel bis ins Gelände (`sockel`; Maur schwebte).
+    `hausform-bilder.test.ts`. VISUALISIERUNG_AN bleibt aus: die Abendbilder von Lachen (Haus angeschnitten im
+    Vordergrund) und Maur (Haus klein am Horizont) stimmen im Ausschnitt nicht.
+  * Am Hang ehrlich (24. Dezember, Jury Runde 1 an Tägernhügel 7, Maur, 24 % Hang): die Flügel des Winkels lagen
+    2.21 m auseinander (EG 647.55 und 649.76) und standen doch auf einer Grundlinie, und ohne Untergeschoss zeichneten
+    die Ansichten ebenen Boden. Seither hat eine Figur ein ±0.00 (versetzt nur um halbe Geschosse, siehe unten)
+    (`bauen(…, zusammen)` in `volumen.ts`), die Ansichten zeichnen das Gelände auch ohne Untergeschoss, für die ganze
+    Figur aus einer Ebene, und ein Haus am Hang ohne Untergeschoss trägt den Befund «Hang ohne Untergeschoss» (weich,
+    bis die Studie dort ein Untergeschoss plant: bergseitig steckt das Erdgeschoss in Maur 2.6 m im Hang).
+    `figur-hoehe.test.ts`.
+  * Keller am Hang (24. Dezember, Jury Runde 2): ab 2 m Gefälle unter dem Haus plant die Studie, wo sie kein
+    Untergeschoss mit Wohnräumen hat, einen Keller ohne Wohnräume (`nurNebenraeume`, zählt nie an Ausnützung und
+    Freibetrag) und legt den Erdgeschossboden 0.30 m unter den höchsten Punkt am Haus (`HANG` in `volumen.ts`); die
+    Ansichten verschieben ihr Gelände um `gelaendeUeberEg`, das Erdreich deckt den Keller, talseitig Kellerfenster,
+    vor einer höheren Schwelle eine Aussentreppe zu 17.5 cm. Maur, Einzelhaus: an den Ecken 3.7 m Gefälle (die Ebene
+    des Orts sagte 5.1 m), EG bergseitig 0.3 m im Gelände, talseitig 0.4 m aufzuschütten; über 1.50 m ist der
+    Befund «Keller am Hang» nicht erfüllt (Winkel, Haus B: 2.5 m). Neubrunnenstrasse 15 hat seither auch einen Keller.
+  * Winkel am Hang (24. Dezember, Jury Runde 2, Maur): jede Ansicht stand spiegelverkehrt (vor der Südfassade lag Osten
+    links; `u` in `ansicht.ts`), das Gelände war am Kellerboden abgeschnitten (das Haus schwebte), und die Ebene durch
+    die Ecken der Parzelle lag an der Hausecke 1.4 m zu hoch. Seither lädt die Studie ein Raster um die Parzelle
+    (`gelaendeRaster`, swissALTI3D, 4 m; bleibt es aus, gilt die Ebene), und Volumen, Ansichten, Axonometrie und
+    Plansatz lesen nur `gelaendeAmHaus`: gemeinsame Ecken haben überall dieselbe Höhe, die Wand reicht bis hinein
+    (`fuss`), der Sockel endet waagrecht. Wo ein Teil einer Figur talseitig über 1.50 m aufzuschütten hätte, steht er
+    ein halbes oder ganzes Geschoss tiefer (`versatzAmHang`; Maur Flügel 1.50 m), mit eigenem Dach und eigener Kote.
+    Die Axonometrie der Neubauten steht auf dem gestuften Gelände des Ortsmodells. `hang-winkel.test.ts`.
+  * Aussenraum jeder Wohnung (24. Dezember, Prüfbericht: in Maur «Gärten erfüllt» 3.3 m über dem Gelände, in Lachen 24
+    von 32 Wohnungen ohne Aussenraum unter einem Text mit Loggien und Terrassen): `aussenplatz.ts` bestimmt ihn beim
+    Planen der Wohnung, und Grundriss, Ansicht, Axonometrie, Planset, Befunde und Haustext lesen ihn nur dort. Sitzplatz
+    nur ebenerdig (höchstens 0.50 m), Dachterrasse ab 1.40 m, Balkon nur mit gelesenen Abständen, ganz im Baufeld und
+    mit vollem Gebäudeabstand, sonst Loggia aus dem Wohnen (sie kostet HNF). Raumhoch heisst bis zum Boden (2.50 m), mit
+    Geländer ab 1.00 m über dem Gelände. Haustexte nennen nur Gezeichnetes (`aussenplatz.test.tsx`).
+  * Haus am Hang nach Recht (24. Dezember, Prüfbericht zu Maur: «talseitig ein ganzes Geschoss blinde Kellerwand»): der
+    Boden steht nur so hoch, dass Fassadenhöhe (§ 278 PBG, talseitig ab dem gewachsenen Gelände) und Untergeschoss
+    (§ 275 Abs. 3: im Mittel 2.50 m, nirgends über 3 m) halten (`bodenAmHang`); bergseitig wird höchstens 1.00 m
+    abgegraben (BZO Maur Art. 36, anderswo Annahme), Hauszugänge bis zur Schwelle (`gelaendeAmHaus`). Vorher 7.00 statt
+    5.40 m. Wohnungen im Hanggeschoss gehen dort nicht: dafür müsste es ganz frei liegen, dann ist das Haus zu hoch. Die
+    Ansicht zeichnet den Hang in Schichten zwischen den Häusern, die Axonometrie das Gelände glatt mit Höhenlinien, 7 m
+    um die Häuser; Koten weichen der Geländelinie aus, auf dem Handy eigene Grösse (`kotenLage`, `hang-winkel.test.ts`).
+  * Begehbar (24. Dezember, Abnahme: «Der Hauseingang ist nicht begehbar», «die Küchenzeile steht vor der einzigen
+    Öffnung ins Wohnen»): `begehbar.ts` läuft jeden Weg nach, vom Gelände durch die gezeichnete Haustür über die Treppe in
+    jeden Raum und auf jeden Aussenraum (Raster 5 cm, Kopfhöhe 2.10 m); ein Unterbruch ist ein harter Befund mit Ort und
+    Grund. Die Haustür steht nur in `eingang.ts`, Grundriss, Ansicht, Axonometrie, Lageplan und Gelände lesen sie dort: an
+    der Stirnseite auf das Geschosspodest (Einspänner, kostet nichts), sonst durch einen Eingangsraum neben den Läufen
+    (Zweispänner, 5.7 m² im Erdgeschoss). Nie in der Mitte des Treppenhauses: dort liegt das Zwischenpodest, 1.30 m darunter.
+    Die Küche sucht ihre Wand im fertigen Raum (`kueche.ts`: an keiner Tür, keinem Glas; 2.70 bis 4.80 m nach Zimmern,
+    Annahme), ab 3.5 Zimmern ein Entrée, ab 4.5 ein WC (`vorraum.ts`), Möbel lassen die Wege frei (`moebelStellen`). Wer
+    einen Grundriss ändert, lässt `begehbar.test.tsx` laufen (alle Prüffälle, alle Varianten).
   * Abgabe nach der Projektleiterin (19. Dezember): jede Kette geht auf, jedes Glied trägt seine Zahl
     (`kettenTexte`); Podestfenster zwischen den Decken ohne Storen; Attikaglas über dem Geländer; der
     Fassadenschnitt liegt durch ein Fenster mit Bodenplatte, Sockel, Sturz, Storenkasten, Dachrand und
@@ -774,6 +904,60 @@ seit dem 15. November der Typ der Machbarkeit.
     (`bewertung.ts`, Park am Stück ab 15 m Breite). Hält die Empfehlung einen
     Mindestwert nicht, steht das oben rot, statt still empfohlen
     (`setzung.test.ts`, Annahmen in `docs/smart-architekt.md`, Schritt d).
+  * Quartiererhaltungszonen der Stadt Zürich (24. Dezember, Gegenprüfung an Q22): das gezeichnete Haus ist das
+    gerechnete (`projekt/zeile.ts`): Grundrisse im wirklichen Umriss jedes Geschosses, Ansichten, Axonometrie und
+    Schnitt B–B aus einem Körper, keine Fenster in der Brandmauer. Unter 85 % der gerechneten Hauptnutzfläche (Geschoss
+    unter 200 m²: 80 %) oder bei einem harten Befund steht «Die Studie findet dafür noch keinen Grundriss», nie ein
+    anderes Haus (`zeile.test.tsx`). Restflächen gehören dem Raum daneben, nie schwarz (`zeile-rest.ts`); Nachbarhäuser
+    mit gemessenem Abstand in Ansicht und Lageplan; ohne Neubau «Bestand, bleibt».
+  * Baubares Haus statt Hülle (24. Dezember, Q22: 14 Knicke am Hof, Dach in Wellen, «kein Architekt baut so»):
+    `form-q.ts` legt in die Hülle ein Haus mit höchstens acht geraden Fassaden ab 1.40 m, Vollgeschosse deckungsgleich
+    oder mit einem Rücksprung ab 1.20 m, Dach aus ebenen Flächen mit geraden Kehlen. Gerechnet ist dieses Haus, die Hülle
+    steht als theoretisches Mass mit Prozent daneben. Fensterachsen alle rund 3 m durch alle Geschosse, Trennwände treffen
+    die Fassade nur dazwischen; Lukarnen und Balkone je Fassade höchstens ein Drittel. Treppenhaus an der Fassade
+    (`zeile-spaenner.ts`), höchstens 27 m² und ein Fünftel des Geschosses, lange Häuser mehrere; die Wohnungstür führt in
+    die Diele (`zeile-wohnung.ts`), Gang rund 10 %. Der Weg von der Haustür in jedes Zimmer ist ein Test
+    (`stadt-form.test.ts`). Pläne haben 21 der 37 zufälligen Parzellen mit Haus (vorher 5); wer den Planer ändert, zählt neu.
+  * Häuser nebenan in diesen Zonen (24. Dezember, an Q04 stand eine Grenzwand 1.7 m vor dem Nachbarhaus, mit Haken):
+    angebaut wird nur an ein Haus auf der Grenze; steht es näher als 7 m, gelten 3.5 m zur Grenze und 7 m zum Haus
+    (§§ 271, 274, 287 lit. a PBG). QII ohne Zustimmung nur im Profil des Nachbarhauses (Art. 7 Abs. 2 BZO), QIII nur, wo
+    schon eines auf der Grenze steht (Art. 24o Abs. 4, Pfeile im Ergänzungsplan). Was Zustimmung oder Bauamt braucht, ist
+    Reserve mit Zahl, nie mitgezählt. «Maximal» rechnet in QI b, c, d hofseitig ohne § 270 (VB.2003.00340, zur früheren
+    Bauordnung): immer «offen», bis das Bauamt es bestätigt (`stadt-gebaeudeabstand.test.ts`).
+  * Strassenfront und Zustimmung (24. Dezember, Q15: «Maximal» überbaute einen Innenhof ganz, 2'754 m²): ohne eigene
+    Front von 6 m an einer belegten Strasse kein Haus an der Strasse, der Rest zählt als Hof, im Gebiet d und in QII ohne
+    Hofgebäude (Art. 24g Abs. 1, 24h Abs. 4, 24l Abs. 3 BZO). Eine Verkehrsbaulinie auf der Grenze belegt die Strasse
+    (Q18). Ohne Nachbarparzellen wird nicht gerechnet. Dritte Variante «Mit Zustimmung»: ganzes Haus mit Näher- oder
+    Grenzbau, nennt je Parzellennummer, was fehlt; immer `vorbehalt`, nie Empfehlung, nie «erlaubt». Ohne Neubau steht da,
+    was das bestehende Haus zulässt (§ 357 PBG im Wortlaut, sonst Frage). «Mit dem Bauamt klären» (`klaeren`) zeigt je
+    Variante jede Frage mit Artikel und m². Sätze zu Abständen nur aus gemessenen Massen (`stadt-zustimmung.test.ts`).
+  * Rechnung in diesen Zonen (25. Dezember, Gegenprüfung an 30 zufälligen Parzellen): die Seite einer Baulinie wird an der
+    Vermessung geprüft (`baulinien.ts`): Widerspruch heisst Vermessung und ein Satz, unklar heisst «offen», nie «kein Haus»
+    (Q20, Q21 und Q07 führt der Kanton verkehrt). In QI ist die geschlossene Bauweise beim Ersatz vorgeschrieben
+    (Art. 24g Abs. 3), in QII und QIII steht das nicht. Balkone seitlich höchstens 1.5 m wie zur Strasse. Über 10 % Verlust
+    gegen die Hülle sucht die Form weiter (zehn Kanten), sonst steht die Hülle im Titel. Am Hang (`hang-q.ts`) folgt der
+    Boden Art. 24cbis, das Gelände wird alle zwei Meter gelesen, nie nur an den Ecken; was im Erdreich steckt und Estrich
+    zählen nicht als Wohnfläche. Gesucht wird mit gezähltem Vorrat, je Variante ein Worker, das Volumen zuerst
+    (`stadt-rechnung.test.ts`). «Kein Haus» immer einzeln an der Vermessung nachsehen.
+  * Eckhäuser, Dach und Aussenraum in diesen Zonen (25. Dezember, Gegenprüfung: Grundriss an der Hälfte der Häuser, offene
+    Dächer an Q23 und Q06): geht das Haus nicht in zwei Reihen neben dem Treppenhaus auf, plant `zeile-ecke.ts` die
+    Wohnungen rund um das Podest und die Zimmer rund um den Gang (`zeile-kette.ts`), das Wohnen an der Hausecke mit Fenstern
+    nach zwei Seiten; über 330 m² je Geschoss mehrere Häuser mit eigenem Eingang. Grundriss an 85 % der Häuser (vorher
+    65 %), ohne eine Regel zu lockern. Die Innenkante der Wand hat scharfe Ecken (`scharf`): die Bögen des Abstands liessen
+    an acht Häusern einen Raum durch die Wand laufen, die Fläche zählte mit (Q23, erst im Bild gesehen). Wo zwei Dachhöhen aufeinandertreffen, steht eine Wand (`dachWaende`); ein Dach mit
+    Lücke wird nicht gezeichnet (`dachOffen`). Aussenraum immer am Wohnen: Balkon, sonst Loggia, unter dem Dach ein
+    Einschnitt an der Stelle einer Lukarne (Art. 24d Abs. 2 BZO), nur solange der Plan genug von der Rechnung zeigt. Wer
+    daran etwas ändert, lässt `stadt-ecke.test.ts` laufen und sieht sich die Bilder von Q23, Q06 und Q09 an.
+  * Bewohnbar und ehrlich in diesen Zonen (25. Dezember, Abnahme: 124 von 212 Grundrissen mit einem Raum, in den man nicht mit
+    0.80 m kommt): `zeile-gang.ts` läuft jeden Raum im Raster von 5 cm nach (Durchgang 0.80 m, Annahme), nach Loggien,
+    Einschnitten und Lukarnen, zu jeder Tür, Treppe und jedem Aussenraum; ein Unterbruch ist ein harter Befund, der Planer
+    sucht eine andere Lage oder zeichnet nichts. Spalten unter 1.0 m zählen nicht als Wohnfläche. Höhe, Stand
+    und Gelände lesen auch diese Häuser aus `projekt/hoehe.ts` (`hoeheHuelle`), `projekt/stand.ts` und dem Raster der Studie
+    (`stadt-stand.test.tsx`); nur die Haustür setzt noch `projekt/zeile.ts` selbst, nicht `eingang.ts`. Ohne eigene Strassenfront sagt der Titel «Erschliessung nicht geklärt», Zugang und Grenzabstand
+    sind «offen» (§ 237 Abs. 1 PBG). «Angebaut» nur, wo der Umriss das Nachbarhaus gemessen berührt; Häuser jenseits einer
+    Gasse stehen in Abständen und Brandschutzsatz. Fällt ein Dienst aus, sagt es der Titel (`ausfall`), nie «kein Haus».
+    `stadt-abnahme.test.ts`. Ein Kreis aus zwei Dateien, die sich gegenseitig einbinden, lief im Test und stürzte im
+    Browser ab: nach einer Änderung am Planer immer die Seite öffnen.
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.
@@ -792,7 +976,88 @@ seit dem 15. November der Typ der Machbarkeit.
     Baute, Abstellplätze, Gestaltungsplanpflicht als Befunde am Projekt.
     Eingelesen nur Lachen (PBR, RRB 59/2026). Prüffall Parzelle 151:
     `lachen.test.ts`.
-
+  * Ein Gelände, eine Höhe, eine Erschliessung (24. Dezember, Abnahme: Dietlikerstrasse 50 mit ±0.00 auf 475.93 im Schnitt
+    und 475.26 in den Ansichten): ±0.00 ist `koerper.kote`, das Gelände nur `gelaendeAmHaus` (Raster des Bundes, sonst eine
+    Ebene für alle); jede Zeichnung liest beides, keine holt oder mittelt selbst. Neues Gelände ausgezogen, gewachsenes
+    gestrichelt, Abgrabung (höchstens 1.00 m) und Aufschüttung mit Mass (`gelaende-neu.ts`). Jedes Haus hat einen
+    gezeichneten Keller; ein Untergeschoss zählt nur als Wohnraum, wo es talseitig frei liegt (Neubrunnenstrasse «Maximal»
+    2'230 → 1'830 m²). Im Lageplan Wege von 1.80 m auf dem eigenen Land, Parkfelder, Zufahrt, Tiefgarage nur mit geprüfter
+    Rampe (`garage.ts`); was fehlt, steht als Zahl da. Lift je Haus nach seiner Zahl der Wohnungen. Planset in rundem
+    Massstab, der das Blatt füllt. Wer eine Zeichnung ändert, lässt `hoehen.test.tsx` laufen (alle Prüffälle, 1 cm).
+  * Eine Variante, ein Haus (25. Dezember, Abnahme: Kehlhofstrasse 22 zeigte im Lageplan ein Haus mit einem Eingang, empfohlen
+    war das Doppelhaus mit zweien): jedes Projekt trägt seine eigene Variante (`fassade.variante`, `projekt/stand.ts`), und
+    Titel, Prüfliste, Lageplan, Schnitt A–A, Kennzahlen, Planset und Bericht lesen nur sie. Die Wahl steht in der Adresse
+    (`&variante=realistisch.doppel.holz`). Eine Variante mit harter Verletzung ist nie empfohlen; geht keine auf, steht es
+    oben. Der Planer verwirft einen Grundriss, in dem ein Raum nicht erreichbar ist (`wohnungBegehbar`). Die Höhe ist eine
+    Zahl (`projekt/hoehe.ts`): vom tiefsten gewachsenen Gelände rund um das Haus bis zur Traufe, beim Flachdach bis zum
+    Dachrand (§ 278 PBG) oder zur Dachfläche (§ 280, Fassung bis 2017). Ist sie überschritten, steht das Haus tiefer, dann
+    werden die Geschosse niedriger (bis 2.70 m), dann fällt eines weg (Horgen, Rainweg 3: 2 statt 3). Wer daran etwas
+    ändert, lässt `stand.test.tsx` laufen (alle Prüffälle, Varianten und Aussenwände).
+  * Zufällige Parzellen statt nur Prüffälle (25. Dezember, Ziel: jede Parzelle): ein Skript ausserhalb des Repositorys zog je sechs
+    Wohnzonen-Parzellen aus sieben Gemeinden live und zählte Abstürze, harte Verletzungen, Widersprüche und «kein Haus» (Zahlen
+    in `docs/smart-architekt.md`, «Zufallsprüfung»). Behoben ist die Ursache, nie die Parzelle: schmale Häuser ab 9 × 7.2 m, wo
+    10 × 9 m keinen Platz haben (`SCHMALHAUS`); am Hang zwei gestaffelte statt eines langen Hauses, ein kleineres, wo ein Geschoss
+    zu hoch steht; der Boden rückt bis 1 m oder der Weg macht einen Bogen, damit der Zugang stufenlos bleibt; eine hinterliegende
+    Parzelle bekommt den Weg bis an die Grenze und den Befund zum Wegrecht. Eine Variante mit abgebrochenem Weg, Haus ohne
+    Grundriss oder über 5 % leerem Feld ist kein Vorschlag. Wer Volumen, Belegung oder Wege ändert, lässt `zufall.test.ts` laufen.
+    Offen: Einfamilienhäuser mit eigener Treppe plant die Studie nicht (Baufeld schmaler als 7.2 m).
+  * Wie in Wirklichkeit (25. Dezember, Abnahme: Zimmertüren mit 1.55 m lichter Höhe, eine Zufahrt mit 60 % durch eine Senke,
+    117 m² Wohnen in 4.5 Zimmern): unter der Schräge 2.00 m über jeder Tür und vor jeder Küchenzeile (`STEHHOEHE`, Annahme);
+    Fenster von Treppenhaus und Keller stehen nur in `hausfenster.ts`, Plan, Ansicht, Schnitt B–B und Axonometrie lesen sie dort.
+    Jeder Weg und jede Zufahrt hat ein Höhenprofil über die ganze Strecke (`weg.ts`): Fussweg höchstens 6 %, sonst eine
+    gezeichnete Aussentreppe, und die Prüfliste sagt unter «Zugang», dass es nicht stufenlos ist; Zufahrt höchstens 15 %, nie über
+    eine Treppe, auf der Höhe des Wegs, den sie mitbenutzt, sonst zählen die Plätze dahinter nicht (Dietlikerstrasse 50: 5 → 2).
+    Parkfelder liegen eben, höchstens 1.00 m Erdarbeit; Tiefgarage auch unter den Häusern mit Rampe daneben (Lachen 6 → 51 von
+    51). Zu grosses Wohnen gibt Zimmer, Reduit oder eine Kleinwohnung ab (`teilen.ts`, `WOHNEN_MAX`, Annahme); was bleibt, steht
+    als Befund «Wohnen in der Grösse der Wohnung». `wirklichkeit.test.tsx` misst es an allen Prüffällen.
+  * Stäfa, der Vorschlag gezeichnet (24. Dezember, Abnahme zur Bergstrasse 12: «Lageplan und Schnitt zeigen den nicht
+    zugelassenen Neubau, 517 m² sind Fläche × 0.77»): Hauptzeichnung ist «Bestand mit Anbau» (`AnbauProjekt.tsx`:
+    Lageplan mit gemessenen Grenzabständen und Weg zur Haustür, Schnitt A–A, Grundriss je Geschoss). Wohnungen, HNF, Fenster und Balkone kommen nur aus `anbau-raeume.ts`; jeder Raum muss
+    von der Haustür zu Fuss erreichbar sein (Raster 5 cm, 0.60 m breit, an Möbeln vorbei). Der grosse Grundabstand liegt
+    in der Kernzone vor der von der Strasse abgekehrten Seite (Art. 5 Abs. 1; vorher Süden, im Osten 3.52 statt 5 m).
+    Kniestock 0.90 m und Gebäudehöhe ab der tiefsten Ecke (§§ 275, 280 PBG alt), Balkone nach § 260 Abs. 3 alt.
+    Davon 254 m² im Anbau aus dem Grundriss, 251 im Bestand als Schema; 44 m² im Dach des Bestands
+    stehen als möglich da, nicht mitgezählt. Die Axonometrie steht auf glattem Gelände, der Blick mit Nachbarn sucht
+    die freie Richtung (`freierBlick`). Parkplätze bleiben offen.
+  * Ein Dach, ein Gelände, in jeder Zeichnung (25. Dezember, vierte Abnahme: das Planset zeigte beim Doppelhaus First +9.77 statt
+    +10.42 mit gedrehtem Giebel; vor vier von 25 Loggien lag bis 1.06 m Erde): das Dach eines Hauses steht mit dem Grundriss fest
+    (`dachWahlJeHaus`) und wird danach nie mehr geändert, auch nicht zur Villa; Planset, .glb, Bericht und Seite lesen `dach.ts` mit
+    allen Häusern der Figur, zusammengebaute stehen auf einem Blatt. Geplant wird mit dem abgegrabenen Gelände, das gezeichnet wird
+    (`grubeAmHaus`): vor Loggia und Tür höchstens 0.15 m, sonst andere Stelle; Fenster im Hang bekommen eine Brüstung
+    (`glas-gelaende.ts`, harter Befund «Loggien und Fenster über dem Erdreich»). Über 1.00 m abgegraben wird nur «am Zugang». Der Schnitt
+    A–A weicht einer Wand aus, in der er liefe (`koerper.schnittA`: Grundriss, Lageplan, beide Schnitte). Eine Abstandslinie
+    (Wald, Gewässer) steht im Plan, wo sie Baufeld wegnimmt. `huelle-schnitte.test.tsx`.
+  * Stadt, Fenster und Dach wie in Wirklichkeit (25. Dezember, dritte Abnahme: 25 von 233 Grundrissen mit einem Fenster vor fremder
+    Mauer, vier davon unter 1 m; Türen und Treppen unter der Schräge mit 1.50 m): vor jedem Fenster 3.5 m frei bis zum nächsten fremden
+    Haus (`zeile-sicht.ts`; Annahme, PBG und BZO nennen kein Mass, § 302 Abs. 2 PBG verlangt nur «ins Freie»). Die Fensterachse bleibt
+    ohne Glas, dahinter liegen Bad, Treppe oder Reduit. Stehhöhe 2.00 m über jeder Tür, jeder Stufe und dem Zwischenpodest
+    (`zeile-kopf.ts`); geht unter dem Dach nichts auf, ist das Geschoss Estrich. Stücke derselben Dachebene sind eine Fläche (`ebenen` in
+    `form-q.ts`). Den Aui-Bericht gibt es in den Quartiererhaltungszonen noch nicht: kein Knopf, die Adresse sagt es. Mindestwerte der
+    Jury gelten im Blockrand nicht; ein Quartierplan regelt Landumlegung und Erschliessung, nicht Höhen und Dach. Wer Suche, Dach oder
+    Fenster der Stadt ändert, lässt `stadt-wirklich.test.ts` laufen und zählt an allen Prüfparzellen (`docs/smart-architekt.md`).
+  * Stadt, gezeichnet wie gebaut (25. Dezember, vierte Abnahme: 64 von 235 Grundrissen mit einer Treppe in falscher Richtung, 46 mit einer
+    Lukarne hinter einer Wand): die Treppe in der Wohnung hält Lauf, Richtung und Stufen selbst fest (`zeile-stiege.ts`), jede Zeichnung
+    und Prüfung liest sie dort. Eine Lukarne gibt es nur, wo man mit 0.80 m hineinkommt, sonst ein Dachfenster; ein Geschoss, das ganz
+    Estrich ist, trägt keine. Kein Möbel über Wand, Tür oder Türflügel, kein Bett im Weg. Zwischen zwei Räumen steht
+    immer eine ganze Wand (`waendeSichern`; vorher fehlte sie an 174 Grundrissen neben der Diele). Glas liegt über seine ganze Breite 0.15 m über
+    dem Gelände (`glasUeberErde`). Ist ein Grundriss gezeichnet, gilt überall seine Wohnfläche, nie die Schätzung. Die oberste Kote
+    steht am gezeichneten First. Ein Gestaltungsplan in Auflage heisst nie «Es gilt» (`statusWort` in `grundlage.ts`). Wer daran etwas
+    ändert, lässt `abnahme-vierte-runde.test.tsx` laufen und zählt an allen Prüfparzellen.
+  * Stadt, Bad und Laden (26. Dezember, fünfte Abnahme: vier Wohnungen an Z047 ohne Bad, in 515 von 2'475 kein ganzes Bad): ein Raum ist
+    erst ein Bad, wenn WC, Lavabo und Dusche oder Wanne darin stehen, mit 0.60 m davor und einem Weg von der Tür (`zeile-bad.ts`, Annahme
+    nach DIN 18022). Was darin steht, hält der Raum fest (`apparate`); Prüfung und Zeichnung lesen nur das. Die Badtür rückt, bis alles
+    Platz hat, zuletzt geht sie in die Diele auf (`badTueren`); was kein ganzes Bad ist, heisst WC. Das letzte Bad wird nie gelöscht, eine
+    Wohnung ohne ist ein harter Befund. Jede Wohnungstreppe kommt oben an derselben Stelle an, sonst kommt sie weg (`galerieSetzen`,
+    `treppenPruefen`). Ein Laden zählt nie als Wohnfläche: `p.hnf` ist die ganze Hauptnutzfläche, wer Wohnungen nennt, nimmt
+    `wohnHnf(p)`, der Laden steht daneben (Titel, Tafel, Bauprojekt, Plan, Bericht). Kein Zimmer unter 2.00 m Breite. Wer Räume, Türen
+    oder Bäder der Stadt ändert, lässt `abnahme-fuenfte-runde.test.tsx` laufen und zählt an allen Prüfparzellen.
+  * Prüffälle ohne Kennungen (26. Dezember): das Repository ist öffentlich, und 24 zufällig gezogene Parzellen der Stadt lagen mit
+    Nummer, EGRID, EGID und Koordinaten darin. Seither heissen sie `zuerich-q01` bis `q24`, Nachbarn N…, nur gemessene Parzellen in
+    Texten Z…; die Lage ist je Fall als Ganzes verschoben, und welche es sind, steht nirgends im Repository. Auch Texte und
+    Commits nennen keine Nummer einer fremden Parzelle. `faelle-neutral.test.ts` wird rot, wenn ein neuer Fall eine EGRID trägt.
+  * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
+    Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
+    in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).
 
 ## Aui-Bericht
 

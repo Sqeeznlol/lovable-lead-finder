@@ -10,7 +10,10 @@ import { join } from 'node:path';
 import { volumenstudie } from '@/lib/architekt/studie';
 import { bauprojekt, achsen } from '@/lib/architekt/projekt';
 import { grundrissAmOrt, himmelsrichtung, nachNorden, sonnenAnteil, sonnentag, winkelZwischen, zurStrasse } from '@/lib/architekt/projekt/ort';
-import type { Bauprojekt, Raum, Seite } from '@/lib/architekt/projekt/typen';
+import { EBEN } from '../aussenplatz';
+import { gelaendeAmHaus } from '../ort';
+import type { Bauprojekt, Haus, Raum, Seite } from '@/lib/architekt/projekt/typen';
+import type { Variante } from '@/lib/architekt/typen';
 import { MASSE } from '@/lib/architekt/projekt/katalog';
 import { fall, FAELLE, steiler } from '../../__tests__/faelle';
 import { testVariante } from './hilfe';
@@ -75,7 +78,8 @@ describe('2. Grundrisstypen nach Ort', () => {
       const wek = w.raeume.find(r => r.art === 'wohnen')!;
       expect(wek.fassaden.some(sd => sd === 'anfang' || sd === 'ende')).toBe(true);
       expect(Math.max(...wek.fassaden.map(sd => sonnenAnteil(winkel(sd), v.ort!)))).toBeGreaterThan(0.5);
-      expect(wek.kuecheZone!.y0).toBeCloseTo(h.grundrisse[0].band.y0, 6);
+      // Die Küche liegt im Streifen an der Strasse (die Zeile selbst steht am Bad, Test 6).
+      expect(wek.teile.some(t => Math.abs(t.y0 - h.grundrisse[0].band.y0) < 1e-6 && wek.kuecheZeilen!.every(z => z.r.x0 < t.x1 && z.r.y1 <= t.y1 + 1e-6))).toBe(true);
       // Bad und Reduit liegen innen (keine Fassade).
       for (const r of w.raeume.filter(x => x.art === 'bad' || x.art === 'reduit' && x.name === 'Reduit')) expect(r.fassaden).toEqual([]);
     }
@@ -96,7 +100,8 @@ describe('2. Grundrisstypen nach Ort', () => {
     v.ort = { laerm: NORD, sonne } as never;
     const p = bauprojekt(v) as Bauprojekt;
     expect(p.wohnungen.length).toBeGreaterThan(0);
-    for (const w of p.wohnungen) {
+    // Die Kleinwohnung vor dem Treppenhaus (25. Dezember, teilen.ts) liegt nur an der Sonnenseite und hat kein Zimmer.
+    for (const w of p.wohnungen.filter(x => x.zimmer >= 2)) {
       expect(w.muster).toBe('laerm');
       for (const z of w.raeume.filter(r => r.art === 'zimmer')) expect(z.fassaden).not.toContain('hinten');
     }
@@ -135,6 +140,13 @@ describe('3. Loggia am Wohnraum, zur besten Sonnen- und Ruheseite, 2.00 m tief',
   });
 });
 
+/** Ob das Gelände 1 m vor einer Fassade überall auf der Höhe des Erdgeschossbodens liegt (aussenplatz.ts, EBEN). */
+const eben = (h: Haus, sd: Seite, v: Variante) => {
+  const { inLandesnetz } = achsen(h.koerper), T = h.koerper.tiefe, L = h.koerper.laenge, z = gelaendeAmHaus(h.koerper, v.ort?.gelaende);
+  const p = (t: number): [number, number] => (sd === 'vorn' ? [L * t, T + 1] : sd === 'hinten' ? [L * t, -1] : sd === 'ende' ? [L + 1, T * t] : [-1, T * t]);
+  return [0, 0.5, 1].every(t => { const q = z(inLandesnetz(p(t))); return q >= -EBEN.tiefer && q <= EBEN.hoeher; });
+};
+
 describe('4. Gärten an den EG-Wohnungen auf der Sonnenseite', () => {
   it('an allen Prüffällen: kein Garten vor der Strasse, Sitzplatz vor Wohnen/Essen oder der Loggia, mindestens 6 m²', () => {
     for (const { n, i, v, p } of alle) for (const g of p.aussen!.gaerten) {
@@ -155,14 +167,14 @@ describe('4. Gärten an den EG-Wohnungen auf der Sonnenseite', () => {
     expect(eg.garten![0].seite).toBe(g.seite);
   });
 
-  it('wählt die sonnigste Fassade mit Wohnräumen: keine andere, nicht an der Strasse, hat mehr Sonne', () => {
+  it('wählt die sonnigste ebenerdige Fassade am Wohnen: keine andere, nicht an der Strasse, hat mehr Sonne', () => {
     for (const { n, i, v, p } of alle) for (const g of p.aussen!.gaerten) {
       if (g.sockel) continue;
       const h = p.haeuser.find(x => x.name === g.haus)!;
       const { winkel } = achsen(h.koerper);
       const w = p.wohnungen.find(x => x.nr === g.nr)!;
-      const seiten = [...new Set(w.raeume.filter((r: Raum) => r.art === 'wohnen' || r.art === 'zimmer').flatMap(r => r.fassaden))]
-        .filter((sd: Seite) => !zurStrasse(winkel(sd), v.ort) && (h.koerper.grundriss !== 'hang' || sd !== 'hinten'));
+      const seiten = [...new Set(w.raeume.filter((r: Raum) => r.art === 'wohnen').flatMap(r => r.fassaden))]
+        .filter((sd: Seite) => !zurStrasse(winkel(sd), v.ort) && (h.koerper.grundriss !== 'hang' || sd !== 'hinten') && eben(h, sd, v));
       if (!v.ort || !seiten.length) continue;
       for (const sd of seiten) expect(sonnenAnteil(winkel(sd), v.ort), `${n} ${i} ${g.nr} ${sd}`).toBeLessThanOrEqual(g.sonne! + 1e-9);
     }
@@ -191,8 +203,7 @@ describe('5. Hang: Sockel nur, wo er talseitig frei liegt (Tägernhügel 7, Forc
     const { v, p } = studie('maurHang', 1);
     const k = v.koerper[0];
     expect(k.grundriss).toBe('hang');
-    // Von Hand: Erdgeschoss auf 649.10 (Mittel aus Ecken und Mitte), Boden des Untergeschosses 646.10; an der
-    // Talfassade liegt das Gelände bei rund 647.7: 1.6 m über dem Boden.
+    // Der Keller steht, wie das Recht das Haus talseitig zulässt (`bodenAmHang`): auch dort im Erdreich.
     expect(k.hang!.talGelaende!).toBeGreaterThan(1.0);
     expect(k.sockel).toBeNull();
     expect(k.geschosse[0]).toMatchObject({ art: 'unter', name: 'Untergeschoss mit Keller und Technik' });
@@ -200,7 +211,7 @@ describe('5. Hang: Sockel nur, wo er talseitig frei liegt (Tägernhügel 7, Forc
     expect(ug.wohnungen).toEqual([]);
     expect(ug.frei.some(r => r.name === 'Keller und Technik (Haus)')).toBe(true);
     expect(p.befunde.find(b => b.regel === 'Fenster im Sockel über dem Erdreich')).toBeUndefined();
-    expect(v.pruefen.join(' ')).toContain('kein Sockel mit Gartenwohnungen');
+    expect(v.pruefen.join(' ')).toContain('Gerechnet ist darin kein Wohnraum');
     for (const g of p.aussen!.gaerten) { expect(g.sockel).toBe(false); expect(g.seite).not.toBe('hinten'); }
   });
 
@@ -274,9 +285,10 @@ describe('Jury 19. Dezember, Lindengartenstrasse 6', () => {
     for (const w of p.wohnungen.filter(x => x.muster === 'eck')) {
       const wek = w.raeume.find(r => r.art === 'wohnen')!;
       const bad = w.raeume.find(r => r.art === 'bad')!.teile[0];
-      expect(wek.kuecheAn).toBe('y1');
-      // Die Zeile an y1 der Küchenzone, eine Wand vor dem Bad; an y0 liegt die Fassade mit den Fenstern.
-      expect(bad.y0 - wek.kuecheZone!.y1).toBeCloseTo(MASSE.wandLeicht, 6);
+      // Die Zeile mit dem Rücken eine Wand vor dem Bad; an y0 liegt die Fassade mit den Fenstern (Lage: kueche.ts).
+      expect(wek.kuecheZeilen).toHaveLength(1);
+      expect(wek.kuecheZeilen![0].front).toBe('y0');
+      expect(bad.y0 - wek.kuecheZeilen![0].r.y1).toBeCloseTo(MASSE.wandLeicht, 6);
       const fensterAnY0 = wek.fenster.some(f => f.seite === 'hinten');
       expect(fensterAnY0).toBe(true);
     }

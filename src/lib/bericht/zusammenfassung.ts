@@ -146,7 +146,7 @@ export function zusammenfassung(a: {
   if (s) ziele.push({ titel: 'Ruhige Zimmer', erfuellt: s.zimmerStrasse === 0, satz: s.zimmerStrasse ? `${s.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse' });
   if (p) {
     const g = p.garage;
-    ziele.push({ titel: 'Parkierung nach Vorschrift', erfuellt: !!g && g.plaetze >= g.noetig, satz: g ? `${g.plaetze} von ${g.noetig} nötigen Plätzen` : 'keine Tiefgarage geplant' });
+    ziele.push({ titel: 'Parkierung nach Vorschrift', erfuellt: !!g && g.plaetze >= g.noetig, satz: g ? `${g.plaetze} von ${g.noetig} nötigen Plätzen` : 'keine Parkierung geplant' });
   }
   for (const x of sz?.nichtErreicht ?? []) ziele.push({ titel: `Variante «${x.name}»`, erfuellt: false, satz: x.grund });
   let bezug: string | null = null, bezugQuelle: string | null = null;

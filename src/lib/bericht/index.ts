@@ -11,10 +11,12 @@
  */
 import { weiterbauen as weiterbauenRechnen, type Weiterbauen } from './weiterbauen';
 import { bewerten, type Bewertung, type CalcEingabe } from '@/lib/calc';
-import { HINWEIS, hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
+import { HINWEIS, type Volumenstudie } from '@/lib/architekt/studie';
+import { empfohleneVariante, standVon } from '@/lib/architekt/projekt/stand';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
 import type { Bauprojekt, ProjektErgebnis } from '@/lib/architekt/projekt/typen';
 import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
+import { wohnHnf, type ZeilenErgebnis } from '@/lib/architekt/projekt/zeile';
 import { preisliste, PREISLISTE_QUELLE, type PreisZeile } from './preisliste';
 import { bkp, BKP_QUELLE, type KostenZeile } from './bkp';
 import { kostentafel, type KostenTafel } from './kostentafel';
@@ -45,6 +47,10 @@ export interface Kennzahl { titel: string; wert: number | null; einheit: 'chf' |
 /** Ein Freigabepunkt: wer (Rolle, nie ein Name), was es kostet (Spanne mit Herkunft oder keine Zahl). */
 export interface Freigabe { titel: string; text: string; rolle: string; kosten: [number, number] | null; kostenHerkunft: string | null }
 export interface GeschossZeile { haus: string; geschoss: string; art: 'unter' | 'voll' | 'attika'; gf: number; innen: number; anrechenbar: number }
+/** Hauptnutzfläche der gezeichneten Wohnungen, daneben Laden oder Büro im Erdgeschoss (kein Teil der ersten Zahl). */
+export interface Gezeichnet { wohnungen: number; laden: number }
+/** Beide Flächen in einem Satzteil; ein Laden steht nie als Wohnfläche da. */
+export const flaecheText = (g: Gezeichnet) => (g.laden > 0.5 ? `${de(g.wohnungen)} m² Hauptnutzfläche in Wohnungen und ${de(g.laden)} m² Laden oder Büro` : `${de(g.wohnungen)} m² Hauptnutzfläche`);
 export interface Annahme { titel: string; wert: string; quelle: string }
 
 /**
@@ -65,6 +71,10 @@ export interface BerichtEingang {
   studie: Volumenstudie;
   projekte: ProjektErgebnis[];
   szenarien: (SzenarienErgebnis | null)[];
+  /** Quartiererhaltungszonen der Stadt Zürich: das gezeichnete Haus (stand.ts liest seine Befunde). */
+  zeilen?: (ZeilenErgebnis | null)[];
+  /** Die in der Studie gewählte Variante (`&variante=`, stand.ts); ohne Wahl die empfohlene. */
+  wahl?: string | null;
   eingabe: CalcEingabe;
   /** Was ohne gespeicherte Kalkulation fehlt (eingabe.ts); leer mit Kalkulation. */
   luecken: string[];
@@ -79,6 +89,10 @@ export interface Bericht {
   szenarien: SzenarienErgebnis | null;
   szenario: Szenario | null;
   projekt: Bauprojekt | null;
+  /** Ob die gezeigte Variante die Empfehlung der Studie ist; sonst hat sie jemand gewählt, oder keine geht auf. */
+  istEmpfehlung: boolean;
+  /** Quartiererhaltungszonen: gezeichnete Hauptnutzfläche je Variante, Wohnungen und Laden oder Büro getrennt, m². */
+  gezeichnet: Partial<Record<Variante['art'], Gezeichnet>>;
   /** Das Bauprojekt fehlt: warum. */
   ohneProjekt: string | null;
   eingabe: CalcEingabe;
@@ -143,12 +157,12 @@ export function nachweisJeGeschoss(v: Variante): GeschossZeile[] {
 }
 
 /** Ein Satz nach Regeln, ohne Sprachmodell: wie viel, was begrenzt, welcher Weg den Preis macht, was verletzt ist. */
-export function kernsatz(a: { variante: Variante | null; projekt: Bauprojekt | null; bewertung: Bewertung }): string {
+export function kernsatz(a: { variante: Variante | null; projekt: Bauprojekt | null; bewertung: Bewertung; /** Das gezeichnete Haus der Quartiererhaltungszonen. */ gezeichnet?: Gezeichnet | null }): string {
   const { variante: v, projekt: p, bewertung: b } = a;
   if (!v) return 'Auf diesem Grundstück lässt die Studie kein Haus zu; der Bericht zeigt Recht und Bewertung.';
   const teile: string[] = [];
   const wohnungen = p ? p.wohnungen.length : null;
-  teile.push(`Auf ${de(v.grundstueckM2)} m² Grundstück ${wohnungen != null ? `entstehen ${wohnungen} Wohnungen mit` : 'entstehen'} ${de(p ? p.flaechen.HNF : v.hnf)} m² Hauptnutzfläche in ${haeuser(v.koerper.length)}`);
+  teile.push(`Auf ${de(v.grundstueckM2)} m² Grundstück ${wohnungen != null ? `entstehen ${wohnungen} Wohnungen mit` : 'entstehen'} ${flaecheText(p ? { wohnungen: p.flaechen.HNF, laden: 0 } : a.gezeichnet ?? { wohnungen: v.hnf, laden: 0 })} in ${haeuser(v.koerper.length)}`);
   if (v.begrenzt === 'ziffer') teile.push('die Ziffer ist ausgeschöpft');
   const satz1 = `${teile.join('; ')}.`;
   const weg = b.massgebend ? WEG[b.massgebend] : null;
@@ -158,33 +172,27 @@ export function kernsatz(a: { variante: Variante | null; projekt: Bauprojekt | n
   return satz1 + satz2 + satz3;
 }
 
-/** Das empfohlene Szenario der gewählten Variante, sonst das Bauprojekt der Variante. */
-function projektVon(e: BerichtEingang, v: Variante | null): { szenarien: SzenarienErgebnis | null; szenario: Szenario | null; projekt: Bauprojekt | null; grund: string | null } {
-  if (!v) return { szenarien: null, szenario: null, projekt: null, grund: 'Keine Variante lässt ein Haus zu.' };
-  const i = e.studie.varianten.findIndex(x => x.art === v.art);
-  const sz = e.szenarien[i] ?? null;
-  const s = sz?.szenarien.find(x => x.id === sz.empfohlen) ?? sz?.szenarien[0] ?? null;
-  if (s) return { szenarien: sz, szenario: s, projekt: s.projekt, grund: null };
-  const p = e.projekte.find(x => x.variante === v.art) ?? null;
-  if (p && !('grund' in p)) return { szenarien: sz, szenario: null, projekt: p, grund: null };
-  return { szenarien: sz, szenario: null, projekt: null, grund: p && 'grund' in p ? p.grund : 'Kein Bauprojekt gerechnet.' };
-}
-
 /**
  * CALC rechnet mit der Nutzfläche der Praxisformel, die Pläne zeigen ihre eigene HNF (Jury 19. Dezember: Lachen
  * 39.81 Mio. Erlös auf 2'528 m² gezeichneter HNF). Die Formel bleibt; das Blatt nennt beide Flächen, und ab 15 %
  * Abstand ist es ein rotes Risiko.
  */
-export function flaechenBezugRechnen(calc: number | null, gezeichnet: number | null): { satz: string; rot: boolean } | null {
+export function flaechenBezugRechnen(calc: number | null, gezeichnet: number | null, laden = 0): { satz: string; rot: boolean } | null {
   if (!calc || !gezeichnet) return null;
   const d = calc / gezeichnet - 1;
   const rot = Math.abs(d) > 0.15;
-  return { rot, satz: `CALC rechnet mit ${de(Math.round(calc))} m² Nutzfläche nach Praxisformel; die Grundrisse zeigen ${de(Math.round(gezeichnet))} m² HNF (${d >= 0 ? '+' : '−'}${de(Math.abs(Math.round(d * 100)))} %).${rot ? ' Der Wert hängt an der Fläche der Formel: mit der gezeichneten Fläche wäre er entsprechend tiefer, vor einem Angebot prüfen.' : ''}` };
+  return { rot, satz: `CALC rechnet mit ${de(Math.round(calc))} m² Nutzfläche nach Praxisformel; die Grundrisse zeigen ${de(Math.round(gezeichnet))} m² HNF${laden > 0.5 ? `, davon ${de(Math.round(laden))} m² Laden oder Büro` : ''} (${d >= 0 ? '+' : '−'}${de(Math.abs(Math.round(d * 100)))} %).${rot ? ' Der Wert hängt an der Fläche der Formel: mit der gezeichneten Fläche wäre er entsprechend tiefer, vor einem Angebot prüfen.' : ''}` };
 }
 
 export function berichtModell(e: BerichtEingang): Bericht {
-  const v = hauptvariante(e.studie);
-  const { szenarien, szenario, projekt, grund } = projektVon(e, v);
+  // Ein Haus im ganzen Bericht: Variante und Projekt gehören zusammen (stand.ts).
+  const st = standVon(e, e.wahl), v = st?.variante ?? null, projekt = st?.projekt ?? null, fa = st?.fassade ?? null;
+  const grund = projekt ? null : st?.grund ?? 'Keine Variante lässt ein Haus zu.';
+  // Die gewählte Aussenwand steht im Bericht vorn: Pläne, Wandaufbau und Zahlen gehören zu ihr.
+  const szenario: Szenario | null = st?.szenario && fa ? { ...st.szenario, projekt: fa.projekt, wand: fa.wand, u: fa.u, dicke: fa.dicke, hnf: fa.hnf, ausnuetzung: fa.ausnuetzung, rot: fa.rot, fassaden: [fa, ...st.szenario.fassaden.filter(x => x !== fa)] } : null;
+  const szenarien = st?.szenarien ? { ...st.szenarien, szenarien: st.szenarien.szenarien.map(x => (x.id === szenario?.id ? szenario : x)) } : null;
+  // «Empfehlung» heisst nur, was die Studie empfiehlt: eine andere gewählte Variante steht als «gewählt» da.
+  const istEmpfehlung = !!v && empfohleneVariante(e)?.art === v.art && (!szenarien || szenarien.empfohlen === szenario?.id);
   const b = bewerten(e.eingabe);
   const n = b.neubau;
   const CALC: Herkunft = { art: 'berechnet', quelle: 'CALC YOU LATER, Praxisformel' };
@@ -201,7 +209,10 @@ export function berichtModell(e: BerichtEingang): Bericht {
     : `${weg.art === 'miete' ? 'Verkaufen' : 'Vermieten'} ergäbe keinen Landwert: Baukosten und Gewinn übersteigen ${weg.art === 'miete' ? 'den Erlös' : 'den Wert beim Anleger'}.`;
   const landJeM2 = weg && weg.landwert > 0 ? weg.jeM2 : null;
   const calcFlaeche = weg?.art === 'miete' ? m?.hnf ?? null : n?.hnf ?? null;
-  const flaechenBezug = flaechenBezugRechnen(calcFlaeche, projekt?.flaechen.HNF ?? null);
+  // Eine Wohnfläche: ist ein Grundriss gezeichnet, gilt seine, auch in den Zonen ohne Ziffer (projekt/zeile.ts).
+  const zeile = v ? e.zeilen?.find(x => x?.variante === v.art) ?? null : null, gezeichnet = projekt?.flaechen.HNF ?? (zeile && !('grund' in zeile) ? zeile.hnf : null);
+  const jeVariante: Bericht['gezeichnet'] = Object.fromEntries((e.zeilen ?? []).flatMap(z => (z && !('grund' in z) ? [[z.variante, { wohnungen: wohnHnf(z), laden: z.laden }]] : []))), hier = v && !projekt ? jeVariante[v.art] ?? null : null;
+  const flaechenBezug = flaechenBezugRechnen(calcFlaeche, gezeichnet, hier?.laden);
   const abschlag = e.eingabe.annahmen.abschlag;
   const zurEmpfehlung = b.empfehlung != null && b.wert != null ? {
     satz: b.empfehlung === b.empfehlungAllein
@@ -214,22 +225,22 @@ export function berichtModell(e: BerichtEingang): Bericht {
   const kennzahlen: Kennzahl[] = [
     { titel: 'Wohnungen', wert: projekt ? projekt.wohnungen.length : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: 'Bauprojekt des Auitekts, gezeichnete Grundrisse' },
       unter: projekt ? projekt.mix.map(m => `${m.anzahl} × ${de(m.zimmer, 1)} Zi.`).join(', ') : undefined },
-    { titel: 'Hauptnutzfläche', wert: projekt ? projekt.flaechen.HNF : v?.hnf ?? null, einheit: 'm2', herkunft: { art: 'berechnet', quelle: projekt ? 'Grundrisse nach SIA 416' : 'Volumenstudie, Fläche innen mal Anteil HNF (Annahme)' },
-      unter: mittel != null ? `im Mittel ${de(mittel)} m² je Wohnung` : undefined },
+    { titel: 'Hauptnutzfläche', wert: hier?.wohnungen ?? gezeichnet ?? v?.hnf ?? null, einheit: 'm2', herkunft: { art: 'berechnet', quelle: gezeichnet != null ? 'Grundrisse nach SIA 416' : 'Volumenstudie, Fläche innen mal Anteil HNF (Annahme)' },
+      unter: mittel != null ? `im Mittel ${de(mittel)} m² je Wohnung` : hier && hier.laden > 0.5 ? `Wohnungen; dazu ${de(hier.laden)} m² Laden oder Büro` : undefined },
     { titel: 'Kaufpreisempfehlung', wert: b.empfehlung, einheit: 'chf', herkunft: { ...CALC, quelle: `${CALC.quelle}, ${b.massgebend ? WEG[b.massgebend] : 'kein Weg'}${e.kalkulation ? '' : ', Vorgaben ohne gespeicherte Kalkulation'}; Kaufpreis nach Prüfung festzulegen` },
       unter: b.massgebend ? `über den ${WEG[b.massgebend]}` : undefined },
-    { titel: 'Parkplätze', wert: tg && tg.plaetze > 0 ? tg.plaetze : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: tg ? `Tiefgarage des Bauprojekts; ${tg.satz}` : 'Bauprojekt des Auitekts' },
-      unter: tg ? (tg.plaetze > 0 ? `${tg.noetig} nötig` : `keine eigenen Plätze, ${tg.noetig} nötig`) : projekt ? 'keine Tiefgarage geplant' : undefined },
+    { titel: 'Parkplätze', wert: tg && tg.plaetze > 0 ? tg.plaetze : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: tg ? `Parkierung des Bauprojekts; ${tg.satz}` : 'Bauprojekt des Auitekts' },
+      unter: tg ? (tg.plaetze > 0 ? `${tg.noetig} nötig` : `keine eigenen Plätze, ${tg.noetig} nötig`) : projekt ? 'keine Parkierung geplant' : undefined },
   ];
   const preise = projekt && n ? preisliste(projekt.wohnungen, n.erloes) : [];
   // Grobkosten des Wegs, der den Preis bestimmt: beim Vermieten dessen Baukosten (ohne eigene Zuschläge aufgeteilt).
   const kosten = weg?.art === 'miete' && n && m
-    ? bkp({ baukosten: m.baukosten, hnf: m.hnf, kosten: { ...n.kosten, grund: m.baukostenJeM2, jeM2: m.baukostenJeM2, vonHand: true } }, !!projekt?.garage)
-    : n ? bkp(n, !!projekt?.garage) : [];
+    ? bkp({ baukosten: m.baukosten, hnf: m.hnf, kosten: { ...n.kosten, grund: m.baukostenJeM2, jeM2: m.baukostenJeM2, vonHand: true } }, !!projekt?.garage?.unterirdisch)
+    : n ? bkp(n, !!projekt?.garage?.unterirdisch) : [];
   const voll = v ? Math.max(...v.koerper.map(k => k.geschosse.filter(g => g.art !== 'unter').length)) : 0;
   const rs = risikenRechnen({ studie: e.studie, variante: v, projekt });
   const hang = !!v?.ort?.gelaende && v.ort.gelaende.spanne > 3;
-  const plan = v && projekt ? bauzeit({ wohnungen: projekt.wohnungen.length, geschosse: voll, untergeschoss: v.koerper.some(k => k.geschosse.some(g => g.art === 'unter')) || !!projekt.garage, sondernutzung: !!v.vorbehalt, verfahrensrisiko: verfahrensrisiko(rs), hang }) : null;
+  const plan = v && projekt ? bauzeit({ wohnungen: projekt.wohnungen.length, geschosse: voll, untergeschoss: v.koerper.some(k => k.geschosse.some(g => g.art === 'unter')) || !!projekt.garage?.unterirdisch, sondernutzung: !!v.vorbehalt, verfahrensrisiko: verfahrensrisiko(rs), hang }) : null;
   const en = energieRechnen({ variante: v, projekt, kanton: e.studie.lage.kanton ?? 'ZH', u: szenario?.u ?? null });
   const annahmen: Annahme[] = [
     ...(v?.annahmen ?? []).map(a => ({ titel: a.titel, wert: a.wert, quelle: a.herkunft.quelle })),
@@ -259,20 +270,20 @@ export function berichtModell(e: BerichtEingang): Bericht {
   dazu({ art: b.erloesQuelle.art === 'amtlich' ? 'amtlich' : b.erloesQuelle.art === 'berechnet' ? 'berechnet' : 'annahme', quelle: `Verkaufspreis je m²: ${b.erloesQuelle.text}` });
   b.herkunft.forEach(t => t.zeilen.forEach(z => dazu({ art: z.art, quelle: `${t.titel}, ${z.titel}: ${z.quelle}` })));
   annahmen.forEach(a => dazu({ art: 'annahme', quelle: `${a.titel}: ${a.quelle}` }));
-  const tafel = kostentafel(kosten, { abbruch: weg?.abbruch ?? 0, garage: !!projekt?.garage, hang: n?.kosten.hang ?? 0 });
+  const tafel = kostentafel(kosten, { abbruch: weg?.abbruch ?? 0, garage: !!projekt?.garage?.unterirdisch, hang: n?.kosten.hang ?? 0 });
   const kw = kennwerte({ projekt, variante: v, tafel });
   const zf = zusammenfassung({ variante: v, projekt, szenario, szenarien, tafel, bauzeit: plan, datum: e.datum, leitidee: leitidee(szenario, v) });
   // Würdigung nur für Projektvarianten, die sich zählbar unterscheiden (wie die Seite Varianten), die Empfehlung zuerst.
   const emp = szenario;
   const wuerdigungen = v && szenarien && emp ? [emp, ...szenarien.szenarien.filter(x => x !== emp && (x.wohnungen !== emp.wohnungen || Math.abs(x.hnf - emp.hnf) > 0.03 * Math.max(emp.hnf, 1)))]
-    .slice(0, 3).map(x => wuerdigen(x, v, x === emp)) : [];
+    .slice(0, 3).map(x => wuerdigen(x, x.fassaden[0].variante, x.id === szenarien.empfohlen)) : [];
   kw.forEach(k => dazu({ art: /^Annahme/.test(k.quelle) ? 'annahme' : 'berechnet', quelle: `${k.titel}: ${k.quelle.replace(/^(berechnet · |Annahme: )/, '')}` }));
   rs.forEach(x => dazu({ art: 'annahme', quelle: `Risiko ${x.titel}: ${x.quelle}` }));
   en?.zeilen.forEach(z => dazu({ art: /^berechnet/.test(z.quelle) ? 'berechnet' : 'amtlich', quelle: `Energie, ${z.titel}: ${z.quelle.replace(/^berechnet · /, '')}` }));
   if (zf.bezugQuelle) dazu({ art: 'annahme', quelle: `Bezug: ${zf.bezugQuelle.replace(/^Annahme: /, '')}` });
   return {
-    studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
-    kernsatz: kernsatz({ variante: v, projekt, bewertung: b }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: tafel, bauzeit: plan,
+    istEmpfehlung, gezeichnet: jeVariante, studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
+    kernsatz: kernsatz({ variante: v, projekt, bewertung: b, gezeichnet: hier }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: tafel, bauzeit: plan,
     zusammenfassung: zf, kennwerte: kw, wuerdigungen, weiterbearbeitung: weiterbearbeitung({ variante: v, projekt, szenario, kennwerte: kw }),
     sensitivitaet: sensitivitaet(e.eingabe, b), risiken: flaechenBezug?.rot ? [{ gruppe: 'Abstimmung', titel: 'Fläche der Kalkulation', umfang: 'hoch', wahrscheinlichkeit: 'hoch', grund: flaechenBezug.satz, massnahme: 'Wert mit der gezeichneten Fläche nachrechnen, bevor ein Preis festgelegt wird.', quelle: 'berechnet · CALC gegen Grundrisse nach SIA 416' } as Risiko, ...rs] : rs,
     weiterbauen: weiterbauenRechnen({ variante: v, gebaeude: e.eingabe.grundlage.gebaeude ?? [], jahr: e.datum.getFullYear(), geschosshoehe: e.eingabe.annahmen.geschosshoehe }), energie: en, annahmen, freigabe, landJeM2, weg, andererWeg, flaechenBezug, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,

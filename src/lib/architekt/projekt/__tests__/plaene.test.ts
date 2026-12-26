@@ -11,6 +11,7 @@ import { ansichten, PODEST_OBEN, PODEST_UNTEN } from '@/lib/architekt/projekt/an
 import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
 import { fassadenschnitt, SCHNITT_ANNAHMEN } from '@/lib/architekt/projekt/fassadenschnitt';
 import { bodenkote, innenkette, kettenTexte, massText, massWert, oeffnungskette } from '@/lib/architekt/projekt/masse';
+import { ARBEITSGANG, drin, vorZeile } from '@/lib/architekt/projekt/kueche';
 import { BETT_DOPPEL, moeblieren, moebelBefund, UMGANG, wohnungMoebel } from '@/lib/architekt/projekt/moebel';
 import { planfolge, plankopf, plannummer } from '@/lib/architekt/projekt/plankopf';
 import { schnittB, schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
@@ -29,7 +30,8 @@ const projekt = (name: keyof typeof FAELLE): Bauprojekt => {
 };
 const FAELLE_HIER = ['lindengarten', 'neubrunnen', 'maurHang'] as const;
 const P = Object.fromEntries(FAELLE_HIER.map(n => [n, projekt(n)])) as Record<(typeof FAELLE_HIER)[number], Bauprojekt>;
-const innerhalb = (m: Rechteck, teile: Rechteck[]) => teile.some(t => m.x0 >= t.x0 - 1e-6 && m.x1 <= t.x1 + 1e-6 && m.y0 >= t.y0 - 1e-6 && m.y1 <= t.y1 + 1e-6);
+// Über die Grenze zweier Teile eines Raums steht ein Tisch im selben Raum: dazwischen ist keine Wand.
+const innerhalb = (m: Rechteck, teile: Rechteck[]) => drin(m, teile) > (m.x1 - m.x0) * (m.y1 - m.y0) - 0.02;
 const ueber = (a: Rechteck, b: Rechteck) => a.x0 < b.x1 - 1e-6 && b.x0 < a.x1 - 1e-6 && a.y0 < b.y1 - 1e-6 && b.y0 < a.y1 - 1e-6;
 
 describe('Lücke 1: Möblierung mit Befund', () => {
@@ -40,7 +42,8 @@ describe('Lücke 1: Möblierung mit Befund', () => {
         if (r.art === 'zimmer') expect(m[i].moebel.some(x => x.art === 'bett'), `${w.nr} ${r.name}`).toBe(true);
         for (const x of m[i].moebel) expect(innerhalb(x.r, r.teile), `${n} ${w.nr} ${r.name} ${x.art}`).toBe(true);
         for (const a of m[i].moebel) for (const b of m[i].moebel) if (a !== b) expect(ueber(a.r, b.r)).toBe(false);
-        if (r.kuecheZone) for (const x of m[i].moebel) expect(ueber(x.r, r.kuecheZone), `${w.nr} ${x.art} in der Küche`).toBe(false);
+        // Weder auf der Zeile noch im Arbeitsgang davor (1.20 m, kueche.ts).
+        for (const z of r.kuecheZeilen ?? []) for (const q of [z.r, vorZeile(z, ARBEITSGANG)]) for (const x of m[i].moebel) expect(ueber(x.r, q), `${n} ${w.nr} ${x.art} in der Küche`).toBe(false);
       });
       // Das grösste Zimmer bekommt das Doppelbett, wo es mit Umgang passt.
       const zi = w.raeume.map((r, i) => [r, m[i]] as const).filter(([r]) => r.art === 'zimmer');
@@ -252,6 +255,8 @@ describe('Jury 19. Dezember (Projektleiterin): Abgabestopps', () => {
       for (const f of tr) {
         const g = a.geschosse.find(x => f.z0 > x.z0 && f.z1 < x.z1);
         expect(g, `${n} ${a.richtung} Podestfenster in einem Geschoss`).toBeDefined();
+        // An der Stirnseite liegt das Geschosspodest am Fenster: Sturz wie alle, Brüstung über dem Geschossboden.
+        if (f.geschosspodest) { expect(g!.z1 - f.z1).toBeCloseTo(0.5, 6); expect(f.z0 - g!.z0).toBeGreaterThan(0.9); expect(a.storen[a.fenster.indexOf(f)]).toBeNull(); continue; }
         expect(f.z0 - (g!.z0 + (g!.z1 - g!.z0) / 2)).toBeCloseTo(PODEST_UNTEN, 6);
         expect(g!.z1 - f.z1).toBeCloseTo(PODEST_OBEN, 6);
         expect(a.storen[a.fenster.indexOf(f)]).toBeNull();
@@ -259,8 +264,9 @@ describe('Jury 19. Dezember (Projektleiterin): Abgabestopps', () => {
     }
   });
   it('3: Attikafenster beginnen über dem Geländer der Dachterrasse', () => {
-    for (const n of FAELLE_HIER) for (const a of ansichten(P[n].haeuser[0], P[n].wand ?? 0.4, null)) if (a.terrasse) {
-      for (const f of a.fenster.filter(f => f.z1 > a.terrasse!.z0 && f.z0 >= a.terrasse!.z0 - 0.5)) expect(f.z0).toBeGreaterThanOrEqual(a.terrasse.z1 - 1e-9);
+    for (const n of FAELLE_HIER) for (const a of ansichten(P[n].haeuser[0], P[n].wand ?? 0.4, null)) for (const t of a.gelaender ?? []) {
+      // Seit dem 24. Dezember steht das Geländer nur an den Terrassen der Wohnungen, nicht um das ganze Dach.
+      for (const f of a.fenster.filter(f => f.z1 > t.z0 && f.z0 >= t.z0 - 0.5 && f.u1 > t.u0 && f.u0 < t.u1)) expect(f.z0).toBeGreaterThanOrEqual(t.z1 - 1e-9);
     }
   });
   it('4: Fassadenschnitt durch das Fenster: Brüstung, Sturz, Storenkasten, Bodenplatte mit Dämmung, Perimeterdämmung bis UK Bodenplatte, Dachrand, Gefälle, Positionen mit Dicke, Kote in m ü. M.', () => {
