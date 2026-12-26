@@ -65,15 +65,6 @@ export function wohnungText(w: unknown): string | null {
 
 export const prozent = (x: number | null) => (x == null ? '–' : `${(x * 100).toFixed(x < 0.1 ? 1 : 0)} %`);
 
-/** Die Antworten aus dem Fragebogen der Check-Seiten, wie sie im Lead stehen. */
-export const ANTWORT_TEXT: Record<'eigentuemer' | 'absicht' | 'zeitraum', Record<string, string>> = {
-  eigentuemer: { allein: 'Ja, allein', gemeinsam: 'Ja, gemeinsam mit anderen', erbengemeinschaft: 'Ja, als Erbengemeinschaft',
-    vertretung: 'Nein, ich vertrete den Eigentümer', nein: 'Nein' },
-  absicht: { verkaufen: 'Verkaufen', bauen: 'Bauen, aus- oder umbauen', wert: 'Den Wert kennen', informieren: 'Nur informieren', ersetzen: 'Heizung ersetzen' },
-  zeitraum: { 12: 'In den nächsten 12 Monaten', 36: 'In 1 bis 3 Jahren', offen: 'Noch offen' },
-};
-
-
 /**
  * Boden-Richtwert eines Leads (angaben.boden_chf, seit 15. November von den
  * Check-Seiten: Fläche mal Baulandpreis der Gemeinde, nur ZH und BL).
@@ -103,20 +94,4 @@ export function leerGrund(domain: string, gezaehlt: number, tests: number): stri
   if (!gezaehlt) return `Noch keine Leads von ${domain} in diesem Zeitraum.`;
   if (tests) return `${tests === 1 ? 'Ein Lead ist' : `${tests} Leads sind`} als Test ausgeblendet (Name mit «Test»). Oben «Testdaten zeigen».`;
   return `Gezählt ${gezaehlt === 1 ? 'ist ein Lead' : `sind ${gezaehlt} Leads`}, in der Liste steht keiner mehr: gelöscht.`;
-}
-
-/**
- * Die Antworten aus dem Formular in Facebook, als Frage und Antwort (18. Dezember: die Formulare fragen nach
- * Liegenschaft, Zeitpunkt und Adresse; die Liste zeigte davon nichts). Name, E-Mail, Telefon und der bevorzugte Kanal
- * stehen schon in der Zeile. Meta schreibt Fragen und Antworten als Schlüssel («wann_wäre_ein_verkauf_denkbar?»,
- * «in_12_monaten»): lesbar gemacht, nicht übersetzt.
- */
-export function formularAntworten(a: Record<string, unknown> | null | undefined): [string, string][] {
-  const f = a?.formular;
-  if (!f || typeof f !== 'object' || a?.domain !== 'Facebook-Formular') return [];
-  const lesbar = (s: string) => { const t = s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : t; };
-  const schon = /^(full_?name|name|vorname|nachname|first_?name|last_?name|e[-_ ]?mail.*|email|phone.*|telefon.*|kanal|channel)$/i;
-  return Object.entries(f as Record<string, unknown>)
-    .filter(([k, v]) => !schon.test(k.trim()) && v != null && String(v).trim())
-    .map(([k, v]) => [lesbar(k), lesbar(String(v))]);
 }

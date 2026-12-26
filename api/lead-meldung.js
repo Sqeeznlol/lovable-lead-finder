@@ -10,39 +10,44 @@
 // den Unterlagen von Resend am 18. Dezember); MELDUNG_VON setzt einen
 // eigenen Absender, sobald eine Domain bei Resend bestätigt ist.
 
-const ANTWORT = {
-  eigentuemer: { allein: 'Ja, allein', gemeinsam: 'Ja, gemeinsam mit anderen', erbengemeinschaft: 'Ja, als Erbengemeinschaft', vertretung: 'Nein, vertritt den Eigentümer', nein: 'Nein' },
-  absicht: { verkaufen: 'Verkaufen', bauen: 'Bauen, aus- oder umbauen', wert: 'Den Wert kennen', informieren: 'Nur informieren', ersetzen: 'Heizung ersetzen' },
-  zeitraum: { 12: 'In den nächsten 12 Monaten', 36: 'In 1 bis 3 Jahren', offen: 'Noch offen' },
-};
-const TITEL = { eigentuemer: 'Eigentümer', absicht: 'Absicht', zeitraum: 'Zeitraum' };
-const schon = /^(full_?name|name|vorname|nachname|first_?name|last_?name|e[-_ ]?mail.*|email|phone.*|telefon.*|kanal|channel)$/i;
-const lesbar = s => { const t = String(s).replace(/_/g, ' ').replace(/\s+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+import { gemacht, geschrieben } from './_lib/lead-zusammenfassung.js';
+import { eineStelle, gefundenSatz, kantonsName, ortZumLead } from './_lib/lead-ort.js';
+
 const html = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-/** Woher der Lead kommt, in einem Wort oder zwei. */
-export function herkunft(a = {}) {
-  if (a.domain === 'Facebook-Formular') return `Facebook-Formular${a.herkunft?.kampagne ? `, Kampagne «${a.herkunft.kampagne}»` : ''}`;
-  const quelle = a.utm_source ?? (a.gclid ? 'google' : a.fbclid ? 'facebook' : null);
-  return [a.domain ?? a.marke ?? 'Check-Seite', quelle && `über ${quelle}`, a.herkunft?.kampagne && `Kampagne «${a.herkunft.kampagne}»`].filter(Boolean).join(', ');
-}
-
-/** Betreff und Inhalt des Mails: wer, wie erreichbar, welche Liegenschaft, was er geantwortet hat. */
-export function meldung(l) {
+/**
+ * Betreff und Inhalt des Mails: was die Person getan, geantwortet und geschrieben hat (dieselbe Zusammenfassung wie in
+ * Aurora), und der Weg in den ÖREB-Kataster ihres Kantons, sofern die Adresse eindeutig ist (26. Dezember).
+ */
+export function meldung(l, ort = null) {
   const a = l.angaben ?? {};
   const test = /\btest\b/i.test(l.name ?? '') || String(a.quelle ?? '').toLowerCase() === 'test' || /test lead|dummy data/i.test(l.name ?? '');
-  const zeilen = [
-    ['Name', l.name], ['Telefon', l.telefon], ['E-Mail', l.email], ['Liegenschaft', l.adresse], ['Herkunft', herkunft(a)],
-    ...['eigentuemer', 'absicht', 'zeitraum'].filter(k => a[k] != null).map(k => [TITEL[k], ANTWORT[k][String(a[k])] ?? String(a[k])]),
-    ...(a.domain === 'Facebook-Formular' && a.formular ? Object.entries(a.formular).filter(([k, v]) => !schon.test(k.trim()) && v != null && String(v).trim()).map(([k, v]) => [lesbar(k), lesbar(v)]) : []),
-    ...(a.kanal ? [['Möchte kontaktiert werden per', a.kanal]] : []),
-    ['Eingegangen', new Date(l.erstellt_am ?? Date.now()).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', dateStyle: 'short', timeStyle: 'short' })],
-  ].filter(([, w]) => w != null && String(w).trim());
+  const zeilen = [['Name', l.name], ['Telefon', l.telefon], ['E-Mail', l.email], ['Liegenschaft', l.adresse], ...geschrieben(l)].filter(([, w]) => w != null && String(w).trim());
+  const s = eineStelle(ort), gefunden = gefundenSatz(ort) ?? '';
+  const oereb = s ? [[`GIS ${kantonsName(s.kanton) ?? 'des Kantons'}`, s.gis], ['Auszug (PDF)', s.pdf]].filter(([, u]) => u) : [];
+  const lage = s ? [s.parzelle && `Parzelle ${s.parzelle}`, s.gemeinde].filter(Boolean).join(', ') : '';
+  // Die Datenbank gibt dem Mail die Nachricht nicht mit (anfrage_meldung); nur die Seiten Bewertung, Potenzial und Investor haben ein Feld dafür.
+  const ohneNachricht = l.nachricht === undefined && a.quelle !== 'check' && a.domain !== 'Facebook-Formular';
+  const link = `https://www.wohntraums.life/leads${l.id ? `?lead=${l.id}` : ''}`;
   const betreff = `${test ? '[Test] ' : ''}Neuer Lead: ${l.name ?? 'ohne Namen'}${l.adresse ? `, ${l.adresse}` : ''}`.slice(0, 180);
-  const text = `${zeilen.map(([k, w]) => `${k}: ${w}`).join('\n')}\n\nIn Aurora: https://www.wohntraums.life/leads`;
-  const inhalt = `<table style="font:15px/1.5 system-ui,sans-serif;border-collapse:collapse">${zeilen.map(([k, w]) => `<tr><td style="color:#666;padding:3px 16px 3px 0;vertical-align:top">${html(k)}</td><td style="padding:3px 0">${html(w)}</td></tr>`).join('')}</table>`
-    + `<p style="font:15px system-ui,sans-serif;margin-top:18px"><a href="https://www.wohntraums.life/leads">In Aurora öffnen</a></p>`;
+  const satz = gemacht(l);
+  const text = [satz, '', ...zeilen.map(([k, w]) => `${k}: ${w}`),
+    ...(oereb.length ? ['', `ÖREB-Kataster${lage ? `, ${lage}` : ''}`, ...(gefunden ? [gefunden] : []), ...oereb.map(([t, u]) => `${t}: ${u}`)] : []), '', ...(ohneNachricht ? ['Hat die Person eine Nachricht geschrieben, steht sie in Aurora beim Lead.'] : []), `In Aurora: ${link}`].join('\n');
+  const schrift = 'font:15px/1.5 system-ui,sans-serif';
+  const inhalt = `<p style="${schrift}">${html(satz)}</p>`
+    + `<table style="${schrift};border-collapse:collapse">${zeilen.map(([k, w]) => `<tr><td style="color:#666;padding:3px 16px 3px 0;vertical-align:top">${html(k)}</td><td style="padding:3px 0">${html(w).replace(/\n/g, '<br>')}</td></tr>`).join('')}</table>`
+    + (oereb.length ? `<p style="${schrift};margin-top:18px">ÖREB-Kataster${lage ? `, ${html(lage)}` : ''}<br>${gefunden ? `<span style="color:#666">${html(gefunden)}</span><br>` : ''}${oereb.map(([t, u]) => `<a href="${html(u)}">${html(t)}</a>`).join(' &nbsp; ')}</p>` : '')
+    + (ohneNachricht ? `<p style="${schrift};color:#666">Hat die Person eine Nachricht geschrieben, steht sie in Aurora beim Lead.</p>` : '')
+    + `<p style="${schrift};margin-top:18px"><a href="${html(link)}">In Aurora öffnen</a></p>`;
   return { betreff, text, inhalt, test };
+}
+
+/** Die Adresssuche des Bundes, ohne das Gebäuderegister als zweite Quelle (src/lib/adresssuche.ts): fällt sie aus, fehlt im Mail nur der Link. */
+const mitFrist = u => fetch(u, { signal: AbortSignal.timeout(4000) });
+async function suchen(t) {
+  const r = await mitFrist(`https://api3.geo.admin.ch/rest/services/ech/SearchServer?${new URLSearchParams({ type: 'locations', origins: 'address', limit: '50', lang: 'de', sr: '2056', searchText: t })}`);
+  if (!r.ok) return [];
+  return ((await r.json())?.results ?? []).map(x => x.attrs ?? {});
 }
 
 export default async function handler(req, res) {
@@ -59,7 +64,9 @@ export default async function handler(req, res) {
   const lead = r.ok ? ((await r.json()) ?? [])[0] : null;
   // Schon gemeldet, zu alt oder unbekannt: nichts zu tun.
   if (!lead) return res.status(200).json({ gemeldet: false });
-  const m = meldung(lead);
+  // Der Lead ist hier schon als gemeldet vermerkt: was beim Bund schiefgeht, darf das Mail nie aufhalten.
+  const ort = await Promise.race([ortZumLead(lead, suchen, mitFrist).catch(() => null), new Promise(ok => { setTimeout(() => ok(null), 7000); })]);
+  const m = meldung(lead, ort);
   const s = await fetch('https://api.resend.com/emails', { method: 'POST', signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: env.MELDUNG_VON || 'Aurora Leads <onboarding@resend.dev>', to: an, subject: m.betreff, text: m.text, html: m.inhalt, ...(lead.email ? { reply_to: lead.email } : {}) }) });

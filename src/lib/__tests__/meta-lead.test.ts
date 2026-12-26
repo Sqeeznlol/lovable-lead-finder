@@ -3,7 +3,7 @@ import { readFileSync } from 'fs';
 import { createHmac } from 'node:crypto';
 import { anfrageAusMeta, dateiText, eingang, leadsAusCsv, nameUndAdresse, nummer } from '../../../api/_lib/meta-lead.js';
 import { naechsterSchritt } from '@/lib/nachfass';
-import { formularAntworten } from '@/lib/lead-auswertung';
+import { geschrieben } from '../../../api/_lib/lead-zusammenfassung.js';
 import handler, { leadIds, vonMeta } from '../../../api/meta-leads.js';
 
 /**
@@ -136,9 +136,8 @@ describe('Leads aus dem Sofortformular von Meta', () => {
     // So kam der Probelead aus dem Formular «HausChecker v2 kurz» an (18. Dezember), mit erfundenen Antworten.
     const a = { domain: 'Facebook-Formular', formular: { full_name: 'TEST', email: 'test@example.ch', phone_number: '+41790000000',
       'um_welche_liegenschaft_geht_es?': 'einfamilienhaus', 'wann_wäre_ein_verkauf_denkbar?': 'in_12_monaten', 'adresse_der_liegenschaft_(strasse,_plz,_ort)': 'TEST-Weg 1, 8000 Zürich', Kanal: 'Telefonnummer' } };
-    expect(formularAntworten(a)).toEqual([
-      ['Um welche liegenschaft geht es?', 'Einfamilienhaus'], ['Wann wäre ein verkauf denkbar?', 'In 12 monaten'], ['Adresse der liegenschaft (strasse, plz, ort)', 'TEST-Weg 1, 8000 Zürich']]);
-    expect(formularAntworten({ domain: 'hauschecker.ch', formular: a.formular })).toEqual([]);
+    expect(geschrieben({ email: 'test@example.ch', telefon: '+41790000000', angaben: a })).toEqual([
+      ['Um welche Liegenschaft geht es?', 'Einfamilienhaus'], ['Wann wäre ein Verkauf denkbar?', 'In 12 Monaten'], ['Adresse der Liegenschaft (Strasse, PLZ, Ort)', 'TEST-Weg 1, 8000 Zürich']]);
   });
 
   it('jeder Lead nur einmal: die Datenbank hält die Kennung von Meta eindeutig', () => {

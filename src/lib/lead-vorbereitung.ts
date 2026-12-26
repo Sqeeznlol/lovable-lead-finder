@@ -1,4 +1,7 @@
-import { ANTWORT_TEXT, bodenText, wohnungText } from '@/lib/lead-auswertung';
+import { bodenText, wohnungText } from '@/lib/lead-auswertung';
+import { gekommen, gemacht, geschrieben } from '../../api/_lib/lead-zusammenfassung.js';
+import { eineStelle, gefundenSatz, zerlegt } from '../../api/_lib/lead-ort.js';
+import type { LeadOrt } from '@/lib/lead-ort';
 
 /**
  * Die Vorbereitung auf den Anruf eines Leads (1. Dezember, Julian zum Lead
@@ -42,10 +45,12 @@ const KATEGORIE: Record<number, string> = { 1020: 'Einfamilienhaus', 1030: 'Mehr
 const besteht = (b: RegisterBau) => b.status == null || b.status === 1004;
 
 /** Was für ein Objekt: ein Satz, wie David ihn am Telefon braucht. */
-export function objektArt(bauten: RegisterBau[], wohnung: unknown): string {
-  const da = bauten.filter(besteht);
+export function objektArt(bauten: RegisterBau[] | null, wohnung: unknown): string | null {
   const w = wohnungText(wohnung);
   if (w) return `Eigentumswohnung (Stockwerkeigentum): ${w}`;
+  // Ohne Antwort des Registers steht nichts da: am 26. Dezember stand bei Leads aus Facebook ohne Parzelle «Unbebautes Grundstück».
+  if (!bauten) return null;
+  const da = bauten.filter(besteht);
   if (!da.length) return 'Unbebautes Grundstück (kein bestehendes Gebäude im Register)';
   const art = (b: RegisterBau) => (b.klasse != null && KLASSE[b.klasse]) || (b.kategorie != null && KATEGORIE[b.kategorie]) || 'Gebäude';
   const haupt = [...da].sort((x, y) => (y.wohnungen ?? 0) - (x.wohnungen ?? 0))[0];
@@ -71,68 +76,73 @@ export function gespraechsfragen(a: Record<string, unknown>, bauten: RegisterBau
   return f;
 }
 
-/** Die Gebäude der Parzelle beim Bund; ohne Antwort bleibt die Vorbereitung trotzdem vollständig, nur ohne Register. */
-export async function registerZurParzelle(egrid: string | null): Promise<RegisterBau[]> {
-  if (!egrid || !/^CH[0-9A-Z]{12}$/.test(egrid)) return [];
+/** Die Gebäude der Parzelle beim Bund; null, wenn die Parzelle unbekannt ist oder der Bund nicht antwortet (nie «unbebaut»). */
+export async function registerZurParzelle(egrid: string | null): Promise<RegisterBau[] | null> {
+  if (!egrid || !/^CH[0-9A-Z]{12}$/.test(egrid)) return null;
   const q = new URLSearchParams({ layer: 'ch.bfs.gebaeude_wohnungs_register', searchField: 'egrid', searchText: egrid, contains: 'false', returnGeometry: 'false' });
   try {
     const r = await fetch(`https://api3.geo.admin.ch/rest/services/all/MapServer/find?${q}`);
-    if (!r.ok) return [];
+    if (!r.ok) return null;
     const j = await r.json() as { results?: { attributes?: Record<string, unknown> }[] };
     return (j.results ?? []).map(x => registerBau(x.attributes ?? {}));
-  } catch { return []; }
+  } catch { return null; }
 }
 
 export type Zeile = [string, string];
-export interface Vorbereitung { titel: string; untertitel: string; kurz: Zeile[]; fragen: string[]; abschnitte: { titel: string; zeilen: Zeile[] }[]; quellen: string }
+export interface Vorbereitung { titel: string; untertitel: string; gemacht: string; oereb: { titel: string; satz: string | null; links: [string, string][] } | null; objekt: string | null; antworten: Zeile[]; kurz: Zeile[]; fragen: string[]; abschnitte: { titel: string; zeilen: Zeile[] }[]; quellen: string }
 
-type LeadDaten = { name: string; email: string | null; telefon: string | null; adresse: string | null; egrid: string | null; angaben: Record<string, unknown>; erstellt_am: string; bemerkung?: string | null };
+type LeadDaten = { name: string; email: string | null; telefon: string | null; adresse: string | null; egrid: string | null; angaben: Record<string, unknown>; erstellt_am: string; bemerkung?: string | null; nachricht?: string | null; art?: string };
 
 const voll = (z: [string, unknown][]): Zeile[] => z.filter(([, w]) => w !== null && w !== undefined && w !== '').map(([t, w]) => [t, String(w)]);
 
-export function vorbereitung(l: LeadDaten, bauten: RegisterBau[], heute = new Date()): Vorbereitung {
+export function vorbereitung(l: LeadDaten, register: RegisterBau[] | null, heute = new Date(), ort: LeadOrt | null = null): Vorbereitung {
   const a = l.angaben ?? {};
+  const bauten = register ?? [];
   const kanton = kantonName(a.kanton);
-  const ort = [a.gemeinde, kanton].filter(Boolean).join(', ');
-  const art = objektArt(bauten, a.wohnung);
+  const wo = [a.gemeinde, kanton].filter(Boolean).join(', ');
+  const stelle = eineStelle(ort) as LeadOrt['stellen'][number] | null;
+  // An einer Adresse mit Hausnummer steht ein Haus. Fehlt es im Register an dieser Parzelle, hängt es meist am Baurecht.
+  const art = register && !register.some(besteht) && !a.wohnung && zerlegt(l.adresse) ? 'Kein Gebäude im Register an dieser Parzelle, im Gespräch klären (Baurecht?)' : objektArt(register, a.wohnung);
+  // Die Nachricht steht für sich; die Antworten tragen nie dieselben Titel wie die festen Zeilen der Ansicht.
+  const antworten = geschrieben({ ...l, nachricht: null }) as Zeile[];
   const da = bauten.filter(besteht);
-  const eingang = new Date(l.erstellt_am);
   return {
     titel: 'Gesprächsvorbereitung',
-    untertitel: `${l.adresse ?? 'Ohne Adresse'}${ort ? ` · ${ort}` : ''} · erstellt am ${heute.toLocaleDateString('de-CH')}`,
+    untertitel: `${l.adresse ?? 'Ohne Adresse'}${wo ? ` · ${wo}` : ''} · erstellt am ${heute.toLocaleDateString('de-CH')}`,
+    gemacht: gemacht(l),
+    oereb: stelle ? { titel: `ÖREB-Kataster${stelle.kanton ? ` Kanton ${kantonName(stelle.kanton)}` : ''}${stelle.parzelle ? `, Parzelle ${stelle.parzelle}` : ''}${stelle.gemeinde ? ` ${stelle.gemeinde}` : ''}`,
+      satz: gefundenSatz(ort),
+      links: ([['Im GIS des Kantons', stelle.gis], ['Auszug als PDF', stelle.pdf]] as [string, string | null][]).filter((x): x is [string, string] => !!x[1]) } : null,
+    objekt: art, antworten,
     kurz: voll([
       ['Name', l.name],
       ['Telefon', l.telefon],
       ['Liegenschaft', l.adresse],
       ['Objekt', art],
-      ['Will', ANTWORT_TEXT.absicht[String(a.absicht)]],
-      ['Zeitraum', ANTWORT_TEXT.zeitraum[String(a.zeitraum)]],
-      ['Kaufangebot', a.kaufangebot === true ? 'gewünscht' : null],
-      ['Eigentümer', ANTWORT_TEXT.eigentuemer[String(a.eigentuemer)]],
-      ['Eingang', `${eingang.toLocaleDateString('de-CH')}, ${eingang.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })} Uhr über ${a.domain ?? 'die Webseite'}`],
+      // Alles, was die Person geantwortet oder geschrieben hat (26. Dezember), auch jede Frage aus dem Formular.
+      ['Nachricht', l.nachricht?.trim()], ...antworten,
     ]),
     fragen: gespraechsfragen(a, bauten),
     abschnitte: [
-      { titel: 'Kontakt', zeilen: voll([['Name', l.name], ['Telefon', l.telefon], ['E-Mail', l.email], ['Wohnadresse', a.wohnadresse], ['Notiz', l.bemerkung]]) },
+      { titel: 'Kontakt', zeilen: voll([['Name', l.name], ['Telefon', l.telefon], ['E-Mail', l.email], ['Notiz', l.bemerkung]]) },
       { titel: 'Grundstück (amtliche Vermessung)', zeilen: voll([
         ['Adresse', l.adresse], ['Gemeinde', a.gemeinde], ['Kanton', kanton], ['Parzelle', a.parzelle], ['E-GRID', l.egrid],
         ['Fläche', a.flaeche ? `${Number(a.flaeche).toLocaleString('de-CH')} m²` : null], ['Zone', a.zone],
         ['Boden-Richtwert', bodenText(a) ? `${bodenText(a)} (${Number(a.landpreis_m2).toLocaleString('de-CH')} CHF/m², amtliche Statistik)` : null],
       ]) },
-      { titel: 'Gebäude (Gebäuderegister des Bundes)', zeilen: da.length ? da.flatMap((b, i) => voll([
+      { titel: 'Gebäude (Gebäuderegister des Bundes)', zeilen: !register ? [['Gebäude', 'nicht abgefragt: die Parzelle ist nicht bekannt, oder der Bund antwortete nicht']] : da.length ? da.flatMap((b, i) => voll([
         [da.length > 1 ? `Gebäude ${i + 1}` : 'Art', (b.klasse != null && KLASSE[b.klasse]) || (b.kategorie != null && KATEGORIE[b.kategorie]) || null],
         ['Adresse', da.length > 1 ? b.adresse : null], ['Baujahr', b.baujahr], ['Wohnungen', b.wohnungen], ['Geschosse', b.geschosse],
         ['Grundfläche', b.grundflaeche ? `${b.grundflaeche.toLocaleString('de-CH')} m²` : null],
       ])) : [['Gebäude', 'keines eingetragen']] },
-      { titel: 'Von der Check-Seite', zeilen: voll([
-        ['Gewählte Wohnung', wohnungText(a.wohnung)], ['Heizung', a.heizung], ['Bauperiode', a.bauperiode], ['Bauprojekt im Register', a.projekt ? 'ja' : null],
-        ['Webseite', a.domain], ['Quelle', a.utm_source], ['Kampagne', a.utm_campaign], ['Suchbegriff', a.utm_term],
+      { titel: 'Weitere Angaben', zeilen: voll([
+        ['Heizung', a.heizung], ['Bauperiode', a.bauperiode], ['Bauprojekt im Register', a.projekt ? 'ja' : null],
+        ['Webseite', a.domain], ['Herkunft', gekommen(a)],
       ]) },
       { titel: 'Grundbuch', zeilen: voll([
-        ['ÖREB-Auszug', l.egrid ? 'amtlich und kostenlos beim Kanton, über den E-GRID (Link in Aurora beim Lead)' : null],
         ['Grundbuchauszug', 'Eigentum, Dienstbarkeiten und Pfandrechte nur beim Grundbuchamt der Gemeinde; im Gespräch erfragen, ob ein aktueller Auszug vorliegt'],
       ]) },
     ],
-    quellen: 'Quellen: Angaben der Person auf der Check-Seite; amtliche Vermessung und Bauzonen (Bund, Kanton); Gebäude- und Wohnungsregister (BFS).',
+    quellen: 'Quellen: Angaben der Person; amtliche Vermessung und Bauzonen (Bund, Kanton); Gebäude- und Wohnungsregister (BFS).',
   };
 }

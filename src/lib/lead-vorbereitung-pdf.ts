@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { registerZurParzelle, vorbereitung, type Vorbereitung } from '@/lib/lead-vorbereitung';
+import type { LeadOrt } from '@/lib/lead-ort';
 
 /**
  * Die Gesprächsvorbereitung als PDF, eine bis zwei A4-Seiten: oben die
@@ -27,14 +28,32 @@ export function vorbereitungPdf(v: Vorbereitung): jsPDF {
       // Umbrechen in der Schrift, in der gesetzt wird, sonst bricht es zu früh.
       text('', 10);
       const teile = doc.splitTextToSize(w, BREITE - links) as string[];
-      platz(teile.length * 5 + 1.5);
-      text('', 10, false, 110); doc.text(t, RAND, y);
+      // Fragen aus dem Formular sind länger als die Spalte: auch der Titel bricht um, sonst lag er über der Antwort (26. Dezember).
+      const titel = doc.splitTextToSize(t, links - 4) as string[];
+      const hoch = Math.max(teile.length, titel.length) * 5 + 1.5;
+      platz(hoch);
+      text('', 10, false, 110); titel.forEach((z, i) => doc.text(z, RAND, y + i * 5));
       text('', 10, false, 20); teile.forEach((z, i) => doc.text(z, RAND + links, y + i * 5));
-      y += teile.length * 5 + 1.5;
+      y += hoch;
     }
   };
   doc.setDrawColor(20); doc.setLineWidth(0.4); doc.line(RAND, y, RAND + BREITE, y); y += 6;
-  zeilen(v.kurz);
+  text('', 10);
+  for (const z of doc.splitTextToSize(v.gemacht, BREITE) as string[]) { platz(5); doc.text(z, RAND, y); y += 5; }
+  y += 2;
+  zeilen(v.kurz, v.kurz.some(([t]) => t.length > 18) ? 62 : 34);
+  // Der Weg zum Kataster des richtigen Kantons, als Verweis zum Antippen (26. Dezember).
+  if (v.oereb?.links.length) {
+    platz(24); y += 2;
+    text('', 10, true); doc.text(v.oereb.titel, RAND, y); y += 5.5;
+    if (v.oereb.satz) { text('', 9, false, 90); for (const z of doc.splitTextToSize(v.oereb.satz, BREITE) as string[]) { doc.text(z, RAND, y); y += 4.6; } y += 0.8; }
+    let x = RAND;
+    for (const [t, url] of v.oereb.links) {
+      text('', 10); doc.setTextColor(23, 63, 63); doc.textWithLink(t, x, y, { url });
+      const w = doc.getTextWidth(t); doc.setDrawColor(23, 63, 63); doc.setLineWidth(0.2); doc.line(x, y + 0.8, x + w, y + 0.8); x += w + 8;
+    }
+    y += 8;
+  }
   y += 2;
 
   platz(14);
@@ -50,7 +69,8 @@ export function vorbereitungPdf(v: Vorbereitung): jsPDF {
 
   for (const a of v.abschnitte) {
     if (!a.zeilen.length) continue;
-    platz(16);
+    // Eine Überschrift steht nie allein am Fuss der Seite.
+    platz(24);
     doc.setDrawColor(200); doc.setLineWidth(0.2); doc.line(RAND, y, RAND + BREITE, y); y += 6;
     text('', 11, true); doc.text(a.titel, RAND, y); y += 6;
     zeilen(a.zeilen, 42);
@@ -67,8 +87,8 @@ export { registerZurParzelle };
 
 type LeadDaten = Parameters<typeof vorbereitung>[0];
 
-export async function vorbereitungHerunterladen(l: LeadDaten): Promise<void> {
-  const v = vorbereitung(l, await registerZurParzelle(l.egrid));
+export async function vorbereitungHerunterladen(l: LeadDaten, ort: LeadOrt | null = null): Promise<void> {
+  const v = vorbereitung(l, await registerZurParzelle(l.egrid), new Date(), ort);
   const name = `Vorbereitung ${l.adresse ?? l.name}`.replace(/[^\p{L}\p{N} .-]+/gu, ' ').replace(/\s+/g, ' ').trim();
   vorbereitungPdf(v).save(`${name}.pdf`);
 }

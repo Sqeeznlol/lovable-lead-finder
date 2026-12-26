@@ -12,6 +12,8 @@
  *
  * Verbindlich ist der ÖREB-Auszug des Kantons: er steht als PDF oben.
  */
+import { fundstelle } from '../../api/_lib/lead-ort.js';
+
 const API = 'https://api3.geo.admin.ch/rest/services/all/MapServer';
 // Kataster der belasteten Standorte aller Kantone (geodienste.ch). Über /api/geodienste: wfs.geodienste.ch
 // sperrt den Abruf aus der Seite (CORS, «Reiter prüfen» am 24. Dezember).
@@ -39,12 +41,14 @@ async function identify(e: number, n: number, ebene: string, toleranz = 0): Prom
   return ((await r.json())?.results ?? []).map((x: { attributes?: Attr }) => x.attributes ?? {});
 }
 
-/** ÖREB-Auszug der Parzelle: Dienst des Kantons plus EGRID des Leads (nicht die zufällig getroffene Nachbarparzelle). */
+/**
+ * ÖREB-Auszug der Parzelle: die Adresse, die der Bund nennt, mit der EGRID des Leads (nicht die zufällig getroffene
+ * Nachbarparzelle). Bis zum 26. Dezember aus der Adresse des Dienstes gebaut: für Zug steht dort schon ein ganzer
+ * Abruf («…/extract/xml?EGRID=…»), und der Link führte ins Leere.
+ */
 export function oerebAus(a: Attr | undefined, egrid: string): Zusatz['oereb'] {
-  if (!a) return null;
-  const dienst = typeof a.oereb_webservice === 'string' ? a.oereb_webservice.replace(/\/$/, '') : null;
-  const pdf = dienst ? `${dienst}/extract/pdf/?EGRID=${egrid}` : typeof a.oereb_extract_pdf === 'string' ? a.oereb_extract_pdf : null;
-  return pdf ? { pdf, stelle: typeof a.firmenname === 'string' ? a.firmenname : null } : null;
+  const f = a ? fundstelle(a, egrid) : null;
+  return f?.pdf ? { pdf: f.pdf, stelle: f.stelle } : null;
 }
 
 /** Einträge des Katasters der belasteten Standorte (WFS, GML), die diese EGRID nennen. */

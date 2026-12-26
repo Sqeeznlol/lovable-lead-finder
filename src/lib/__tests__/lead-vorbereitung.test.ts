@@ -51,4 +51,18 @@ describe('Gesprächsvorbereitung', () => {
     }
     expect(doc.getNumberOfPages()).toBeLessThanOrEqual(2);
   });
+
+  // 26. Dezember: eine Frage aus dem Formular lag im PDF über der Antwort.
+  it('lange Fragen brechen um, und der ÖREB-Link führt zum Kataster des Kantons', () => {
+    const l = { ...LEAD, angaben: { domain: 'Facebook-Formular', formular: { 'um_welche_liegenschaft_geht_es_und_wie_viele_wohnungen_hat_sie?': 'mehrfamilienhaus' } } };
+    const ort = { stand: 'unsicher' as const, hinweis: 'Der Ort wurde nicht genannt.', kanton: 'LU', anzahl: 1, stellen: [{ egrid: 'CH468850358944', parzelle: '7', gemeinde: 'Luzern', kanton: 'LU', gis: 'https://svc.geo.lu.ch/oereb/extract/url/?EGRID=CH468850358944', pdf: null, stelle: null, adresse: 'Testweg 1, 6204 Sempach', e: 1, n: 1 }] };
+    const roh = vorbereitungPdf(vorbereitung(l, null, new Date(), ort)).output();
+    expect(roh).toContain('ÖREB-Kataster Kanton Luzern, Parzelle 7 Luzern');
+    expect(roh).toContain('https://svc.geo.lu.ch/oereb/extract/url/?EGRID=CH468850358944');
+    expect(roh).not.toContain('Um welche Liegenschaft geht es und wie viele Wohnungen hat sie?');
+    expect(roh).toContain('Der Ort wurde nicht genannt. Bitte klären.');
+    expect(roh).not.toContain('Unbebautes');
+    // Eine Adresse mit Hausnummer ist nie «unbebaut», auch wenn das Register an der Parzelle nichts führt.
+    expect(vorbereitung(LEAD, []).objekt).toContain('Kein Gebäude im Register');
+  });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -6,13 +6,16 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { KNOPF, KNOPF_HAUPT, Marke } from '@/components/rahmen';
 import { luftbildLv95 } from '@/lib/luftbild';
 import { FENSTER } from '@/lib/fenster';
-import { bodenText, formularAntworten, wohnungText } from '@/lib/lead-auswertung';
+import { bodenText } from '@/lib/lead-auswertung';
 import { zusatzAbfragen } from '@/lib/parzelle-zusatz';
 import { mailLink, naechsterSchritt, STUFEN } from '@/lib/nachfass';
 import { useParzelleZuEgrid } from '@/lib/egrid';
 import { useUrlSetzen } from '@/hooks/use-url-wert';
 import { BaugesucheParzelle } from '@/components/BaugesucheParzelle';
 import { kantonName, registerZurParzelle, vorbereitung } from '@/lib/lead-vorbereitung';
+import { mitOrt, useLeadOrt, type LeadOrt, type LeadStelle } from '@/lib/lead-ort';
+import { weitere } from '../../api/_lib/lead-zusammenfassung.js';
+import { gefundenSatz } from '../../api/_lib/lead-ort.js';
 
 /**
  * Ein Lead ganz: wer, welche Liegenschaft, was er will, woher er kam
@@ -29,8 +32,9 @@ export type Lead = {
 const zeile = (titel: string, wert: unknown) =>
   wert === null || wert === undefined || wert === '' ? null : (
     <div className="flex justify-between gap-4 border-b py-2 text-sm last:border-0">
-      <span className="text-muted-foreground">{titel}</span>
-      <span className="text-right font-medium">{String(wert)}</span>
+      {/* Der Titel bricht nur zwischen Wörtern: auf dem iPhone stand sonst «Obj ekt». */}
+      <span className="min-w-[5.5rem] max-w-[60%] text-muted-foreground">{titel}</span>
+      <span className="min-w-0 break-words text-right font-medium">{String(wert)}</span>
     </div>
   );
 
@@ -48,13 +52,6 @@ function ParzelleZusatz({ egrid, lv95 }: { egrid: string; lv95: number[] }) {
     <section>
       {isLoading ? <p className="py-2 text-sm text-muted-foreground">Lädt …</p> : !data ? null : (
         <>
-          {data.oereb && (
-            <a href={data.oereb.pdf} target={FENSTER.extern}
-               className="mb-2 flex min-h-11 items-center justify-between gap-3 rounded-[3px] border px-3 py-2 text-sm hover:bg-secondary">
-              <span><span className="font-medium">ÖREB-Auszug (PDF)</span><span className="block text-xs text-muted-foreground">Amtlich und verbindlich{data.oereb.stelle ? ` · ${data.oereb.stelle}` : ''}</span></span>
-              <span aria-hidden>↗</span>
-            </a>
-          )}
           <div className="flex justify-between gap-4 border-b py-2 text-sm">
             <span className="text-muted-foreground">Belastete Standorte</span>
             <span className="text-right font-medium">{data.belastet.length ? <Marke art="heiss">{data.belastet.length === 1 ? 'eingetragen' : `${data.belastet.length} Einträge`}</Marke> : 'kein Eintrag'}</span>
@@ -154,7 +151,8 @@ function Nachfassen({ lead, onWeiter }: { lead: Lead; onWeiter: (l: Lead) => Pro
       <ol className="space-y-1 text-sm">
         {STUFEN.map((x, i) => (
           <li key={x.kurz} className={`flex justify-between gap-3 border-b py-2 last:border-0 ${i < stufe ? 'text-muted-foreground line-through' : ''}`}>
-            <span>{x.kurz}: {x.titel}</span>
+            {/* Bei einem Formular aus Facebook heisst der erste Schritt «Anrufen», nicht «Bericht senden». */}
+            <span>{i === stufe && s ? `${s.kurz}: ${s.titel}` : `${x.kurz}: ${x.titel}`}</span>
             {i === stufe && s && <span className={s.jetzt ? 'font-medium' : 'text-muted-foreground'}>{s.jetzt ? 'fällig' : `ab ${s.faellig.toLocaleDateString('de-CH')}`}</span>}
             {i < stufe && <span>erledigt</span>}
           </li>
@@ -184,23 +182,81 @@ function Klappe({ titel, children }: { titel: string; children: ReactNode }) {
   );
 }
 
+/** Zwei Wege in den Kataster derselben Parzelle: das GIS des Kantons und der amtliche Auszug. */
+function OerebKnoepfe({ stelle }: { stelle: LeadStelle }) {
+  if (!stelle.gis && !stelle.pdf) return <p className="text-sm text-muted-foreground">Der Kanton bietet für diese Parzelle keinen Auszug an.</p>;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {stelle.gis && <a className={KNOPF} href={stelle.gis} target={FENSTER.extern}>GIS {kantonName(stelle.kanton) ?? 'des Kantons'}</a>}
+      {stelle.pdf && <a className={KNOPF} href={stelle.pdf} target={FENSTER.extern}>Auszug (PDF)</a>}
+    </div>
+  );
+}
+
+const lageText = (s: LeadStelle, parzelle?: unknown) => [s.parzelle ?? parzelle ? `Parzelle ${s.parzelle ?? parzelle}` : null, s.gemeinde].filter(Boolean).join(', ');
+
 /**
- * Oben, was vor dem Anruf zählt: dieselbe Kurzfassung wie im PDF
- * (`vorbereitung()`), ohne Name und Liegenschaft, die als Titel darüber
- * stehen. Das Register lädt der Browser beim Bund; ohne Antwort fehlt nur
- * die Art des Objekts aus dem Register.
+ * Der ÖREB-Kataster zur Adresse des Leads, im Portal des Kantons, in dem die Parzelle liegt (26. Dezember). Ist die
+ * getippte Adresse nicht eindeutig, steht das da, statt dass ein Link auf irgendeine gleichnamige Strasse führt.
  */
-function Kurzfassung({ lead }: { lead: Lead }) {
+function Oereb({ lead, ort, laedt, fehler }: { lead: Lead; ort: LeadOrt | undefined; laedt: boolean; fehler: boolean }) {
+  const s = ort?.stellen[0];
+  const suche = lead.adresse ? <a className="inline-flex min-h-11 items-center text-sm underline underline-offset-2" target={FENSTER.extern}
+    href={`https://map.geo.admin.ch/?lang=de&swisssearch=${encodeURIComponent(lead.adresse)}`}>Adresse auf der Karte des Bundes suchen</a> : null;
+  const satz = (t: string) => <p className="text-sm">{t}</p>;
+  return (
+    <section data-pruefung="lead-oereb" aria-label="ÖREB-Kataster" className="space-y-2">
+      <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">ÖREB-Kataster{s && ort.stand !== 'mehrere' && kantonName(s.kanton) ? ` ${kantonName(s.kanton)}` : ''}</h3>
+      {laedt ? <p className="text-sm text-muted-foreground">Sucht die Parzelle …</p>
+        : fehler || !ort ? <>{satz('Der Bund antwortet gerade nicht, darum fehlt der Link.')}{suche}</>
+        : ort.stand === 'ohne' ? satz('Keine Adresse angegeben. Im Gespräch die Liegenschaft erfragen, dann gibt es den Auszug.')
+        : ort.stand === 'nummer' ? <>{satz('In der Adresse fehlt die Hausnummer, die Parzelle ist darum nicht bestimmt.')}{suche}</>
+        : ort.stand === 'nicht' ? <>{satz(`Zu dieser Schreibweise fand sich keine Adresse${ort.kanton ? ` im Kanton ${kantonName(ort.kanton)}` : ''}. Im Gespräch klären.`)}{suche}</>
+        : ort.stand === 'mehrere' && !ort.stellen.length ? <>{satz(`Diese Adresse gibt es in vielen Gemeinden${ort.kanton ? ` des Kantons ${kantonName(ort.kanton)}` : ''}. Im Gespräch den Ort erfragen.`)}{suche}</>
+        : ort.stand === 'mehrere' ? <>{satz('Mehrere Adressen kommen in Frage. Im Gespräch klären:')}
+            {ort.stellen.map(x => <div key={x.egrid} className="space-y-2 border-t pt-2"><p className="text-sm"><span className="font-medium">{x.adresse}</span>, {lageText(x)}</p><OerebKnoepfe stelle={x} /></div>)}</>
+        : s && (
+          <>
+            {satz(lageText(s, lead.angaben?.parzelle))}
+            {/* Was aus der getippten Adresse gelesen ist, steht dabei: ein Lead aus Facebook nennt keine Parzelle. */}
+            {gefundenSatz(ort) && <p className={ort.hinweis ? 'text-sm font-medium' : 'text-xs text-muted-foreground'}>{gefundenSatz(ort)}</p>}
+            <OerebKnoepfe stelle={s} />
+          </>
+        )}
+    </section>
+  );
+}
+
+/**
+ * Oben, was vor dem Anruf zählt (26. Dezember, Julian: «da muss alles zusammengefasst sein, was er da gemacht hat und
+ * geschrieben hat»): was die Person getan hat, was sie geantwortet und geschrieben hat, der ÖREB-Kataster ihres Kantons.
+ * Dieselbe Kurzfassung wie im PDF (`vorbereitung()`), ohne Name und Liegenschaft, die als Titel darüber stehen. Das
+ * Register lädt der Browser beim Bund; ohne Antwort fehlt nur die Art des Objekts.
+ */
+function Kurzfassung({ lead, ort, laedt, fehler }: { lead: Lead; ort: LeadOrt | undefined; laedt: boolean; fehler: boolean }) {
   const { data: bauten, isLoading } = useQuery({
     queryKey: ['lead-register', lead.egrid],
     queryFn: () => registerZurParzelle(lead.egrid),
+    enabled: !!lead.egrid,
     staleTime: 60 * 60 * 1000,
   });
-  const v = vorbereitung(lead, bauten ?? []);
-  const kurz = v.kurz.filter(([t]) => t !== 'Name' && t !== 'Liegenschaft');
+  const v = vorbereitung(lead, bauten ?? null);
   return (
-    <section data-pruefung="lead-kurzfassung" aria-label="Kurzfassung" className="space-y-2">
-      <div>{kurz.map(([t, w]) => <div key={t}>{zeile(t, t === 'Objekt' && isLoading && lead.egrid ? 'lädt …' : w)}</div>)}</div>
+    <section data-pruefung="lead-kurzfassung" aria-label="Kurzfassung" className="space-y-5">
+      <p className="text-[15px] leading-relaxed">{v.gemacht}</p>
+      {lead.nachricht?.trim() && <blockquote className="whitespace-pre-wrap break-words border-l-2 pl-3 text-[15px]">{lead.nachricht.trim()}</blockquote>}
+      <div>
+        {lead.email && (
+          <div className="flex items-center justify-between gap-4 border-b text-sm">
+            <span className="shrink-0 text-muted-foreground">E-Mail</span>
+            <a className="inline-flex min-h-11 min-w-0 items-center break-all text-right font-medium underline underline-offset-2" href={`mailto:${lead.email}`}>{lead.email}</a>
+          </div>
+        )}
+        {zeile('Telefon', lead.telefon)}
+        {zeile('Objekt', v.objekt ?? (lead.egrid && isLoading ? 'lädt …' : null))}
+        {v.antworten.map(([t, w], i) => <Fragment key={i}>{zeile(t, w)}</Fragment>)}
+      </div>
+      <Oereb lead={lead} ort={ort} laedt={laedt} fehler={fehler} />
       {v.fragen.length > 0 && (
         <div>
           <h3 className="mb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">Fragen fürs Gespräch</h3>
@@ -266,15 +322,18 @@ function Erledigt({ lead, onErledigt }: { lead: Lead; onErledigt: (l: Lead) => v
   );
 }
 
-export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onGeloescht }: {
+export function LeadDetail({ lead: roh, onClose, onErledigt, onNotiz, onNachfass, onGeloescht }: {
   lead: Lead | null; onClose: () => void; onErledigt: (l: Lead) => void; onNotiz: (l: Lead, text: string) => Promise<void>;
   onNachfass: (l: Lead) => Promise<void>; onGeloescht?: () => void;
 }) {
   const navigate = useNavigate();
+  const ort = useLeadOrt(roh);
+  // Mit der gefundenen Parzelle stehen auch bei einem Lead aus Facebook Register, Luftbild und amtliche Angaben da.
+  const lead = roh && mitOrt(roh, ort.data);
   const a = lead?.angaben ?? {};
+  const herkunft = (a.herkunft && typeof a.herkunft === 'object' ? a.herkunft : {}) as Record<string, unknown>;
   const lv95 = Array.isArray(a.lv95) && a.lv95.length === 2 ? (a.lv95 as number[]) : null;
   const geoAdmin = lv95 ? `https://map.geo.admin.ch/?lang=de&E=${lv95[0]}&N=${lv95[1]}&zoom=12&bgLayer=ch.swisstopo.swissimage` : null;
-  const antworten = formularAntworten(a);
 
   return (
     <Sheet open={!!lead} onOpenChange={o => { if (!o) onClose(); }}>
@@ -292,41 +351,26 @@ export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onG
               <SheetDescription className="break-words">{lead.adresse ?? 'Ohne Adresse'}</SheetDescription>
             </SheetHeader>
 
-            <Kurzfassung lead={lead} />
-
-            {(lead.email || typeof a.wohnadresse === 'string' || a.kanal || antworten.length > 0) && (
-              <section>
-                {lead.email && (
-                  <div className="flex justify-between gap-4 border-b py-2 text-sm">
-                    <span className="text-muted-foreground">E-Mail</span>
-                    <a className="inline-flex min-h-11 min-w-0 items-center break-all text-right font-medium underline underline-offset-2" href={`mailto:${lead.email}`}>{lead.email}</a>
-                  </div>
-                )}
-                {/* Wo die Person wohnt (Check-Seiten seit 19. November); die Liegenschaft steht oben. */}
-                {zeile('Wohnadresse', typeof a.wohnadresse === 'string' ? a.wohnadresse : null)}
-                {zeile('Kontakt gewünscht per', a.kanal ? `${String(a.kanal)}${a.adresse_aus_name ? ' · Adresse aus dem Namensfeld, ohne Ort' : ''}` : null)}
-                {/* Jede Antwort aus dem Formular in Facebook (18. Dezember). */}
-                {antworten.map(([frage, antwort]) => <div key={frage}>{zeile(frage, antwort)}</div>)}
-              </section>
-            )}
+            <Kurzfassung lead={lead} ort={ort.data} laedt={ort.isLoading} fehler={ort.isError} />
 
             <div className="grid grid-cols-2 gap-2">
               {lead.telefon && <a className={KNOPF_HAUPT} href={`tel:${lead.telefon.replace(/\s/g, '')}`}>Anrufen</a>}
               {/* CALC YOU LATER übernimmt Adresse und Lead-Kennung (?anfrage=), nichts wird neu eingetippt. */}
               {lead.adresse && <button type="button" className={KNOPF} onClick={() => navigate(`/calc?anfrage=${lead.id}`)}>Kalkulieren</button>}
               {/* Für den Anruf (1. Dezember, Julian: «Vorbereitung PDF für David»): Kurzfassung, Fragen, alle Angaben. */}
-              <VorbereitungKnopf lead={lead} />
+              <VorbereitungKnopf lead={lead} ort={ort.data ?? null} />
             </div>
 
             <section className="space-y-3">
-              <Notiz key={lead.id} lead={lead} onNotiz={onNotiz} />
-              {(a.utm_source === 'google' || !!a.gclid) && <Guete key={lead.id} id={lead.id} />}
-              <Erledigt key={lead.id} lead={lead} onErledigt={onErledigt} />
+              <Notiz key={`notiz-${lead.id}`} lead={lead} onNotiz={onNotiz} />
+              {(a.utm_source === 'google' || !!a.gclid) && <Guete key={`guete-${lead.id}`} id={lead.id} />}
+              <Erledigt key={`erledigt-${lead.id}`} lead={lead} onErledigt={onErledigt} />
             </section>
 
             {lead.art === 'investor' && !lead.bearbeitet && <AlsInvestor lead={lead} onFertig={() => onErledigt(lead)} />}
 
-            <Nachfassen lead={lead} onWeiter={onNachfass} />
+            {/* Der Lead, wie er kam: der nächste Schritt hängt daran, ob es einen Bericht gibt, nicht an der gefundenen Parzelle. */}
+            <Nachfassen lead={roh!} onWeiter={onNachfass} />
 
             <div>
               <Klappe titel="Liegenschaft im Detail">
@@ -347,14 +391,13 @@ export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onG
                   {zeile('Zone', a.zone)}
                   {zeile('Gebäude', a.gebaeude)}
                   {zeile('Wohnungen', a.wohnungen)}
-                  {zeile('Gewählte Wohnung', wohnungText(a.wohnung))}
                   {zeile('Heizung', a.heizung)}
                   {zeile('Bauperiode', a.bauperiode)}
                   {zeile('Ältestes Baujahr', a.baujahr)}
                   {zeile('Bauprojekt im Register', a.projekt ? 'ja' : null)}
                 </section>
               </Klappe>
-              {lv95 && lead.egrid && <Klappe titel="ÖREB und amtliche Angaben"><ParzelleZusatz egrid={lead.egrid} lv95={lv95} /></Klappe>}
+              {lv95 && lead.egrid && <Klappe titel="Altlasten und amtliche Angaben"><ParzelleZusatz egrid={lead.egrid} lv95={lv95} /></Klappe>}
               {/* Baut hier jemand, oder nebenan? Derselbe Baustein wie in der Objektansicht. */}
               {lead.egrid && <Klappe titel="Baugesuche"><BaugesucheLead egrid={lead.egrid} /></Klappe>}
               {lv95 && <Klappe titel="Fonds in der Nähe"><FondsInDerNaehe lv95={lv95} /></Klappe>}
@@ -362,12 +405,16 @@ export function LeadDetail({ lead, onClose, onErledigt, onNotiz, onNachfass, onG
                 <section>
                   {zeile('Webseite', a.domain)}
                   {zeile('Quelle', a.utm_source ?? (a.fbclid ? 'facebook' : a.gclid ? 'google' : null))}
-                  {zeile('Kampagne', a.utm_campaign)}
-                  {zeile('Anzeige', a.utm_content)}
+                  {zeile('Kampagne', a.utm_campaign ?? herkunft.kampagne)}
+                  {zeile('Anzeige', a.utm_content ?? herkunft.anzeige)}
+                  {zeile('Anzeigengruppe', herkunft.gruppe)}
                   {zeile('Suchbegriff', a.utm_term)}
                   {zeile('Verweis', a.referrer)}
                   {zeile('Einstieg', a.thema === 'heizung' ? 'Heizungs-Check' : null)}
                   {zeile('Priorität', a.prioritaet)}
+                  {zeile('Formular', a.meta_formular)}
+                  {/* Was es im Lead gibt und noch keine eigene Zeile hat: gezeigt statt verschluckt. */}
+                  {weitere(a).map(([t, w]) => <Fragment key={t}>{zeile(t, w)}</Fragment>)}
                 </section>
               </Klappe>
             </div>
@@ -486,7 +533,7 @@ function AlsInvestor({ lead, onFertig }: { lead: Lead; onFertig: () => void }) {
   );
 }
 
-function VorbereitungKnopf({ lead }: { lead: Lead }) {
+function VorbereitungKnopf({ lead, ort }: { lead: Lead; ort: LeadOrt | null }) {
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState(false);
   const erstellen = async () => {
@@ -494,7 +541,7 @@ function VorbereitungKnopf({ lead }: { lead: Lead }) {
     try {
       // jsPDF erst beim Tippen laden, nicht mit der Liste der Leads.
       const { vorbereitungHerunterladen } = await import('@/lib/lead-vorbereitung-pdf');
-      await vorbereitungHerunterladen(lead);
+      await vorbereitungHerunterladen(lead, ort);
     } catch { setFehler(true); }
     setLaeuft(false);
   };

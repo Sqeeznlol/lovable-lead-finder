@@ -137,6 +137,26 @@ Gespräch, darunter alle Angaben (`src/lib/lead-vorbereitung.ts`). Den
 Kanton schreibt jede Seite beim Namen aus der Parzelle, nie fest «Zürich»
 (`lead-vorbereitung.test.ts`; auf den Check-Seiten «Zonenplan des Kantons»).
 Den Grundbuchauszug gibt es nur beim Grundbuchamt; das PDF sagt das.
+Jeder Lead ganz zusammengefasst (26. Dezember, Julian zu einem neuen Lead:
+«da muss alles zusammengefasst sein, was er da gemacht hat und geschrieben
+hat ... und dann auch den ÖREB Link zu seiner Adresse ... pro Kanton den
+richtigen»): oben in der Lead-Ansicht ein Satz, was die Person getan hat und
+woher sie kam, darunter jede Antwort und die Nachricht im Wortlaut, dann
+«ÖREB-Kataster <Kanton>» mit «GIS <Kanton>» und «Auszug (PDF)»; dasselbe im
+PDF für den Anruf und im Mail bei neuem Lead (dort mit Link auf genau diesen
+Lead). Eine Quelle für alle drei: `api/_lib/lead-zusammenfassung.js` und
+`api/_lib/lead-ort.js`. Beide ÖREB-Adressen nennt der Bund je Parzelle
+(`oereb_extract_url`, `oereb_extract_pdf`), selbst zusammengesetzt wird keine
+(für Zug war sie falsch). Ein Lead aus Facebook bringt nur die getippte
+Adresse: sie gilt nur, wenn Strasse, Nummer, Postleitzahl, Ort und Kanton
+zusammen genau einen Treffer ergeben; widerspricht oder fehlt etwas, steht
+der Hinweis «Bitte klären» überall dabei, und nichts wird übernommen (die
+«Avenue de Morges 88, Morges» führte sonst nach Lausanne). Die Nachricht der
+Seiten Bewertung, Potenzial und Investor steht in Ansicht und PDF, im Mail
+nicht: `anfrage_meldung` gibt sie nicht heraus. Ohne Parzelle steht nie «unbebaut». Eine
+Angabe ohne eigene Zeile erscheint unter «Herkunft» statt zu verschwinden. Die
+gezählten Schritte (`check_ereignis`) werden nie mit einem Lead verbunden: sie
+sind ohne Personenbezug (`lead-ort.test.ts`, `lead-zusammenfassung.test.ts`).
 Kataster und Grundbuch je Kanton (1. Dezember, Julian: «es kommt einfach
 Zürich GIS, was komplett falsch ist, der falsche Kataster»): Zürich und
 Thurgau öffnen ihren eigenen Kataster, jeder andere Kanton den des Bundes
