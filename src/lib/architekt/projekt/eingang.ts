@@ -39,6 +39,17 @@ function anTuer(e: Hauseingang, k: Mass, b: number, v0: number, v1: number): Rec
 export const eingangRechteck = (e: Hauseingang, k: Mass, wand: number): Rechteck => anTuer(e, k, e.breite, -wand, 0);
 /** Der Vorplatz vor der Haustür. */
 export const vorEingang = (e: Hauseingang, k: Mass): Rechteck => anTuer(e, k, VORPLATZ.breite, 0, VORPLATZ.tiefe);
+/** Am Vorplatz höchstens so viel abgegraben und aufgeschüttet, Meter: dieselben Masse wie am Haus und auf dem Weg (weg.ts, WEG). */
+export const VOR_TUER = { ab: 1.0, auf: 1.5, genau: 0.05 } as const;
+/**
+ * Was für einen Vorplatz auf Höhe der Schwelle abzugraben und aufzuschütten ist, an seinen Ecken gemessen; `z`: gewachsenes Gelände
+ * über der Schwelle. Liegt es ausserhalb von `VOR_TUER`, gehört die Haustür an eine andere Seite oder das Haus anders gestellt (fünfte
+ * Abnahme: fünf von 24 Empfehlungen gruben am Zugang bis 1.8 m ab, als «Zugang ausgenommen»).
+ */
+export function vorTuer(e: Hauseingang, k: Mass, z: (p: Punkt) => number): { ab: number; auf: number; geht: boolean } {
+  const r = vorEingang(e, k), d = ([[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]] as Punkt[]).map(z), ab = Math.max(0, ...d), auf = Math.max(0, ...d.map(x => -x));
+  return { ab, auf, geht: ab <= VOR_TUER.ab + VOR_TUER.genau && auf <= VOR_TUER.auf + VOR_TUER.genau };
+}
 /** Mitte der Haustür an der Aussenkante und die Richtung hinaus, im Achssystem des Hauses. */
 export function eingangPunkt(e: Hauseingang, k: Mass): { p: Punkt; n: Punkt } {
   const p: Punkt = e.seite === 'hinten' ? [e.bei, 0] : e.seite === 'vorn' ? [e.bei, k.tiefe] : e.seite === 'anfang' ? [0, e.bei] : [k.laenge, e.bei];

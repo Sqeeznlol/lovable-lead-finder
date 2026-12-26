@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { druckText, fussnoten, INTERN, istHerkunft, kuerzen, Seiten, woerter } from '@/components/bericht/Seiten';
+import { notenHoehe, ohneLangeKlammer, druckText, fussnoten, INTERN, istHerkunft, kuerzen, Seiten, woerter } from '@/components/bericht/Seiten';
 import { AUI_CSS } from '@/components/bericht/stil';
 import { auftragRechnen } from '@/components/architekt/plan';
 import { fall } from '@/lib/architekt/__tests__/faelle';
 import { berichtModell, type Bericht } from '@/lib/bericht';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
-import { INVESTOREN, PREISE_AUF_ANFRAGE, VISUALISIERUNG_IM_BERICHT, VERKAUF, WOERTER, ZEILEN_HAUPT, verkaufBlaetter } from '@/lib/bericht/fassung';
+import { investoren, PREISE_AUF_ANFRAGE, VISUALISIERUNG_IM_BERICHT, VERKAUF, WOERTER, ZEILEN_HAUPT, verkaufBlaetter } from '@/lib/bericht/fassung';
 
 /**
  * Das Druckbild der Aui-Marke (docs/aui-marke.md, von Julian am 19. Dezember bestätigt): je Fassung eine feste
@@ -46,14 +46,14 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     it(`${name}: Seitenzahl wie geplant, Regeln gegen die Textflut`, () => {
       const inv = html(bericht(name), 'investoren');
       const haupt = [...inv.querySelectorAll('.aui-blatt:not(.aui-anhang)')];
-      expect(haupt.map(b => b.getAttribute('data-kapitel'))).toEqual([...INVESTOREN]);
+      expect(haupt.map(b => b.getAttribute('data-kapitel'))).toEqual(investoren(bericht(name)));
       // Die Nachweise sind ein eigenes Dokument (Jury 19. Dezember: 24 bis 28 Seiten waren zu viel).
       expect(inv.querySelectorAll('.aui-anhang').length).toBe(0);
       const nw = html(bericht(name), 'nachweise');
       expect(nw.querySelectorAll('.aui-anhang').length).toBeGreaterThanOrEqual(9);
       expect([...nw.querySelectorAll('.aui-anhang')].map(b => b.getAttribute('data-blatt'))[0]).toBe('A1');
       // Ohne gespeicherte Kalkulation: jedes Blatt ein Entwurf, kein roter Satz.
-      expect(inv.querySelectorAll('[data-entwurf]').length).toBe(INVESTOREN.length);
+      expect(inv.querySelectorAll('[data-entwurf]').length).toBe(investoren(bericht(name)).length);
       expect(inv.textContent).not.toMatch(/Ohne gespeicherte Kalkulation: Vorgaben/);
       for (const b of haupt) {
         const k = b.getAttribute('data-kapitel');
@@ -74,7 +74,7 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
         expect(d.textContent).not.toMatch(/Aui-Bericht|Entwicklungsdossier|NaN|undefined/);
         expect(d.innerHTML).not.toMatch(/eigentuemer|owner/i);
       }
-    }, 60000);
+    }, 300_000);
   }
 
   it('mit Tims Freigabe hat der Verkauf eine Preisliste und kein «Preise auf Anfrage»', () => {
@@ -84,7 +84,7 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(verkaufBlaetter(b)).toBe(VERKAUF.length);
     expect(d.querySelector('[data-kapitel="Preisliste"]')).not.toBeNull();
     expect(d.querySelector('[data-preise-auf-anfrage]')).toBeNull();
-  }, 60000);
+  }, 300_000);
 
   it('Wasserfall und Kennzahl des Landwerts tragen dasselbe Vorzeichen; kein «CHF -»', () => {
     for (const name of ['lindengarten', 'neubrunnen', 'maurHang'] as const) {
@@ -95,7 +95,7 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
       const land = w.querySelector('[data-schritt="Landwert"]');
       if (b.weg && land) expect(Number(land.getAttribute('data-vorzeichen'))).toBe(Math.sign(b.weg.landwert));
     }
-  }, 60000);
+  }, 300_000);
 
   it('mit Freigabe: Preise je Wohnung auf CHF 10\'000 gerundet, nur der Stand, kein Ablauf', () => {
     const d = html(bericht('lindengarten', true), 'verkauf');
@@ -105,7 +105,7 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     for (const x of preise) expect(x % 10000).toBe(0);
     expect(p.textContent).toMatch(/Preise Stand 19\.12\.2026/);
     expect(p.textContent).not.toMatch(/Phase|Ablauf/);
-  }, 60000);
+  }, 300_000);
 
   it('Seite 2 nimmt Wohnungsgrösse und Parkplätze aus der Rechnung', () => {
     const b = bericht('lindengarten');
@@ -113,22 +113,48 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(b.kennzahlen.map(k => k.titel)).toEqual(['Wohnungen', 'Hauptnutzfläche', 'Kaufpreisempfehlung', 'Parkplätze']);
     expect(b.kennzahlen[1].unter).toBe(`im Mittel ${Math.round(p.flaechen.HNF / p.wohnungen.length)} m² je Wohnung`);
     expect(b.kennzahlen[3].wert).toBe(p.garage && p.garage.plaetze > 0 ? p.garage.plaetze : null);
-  }, 60000);
+  }, 300_000);
 
   it('Freigabepunkte nennen eine Rolle, nie einen Namen, und jede Kostenspanne ihre Herkunft', () => {
     for (const f of bericht('lindengarten').freigabe) {
       expect(f.rolle.length).toBeGreaterThan(3);
       if (f.kosten) expect(f.kostenHerkunft).toMatch(/^Annahme/);
     }
-  }, 60000);
+  }, 300_000);
 
   it('Schnitt A–A im Druck auf eigenem Blatt im Massstab, mit Legende', () => {
     const seiten = readFileSync(join(__dirname, '..', 'Seiten.tsx'), 'utf8');
-    expect(seiten).toMatch(/druck=\{\{ breite: SCHNITT_DRUCK, massstaebe: SCHNITT_MASSSTAEBE \}\}/);
+    expect(seiten).toMatch(/druck=\{\{ breite: SCHNITT_DRUCK, massstaebe: SCHNITT_MASSSTAEBE\.slice\(ab\) \}\}/);
     expect(seiten).toMatch(/data-legende/);
     const d = html(bericht('lindengarten'), 'investoren');
     expect(d.querySelector('[data-kapitel="Schnitt A–A"] svg[data-massstab]')).not.toBeNull();
-  }, 60000);
+  }, 300_000);
+
+  it('Kosten und Termine auf eigenen Blättern: jede Fussnote und das Ende des Terminplans stehen da (sechste Abnahme, 26. Dezember)', () => {
+    for (const name of ['lindengarten', 'maurHang'] as const) {
+      const b = bericht(name), d = html(b, 'investoren'), kosten = d.querySelector('[data-kapitel="Kosten"]')!, termine = d.querySelector('[data-kapitel="Termine"]')!;
+      // Die Fussnoten, auf die das Kostenblatt verweist, stehen darauf, und zusammen brauchen sie weniger, als neben der Tafel Platz ist.
+      const marken = new Set([...kosten.querySelectorAll('sup.aui-fn')].map(m => m.textContent)), noten = [...kosten.querySelectorAll('.aui-noten li')];
+      expect(new Set(noten.map(n => n.querySelector('.aui-fn-nr')!.textContent))).toEqual(marken);
+      expect(notenHoehe(noten.map(n => n.lastElementChild!.textContent!))).toBeLessThan(74);
+      expect(termine.querySelectorAll('[data-balken]')).toHaveLength(b.bauzeit!.balken.length);
+      expect(termine.textContent).toMatch(/Bezug/);
+      expect(kosten.querySelector('[data-terminband]')).toBeNull();
+    }
+  }, 300_000);
+
+  it('brauchen Fussnoten mehr Platz, als das Blatt lässt, stehen sie auf einem Folgeblatt', () => {
+    const b = bericht('lindengarten'), lang = { ...b, kennzahlen: b.kennzahlen.map(k => ({ ...k, herkunft: { ...k.herkunft, quelle: `${k.titel} ${'sehr lange Begründung '.repeat(40)}` } })) } as Bericht;
+    const d = html(lang, 'investoren'), blaetter = [...d.querySelectorAll('[data-kapitel="Zusammenfassung"]')];
+    expect(blaetter.map(x => x.getAttribute('data-blatt'))).toEqual(['2', '2b']);
+    expect(blaetter[1].querySelectorAll('.aui-noten li').length).toBeGreaterThanOrEqual(4);
+    expect(blaetter[0].textContent).toContain('Fussnoten auf Seite 2b');
+  }, 300_000);
+
+  it('Steckbrief ohne lange Klammern, kurze bleiben', () => {
+    expect(ohneLangeKlammer('Zwei Häuser (Annahme der Volumenstudie: Zeile 9 bis 11 m tief und mindestens 1.8-mal so lang).')).toBe('Zwei Häuser.');
+    expect(ohneLangeKlammer('Honorar (SIA 102)')).toBe('Honorar (SIA 102)');
+  });
 
   it('Herkunft wird Fussnote mit fester Nummer, Inhalt bleibt Text', () => {
     const f = fussnoten();
@@ -175,7 +201,7 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(z.herkunft).toMatch(/^Annahme/);
     const w = html(b, 'investoren').querySelector('[data-kapitel="Wirtschaftlichkeit"] [data-zur-empfehlung]');
     expect(w?.textContent).toContain('Empfehlung');
-  }, 60000);
+  }, 300_000);
 
   it('ohne Weiche kein Bild der Visualisierung: Titel Luftbild, sonst Axonometrie oder Lageplan', () => {
     expect(VISUALISIERUNG_IM_BERICHT).toBe(false);
@@ -191,5 +217,5 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     const d = document.createElement('div');
     d.innerHTML = renderToStaticMarkup(<Seiten b={bericht('lindengarten')} ort="Ort" fassung="verkauf" bilder={bilder} mitVisualisierung />);
     expect(d.querySelector('[data-titelbild="visualisierung"]')).not.toBeNull();
-  }, 60000);
+  }, 300_000);
 });

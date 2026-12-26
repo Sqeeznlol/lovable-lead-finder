@@ -17,6 +17,8 @@ const zone = regelnAusZh(f.zone);
 
 vi.mock('@/lib/architekt/studie-daten', async o => ({ ...(await o<object>()), grundlageLaden: async () => ({ lage: f.lage, zone, zonen: [] }) }));
 vi.mock('@/lib/preis-herleitung', async o => ({ ...(await o<object>()), reihenLaden: async () => new Promise(() => undefined) }));
+// Die Messung der Nachbarn holt der Browser beim Bund; hier ist sie schon da.
+vi.mock('@/components/architekt/umgebung-am-ort', async o => ({ ...(await o<object>()), useUmgebung: () => ({ umgebung: null, gebaeude: null, laedt: false, ausfall: null, stand: 'test', nochmals: () => undefined }) }));
 vi.mock('@/components/architekt/rechnen', () => ({
   studieRechnen: (_: unknown, fertig: (e: unknown) => void) => { fertig({ studie: { recht: baurecht(zone, 'ZH'), varianten: [] }, projekte: {}, szenarien: {} }); return () => undefined; },
 }));

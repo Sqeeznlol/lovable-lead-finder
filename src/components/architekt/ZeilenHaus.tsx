@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Abschnitt, Reiter } from '@/components/rahmen';
+import { stadtFreigabe } from '@/lib/architekt/freigabe-stadt';
 import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
+import type { Achse } from '@/components/architekt/schnitt-daten';
 import { BefundZeile } from '@/components/architekt/Bauprojekt';
 import { ERSCHLIESSUNG, NEBENRAUM } from '@/components/architekt/Grundriss';
 import { abstandPunktStrecke, type Punkt } from '@/lib/architekt/geometrie';
@@ -209,6 +211,7 @@ function farbe(f: BildFlaeche): string {
   switch (f.art) {
     case 'wand': case 'giebel': case 'dachwand': return hsl(40, 22, 72 + 21 * x);
     case 'brandmauer': return hsl(30, 6, 62 + 16 * x);
+    case 'dachrand': return hsl(25, 6, 34 + 14 * x);
     case 'dach': return hsl(14, 42, 33 + 19 * x);
     case 'dachflaeche': return hsl(14, 32, 50);
     case 'terrasse': return hsl(40, 8, 78);
@@ -286,9 +289,11 @@ export function ZeilenSchnitt({ p }: { p: ZeilenProjekt }) {
         {s.haus.map((r, i) => <path key={i} d={pfad(r)} fill={PAPIER} />)}
         {s.ansicht.map((r, i) => <path key={i} d={pfad(r)} fill={PAPIER} stroke={LINIE} strokeWidth="0.75" data-teil="lauf-ansicht" />)}
         {s.stufen.map((r, i) => <path key={i} d={pfad(r)} fill={LINIE} data-teil="lauf-geschnitten" />)}
-        {s.schraeg.map((r, i) => <path key={i} d={pfad(r)} fill="hsl(var(--foreground) / 0.3)" data-teil="wand-schraeg" />)}
-        {s.schwarz.map((r, i) => <path key={i} d={pfad(r)} fill={LINIE} data-teil="geschnitten-b" />)}
-        {s.dach && <path d={pfad(s.dach)} fill={LINIE} data-teil="dach" />}
+        {s.offen.schraeg.map((r, i) => <path key={i} d={pfad(r)} fill="hsl(var(--foreground) / 0.3)" data-teil="wand-schraeg" />)}
+        {s.offen.schwarz.map((r, i) => <path key={i} d={pfad(r)} fill={LINIE} data-teil="geschnitten-b" />)}
+        {s.offen.dach.map((r, i) => <path key={i} d={pfad(r)} fill={LINIE} data-teil="dach" />)}
+        {s.offen.fein.map((r, i) => <path key={i} d={`M${zug(r.map(P))}`} fill="none" stroke={LINIE} strokeWidth="0.75" data-teil="fein" />)}
+        {s.offen.glas.map((r, i) => <path key={i} d={`M${zug(r.map(P))}`} fill="none" stroke="hsl(205 60% 45%)" strokeWidth="1.5" data-teil="glas" />)}
         {s.raeume.filter(r => r.boden == null && r.breite * k > r.text.length * 5.8 + 6 && (!s.dach || schriftUnterDach(s.dach, r.x, -r.y, (r.text.length * 5.8) / k, 9 / k)) && !['Treppenhaus', 'Lift', 'Treppe'].includes(r.text)).map((r, i) => { const q = P([r.x, r.y]); return <text key={i} x={r1(q[0])} y={r1(q[1])} fontSize="10.5" textAnchor="middle" fill="currentColor">{r.text}</text>; })}
         {first && first.ort && <text data-teil="estrich" data-z={first.ort.z.toFixed(3)} data-x={first.ort.x.toFixed(3)} data-breite={((first.text.length * 5.8) / k).toFixed(3)} data-hoehe={(10.5 / k).toFixed(3)} x={r1(P([first.ort.x, 0])[0])} y={r1(P([0, -first.ort.z])[1])} fontSize="10.5" textAnchor="middle" fill="currentColor">{first.text}</text>}
         {s.koten.map((c, i) => { const y = P([0, -c.z])[1]; return <g key={i}><line x1={kx} x2={kx + 14} y1={y} y2={y} stroke={LINIE} strokeWidth="0.75" /><path d={`M${r1(kx + 4)},${r1(y - 5)}h8l-4,5Z`} fill={LINIE} /><text x={kx + 18} y={y + 3.5} fontSize="10.5" fill="currentColor" className="tabular-nums" style={SAUM}>{c.text}</text></g>; })}
@@ -301,12 +306,13 @@ export function ZeilenSchnitt({ p }: { p: ZeilenProjekt }) {
 function Hinweis({ children }: { children: ReactNode }) { return <p className="text-sm text-muted-foreground">{children}</p>; }
 
 /** Die Tafel «Bauprojekt» in der Quartiererhaltungszone. */
-export function ZeilenHaus({ projekt: p, titel, gemessen = null }: { projekt: ZeilenProjekt; titel: string; /** Nachbarhäuser aus swissBUILDINGS3D (ZeilenHausAmOrt); ohne: Quader nach den Geschossen des Registers. */ gemessen?: GemessenesGebaeude[] | null }) {
+export function ZeilenHaus({ projekt: p, titel, achse = null, gemessen = null }: { projekt: ZeilenProjekt; titel: string; /** Die Linie des Schnitts A–A: die Freigabe misst ihn mit. */ achse?: Pick<Achse, 'o' | 'u'> | null; /** Nachbarhäuser aus swissBUILDINGS3D (ZeilenHausAmOrt); ohne: Quader nach den Geschossen des Registers. */ gemessen?: GemessenesGebaeude[] | null }) {
   const [wahl, setWahl] = useState<string | null>(null);
   const g = p.geschosse.find(x => x.kurz === wahl) ?? p.geschosse.find(x => x.kurz === '1. OG') ?? p.geschosse[0];
   const daecher = useMemo(() => (gemessen?.length ? nachbarDaecher(p, gemessen, q => insLand(p, q)) : null), [p, gemessen]);
-  // Die Weiche gilt für jede Ausgabe (huelle-weiche.ts), auch für die Häuser der Stadt.
-  const bilder = useMemo(() => !HUELLE_GEPRUEFT ? null : ({ ansichten: zeilenAnsichten(p).map(a => ({ titel: a.titel, bild: zeilenBild(p, a.blick, daecher) })), hof: zeilenBild(p, schraegblick(p, 'hof'), daecher), strasse: zeilenBild(p, schraegblick(p, 'strasse'), daecher) }), [p, daecher]);
+  // Die Weiche gilt für jede Ausgabe (huelle-weiche.ts), auch für die Häuser der Stadt; dahinter misst freigabe-stadt.ts dieses Haus.
+  const freigabe = useMemo(() => (HUELLE_GEPRUEFT ? stadtFreigabe(p, achse) : null), [p, achse]);
+  const bilder = useMemo(() => !freigabe?.frei ? null : ({ ansichten: zeilenAnsichten(p).map(a => ({ titel: a.titel, bild: zeilenBild(p, a.blick, daecher) })), hof: zeilenBild(p, schraegblick(p, 'hof'), daecher), strasse: zeilenBild(p, schraegblick(p, 'strasse'), daecher) }), [p, daecher, freigabe]);
   const mitAussen = p.wohnungen.filter(w => w.aussen).length;
   const mix = [...new Set(p.wohnungen.map(w => w.zimmer))].sort((a, b) => a - b).map(z => `${p.wohnungen.filter(w => w.zimmer === z).length} × ${de(z, 1)}`).join(', ');
   const offen = p.befunde.filter(b => !b.ok);
@@ -320,14 +326,14 @@ export function ZeilenHaus({ projekt: p, titel, gemessen = null }: { projekt: Ze
         <ZeilenGrundriss p={p} g={g} />
         {g.geschoss.unterDach && <Hinweis>Gestrichelt: der Umriss des Geschosses darunter. Ausserhalb der Räume liegt das Dach tiefer als 1.50 m; diese Fläche zählt nicht.</Hinweis>}
       </div>
-      {!bilder && <p className="text-sm text-muted-foreground" data-teil="ansichten-in-arbeit">Ansichten und Axonometrie sind in Überarbeitung.</p>}
+      {!bilder && <p className="text-sm text-muted-foreground" data-teil="ansichten-in-arbeit">{freigabe ? `Ansichten und Axonometrie dieses Hauses sind nicht freigegeben: ${freigabe.gruende.slice(0, 3).join('; ')}.` : 'Ansichten und Axonometrie sind in Überarbeitung.'}</p>}
       {bilder && <>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {bilder.ansichten.map(a => <ZeilenBild key={a.titel} titel={a.titel} bild={a.bild} />)}
         <ZeilenBild titel={axoTitel(p, 'strasse')} bild={bilder.strasse} />
         <ZeilenBild titel={axoTitel(p, 'hof')} bild={bilder.hof} />
       </div>
-      <Hinweis>Alle Bilder zeigen denselben Körper wie die Rechnung und der Schnitt A–A. Grau: bestehende Nachbarhäuser mit Parzellennummer und kürzestem Abstand zum Neubau, {daecher?.size ? `${daecher.size} davon mit Traufe und First aus swissBUILDINGS3D (Dachform vereinfacht)` : 'Höhe nach den Geschossen des Registers, ohne Dach'}; blass, was dahinter liegt; wo eines vor dem Haus stünde, fehlt es in der Ansicht und ist in der Axonometrie nur sein Fussabdruck. Dunkelgraue Wände stehen auf der Grenze.</Hinweis>
+      <Hinweis>Grundriss, Schnitte, Ansichten und Axonometrie sind an diesem Haus gegeneinander gemessen. Grau: bestehende Nachbarhäuser mit Parzellennummer und kürzestem Abstand zum Neubau, {daecher?.size ? `${daecher.size} davon mit Traufe und First aus swissBUILDINGS3D (Dachform vereinfacht)` : 'Höhe nach den Geschossen des Registers, ohne Dach'}; blass, was dahinter liegt; wo eines vor dem Haus stünde, fehlt es in der Ansicht und ist in der Axonometrie nur sein Fussabdruck. Dunkelgraue Wände stehen auf der Grenze.</Hinweis>
       </>}
       <ZeilenSchnitt p={p} />
       <details className={`group ${TAFEL}`}>

@@ -54,7 +54,9 @@ describe('Schnitt B–B und Fassadenschnitt', () => {
   it('Schnitt B–B: geschnittener Lauf je Treppe, Koten mit m ü. M., lichte Höhe', () => {
     const s = schnittB(haus)!;
     const { container } = render(<SchnittTreppe s={s} titel="Schnitt B–B" />);
-    expect(container.querySelectorAll('[data-lauf="geschnitten"]').length).toBe(s.laeufe.filter(l => l.geschnitten).length);
+    // Der geschnittene Lauf ist gefüllt, je Geschoss einer; der andere steht dahinter als Linie.
+    expect(new Set([...container.querySelectorAll('[data-teil="treppe"]')].map(e => e.getAttribute('data-geschoss'))).size).toBe(s.laeufe.filter(l => l.geschnitten).length);
+    expect(container.querySelectorAll('[data-lauf="ansicht"]').length).toBe(s.laeufe.filter(l => !l.geschnitten).length);
     expect(container.textContent).toContain('±0.00 = 450.00 m ü. M.');
     expect(container.textContent).toMatch(/RH 2\.70/);
   });

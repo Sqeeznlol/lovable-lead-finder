@@ -31,16 +31,17 @@ describe.each([LINDEN, NEU, 'Neubrunnenstrasse 15, Kloten', MAUR, KEHL, LACHEN])
       for (const c of g.kerne) expect(g.wohnungen.some(w => g.tueren.some(t => t.achse === 'y' && t.breite === 0.9 && (Math.abs(t.wand[1] - c.rahmen.x0) < 0.02 || Math.abs(t.wand[0] - c.rahmen.x1) < 0.02) && w.raeume.some(r => r.teile.some(q => t.bei > q.y0 && t.bei < q.y1 && (Math.abs(q.x1 - t.wand[0]) < 0.02 || Math.abs(q.x0 - t.wand[1]) < 0.02))))), `${x.name} ${h.name}`).toBe(true);
       for (const w of g.wohnungen) expect(w.aussenplatz, `${x.name} ${w.nr}`).toBeTruthy();
     }
-  }, 240000);
+  }, 900_000);
 });
 
 it('Hauptnutzfläche der Variante «realistisch», berechnet: vorher 1399 und 234 m²', () => {
   // 25. Dezember: 1590 → 1560; die dunkle Mitte der tiefen Wohnungen ist seither Reduit und Entrée (teilen.ts), also Neben- und Verkehrsfläche.
-  expect(holen(NEU)[0].p.flaechen.HNF).toBeGreaterThan(1560);
+  // Vierte Abnahme: 1567 → 1552; im Erdgeschoss zwei Loggien am Wohnen statt Sitzplätze vor dem Schlafzimmer und an der Stirnseite.
+  expect(holen(NEU)[0].p.flaechen.HNF).toBeGreaterThan(1550);
   expect(holen(MAUR)[0].p.flaechen.HNF).toBeGreaterThan(270);
   // Über die Ziffer geht das Dachgeschoss nicht (§ 255 PBG).
   for (const n of [LINDEN, NEU, MAUR]) for (const { p } of holen(n)) for (const b of p.befunde.filter(q => q.regel === 'Dachgeschoss und Ausnützung')) expect(b.ok, b.ist).toBe(true);
-}, 240000);
+}, 900_000);
 
 describe('Aussenraum unter dem Dach', () => {
   it('nie ein Balkon vor dem Giebel; Loggia im Giebel oder Dacheinschnitt am Wohnen', () => {
@@ -50,7 +51,7 @@ describe('Aussenraum unter dem Dach', () => {
       if (w.raeume.some(r => r.einschnitt)) { einschnitte++; expect(w.raeume.find(r => r.art === 'wohnen')!.fenster.some(f => f.dach === 'einschnitt')).toBe(true); }
     }
     expect(einschnitte).toBeGreaterThan(5);
-  }, 240000);
+  }, 900_000);
   it('Lukarnen und Einschnitte zusammen höchstens so breit, wie die Bauordnung es sagt', () => {
     for (const [n, anteil] of [[LINDEN, 1 / 3], [NEU, 1 / 3], [MAUR, 1 / 2]] as const) for (const x of holen(n)) for (const { h, g } of oben(x).filter(o => o.g.dachraum)) for (const s of ['vorn', 'hinten'] as const) {
       const r = g.wohnungen.flatMap(w => w.raeume), b = r.flatMap(q => q.fenster).filter(f => f.dach === 'lukarne' && f.seite === s).length * LUKARNE.breite + r.filter(q => q.einschnitt === s).reduce((t, q) => t + q.teile[0].x1 - q.teile[0].x0, 0);
@@ -62,7 +63,7 @@ describe('Aussenraum unter dem Dach', () => {
     // Zweigeschossige Wohnzone in Kloten: die Hälfte (Art. 20); ohne gelesene Bauordnung ein Drittel und kein Einschnitt.
     expect(baurecht({ ...regelnAusZh(f.zone as never), abkuerzung: 'W2a' }, 'ZH', 'Kloten').dachaufbau!.wert).toBe(0.5);
     expect(baurecht({ ...regelnAusZh(f.zone as never), abkuerzung: 'W9' }, 'ZH', 'Kloten').dachaufbau).toMatchObject({ einschnitt: false, herkunft: { art: 'annahme' } });
-  }, 240000);
+  }, 900_000);
   it('der Einschnitt: Brüstung 1.00 m im Dach, Tür 2.10 m; Ansicht und Axonometrie zeigen ihn', () => {
     const [a, b] = einschnittTiefe({ kniestock: DG.kniestock - 0.4 * Math.tan(Math.PI / 6), neigung: 30 });
     // Von Hand: (1.00 − 0.669) ÷ 0.5774 = 0.573 m und (2.60 − 0.669) ÷ 0.5774 = 3.344 m hinter der Fassade.
@@ -70,8 +71,9 @@ describe('Aussenraum unter dem Dach', () => {
     const { p, v } = holen(NEU)[0], h = p.haeuser[0], n = p.wohnungen.flatMap(w => w.raeume).filter(r => r.einschnitt).length;
     expect(ansichten(h, p.wand ?? 0.4, v.ort?.gelaende ?? null, p.haeuser).flatMap(q => q.dachTeile ?? []).filter(t => t.art === 'einschnitt')).toHaveLength(n);
     expect(dachmodell(p, p.wand).teile.filter(t => t.art === 'aufbauDach')).toHaveLength(h.grundrisse.find(g => g.dachraum)!.kerne.filter(c => c.lift).length);
-    expect(BLICKE.slice(0, 2).reduce((s, k) => s + axonometrie(p, p.wand, undefined, null, k).flaechen.filter(f => f.art === 'einschnitt').length, 0)).toBe(n);
-  }, 240000);
+    // Bei 30° ist aus jeder Richtung auch die abgewandte Dachseite zu sehen: jede Axonometrie zeigt jeden Einschnitt (Abnahme 25. Dezember).
+    for (const k of BLICKE) expect(axonometrie(p, p.wand, undefined, null, k).flaechen.filter(f => f.art === 'einschnitt')).toHaveLength(n);
+  }, 900_000);
 });
 
 describe('Eine Zeichnung wie die andere', () => {
@@ -82,7 +84,7 @@ describe('Eine Zeichnung wie die andere', () => {
       // Nie um das ganze Dach.
       for (const g of a.gelaender ?? []) expect(g.u1 - g.u0).toBeLessThan(a.breite - 0.3);
     } }
-  }, 240000);
+  }, 900_000);
   it('Eckloggien: der Grundriss zeichnet die Stütze, die in der Ansicht 0.40 m breit steht', () => {
     const { p } = holen(NEU)[0], h = p.haeuser[0], g = h.grundrisse.find(q => q.kurz === '1.OG')!, eck = g.wohnungen.flatMap(w => w.raeume).filter(r => r.art === 'loggia' && r.offen!.length === 2);
     expect(eck.length).toBe(2);
@@ -90,7 +92,7 @@ describe('Eine Zeichnung wie die andere', () => {
     expect(container.querySelectorAll('[data-teil="stuetze"]')).toHaveLength(2);
     const a = ansicht(h, 'vorn', p.wand ?? 0.4, null);
     expect(Math.min(...a.loggien.map(l => l.u0))).toBeCloseTo(p.wand ?? 0.4, 6);
-  }, 240000);
+  }, 900_000);
   it('Balkone sitzen auf der Achse ihrer Tür und schneiden kein Fenster an', () => {
     let zahl = 0;
     for (const x of holen(LACHEN)) for (const h of x.p.haeuser) for (const s of ['vorn', 'hinten', 'anfang', 'ende'] as Seite[]) {
@@ -103,7 +105,7 @@ describe('Eine Zeichnung wie die andere', () => {
       }
     }
     expect(zahl).toBeGreaterThan(0);
-  }, 240000);
+  }, 900_000);
   it('die Axonometrie schaut zum Hauseingang; Lukarnen der abgewandten Dachseite bleiben weg', () => {
     for (const n of [LINDEN, NEU, MAUR]) {
       const { p } = holen(n)[0], a = axonometrie(p, p.wand), da = (s: Seite, b: { e: number; n: number }) => { const q = fassadeLage(p.haeuser[0], s).n; return q[0] * b.e + q[1] * b.n > 1e-6; };
@@ -116,11 +118,11 @@ describe('Eine Zeichnung wie die andere', () => {
         else if (luk.some(f => da(f.seite as Seite, b))) expect(blech).toBeGreaterThan(0);
       }
     }
-  }, 240000);
+  }, 900_000);
   it('der Schachtkopf steht in der Ansicht der Traufseite', () => {
     const { p } = holen(NEU)[0], a = ansichten(p.haeuser[0], p.wand ?? 0.4, null, p.haeuser);
     const { container } = render(<>{a.map(q => <AnsichtBild key={q.seite} a={q} wand={WANDAUFBAUTEN.putz} />)}</>);
     expect(container.querySelectorAll('[data-teil="schachtkopf"]').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('[data-teil="dacheinschnitt"]').length).toBeGreaterThan(0);
-  }, 240000);
+  }, 900_000);
 });

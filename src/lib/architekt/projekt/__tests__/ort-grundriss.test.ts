@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { abstandPunktStrecke } from '@/lib/architekt/geometrie';
 import { volumenstudie } from '@/lib/architekt/studie';
 import { bauprojekt, achsen } from '@/lib/architekt/projekt';
 import { grundrissAmOrt, himmelsrichtung, nachNorden, sonnenAnteil, sonnentag, winkelZwischen, zurStrasse } from '@/lib/architekt/projekt/ort';
@@ -113,14 +114,15 @@ describe('2. Grundrisstypen nach Ort', () => {
 });
 
 describe('3. Loggia am Wohnraum, zur besten Sonnen- und Ruheseite, 2.00 m tief', () => {
-  it('an allen Prüffällen: jede Loggia hat Glas zum Wohnen/Essen, ist 2.00 m tief und nicht nur zur Strasse oder nach Norden offen', () => {
+  it('an allen Prüffällen: jede Loggia hat Glas zum Wohnen/Essen, ist 2.00 m, mindestens 1.40 m tief und nicht nur zur Strasse oder nach Norden offen', () => {
     for (const { n, i, v, p } of alle) for (const h of p.haeuser) {
       const { winkel } = achsen(h.koerper);
       for (const w of h.grundrisse.flatMap(g => g.wohnungen)) {
         const l = w.raeume.find(r => r.art === 'loggia');
         if (!l) continue;
         const t = l.teile[0];
-        expect(Math.min(t.x1 - t.x0, t.y1 - t.y0), `${n} ${i} ${w.nr}`).toBeCloseTo(2.0, 6);
+        // 2.00 m, wo es geht; am Wohnen lieber 1.40 m (WBS 2015) als ein Balkon von 2.00 m vor dem Schlafzimmer (25. Dezember, Winterthur).
+        expect(Math.min(t.x1 - t.x0, t.y1 - t.y0), `${n} ${i} ${w.nr}`).toBeGreaterThanOrEqual(1.4 - 1e-6);
         expect(w.raeume.some(r => r.art === 'wohnen' && r.fenster.some(f => f.seite === 'loggia')), `${n} ${i} ${w.nr}`).toBe(true);
         const offen = l.offen!;
         expect(offen.length).toBeGreaterThan(0);
@@ -145,6 +147,12 @@ const eben = (h: Haus, sd: Seite, v: Variante) => {
   const { inLandesnetz } = achsen(h.koerper), T = h.koerper.tiefe, L = h.koerper.laenge, z = gelaendeAmHaus(h.koerper, v.ort?.gelaende);
   const p = (t: number): [number, number] => (sd === 'vorn' ? [L * t, T + 1] : sd === 'hinten' ? [L * t, -1] : sd === 'ende' ? [L + 1, T * t] : [-1, T * t]);
   return [0, 0.5, 1].every(t => { const q = z(inLandesnetz(p(t))); return q >= -EBEN.tiefer && q <= EBEN.hoeher; });
+};
+
+/** Ob der Weg zum Haus dort liegt: sein Belag macht das Gelände eben, ein Garten hat daneben keinen Platz. */
+const belegt = (h: Haus, sd: Seite, p: Bauprojekt) => {
+  const { inLandesnetz } = achsen(h.koerper), T = h.koerper.tiefe, L = h.koerper.laenge;
+  return p.aussen!.eingaenge.some(e => e.weg && [0, 0.25, 0.5, 0.75, 1].some(t => { const q = inLandesnetz(sd === 'vorn' ? [L * t, T + 1] : sd === 'hinten' ? [L * t, -1] : sd === 'ende' ? [L + 1, T * t] : [-1, T * t]); return e.weg!.slice(1).some((b, k) => abstandPunktStrecke(q, e.weg![k], b) < e.breite / 2 + 1); }));
 };
 
 describe('4. Gärten an den EG-Wohnungen auf der Sonnenseite', () => {
@@ -174,7 +182,7 @@ describe('4. Gärten an den EG-Wohnungen auf der Sonnenseite', () => {
       const { winkel } = achsen(h.koerper);
       const w = p.wohnungen.find(x => x.nr === g.nr)!;
       const seiten = [...new Set(w.raeume.filter((r: Raum) => r.art === 'wohnen').flatMap(r => r.fassaden))]
-        .filter((sd: Seite) => !zurStrasse(winkel(sd), v.ort) && (h.koerper.grundriss !== 'hang' || sd !== 'hinten') && eben(h, sd, v));
+        .filter((sd: Seite) => !zurStrasse(winkel(sd), v.ort) && (h.koerper.grundriss !== 'hang' || sd !== 'hinten') && eben(h, sd, v) && !belegt(h, sd, p));
       if (!v.ort || !seiten.length) continue;
       for (const sd of seiten) expect(sonnenAnteil(winkel(sd), v.ort), `${n} ${i} ${g.nr} ${sd}`).toBeLessThanOrEqual(g.sonne! + 1e-9);
     }

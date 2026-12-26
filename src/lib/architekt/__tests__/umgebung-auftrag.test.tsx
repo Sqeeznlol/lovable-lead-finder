@@ -80,8 +80,9 @@ describe('Schnitt A–A: dasselbe Dach wie Ansicht und Rechnung', () => {
   it('die Zeichnung zeigt Dachfläche und Kniestock, kein Attika und keinen Rücksprung', () => {
     const { v, p, f } = kloten;
     const { container } = render(<Schnitt koerper={v.koerper} projekt={p} lage={f.lage} grundstueck={v.baufeld.grundstueck} recht={f.recht} wand={0.4} gelaende={v.ort?.gelaende} />);
-    expect(container.querySelectorAll('[data-teil="dachflaeche"]')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-teil="kniestock"]')).toHaveLength(2);
+    // Beide Dachseiten, und die Aussenwand darunter bis unter das Dach.
+    expect(container.querySelectorAll('[data-teil="dachflaeche"]').length).toBeGreaterThanOrEqual(2);
+    expect(container.querySelectorAll('[data-teil="wand"][data-geschoss="DG"][data-tragend="ja"]').length).toBeGreaterThanOrEqual(2);
     expect(container.querySelector('[data-teil="attika"], [data-teil="dachprofil"]')).toBeNull();
     expect(container.textContent).toMatch(/Satteldach 30°/);
     expect(container.textContent).not.toMatch(/Attika/);

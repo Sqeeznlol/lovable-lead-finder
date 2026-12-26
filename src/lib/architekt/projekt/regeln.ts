@@ -10,16 +10,20 @@
  * Fläche gegen 1/10 der Bodenfläche (§ 302 PBG).
  */
 import { FENSTER_ORDNUNG } from './sprache';
-import { platzName } from './aussenplatz';
+import { wohnungPlatz } from './aussenplatz';
 import { MASSE, Q, WEK_MIN, WEK_QUELLE } from './katalog';
 import { KUECHE_KLEIN } from './kueche';
 import { breite, tiefe } from './raum';
 import { groesse } from './raeume';
+import { saalAb, TEILEN_QUELLE } from './teilen';
 import type { Befund, Fenster, Raum, Rechteck, Seite, Wohnung } from './typen';
 
 /** Unter tausend ohne `toLocaleString`: die Suche schreibt zehntausend Befunde, die niemand liest. */
 const de = (n: number, s = 1) => Math.abs(n) < 999 ? n.toFixed(s) : n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
 const EPS = 0.005;
+/** Grösser wird kein Zimmer, m²; bis `hell`, wo sein Fenster mindestens `licht` der Bodenfläche hat (Annahme). */
+export const ZIMMER_BIS = { m2: 24, hell: 28, licht: 0.15 } as const;
+export const SAAL_REGEL = 'Wohnen höchstens anderthalbmal so gross wie üblich';
 export const FENSTER_QUELLE = { art: 'Annahme' as const, text: 'Annahme: Fenster im Wohnen raumhoch 2.50 m (Kernzone 1.60 m), im Zimmer 1.40 m, 0.30 m Leibung je Seite, im Bad 0.80 × 1.00 m' };
 
 /** Setzt Fassaden und Fenster eines Raums: an jeder Kante, die auf dem Rand des Geschosses oder an einer Loggia liegt. */
@@ -152,6 +156,12 @@ export function befundeWohnung(w: Wohnung, winkel: (s: Seite) => number, kernzon
   const entree = w.raeume.filter(r => r.name === 'Entrée').reduce((s, r) => s + r.m2, 0);
   // Mehr als 15 % unter der Fläche für Wohnen/Essen/Küche: der Plan gilt nicht, die Belegung versucht ein Zimmer weniger.
   if (wek) b.push({ regel: 'Wohnen/Essen/Küche höchstens 15 % zu klein', hart: true, ok: wek.m2 + entree >= wekMin * 0.85 - 1e-6, ist: `${de(wek.m2)} m²${entree ? ` und Entrée ${de(entree)} m²` : ''}`, soll: `≥ ${de(wekMin * 0.85)} m² (85 % von ${wekMin})`, quelle: WEK_QUELLE, wo });
+  // Ein Schlafzimmer von 32 m² mit gerade einem Zehntel Fenster ist keines (Abnahme 25. Dezember, Lachen).
+  const licht = (r: Raum) => r.fenster.reduce((s, f) => s + f.flaeche, 0) / r.m2;
+  const zuGross = zimmer.find(r => r.m2 > ZIMMER_BIS.hell + 1e-6 || (r.m2 > ZIMMER_BIS.m2 + 1e-6 && licht(r) < ZIMMER_BIS.licht));
+  b.push({ regel: 'Zimmer nicht zu gross', hart: true, ok: !zuGross, ist: zuGross ? `${de(zuGross.m2)} m² mit ${de(licht(zuGross) * 100, 0)} % Fenster` : 'jedes Zimmer', soll: `≤ ${ZIMMER_BIS.m2} m², bis ${ZIMMER_BIS.hell} m² mit mindestens ${ZIMMER_BIS.licht * 100} % Fenster`, quelle: { art: 'Annahme', text: 'Annahme: ein Schlafzimmer höchstens 24 m², hell bis 28 m²; grösser ist es schlecht möbliert und tief im Haus dunkel (Praxis, nicht gelesen)' }, wo });
+  // Die andere Grenze (Abnahme 25. Dezember, Kloten: 151 bis 182 m² Wohnen in 4.5 bis 6.5 Zimmern, ohne Warnung empfohlen).
+  if (wek) b.push({ regel: SAAL_REGEL, hart: true, ok: wek.m2 <= saalAb(w.zimmer) + 1e-6, ist: `${de(wek.m2)} m² in ${de(w.zimmer)} Zimmern`, soll: `≤ ${de(saalAb(w.zimmer))} m² (anderthalbmal ${de(saalAb(w.zimmer) / 1.5, 0)})`, quelle: { art: 'Annahme', text: TEILEN_QUELLE }, wo });
   // Weich.
   if (wek) b.push({ regel: 'Wohnen/Essen/Küche', hart: false, ok: wek.m2 >= wekMin - 1e-6, ist: `${de(wek.m2)} m²`, soll: `≥ ${wekMin} m²`, quelle: WEK_QUELLE, wo });
   if (zimmer.length >= 2) {
@@ -170,8 +180,8 @@ export function befundeWohnung(w: Wohnung, winkel: (s: Seite) => number, kernzon
     b.push({ regel: 'Ein Zimmer 14 m², weitere 12 m²', hart: false, ok: gross && alle12, ist: `${zimmer.map(r => de(r.m2)).join(', ')} m²`, soll: '14 m² (3.00 × 4.00), sonst 12 m²', quelle: Q.zimmer14, wo });
   }
   // Was gezeichnet ist (aussenplatz.ts), nicht was das Geschoss vermuten lässt.
-  const ap = w.aussenplatz;
-  b.push({ regel: 'Privater Aussenraum', hart: false, ok: !!ap, ist: ap ? `${platzName(ap.art)} ${de(ap.m2)} m²` : 'keiner', soll: '≥ 1.40 m tief, 3 bis 6 m²', quelle: Q.aussenraum, wo });
+  const ap = w.aussenplatz, amWohnen = !!wek?.fenster.some(f => f.tuer);
+  b.push({ regel: 'Privater Aussenraum', hart: false, ok: !!ap && amWohnen, ist: ap ? `${wohnungPlatz(w)} ${de(ap.m2)} m²${amWohnen ? '' : ' vor einem Zimmer, nicht am Wohnen'}` : 'keiner', soll: 'am Wohnen, ≥ 1.40 m tief, 3 bis 6 m²', quelle: Q.aussenraum, wo });
   const g = groesse(w.zimmer - 1.5);
   b.push({ regel: 'Wohnungsgrösse', hart: false, ok: w.hnf >= g.von - 1e-6 && w.hnf <= g.bis + 1e-6, ist: `${de(w.hnf)} m² für ${de(w.zimmer)} Zimmer`, soll: `${g.von} bis ${g.bis} m²`, quelle: Q.flaechenMarkt, wo });
   return b;

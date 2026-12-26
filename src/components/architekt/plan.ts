@@ -12,12 +12,15 @@ import type { Geschoss, Lage, Variante } from '@/lib/architekt/typen';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import { bauprojekt, type Bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
 import { estrichSatz, estrichWege, ganzeHnf, KNAPP_UNTER, SUCHE_HOECHST, zeilenprojekt, type ZeilenErgebnis } from '@/lib/architekt/projekt/zeile';
+import { schnittStelleStadt } from '@/components/architekt/schnitt-stadt';
 import type { Vorrat } from '@/lib/architekt/projekt/zeile-spaenner';
 import { hoeheIm } from '@/lib/architekt/gelaende-raster';
 import { gelaendeBei } from '@/lib/architekt/volumen';
 import { szenarien, type SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { hausformAusUmgebung, type Hausform } from '@/lib/architekt/projekt/hausform';
 import { dachEintragen } from '@/lib/architekt/projekt/dach-eintragen';
+import { freigabe } from '@/lib/architekt/freigabe';
+import { kernzoneLesen, neubauGesperrt } from '@/lib/architekt/schutz';
 import type { Umgebung } from '@/lib/architekt/umgebung';
 
 /** So viel Umgebung zeigt der Plan rund um das Grundstück, Meter. */
@@ -91,7 +94,8 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void): Er
     // Das Volumen steht nach Sekunden, die Grundrisse brauchen in den Quartiererhaltungszonen länger: erst zeigen, dann suchen.
     if (zwischen && studie.varianten.some(v => !('grund' in v) && v.planKoerper)) zwischen({ studie, projekte: studie.varianten.map(v => ({ variante: v.art, grund: 'grund' in v ? v.grund : GRUNDRISSE_FOLGEN })), szenarien: studie.varianten.map(() => null), zeilen: studie.varianten.map(() => null), hausform, fehler: null, vorlaeufig: true });
     // Ohne Messung entscheidet das Projekt selbst (Kernzone Satteldach, sonst flach): die Hausform sagt dasselbe.
-    const recht = { ...studie.recht, kanton: a.lage.kanton ?? 'ZH', hausform };
+    const bezeichnet = neubauGesperrt(kernzoneLesen(studie.recht, a.lage));
+    const recht = { ...studie.recht, kanton: a.lage.kanton ?? 'ZH', hausform, bezeichnet };
     // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht, in jeder Aussenwand.
     const kantonal = (v: Variante, p: Bauprojekt) => { if (a.lage.kanton === 'SZ') { szProjektUmschreiben(p); p.befunde.push(...szProjektBefunde(studie.recht, v, p)); } };
     // Die Szenarien rechnen je Variante drei- bis viermal das Projekt: an den Prüffällen 30 bis 420 ms. Zuerst sie:
@@ -141,6 +145,8 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void): Er
           beste.v.annahmen.push({ titel: 'Form', wert: `gewählt, weil ihr Grundriss mehr Wohnfläche hat; die grösste gefundene Form brächte ${Math.max(0, Math.round(v.innen - beste.v.innen)).toLocaleString('de-CH')} m² mehr innerhalb der Aussenwand`, herkunft: { art: 'annahme', quelle: 'Annahme der Volumenstudie' } });
           studie.varianten[i] = beste.v;
         }
+        // Der Schnitt A–A liegt, wo er Fenster und Räume zeigt, nicht im Treppenhaus (Lageplan und Schnitt lesen die Stelle am Haus).
+        if (!('grund' in beste.z)) schnittStelleStadt(beste.v.koerper[0], beste.z);
         ohneEstrich(beste.v, beste.z); return beste.z;
       }
       catch (x) { return { variante: v.art, grund: `Die Zeichnungen liessen sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
@@ -155,6 +161,8 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void): Er
         if (!('grund' in p)) kantonal(v, p);
         // Lageplan, Schnitt und Sätze der Studie nennen dasselbe Dach wie das Projekt.
         if (!('grund' in p)) dachEintragen(v, p);
+        // Gezeigt wird das Grundprojekt nur, wo es keine Szenarien gibt.
+        if (!('grund' in p) && !szenarienJe[i]) p.freigabe = freigabe(p, v, { bezeichnet });
         return p;
       } catch (x) { return { variante: v.art, grund: `Das Bauprojekt liess sich nicht rechnen: ${x instanceof Error ? x.message : String(x)}` }; }
     });

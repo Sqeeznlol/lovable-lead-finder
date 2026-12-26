@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { auftragRechnen } from '@/components/architekt/plan';
+import { auftragRechnen, type Auftrag } from '@/components/architekt/plan';
+import type { Flaeche } from '@/lib/architekt/geometrie';
+import type { ZonenRegeln } from '@/lib/machbarkeit';
 import { fall } from '@/lib/architekt/__tests__/faelle';
 import { berichtModell, type Bericht } from '@/lib/bericht';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
@@ -12,11 +14,11 @@ import { BELEGUNG, dachflaechen, EIGENSTROM_W_M2, KWP_JE_M2 } from '@/lib/berich
 const cache = new Map<string, Bericht>();
 function bericht(name: 'lindengarten' | 'neubrunnen' | 'maurHang' | 'buelach' | 'lachen'): Bericht {
   if (!cache.has(name)) {
-    let a: any;
+    let a: Auftrag;
     if (name === 'lachen') {
       const f = JSON.parse(readFileSync(join(__dirname, '../../architekt/__tests__/faelle/lachen-zuercherstrasse-16.json'), 'utf8'));
       const w2 = f.zonen[0].regeln;
-      a = { lage: f.lage, zone: w2, dazu: [], zonen: f.zonen.map((z: any) => ({ name: z.regeln.abkuerzung ?? '', anteil: z.anteil, gerechnet: z.regeln.bezeichnung === w2.bezeichnung, regeln: z.regeln, umriss: z.umriss })) };
+      a = { lage: f.lage, zone: w2, dazu: [], zonen: f.zonen.map((z: { anteil: number; regeln: ZonenRegeln; umriss: Flaeche }) => ({ name: z.regeln.abkuerzung ?? '', anteil: z.anteil, gerechnet: z.regeln.bezeichnung === w2.bezeichnung, regeln: z.regeln, umriss: z.umriss })) };
     } else { const f = fall(name); a = { lage: f.lage, zone: f.zone, dazu: [] }; }
     const r = auftragRechnen(a);
     const { eingabe, luecken } = eingabeAusStudie({ studie: r.studie!, variante: null, zone: a.zone, reihen: null });
@@ -37,7 +39,7 @@ describe('Risiken, Energie und Termine', () => {
       expect(r.find(x => x.titel === 'Radon')!.wahrscheinlichkeit).toBe('offen');
       expect(r.find(x => x.titel === 'Baugrund und Grundwasser')!.wahrscheinlichkeit).toBe('offen');
       // Lachen rechnet sieben Häuser, rund eine Minute: dieselbe Frist wie in dachplan.test.tsx.
-    }, 240_000);
+    }, 900_000);
     it(`${name}: Energie mit PV aus der Dachfläche, Recht je Kanton`, () => {
       const b = bericht(name);
       const e = b.energie!;

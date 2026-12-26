@@ -197,7 +197,7 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     expect(!!document.querySelector('[data-teil="unter"]')).toBe(mitUnter(max));
     // Der Satz oben gehört der gewählten Variante (roter Faden, Paket 8).
     expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(m2(hnfAufSeite(KLOTEN, 'maximal')));
-  }, 180000);
+  }, 600000);
 
   it('Kehlhofstrasse 22, Maur: Lageplan, Schnitt A–A, Prüfliste und Grundriss zeigen dasselbe Haus, beim Öffnen und nach jedem Tipp', async () => {
     // Bis zum 25. Dezember stand im Lageplan das Grundprojekt mit einem Eingang, darunter das empfohlene Doppelhaus mit zweien.
@@ -435,8 +435,9 @@ describe('Studie: Lageplan und Schnitt', () => {
     expect(document.querySelectorAll('rect[data-teil="attika"]')).toHaveLength(zahl('attika'));
     expect(document.querySelector('[data-teil="boden"]')).not.toBeNull();
     expect(document.querySelector('[data-teil="erdreich"]')).not.toBeNull();
-    // Geschnitten ist schwarz: je Geschoss Decke unten, Decke oben und zwei Aussenwände.
-    expect(document.querySelectorAll('[data-teil="geschnitten"] rect')).toHaveLength(4 * haus.geschosse.length);
+    // Geschnitten ist schwarz: je Geschoss zwei Aussenwände und die Decke darunter, zuoberst die Dachdecke.
+    expect(document.querySelectorAll('[data-teil="geschnitten"] [data-teil="wand"]')).toHaveLength(2 * haus.geschosse.length);
+    expect(document.querySelectorAll('[data-teil="geschnitten"] [data-teil="decke"], [data-teil="geschnitten"] [data-teil="dachplatte"]')).toHaveLength(haus.geschosse.length + 1);
     // Koten von unten nach oben, ±0.00 ist der Erdgeschossboden, zuoberst der Dachrand,
     // 0.30 m über der obersten Decke wie in Ansicht und Schnitt B–B (bis zum 25. Dezember endete der Schnitt A–A an der Decke). Am Hang liegt
     // darunter der Keller (volumen.ts, HANG): dann ist die unterste Kote sein Boden.

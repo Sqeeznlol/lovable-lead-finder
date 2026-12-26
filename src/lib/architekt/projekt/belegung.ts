@@ -45,24 +45,25 @@ export function wohnungsKosten(p: WohnungsPlan | { grund: string }, mix: Record<
 }
 
 /** Die Muster, die für diese Länge in Frage kommen: Zweispänner mit 1 bis 6 Kernen, dann der Einspänner. */
-function muster(kerneMin: number, kb: number, spiegeln: boolean, nurEinspaenner = false): Teil[][] {
+function muster(kerneMin: number, kb: number, spiegeln: boolean, nurEinspaenner = false, vorKern = kb): Teil[][] {
   const aus: Teil[][] = [];
-  if (nurEinspaenner) return [spiegeln ? [{ art: 'wohnung', vorKern: kb, s: -1 }, { art: 'kern' }] : [{ art: 'kern' }, { art: 'wohnung', vorKern: kb, s: 1 }]];
+  if (nurEinspaenner) return [spiegeln ? [{ art: 'wohnung', vorKern, s: -1 }, { art: 'kern' }] : [{ art: 'kern' }, { art: 'wohnung', vorKern, s: 1 }]];
   for (let nk = Math.max(1, kerneMin); nk <= 6; nk++) {
     const t: Teil[] = [];
-    for (let i = 0; i < nk; i++) t.push({ art: 'wohnung', vorKern: kb, s: -1 }, { art: 'kern' }, { art: 'wohnung', vorKern: 0, s: 1 });
+    for (let i = 0; i < nk; i++) t.push({ art: 'wohnung', vorKern, s: -1 }, { art: 'kern' }, { art: 'wohnung', vorKern: 0, s: 1 });
     aus.push(t);
   }
   // Der Einspänner gespiegelt: das Treppenhaus am Ende, die Wohnung läuft zum Anfang (über Eck zur sonnigeren Stirnseite).
-  if (kerneMin <= 1) aus.push(spiegeln ? [{ art: 'wohnung', vorKern: kb, s: -1 }, { art: 'kern' }] : [{ art: 'kern' }, { art: 'wohnung', vorKern: kb, s: 1 }]);
+  if (kerneMin <= 1) aus.push(spiegeln ? [{ art: 'wohnung', vorKern, s: -1 }, { art: 'kern' }] : [{ art: 'kern' }, { art: 'wohnung', vorKern, s: 1 }]);
   return aus;
 }
 
 /**
  * Die beste Belegung für ein Geschoss von `x0` bis `x1` (innen). `lage` ist das Regelgeschoss, an dem geplant
- * wird. `kerneMin`: so viele Treppenhäuser mindestens (VKF, 900 m²).
+ * wird. `kerneMin`: so viele Treppenhäuser mindestens (VKF, 900 m²). `vorKern`: Breite vor dem Treppenhaus, die eine Wohnung
+ * dazunimmt; 0 im tiefen Haus, wo dort der Gang liegt (tiefhaus.ts).
  */
-export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false, mix: Record<number, number> = MIX, gewicht = 0.5, zimmerMax = 4, kernKosten = 0.3, nurEinspaenner = false, breitest = BREITEST, schmalst = 3.0): Belegung | null {
+export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: number = KERN_BREITE, spiegeln = false, mix: Record<number, number> = MIX, gewicht = 0.5, zimmerMax = 4, kernKosten = 0.3, nurEinspaenner = false, breitest = BREITEST, schmalst = 3.0, vorKern = kb): Belegung | null {
   const Li = x1 - x0;
   const merk = new Map<string, number>();
   const kosten = (B: number, vk: number) => {
@@ -76,7 +77,7 @@ export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: nu
   };
   const MIN = schmalst, MAX = breitest;
   let beste: Belegung | null = null;
-  for (const t of muster(kerneMin, kb, spiegeln, nurEinspaenner)) {
+  for (const t of muster(kerneMin, kb, spiegeln, nurEinspaenner, vorKern)) {
     const nk = t.filter(x => x.art === 'kern').length;
     const wohnungen = t.filter((x): x is Extract<Teil, { art: 'wohnung' }> => x.art === 'wohnung');
     const R = Li - nk * kb - (t.length - 1) * WT;
@@ -113,6 +114,6 @@ export function belegen(x0: number, x1: number, lage: Lage, kerneMin = 1, kb: nu
   }
   // Mit Lift geht zwischen einem und zwei Treppenhäusern eine Länge verloren (35 bis 36 m: zwei Wohnungen wären breiter als
   // 14 m, vier schmaler als 6 m), und das Haus stand mit 20 Wohnungen ohne Lift da (Zufallsprüfung 25. Dezember).
-  if (!beste && breitest < BREITEST + 2) return belegen(x0, x1, lage, kerneMin, kb, spiegeln, mix, gewicht, zimmerMax, kernKosten, nurEinspaenner, BREITEST + 2, schmalst);
+  if (!beste && breitest < BREITEST + 2) return belegen(x0, x1, lage, kerneMin, kb, spiegeln, mix, gewicht, zimmerMax, kernKosten, nurEinspaenner, BREITEST + 2, schmalst, vorKern);
   return beste;
 }

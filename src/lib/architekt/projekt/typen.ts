@@ -103,6 +103,8 @@ export interface Raum {
   oben?: number;
   /** Nur Loggia: ein Dacheinschnitt an der Traufe (dachgeschoss.ts), offen nach oben: von der Brüstung im Dach bis zum Glas, `seite` die Traufe. */
   einschnitt?: 'vorn' | 'hinten';
+  /** Nur Estrich ohne Platz für eine Tür: die Luke im Boden, aus dem Geschoss darunter (estrich.ts). */
+  luke?: Rechteck;
 }
 
 export interface Wohnung {
@@ -187,6 +189,8 @@ export interface Grundriss {
   garten?: { nr: string; seite: Seite; sitzplatz: Rechteck }[];
   /** Balkone und Dachterrassen der Wohnungen dieses Geschosses (aussenplatz.ts). */
   plaetze?: Aussenplatz[];
+  /** Nur im Dachgeschoss: was sein Plan zeichnet, mit dem Dach der ganzen Figur (bauteile.ts, `dachplaeneSetzen`). */
+  dachplan?: import('./bauteile').DachgeschossPlan;
 }
 
 export type Gebaeudetyp = 'zweispaenner' | 'einspaenner';
@@ -211,10 +215,26 @@ export interface Haus {
 
 export interface Flaechen { HNF: number; NNF: number; VF: number; FF: number; KF: number; AF: number; GF: number; innen: number }
 
+/**
+ * Die Rampe als vertiefter Körper: die Fahrbahn von `kopf` bis `fuss`, darüber der offene Einschnitt mit Mauern bis zum Gelände und
+ * am Fuss das Tor zur Garage. Höhen in m ü. M. (ohne Gelände über dem Kopf der Rampe). Für Axonometrie und Schnitt.
+ */
+export interface Rampenkoerper {
+  kopf: Punkt;
+  fuss: Punkt;
+  /** Fahrbahn zwischen den Mauern und Dicke der Mauern daneben, Meter. */
+  breite: number;
+  wand: number;
+  /** Jeden Meter: Mitte der Fahrbahn, ihre Höhe und das Gelände darüber (Oberkante der Mauern). */
+  punkte: { p: Punkt; z: number; oben: number }[];
+  tor: { mitte: Punkt; breite: number; unten: number; licht: number };
+}
 /** Die ganze Parkierung (garage.ts): oberirdisch, wo Platz ist, sonst eine Tiefgarage; und der Keller. */
 export interface Tiefgarage {
   /** Umriss der Tiefgarage; leer ohne. */
   umriss: Punkt[];
+  /** Höhe ihres Bodens, m ü. M. (ohne Gelände über dem Boden des ersten Hauses). */
+  sohle?: number;
   /** Namen der Häuser, unter denen sie liegt. */
   unterHaus?: string[];
   /** Alle gezeichneten Plätze zusammen. */
@@ -230,7 +250,7 @@ export interface Tiefgarage {
   belegt: number;
   noetig: number;
   reihen: { a: Punkt; b: Punkt; felder: number }[];
-  rampe: { laenge: number; neigung: number; /** Lage der Rampe in der Garage. */ ring?: Punkt[] };
+  rampe: { laenge: number; neigung: number; /** Lage der Rampe in der Garage. */ ring?: Punkt[]; koerper?: Rampenkoerper };
   keller: { anzahl: number; m2: number; platz: number; /** Ob der Grundriss Kellerräume zeichnet. */ gezeichnet: boolean };
   satz: string;
   /** Neues Gelände unter Zufahrt und Feldern (weg.ts). */
@@ -259,6 +279,8 @@ export interface Bauprojekt {
   wand?: number;
   /** Architektursprache des Projekts (sprache.ts). */
   sprache?: import('./sprache').Architektursprache;
+  /** Ob seine Zeichnungen gezeigt werden dürfen, am fertigen Projekt nachgemessen (freigabe.ts); ohne: nicht gemessen, nichts frei. */
+  freigabe?: import('../freigabe').Freigabe;
 }
 
 export type ProjektErgebnis = Bauprojekt | { variante: Variante['art']; grund: string };

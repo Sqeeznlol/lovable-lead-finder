@@ -160,6 +160,8 @@ const bzoQuelle = (k: Kernzone, art: BzoKernzone['regeln'][number]['art'], sonst
 
 /** Ein neues Haus nach den Grundmassen ist für das bezeichnete Gebäude nicht zugelassen. */
 export function neubauGesperrt(k: Kernzone): boolean { return !!k.bezeichnet; }
+/** Warum dort keine Zeichnung eines Neubaus steht (freigabe.ts, Bericht). */
+export const SCHUTZ_SATZ = 'Auf der Parzelle steht ein im Kernzonenplan bezeichnetes Gebäude: es wird umgebaut oder im bisherigen Profil ersetzt, ein Neubau wird nicht gezeigt.';
 
 /**
  * Der rote Satz oben: steht ein bezeichnetes Gebäude auf der Parzelle, ist kein freier Neubau zugelassen.

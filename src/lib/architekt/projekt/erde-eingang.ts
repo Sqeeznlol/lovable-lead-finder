@@ -12,12 +12,13 @@ import type { Haus } from './typen';
 
 export function erdeAmEingang(haeuser: Haus[], aussen: Aussenraum, wand: number, g: Gelaende | null | undefined): void {
   if (!g) return;
+  const bilder = new Map<Haus, ReturnType<typeof ansichten>>(), von = (h: Haus) => bilder.get(h) ?? bilder.set(h, ansichten(h, wand, g, haeuser)).get(h)!;
   for (const e of aussen.eingaenge) {
     const h = haeuser.find(x => e.haus === x.name || e.haus.startsWith(`${x.name}, `));
     if (!h || !e.profil) continue;
-    const am = ansichten(h, wand, g, haeuser).flatMap(a => a.erdarbeit ?? []).filter(q => q.wo === 'am Zugang'), groesst = (art: string) => Math.max(0, ...am.filter(q => q.art === art).map(q => q.mass));
+    const am = von(h).flatMap(a => a.erdarbeit ?? []).filter(q => q.wo === 'am Zugang'), groesst = (art: string) => Math.max(0, ...am.filter(q => q.art === art).map(q => q.mass));
     const vorher = wegText(e);
-    e.erde = { abgraben: Math.max(e.profil.abgraben, groesst('Abgrabung'), abgrabungAmZugang(h, g)), aufschuetten: Math.max(e.profil.aufschuetten, groesst('Aufschüttung')) };
+    e.erdeBild = { ab: Math.max(groesst('Abgrabung'), abgrabungAmZugang(h, g)), auf: groesst('Aufschüttung') };
     const nachher = wegText(e);
     for (const b of aussen.befunde) if ((!b.wo || e.haus === b.wo || e.haus.startsWith(`${b.wo}, `)) && b.ist.includes(vorher)) b.ist = b.ist.replace(vorher, nachher);
   }

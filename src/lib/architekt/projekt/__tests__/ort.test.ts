@@ -161,7 +161,10 @@ describe('Ort an den Prüffällen', () => {
     const sp = bauprojekt(sv, s.recht) as Bauprojekt, steil = sp.aussen!.eingaenge.filter(x => !x.stufenlos);
     expect(steil.length).toBeGreaterThan(0);
     for (const x of steil) if (x.profil) expect(x.profil.treppen.length).toBeGreaterThan(0);
-    expect(sp.befunde.find(b => b.regel === 'Weg zum Hauseingang')!.ok && sp.befunde.find(b => b.regel === 'Stufenloser Zugang')!.ok).toBe(false);
+    // Geht auch keine Treppe auf, steht kein Weg im Plan, und der Befund ist hart (fünfte Abnahme).
+    const ohneWeg = sp.aussen!.eingaenge.filter(x => !x.weg);
+    if (ohneWeg.length) expect(sp.befunde.filter(b => b.regel === 'Zugang zum Haus')).toEqual(ohneWeg.map(() => expect.objectContaining({ hart: true, ok: false })));
+    else expect(sp.befunde.find(b => b.regel === 'Weg zum Hauseingang')!.ok && sp.befunde.find(b => b.regel === 'Stufenloser Zugang')!.ok).toBe(false);
     // Der Vorplatz: 1.40 × 1.70 m (HFA).
     expect(flaecheMass(e.vorplatz)).toBeCloseTo(1.4 * 1.7, 6);
   });

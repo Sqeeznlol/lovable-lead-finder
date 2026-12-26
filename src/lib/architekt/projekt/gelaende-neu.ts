@@ -17,8 +17,9 @@ import type { Graben, Variante, Wegstueck } from '@/lib/architekt/typen';
 import { eingaengeVon, eingangPunkt } from './eingang';
 import { gelaendeAmHaus, GRUBE, mitGelaende, zurGrenze } from './ort';
 import type { Aussenraum } from './aussen';
+import { stuetzmauern, type MauerImSchnitt } from './stuetzmauer';
 import type { Haus } from './typen';
-import { WEG, wegGelaende } from './weg';
+import { WEG_NOT, wegGelaende } from './weg';
 
 
 export const ERDARBEIT_QUELLE = 'Annahme: am Haus höchstens 1.00 m abgegraben (BZO Maur Art. 36 Abs. 1 ab 10 % Hang, anderswo nicht gelesen), 1.50 m breit, dann geböscht, am Zugang zur Haustür bis zur Schwelle; Sitzplätze bis zu ihrem Belag aufgeschüttet';
@@ -80,14 +81,17 @@ export function gelaendeGestalten(v: Pick<Variante, 'ort' | 'baufeld'>, haeuser:
     liste[0] = { ...liste[0], wege };
   }
   if (!liste.length) return;
+  const rampe = aussen?.park?.unterirdisch ? aussen.park.rampe.ring : null;
+  liste[0] = { ...liste[0], land: v.baufeld.grundstueck };
+  liste[0] = { ...liste[0], mauern: stuetzmauern(haeuser[0].koerper, liste, g, [...haeuser.map((h): Flaeche[number] => [h.koerper.geschosse[0].umriss]), ...(rampe ? [[rampe]] : [])]) };
   for (const h of haeuser) h.koerper = { ...h.koerper, graben: liste };
 }
 
 /** Grösste Abgrabung und Aufschüttung auf einer Linie (u, Höhe): wo und wie viel; nur ab `ERDARBEIT_AB`. */
-export interface Erdarbeit { art: 'Abgrabung' | 'Aufschüttung'; u: number; mass: number; gewachsen: number; neu: number; wo?: TiefWo }
+export interface Erdarbeit { art: 'Abgrabung' | 'Aufschüttung' | 'Stützmauer'; u: number; mass: number; gewachsen: number; neu: number; wo?: TiefWo }
 /** Tiefer als 1.00 m ist nur am Zugang zu einer Haustür gegraben oder in einer Böschung neben Weg, Zufahrt und Parkfeld. */
 export type TiefWo = 'am Zugang' | 'in der Böschung';
-export const tiefWo = (k: { graben?: Graben[] }, p: Punkt): TiefWo => ((k.graben ?? []).some(g => (g.zugaenge ?? []).some(z => Math.hypot(p[0] - z.o[0], p[1] - z.o[1]) <= WEG.nah.bis + 1.5)) ? 'am Zugang' : 'in der Böschung');
+export const tiefWo = (k: { graben?: Graben[] }, p: Punkt): TiefWo => ((k.graben ?? []).some(g => (g.zugaenge ?? []).some(z => Math.hypot(p[0] - z.o[0], p[1] - z.o[1]) <= WEG_NOT.nah.bis + 1.5)) ? 'am Zugang' : 'in der Böschung');
 /** Ein Text in Zeilen von höchstens `zeichen` Zeichen, an den Wörtern getrennt. */
 export function umbrechen(text: string, zeichen: number): string[] {
   return text.split(' ').reduce<string[]>((z, w) => (z.length && z[z.length - 1].length + 1 + w.length <= zeichen ? [...z.slice(0, -1), `${z[z.length - 1]} ${w}`] : [...z, w]), []);
@@ -95,13 +99,14 @@ export function umbrechen(text: string, zeichen: number): string[] {
 export interface ErdSchrift { q: Erdarbeit; zeilen: string[]; /** Linker Rand der Schrift und Grundlinie der ersten Zeile. */ u: number; z: number; breite: number }
 /**
  * Wo «Abgrabung 0.85» steht: unter der Geländelinie im Erdreich, nie auf ihr, nie auf einem anderen Mass und nie ausserhalb von `von`
- * bis `bis` (Abnahme 25. Dezember: Texte lagen auf der Linie, auf den Koten und aufeinander). Alles in Metern der Zeichnung.
+ * bis `bis` (Abnahme 25. Dezember: Texte lagen auf der Linie, auf den Koten und aufeinander). Alles in Metern der Zeichnung. `kurz`: auf
+ * dem Handy nur das Mass mit Vorzeichen, das Wort hätte dort neben dem Haus keinen Platz.
  */
-export function erdBeschriftung(liste: Erdarbeit[], linien: [number, number][][], o: { von: number; bis: number; zeichen: number; hoehe: number; belegt?: [number, number, number, number][] }): ErdSchrift[] {
+export function erdBeschriftung(liste: Erdarbeit[], linien: [number, number][][], o: { von: number; bis: number; zeichen: number; hoehe: number; kurz?: boolean; belegt?: [number, number, number, number][] }): ErdSchrift[] {
   const da = [...(o.belegt ?? [])];
   const tiefst = (a: number, b: number) => Math.min(...linien.flatMap(l => l.filter((q, i) => (q[0] >= a && q[0] <= b) || (l[i + 1] && q[0] < a && l[i + 1][0] > a) || (l[i - 1] && q[0] > b && l[i - 1][0] < b)).map(q => q[1])));
   return liste.map(q => {
-    const zeilen = umbrechen(erdText(q), Math.max(10, Math.floor((o.bis - o.von) / o.zeichen))), breite = Math.max(...zeilen.map(t => t.length)) * o.zeichen;
+    const zeilen = umbrechen(o.kurz ? erdKurz(q) : erdText(q), Math.max(10, Math.floor((o.bis - o.von) / o.zeichen))), breite = Math.max(...zeilen.map(t => t.length)) * o.zeichen;
     const u = Math.max(o.von, Math.min(o.bis - breite, q.u - breite / 2)), h = zeilen.length * o.hoehe * 1.15;
     let oben = Math.min(q.gewachsen, q.neu, tiefst(u, u + breite)) - 0.3 * o.hoehe;
     for (let n = 0; n < 20; n++) { const stoss = da.find(d => u < d[1] && u + breite > d[0] && oben - h < d[3] && oben > d[2]); if (!stoss) break; oben = stoss[2] - 0.2 * o.hoehe; }
@@ -119,6 +124,10 @@ export function abgrabungAmZugang(h: Haus, g: Parameters<typeof gelaendeAmHaus>[
 }
 /** «Abgrabung 0.85»; tiefer als am Haus zulässig mit dem Ort: «Abgrabung am Zugang 1.88». */
 export const erdText = (q: Pick<Erdarbeit, 'art' | 'mass' | 'wo'>) => `${q.art}${q.art === 'Abgrabung' && q.mass > GRUBE.tief + 0.005 && q.wo ? ` ${q.wo}` : ''} ${q.mass.toFixed(2)}`;
+/** Auf dem Handy nur das Mass: «−0.85», «+0.30», «Mauer 1.20». */
+export const erdKurz = (q: Pick<Erdarbeit, 'art' | 'mass'>) => `${q.art === 'Stützmauer' ? 'Mauer ' : q.art === 'Abgrabung' ? '−' : '+'}${q.mass.toFixed(2)}`;
+/** Die Stützmauern einer Schnittlinie als Masse wie Abgrabung und Aufschüttung. */
+export const mauerMasse = (m: MauerImSchnitt[]): Erdarbeit[] => m.map(q => ({ art: 'Stützmauer', u: q.t, mass: q.o - q.u, gewachsen: q.o, neu: q.u }));
 /** Das tiefste Stück Böschung neben Parkfeldern und Zufahrt auf dem eigenen Land, Meter. */
 export function boeschungTief(k: Haus['koerper'], g: Parameters<typeof gelaendeAmHaus>[1], stuecke: Wegstueck[], grund: Flaeche): number {
   if (!mitGelaende(g)) return 0;
@@ -127,7 +136,7 @@ export function boeschungTief(k: Haus['koerper'], g: Parameters<typeof gelaendeA
     .filter(p => enthaelt(grund, p) && tiefWo(k, p) === 'in der Böschung').map(p => roh(p) - neu(p)));
 }
 export function erdarbeiten(neu: [number, number][], gewachsen: [number, number][], drin: (u: number) => boolean = () => true, wo?: TiefWo[]): Erdarbeit[] {
-  const best: Partial<Record<Erdarbeit['art'], Erdarbeit>> = {};
+  const best: Partial<Record<'Abgrabung' | 'Aufschüttung', Erdarbeit>> = {};
   neu.forEach(([u, z], i) => {
     const d = z - gewachsen[i][1], art = d < 0 ? 'Abgrabung' as const : 'Aufschüttung' as const, mass = Math.abs(d);
     if (mass < ERDARBEIT_AB || !drin(u) || (best[art] && best[art]!.mass >= mass - 1e-9)) return;

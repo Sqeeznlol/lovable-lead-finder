@@ -21,10 +21,11 @@ import { gelaendeAmHaus, GRUBE, himmelsrichtung, mitGelaende, type Gelaende } fr
 import { erdarbeiten, tiefWo, type Erdarbeit } from './gelaende-neu';
 import { dachmodell, VORDACH_DACH, type DachArt, type Dachmodell } from './dach';
 import { gruppenVon, versatzVon } from './sprache';
+import { mauernImSchnitt, mauernVon, mitSpruengen, type MauerImSchnitt } from './stuetzmauer';
 import { kniestockVon, LUKARNE } from './dachgeschoss';
 import { ringMass, gemeinsam, type Punkt } from '@/lib/architekt/geometrie';
 import { terrassenGelaender } from './aussenplatz';
-import type { Aussenplatz, Haus, Seite } from './typen';
+import type { Aussenplatz, Bauprojekt, Fenster, Haus, Seite } from './typen';
 
 export const ANSICHT_QUELLE = {
   gelaender: 'SIA 358 Ziff. 3.2.1: Schutzhöhe von Geländern 1.00 m',
@@ -32,7 +33,9 @@ export const ANSICHT_QUELLE = {
   zeichnung: 'Fenster auf gemeinsamen Achsen, Storenkasten 0.20 m im Sturz, Flügel bis 1.20 m, Sockel 0.30 m über dem Gelände, Attika heller (zurückversetzt), Untergeschoss gestrichelt; Bäume und Figur 1.75 m als Massstab',
   eingang: 'Haustür 1.00 m (HFA-Richtlinie WHA), Vordach 2.40 m breit (Annahme); Treppenhausfenster am Zwischenpodest, an der Stirnseite am Geschosspodest, zwischen den Decken, ohne Storen',
 };
-const TUER = 1.0, TUER_H = 2.3, VORDACH = 2.4;
+const TUER = 1.0, TUER_H = 2.3;
+/** Vordach über der Haustür: Breite, Tiefe, Unterkante über dem Boden, Dicke (Annahme); eine Quelle für Ansicht, Schnitt und Axonometrie. */
+export const VORDACH = { breite: 2.4, tiefe: 1.2, unten: TUER_H + 0.25, dicke: 0.15 } as const;
 /** Lukarne (dachgeschoss.ts): 1.40 m breit; alle zusammen höchstens ein Drittel der Fassadenlänge (Art. 8 Abs. 3 BZO
  * Stäfa im Wortlaut; anderswo übliche Regel der Bauordnungen für Dachaufbauten, Annahme bis zur gelesenen). */
 export const LUKARNE_B = LUKARNE.breite, LUKARNE_H = LUKARNE.hoehe, LUKARNEN_ANTEIL = LUKARNE.anteil;
@@ -46,6 +49,11 @@ export const PODEST_UNTEN = 0.2, PODEST_OBEN = 0.5;
 export const BALKON_PLATTE = 0.2;
 const DECKE = 0.3, STURZ = 0.5, GELAENDER = 1.0;
 export const STURZ_UNTER_DECKE = STURZ;
+/** Unter- und Oberkante eines Fensters über dem Boden seines Geschosses: was feststeht, sonst Sturz und Fläche. Ansicht und Bauteile lesen nur hier. */
+export function fensterHoehe(f: Pick<Fenster, 'a' | 'b' | 'flaeche' | 'unten' | 'oben'>, geschosshoehe: number): [number, number] {
+  const oben = f.oben ?? geschosshoehe - STURZ;
+  return [f.unten ?? Math.max(0, oben - f.flaeche / Math.max(0.01, Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]))), oben];
+}
 /** Storenkasten 0.20 m hoch im Sturz, Flügel höchstens 1.20 m breit, Sockel 0.30 m über dem Gelände (Annahmen wie oben). */
 export const STOREN = 0.2, FLUEGEL = 1.2, SOCKEL = 0.3, FIGUR = 1.75;
 /** Fenster, deren Mitten näher als so viel liegen, stehen auf einer Achse (höchstens so weit verschoben). */
@@ -59,6 +67,8 @@ export interface AnsichtRechteck { u0: number; u1: number; z0: number; z1: numbe
 export interface AnsichtGeschoss extends AnsichtRechteck { name: string; zurueck: boolean; /** Keller ohne Wohnräume (volumen.ts, am Hang). */ keller?: boolean }
 export interface Ansicht {
   seite: Seite;
+  /** Index des Hauses in der Figur, dessen Fassade das ist. */
+  haus?: number;
   /** «Süd» usw.: wohin die Fassade schaut. */
   richtung: string;
   breite: number;
@@ -85,6 +95,8 @@ export interface Ansicht {
   /** Das gewachsene Gelände in derselben Ebene, an denselben Stellen, und wie viel davon abgegraben oder aufgeschüttet ist. */
   gewachsen?: [number, number][];
   erdarbeit?: Erdarbeit[];
+  /** Stützmauern, die die Ebene der vordersten Fassade quert, geschnitten wie in A–A und B–B (stuetzmauer.ts). */
+  mauern?: MauerImSchnitt[];
   /**
    * Das Gelände dahinter, von der Rückseite der Figur nach vorn, alle 2 m und vor jeder zurückliegenden Fassade (`tiefe`
    * hinter der vordersten): zwischen den Häusern gezeichnet ergibt es den ansteigenden Hang. Bis zum 24. Dezember stand
@@ -150,7 +162,7 @@ export interface Ansicht {
   nebenan?: { a: Ansicht; du: number; tiefe: number }[];
 }
 
-export interface AnsichtDachTeil { punkte: [number, number][]; art: DachArt; tiefe: number; traufen: [[number, number], [number, number]][]; giebelKanten?: [[number, number], [number, number]][] }
+export interface AnsichtDachTeil { punkte: [number, number][]; art: DachArt; tiefe: number; /** Index des Hauses in der Figur (die Freigabe misst das Dach je Haus, freigabe.ts). */ haus: number; traufen: [[number, number], [number, number]][]; giebelKanten?: [[number, number], [number, number]][]; /** Nur Loggia im Giebel: die Glastür in ihrer Rückwand. */ glas?: AnsichtRechteck }
 
 /** Höhe des Geländes am Fuss dieser Fassade an der Stelle u. */
 export function bodenBei(a: Pick<Ansicht, 'boden' | 'gelaende' | 'breite'>, u: number): number {
@@ -254,7 +266,9 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel: Pick<Gelaende, 'ne
   for (const g of h.grundrisse) {
     const von = g.geschoss.von - eg, bis = g.geschoss.bis - eg;
     const b = g.band;
-    const a0 = laengs ? 0 : u(0, b.y0 - wand), a1 = laengs ? L : u(0, b.y1 + wand);
+    // Der Länge nach so breit, wie der Grundriss es zeichnet: ein Attika kann auch an der Stirnseite zurücktreten (Lachen: 34 statt 37 m,
+    // gefunden am 26. Dezember, als das 3D-Modell gegen die Ansicht gemessen wurde).
+    const us0 = laengs ? g.aussen.flatMap(v => v[0]).map(q => u(q[0], q[1])) : [], a0 = laengs ? Math.min(...us0) : u(0, b.y0 - wand), a1 = laengs ? Math.max(...us0) : u(0, b.y1 + wand);
     const zurueck = g.geschoss.art === 'attika' && laengs;
     geschosse.push({ name: g.kurz, u0: Math.min(a0, a1), u1: Math.max(a0, a1), z0: von, z1: bis, zurueck, ...(g.geschoss.nurNebenraeume ? { keller: true } : {}) });
     for (const q of g.aufbauten ?? []) if (seite !== 'vorn') { const us = [u(q.x0, q.y0), u(q.x1, q.y1)]; aufbauten.push({ u0: Math.min(...us), u1: Math.max(...us), z0: von, z1: bis, dahinter: seite !== 'hinten' }); }
@@ -262,13 +276,11 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel: Pick<Gelaende, 'ne
     // Hauseingang: dort, wo der Grundriss die Haustür zeichnet (eingang.ts).
     if (istEG) for (const e of g.eingaenge ?? []) if (e.seite === seite) {
       const m = laengs ? u(e.bei, 0) : u(0, e.bei);
-      eingaenge.push({ u0: m - TUER / 2, u1: m + TUER / 2, z0: von, z1: von + TUER_H, vordach: { u0: m - VORDACH / 2, u1: m + VORDACH / 2, z0: von + TUER_H + 0.25, z1: von + TUER_H + 0.4 } });
+      eingaenge.push({ u0: m - TUER / 2, u1: m + TUER / 2, z0: von, z1: von + TUER_H, vordach: { u0: m - VORDACH.breite / 2, u1: m + VORDACH.breite / 2, z0: von + VORDACH.unten, z1: von + VORDACH.unten + VORDACH.dicke } });
     }
     const wohnRaeume = [...g.wohnungen.flatMap(w => w.raeume), ...(g.geschoss.nurNebenraeume ? [] : g.frei.filter(r => r.art === 'reduit'))];
     for (const f of wohnRaeume.flatMap(r => r.fenster.map(f => ({ ...f, raum: r.art }))).filter(f => f.seite === seite)) {
-      const hoehe = f.flaeche / Math.max(0.01, Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]));
-      const p0 = u(f.a[0], f.a[1]), p1 = u(f.b[0], f.b[1]);
-      const z1 = bis - STURZ, z0 = Math.max(von, z1 - hoehe);
+      const p0 = u(f.a[0], f.a[1]), p1 = u(f.b[0], f.b[1]), [z0, z1] = fensterHoehe(f, bis - von).map(z => von + z);
       fenster.push({ u0: Math.min(p0, p1), u1: Math.max(p0, p1), z0, z1, raum: f.raum, ...(f.tuer || (f.raum === 'wohnen' && h.gestalt?.wohnenRaumhoch !== false && z0 < von + 0.05) ? { raumhoch: true } : {}), ...(f.tuer ? { tuer: f.tuer } : {}), ...(f.kueche ? { kueche: true as const } : {}) });
     }
     // Treppenhausfenster sitzen am Zwischenpodest (halbe Geschosshöhe, wie schnitt-b.ts die Läufe teilt), jedes auf
@@ -324,15 +336,19 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel: Pick<Gelaende, 'ne
   // wie eine Brüstung mitten durchs Glas»); das Geländer steht vorn und wird über den Fenstern gezeichnet.
   for (const t of gelaender) for (const f of fenster) if (f.u1 > t.u0 && f.u0 < t.u1 && f.z0 >= t.z0 - DACHRAND - 0.01 && f.z0 < t.z1) f.z0 = Math.min(f.z1 - 0.6, t.z1);
   const dach = Math.max(...geschosse.map(g => g.z1)) + DACHRAND;
-  // Ein Geschoss trägt Dach, wo nichts in voller Breite und Flucht darauf steht (ein zurückversetztes oder schmaleres
-  // Attika lässt die Terrasse frei).
+  // Ein Geschoss trägt seinen Dachrand, wo in der Flucht der Fassade nichts darauf steht: vor einem Attika, das zurücktritt, daneben
+  // und vor der Terrasse. Bis zum 26. Dezember lief er über die ganze Breite, auch über die bündige Wand des Attikas und sein
+  // Treppenhaus (gemessen am 3D-Modell: Dachhaus in Maur, 13 m Blech mitten auf der Wand).
   const dachraender: AnsichtRechteck[] = [];
-  for (const g of geschosse) {
-    const drauf = geschosse.filter(x => x !== g && Math.abs(x.z0 - g.z1) < 0.05);
-    const gedeckt = drauf.some(x => !x.zurueck && x.u0 <= g.u0 + 0.05 && x.u1 >= g.u1 - 0.05);
-    if (gedeckt) continue;
-    dachraender.push({ u0: g.u0, u1: g.u1, z0: g.z1, z1: g.z1 + DACHRAND });
-  }
+  geschosse.forEach((g, i) => {
+    const flucht = (r: Punkt) => seite === 'vorn' ? r[1] : seite === 'hinten' ? -r[1] : seite === 'ende' ? r[0] : -r[0], ringe = (n: number) => h.grundrisse[n].aussen.map(v => v[0]);
+    const vorne = Math.max(...ringe(i).flat().map(flucht)), zu = geschosse.flatMap((x, n) => (n !== i && Math.abs(x.z0 - g.z1) < 0.05 ? ringe(n) : [])).flatMap(r => r.flatMap((p, j): [number, number][] => {
+      const q = r[(j + 1) % r.length], [s, t] = [u(p[0], p[1]), u(q[0], q[1])];
+      return flucht(p) > vorne - 0.05 && flucht(q) > vorne - 0.05 && Math.abs(s - t) > 0.05 ? [[Math.min(s, t), Math.max(s, t)]] : [];
+    })).sort((p, q) => p[0] - q[0]);
+    let s = g.u0;
+    for (const [p, q] of [...zu, [g.u1, g.u1] as [number, number]]) { if (p > s + 0.05) dachraender.push({ u0: s, u1: Math.min(p, g.u1), z0: g.z1, z1: g.z1 + DACHRAND }); s = Math.max(s, q); }
+  });
   const unten = Math.min(versatz, ...geschosse.map(g => g.z0));
   // Gelände an den beiden Ecken der Fassade, aus der Ebene des Orts: bergseitig steckt das Erdgeschoss im Hang,
   // talseitig liegt der Sockel frei. Nie am Boden des Untergeschosses abgeschnitten: liegt das Gelände tiefer, reicht die
@@ -389,26 +405,20 @@ function amGelaende(a: Pick<Ansicht, 'kellerfenster' | 'boden' | 'gelaende' | 'b
   return { sockel, verdeckt, treppen, kellerfenster, fuss: Math.min(a.unten, tiefst) };
 }
 
+/** Je Fenstermitte ihre gemeinsame Achse: Mitten, die näher als der Fang beisammen liegen, von der ersten aus zusammengefasst. */
+export function achsLage(mitten: number[]): number[] {
+  const gruppen: number[][] = [];
+  for (const m of [...mitten].sort((x, y) => x - y)) { const g = gruppen[gruppen.length - 1]; if (g && m - g[0] <= 2 * ACHSE_FANG) g.push(m); else gruppen.push([m]); }
+  return mitten.map(m => { const g = gruppen.find(q => m >= q[0] - 1e-9 && m <= q[q.length - 1] + 1e-9)!; return (g[0] + g[g.length - 1]) / 2; });
+}
+
 /**
  * Was eine Ansicht zur Zeichnung macht (Lücke 5): Fenster auf gemeinsamen Achsen, Storenkasten und Flügel, Sockel dem
  * Gelände nach, Untergeschoss gestrichelt, Koten, Bäume und Figur als Massstab.
  */
 function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur' | 'gesimse' | 'dachform'>, h: Haus, sockelOben: number | null): Ansicht {
-  // Achsen: Mitten der Fenster, von links nach rechts, zusammengefasst, solange sie näher als der Fang liegen.
-  const mitten = a.fenster.map(f => (f.u0 + f.u1) / 2).sort((x, y) => x - y);
-  const gruppen: number[][] = [];
-  for (const m of mitten) { const g = gruppen[gruppen.length - 1]; if (g && m - g[0] <= 2 * ACHSE_FANG) g.push(m); else gruppen.push([m]); }
-  const achsen = gruppen.map(g => Math.round(((g[0] + g[g.length - 1]) / 2) * 1000) / 1000);
-  const fenster = a.fenster.map(f => {
-    const m = (f.u0 + f.u1) / 2, z = achsen.reduce((b, x) => (Math.abs(x - m) < Math.abs(b - m) ? x : b), achsen[0]);
-    const d = Math.abs(z - m) <= ACHSE_FANG + 1e-9 ? z - m : 0;
-    return { ...f, u0: f.u0 + d, u1: f.u1 + d };
-  });
-  // Ein Balkon folgt seiner Tür auf die gemeinsame Achse.
-  const balkone = a.balkone?.map(b => {
-    const i = b.profil ? -1 : a.fenster.findIndex(f => f.tuer === 'balkon' && Math.abs(f.z0 - b.z1) < 0.2 && f.u0 >= b.u0 - 0.05 && f.u1 <= b.u1 + 0.05), d = i < 0 ? 0 : fenster[i].u0 - a.fenster[i].u0;
-    return { ...b, u0: b.u0 + d, u1: b.u1 + d };
-  });
+  // Die Fenster stehen, wo der Grundriss sie zeichnet: auf ihre Achsen rückt sie hausfenster.ts, dort für Plan und Ansicht.
+  const fenster = a.fenster, balkone = a.balkone, achsen = [...new Set(fenster.map(f => Math.round(((f.u0 + f.u1) / 2) * 1000) / 1000))].sort((x, y) => x - y);
   const storen = fenster.map(f => (f.treppe ? null : { u0: f.u0 - 0.05, u1: f.u1 + 0.05, z0: f.z1, z1: f.z1 + STOREN }));
   const fluegel = fenster.map(f => Math.max(1, Math.ceil((f.u1 - f.u0) / FLUEGEL - 1e-9)));
   const { sockel, verdeckt, treppen = [], kellerfenster = [], fuss } = amGelaende({ ...a, fenster, achsen }, sockelOben);
@@ -467,10 +477,11 @@ function dachInAnsicht(m: Dachmodell, f: ReturnType<typeof fassadeLage>, eg: num
     // Was in einem Dacheinschnitt liegt, sieht man nur durch seine Öffnung.
     if (t.in != null) {
       const loch = m.teile[t.in], sicht = loch.normale[0] * f.n[0] + loch.normale[1] * f.n[1] > 1e-6 ? gemeinsam([[punkte]], [[loch.punkte.map(q => [U(q), q[2] - eg] as Punkt)]]).map(v => v[0]).filter(r => Math.abs(ringMass(r)) > 0.01) : [];
-      for (const r of sicht) aus.push({ punkte: r as [number, number][], art: t.art, tiefe: 0, traufen: [], i, auf: t.auf });
+      for (const r of sicht) aus.push({ punkte: r as [number, number][], art: t.art, tiefe: 0, haus: t.haus, traufen: [], i, auf: t.auf });
       return;
     }
-    aus.push({ punkte, art: t.art, tiefe: Math.min(...t.punkte.map(Ti)), traufen, ...(giebelKanten.length ? { giebelKanten } : {}), i, ...(t.auf != null ? { auf: t.auf } : {}) });
+    const g = t.glas?.map(q => [U(q), q[2] - eg]), glas = g && { u0: Math.min(...g.map(q => q[0])), u1: Math.max(...g.map(q => q[0])), z0: Math.min(...g.map(q => q[1])), z1: Math.max(...g.map(q => q[1])) };
+    aus.push({ punkte, art: t.art, tiefe: Math.min(...t.punkte.map(Ti)), haus: t.haus, traufen, ...(glas ? { glas } : {}), ...(giebelKanten.length ? { giebelKanten } : {}), i, ...(t.auf != null ? { auf: t.auf } : {}) });
   });
   // Ein Aufbau steht auf seiner Dachfläche: gleich nach ihr malen.
   for (const x of aus) if (x.auf != null) { const host = aus.find(y => y.i === x.auf); if (host) x.tiefe = host.tiefe - 1e-3; }
@@ -507,6 +518,7 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
     // Die vorderste Fassade trägt die Ansicht (Koten, Massstab); bei gleicher Lage das Haus selbst.
     const ref = kand.reduce((a, b) => (b.vor > a.vor + 0.05 || (Math.abs(b.vor - a.vor) <= 0.05 && b.k === h) ? b : a));
     const a = ansicht(ref.k, ref.sk, wand, gel, versatz[gruppe.indexOf(ref.k)]);
+    a.haus = gruppe.indexOf(ref.k);
     const eg = ref.k.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0;
     if (modell) {
       a.dachTeile = dachInAnsicht(modell, ref.f, eg);
@@ -528,6 +540,7 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
     const nebenan = kand.filter(x => x !== ref).map(x => {
       const b = ansicht(x.k, x.sk, wand, gel, versatz[gruppe.indexOf(x.k)]);
       b.dachTeile = [];
+      b.haus = gruppe.indexOf(x.k);
       return { a: b, du: (x.f.o[0] - ref.f.o[0]) * ref.f.d[0] + (x.f.o[1] - ref.f.o[1]) * ref.f.d[1], tiefe: ref.vor - x.vor };
     });
     // Die Koten aller Teile, die diese Ansicht zeigt: versetzte Geschosse haben eigene Böden und Dachränder.
@@ -542,10 +555,13 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
       // Neben dem Haus dichter: dort liegen Abgrabung und Böschung (ort.ts, GRUBE); am Fuss der Fassaden wie sie selbst.
       const fassaden = [{ du: 0, tiefe: 0, a }, ...nebenan], b = GRUBE.zugang / 2;
       const tueren = fassaden.flatMap(n => n.a.eingaenge.map(e => ({ m: n.du + (e.u0 + e.u1) / 2, z: e.z0 - 0.02, tiefe: n.tiefe })));
-      const us = [...[0.5, 1, 1.5, 2, 2.5, 3, M / 2, M].flatMap(d => [li - d, re + d]), ...fassaden.flatMap(n => [n.du, n.du + n.a.breite, ...(n.a.boden ?? []).map(q => n.du + q[0])]),
-        ...tueren.flatMap(t => [t.m - b - 0.02, t.m - b + 0.02, t.m + b - 0.02, t.m + b + 0.02])].sort((x, y) => x - y).filter((u, k, l) => !k || u - l[k - 1] > 0.015);
       // Vor einer Haustür, die im Hang liegt, ist der Zugang bis zur Schwelle eingeschnitten; er bleibt bis vorn offen.
-      const linie = (t: number) => us.map(u => { const [, z] = bei(u, t); return [u, tueren.some(q => q.tiefe >= t - 0.02 && Math.abs(u - q.m) < b && z > q.z) ? Math.min(...tueren.filter(q => q.tiefe >= t - 0.02 && Math.abs(u - q.m) < b).map(q => q.z)) : z] as [number, number]; });
+      const hoehe = (u: number, t: number) => { const [, z] = bei(u, t); return tueren.some(q => q.tiefe >= t - 0.02 && Math.abs(u - q.m) < b && z > q.z) ? Math.min(...tueren.filter(q => q.tiefe >= t - 0.02 && Math.abs(u - q.m) < b).map(q => q.z)) : z; };
+      // Wo das Gelände springt, steht eine Mauer: die Linie geht dort lotrecht (bis zum 26. Dezember lief sie als steile Böschung daran vorbei).
+      a.mauern = !mauernVon(h.koerper).length ? [] : mauernImSchnitt(mitSpruengen(Array.from({ length: Math.ceil((re - li + 2 * M) / 0.25) + 1 }, (_, i) => li - M + 0.25 * i), u => hoehe(u, 0)));
+      const kante = a.mauern.flatMap(m => [m.t - 0.01, m.t + 0.01]), us = [...[0.5, 1, 1.5, 2, 2.5, 3, M / 2, M].flatMap(d => [li - d, re + d]), ...fassaden.flatMap(n => [n.du, n.du + n.a.breite, ...(n.a.boden ?? []).map(q => n.du + q[0])]),
+        ...tueren.flatMap(t => [t.m - b - 0.02, t.m - b + 0.02, t.m + b - 0.02, t.m + b + 0.02])].filter(u => a.mauern!.every(m => Math.abs(u - m.t) > 0.025)).concat(kante).sort((x, y) => x - y).filter((u, k, l) => !k || u - l[k - 1] > 0.015);
+      const linie = (t: number) => us.map(u => [u, hoehe(u, t)] as [number, number]);
       a.profil = linie(0);
       const roh = gelaendeAmHaus(ref.k.koerper, gel, true);
       a.gewachsen = us.map(u => [u, v0 + roh([ref.f.o[0] + u * ref.f.d[0], ref.f.o[1] + u * ref.f.d[1]])]);
@@ -571,3 +587,6 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
   }
   return aus.sort((a, b) => ORD.indexOf(a.richtung) - ORD.indexOf(b.richtung));
 }
+
+/** Die Ansichten eines Gebäudes, wie Seite, Planset und Bericht sie zeichnen und die Freigabe sie misst: mit allen Häusern der Figur. */
+export const ansichtenVon = (p: Pick<Bauprojekt, 'haeuser' | 'wand'>, haus: Haus, gel?: Parameters<typeof ansichten>[2]) => ansichten(haus, p.wand ?? 0.4, gel ?? null, p.haeuser);

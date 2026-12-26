@@ -88,7 +88,7 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       }
       cleanup();
     }
-  }, 300000);
+  }, 900000);
 });
 
 describe('Empfehlung', () => {

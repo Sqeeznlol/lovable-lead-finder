@@ -1,13 +1,14 @@
-import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 import { Suspense, useState } from 'react';
-import { Box, ExternalLink, FileDown } from 'lucide-react';
+import { ExternalLink, FileDown } from 'lucide-react';
 import { Abschnitt, KNOPF, Reiter } from '@/components/rahmen';
 import { Grundriss } from '@/components/architekt/Grundriss';
+import { ModellKnopf } from '@/components/architekt/ModellKnopf';
 import { SchnittTreppe } from '@/components/architekt/SchnittTreppe';
-import { platzName } from '@/lib/architekt/projekt/aussenplatz';
+import { wohnungPlatz } from '@/lib/architekt/projekt/aussenplatz';
 import { schnittB, schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import type { Befund, Bauprojekt as Projekt, Flaechen } from '@/lib/architekt/projekt/typen';
+import type { WandArt } from '@/lib/architekt/projekt/wand';
 import type { Variante } from '@/lib/architekt/typen';
 import { FENSTER } from '@/lib/fenster';
 import { nachladen } from '@/lib/neue-fassung';
@@ -82,10 +83,10 @@ function FlaechenTafel({ f }: { f: Flaechen }) {
   );
 }
 
-export function Bauprojekt({ projekt, variante, name, kanton }: { projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined }) {
+export function Bauprojekt({ projekt, variante, name, kanton, wandArt }: { projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined; /** Die gewählte Aussenwand, für das 3D-Modell. */ wandArt?: WandArt }) {
   const [hausNr, setHausNr] = useState(0);
   const [geschossWahl, setGeschossWahl] = useState<string | null>(null);
-  const [laedt, setLaedt] = useState<'pdf' | 'glb' | null>(null);
+  const [laedt, setLaedt] = useState<'pdf' | null>(null);
   if ('grund' in projekt) {
     return (
       <Abschnitt titel="Bauprojekt" unter={`Variante «${variante.titel}»`}>
@@ -106,10 +107,6 @@ export function Bauprojekt({ projekt, variante, name, kanton }: { projekt: Proje
     setLaedt('pdf');
     try { const { plansetSpeichern } = await import('@/components/architekt/planset'); await plansetSpeichern(p, variante, name); } finally { setLaedt(null); }
   };
-  const glb = async () => {
-    setLaedt('glb');
-    try { const { glbSpeichern } = await import('@/lib/architekt/projekt/gltf'); glbSpeichern(p, name); } finally { setLaedt(null); }
-  };
 
   return (
     <Abschnitt titel="Bauprojekt" unter={`Variante «${variante.titel}» · erste Projektstudie, ersetzt kein Baugesuch`}>
@@ -122,7 +119,7 @@ export function Bauprojekt({ projekt, variante, name, kanton }: { projekt: Proje
       )}
       <div className="flex flex-wrap gap-2 print:hidden">
         <button type="button" className={KNOPF} onClick={pdf} disabled={laedt === 'pdf'}><FileDown className="h-4 w-4" aria-hidden /> {laedt === 'pdf' ? 'Wird erstellt …' : 'Planset als PDF'}</button>
-        {HUELLE_GEPRUEFT && <button type="button" className={KNOPF} onClick={glb} disabled={laedt === 'glb'}><Box className="h-4 w-4" aria-hidden /> 3D-Modell (.glb)</button>}
+        <ModellKnopf projekt={p} variante={variante} wandArt={wandArt} name={name} />
       </div>
 
       {/* 24. Dezember, Julian zu den Bildern «Vom Garten auf Augenhöhe»: dieselbe Kiste mit Flachdach wie in den
@@ -143,7 +140,7 @@ export function Bauprojekt({ projekt, variante, name, kanton }: { projekt: Proje
           <p className="text-sm text-muted-foreground">{haus.typText}. Achsen der tragenden Wände {haus.achsen.slice(1).map((x, i) => de(x - haus.achsen[i], 2)).join(' · ')} m.</p>
         </div>
         <Grundriss haus={haus} geschoss={geschoss} marken={schnittmarken(haus, hausNr === 0)} sitzplaetze={!!geschoss.garten?.length} titel={`Grundriss ${geschoss.geschoss.name}, ${haus.name}: ${geschoss.wohnungen.length} ${geschoss.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'}`} kanton={kanton} />
-        {(() => { const b = schnittB(haus, variante.ort?.gelaende); return b ? <SchnittTreppe s={b} titel={`Schnitt B–B durch das Treppenhaus, ${haus.name}`} /> : null; })()}
+        {(() => { const b = schnittB(haus, variante.ort?.gelaende, undefined, p.haeuser); return b ? <SchnittTreppe s={b} titel={`Schnitt B–B durch das Treppenhaus, ${haus.name}`} /> : null; })()}
         {geschoss.hinweise.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{geschoss.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
       </div>
 
@@ -161,7 +158,7 @@ export function Bauprojekt({ projekt, variante, name, kanton }: { projekt: Proje
                 <span className="hidden text-right tabular-nums text-muted-foreground sm:block">{w.balkon > 0 ? m2(w.balkon) : '–'}</span>
                 <span className="text-right font-medium tabular-nums">{m2(w.hnf)}</span>
                 <span className="hidden text-right text-sm text-muted-foreground sm:block">{w.ausrichtung.join(' ')}</span>
-                <span className="col-span-2 text-xs text-muted-foreground sm:hidden">{w.geschoss}{w.aussenplatz ? ` · ${platzName(w.aussenplatz.art)} ${m2(w.balkon)}` : ''} · Fenster {w.ausrichtung.join(' ')}</span>
+                <span className="col-span-2 text-xs text-muted-foreground sm:hidden">{w.geschoss}{w.aussenplatz ? ` · ${wohnungPlatz(w)} ${m2(w.balkon)}` : ''} · Fenster {w.ausrichtung.join(' ')}</span>
               </li>
             ))}
             <li className="flex items-baseline justify-between px-3 py-2 font-medium"><span>{n} Wohnungen</span><span className="tabular-nums">{m2(p.flaechen.HNF)}</span></li>

@@ -15,17 +15,22 @@
  * Die Empfehlung ist eine Regel, keine Meinung: zuerst die wenigsten
  * verletzten Regeln, dann die meisten ruhigen Zimmer, dann die höchste
  * Hauptnutzfläche (Annahme, bis Tim anders entscheidet). Verletzt eine Variante eine harte Regel (Begehbarkeit,
- * Recht), ist sie nie die Empfehlung (Abnahme 25. Dezember, Uster): gibt es eine ohne, gilt die, sonst keine.
+ * Recht), ist sie nie die Empfehlung (Abnahme 25. Dezember, Uster): gibt es eine ohne, gilt die, sonst keine. Dasselbe gilt,
+ * wenn ihre Zeichnungen die Freigabe nicht bestehen (freigabe.ts): empfohlen wird nur, was sich auch zeigen lässt.
  */
 import type { Baukoerper, Baurecht, Variante } from '@/lib/architekt/typen';
 import type { FigurArt } from '@/lib/architekt/figuren';
+import { mitWohnsonne } from '@/lib/architekt/bewertung';
 import { achsen, bauprojekt, fugenVon, UNGEPLANT, ungeplant } from './index';
 import { BEGEHBAR_REGEL } from './begehbar';
 import { MIX } from './katalog';
 import { FIGUR_NAME } from '@/lib/architekt/figuren';
-import { sonnenAnteil, zurStrasse } from './ort';
+import { freigabe } from '@/lib/architekt/freigabe';
+import { ERDE_GENAU } from './aussen';
+import { besonnung, sonnenAnteil, zurStrasse } from './ort';
 import { varianteZu } from './stand';
 import type { Bauprojekt, Befund, ProjektErgebnis } from './typen';
+import { WEG } from './weg';
 import { uWert, wandBefunde, wandDicke, WANDAUFBAUTEN, type Wandaufbau, type WandArt } from './wand';
 
 export type SzenarioId = 'ruhig' | 'zimmer' | 'familien' | 'maximal' | FigurArt;
@@ -98,20 +103,27 @@ function zielVerfehlt(id: SzenarioId, p: Bauprojekt, basis: Bauprojekt | undefin
  * Häuser bleiben, wie sie stehen: ihre Böden gehören zusammen.
  */
 export const BODEN_RUECKEN = 1.0;
+/** Regeln am Zugang, die ein anderer Boden des Hauses lösen kann. */
+const AM_ZUGANG = ['Stufenloser Zugang', 'Erdarbeit am Zugang', 'Zugang zum Haus'];
 function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => ProjektErgebnis): Bauprojekt {
   const rot = p.befunde.filter(b => b.hart && !b.ok);
-  if (!rot.length || rot.some(b => b.regel !== 'Stufenloser Zugang') || p.haeuser.some(h => h.koerper.versatz || fugenVon(h.koerper, v.koerper.filter(o => Math.hypot(o.mitte[0] - h.koerper.mitte[0], o.mitte[1] - h.koerper.mitte[1]) > 0.01)).length)) return p;
+  if (!rot.length || rot.some(b => !AM_ZUGANG.includes(b.regel)) || p.haeuser.some(h => h.koerper.versatz || fugenVon(h.koerper, v.koerper.filter(o => Math.hypot(o.mitte[0] - h.koerper.mitte[0], o.mitte[1] - h.koerper.mitte[1]) > 0.01)).length)) return p;
   // Je Haus: wie hoch die Stufen seiner Wege sind, und ob die Strasse höher liegt als die Haustür.
   const um = v.koerper.map(k => {
     const h = p.haeuser.find(x => Math.hypot(x.koerper.mitte[0] - k.mitte[0], x.koerper.mitte[1] - k.mitte[1]) < 0.01);
-    const wege = (p.aussen?.eingaenge ?? []).filter(e => h && (e.haus === h.name || e.haus.startsWith(`${h.name}, `)) && e.profil?.treppen.length);
+    const eigene = (p.aussen?.eingaenge ?? []).filter(e => h && (e.haus === h.name || e.haus.startsWith(`${h.name}, `))), wege = eigene.filter(e => e.profil?.treppen.length);
+    // Liegt der Zugang zu tief im Hang oder zu hoch über ihm, rückt der Boden um das Fehlende.
+    const tief = Math.max(0, ...eigene.map(e => (e.erde?.ab ?? 0) - WEG.ab)), hoch = Math.max(0, ...eigene.map(e => (e.erde?.auf ?? 0) - WEG.auf));
+    if (k.kote != null && Math.max(tief, hoch) > ERDE_GENAU) return tief > hoch ? tief + 0.02 : -hoch - 0.02;
     const hoehe = Math.max(0, ...wege.map(e => e.profil!.treppen.reduce((t, x) => t + x.hoehe, 0)));
     const q = wege[0]?.profil?.punkte;
     return q && k.kote != null ? hoehe * Math.sign(q[q.length - 1].z - q[0].z) : 0;
   });
-  if (um.some(Boolean) && !um.some(u => Math.abs(u) > BODEN_RUECKEN)) for (const f of [1, 0.6, 1.4]) {
+  // Fehlt mehr, hilft oft schon ein Teil davon: dann liegt die Haustür an der Stirnseite, wo das Gelände höher ist (Zürich, 39 %).
+  const weit = um.some(u => Math.abs(u) > BODEN_RUECKEN), nurStufen = rot.every(b => b.regel === 'Stufenloser Zugang');
+  if (um.some(Boolean) && !(weit && nurStufen)) for (const f of weit ? [0.4, 0.7, 1] : [1, 0.6, 1.4]) {
     const koerper = v.koerper.map((k, i): Baukoerper => {
-      const d = um[i] * f;
+      const d = weit ? Math.sign(um[i]) * Math.min(Math.abs(um[i]), BODEN_RUECKEN * f) : um[i] * f;
       return !d ? k : { ...k, kote: k.kote! + d, gelaendeUeberEg: (k.gelaendeUeberEg ?? 0) - d, ...(k.gelaendeSpanne ? { gelaendeSpanne: [k.gelaendeSpanne[0] - d, k.gelaendeSpanne[1] - d] as [number, number] } : {}), ...(k.graben ? { graben: k.graben.map(g => ({ ...g, boden: g.boden + d })) } : {}) };
     });
     const n = plane({ ...v, koerper });
@@ -119,7 +131,7 @@ function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => P
   }
   // Liegt die Strasse zu weit über oder unter dem Haus, bleibt das oberste Geschoss weg, wo dann vier Wohnungen bleiben: erst ab
   // fünf verlangt das Recht den stufenlosen Zugang (§ 239b PBG). Die Seite sagt es.
-  if (!v.koerper.some(k => k.geschosse.some(g => g.art === 'attika'))) return p;
+  if (rot.some(b => b.regel !== 'Stufenloser Zugang') || !v.koerper.some(k => k.geschosse.some(g => g.art === 'attika'))) return p;
   const n = plane({ ...v, koerper: v.koerper.map(k => ({ ...k, geschosse: k.geschosse.filter(g => g.art !== 'attika') })) });
   if ('grund' in n || n.befunde.some(b => b.hart && !b.ok)) return p;
   n.offen.push('Ohne Dachgeschoss und Attika gerechnet: zur Haustür führen Stufen, und ab fünf Wohnungen im Haus müsste ein Geschoss stufenlos zugänglich sein. Mit einem Eingang auf Strassenhöhe und einem Lift ab dort ginge mehr; das plant die Studie nicht.');
@@ -134,7 +146,7 @@ function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => P
  */
 const leerText = (p: Bauprojekt): string | null => { const m = ungeplant(p); return m > UNGEPLANT * p.flaechen.HNF ? `${de(m)} m² blieben leer: dort hält kein Grundriss alle Mindestmasse` : null; };
 
-export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] & Partial<Pick<Baurecht, 'zone'>>, nachher?: (v: Variante, p: Bauprojekt) => void): SzenarienErgebnis | null {
+export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] & Partial<Pick<Baurecht, 'zone'>> & { /** Ein im Kernzonenplan bezeichnetes Gebäude steht auf der Parzelle (schutz.ts). */ bezeichnet?: boolean }, nachher?: (v: Variante, p: Bauprojekt) => void): SzenarienErgebnis | null {
   const aus: Szenario[] = [];
   const nichtErreicht: NichtErreicht[] = [];
   const innenAlt = (v.planKoerper ?? v.koerper).reduce((t, k) => t + k.geschosse.filter(g => g.art === 'voll').reduce((u, g) => u + g.innen, 0), 0);
@@ -153,7 +165,10 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     nachher?.(vx, p);
     const alt = vx === v ? innenAlt : vx.koerper.reduce((t, k) => t + k.geschosse.filter(g => g.art === 'voll').reduce((u, g) => u + g.innen, 0), 0);
     const ausnuetzung = (vx.ziffer.erreicht * (alt > 0 ? Math.min(1, innenNeu / alt) : 1)) / Math.max(1, vx.ziffer.flaeche);
-    return { art, wand, u: uWert(wand), dicke, projekt: p, hnf: p.flaechen.HNF, ausnuetzung, rot: p.befunde.filter(b => b.hart && !b.ok), variante: varianteZu(v, p, figur) };
+    const variante = varianteZu(v, p, figur), sonne = variante.ort ? sonneAmWohnen(p, variante.ort, true) : null;
+    if (variante.bewertung && sonne != null) variante.bewertung = mitWohnsonne(variante.bewertung, variante, sonne);
+    p.freigabe = freigabe(p, variante, { bezeichnet: recht?.bezeichnet });
+    return { art, wand, u: uWert(wand), dicke, projekt: p, hnf: p.flaechen.HNF, ausnuetzung, rot: p.befunde.filter(b => b.hart && !b.ok), variante };
   };
   let basis: Bauprojekt | undefined;
   // Wie die Figur der Studie heisst: ein Haus ist ein Einzelhaus, mehrere stehen frei.
@@ -175,7 +190,7 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     if (aus.some(a => a.mixText === mixText && Math.abs(a.hnf - p.flaechen.HNF) <= 0.02 * a.hnf)) continue;
     let andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== art).map(a => rechne(s, a)).filter((f): f is Fassade => !!f);
     // Geht der Grundriss mit dieser Wand nicht auf, mit einer anderen aber schon, steht das Haus mit der anderen da.
-    const sauber = eigen.rot.length ? andere.find(f => !f.rot.length) : undefined;
+    const sauber = haelt(eigen) ? undefined : andere.find(haelt);
     if (sauber) { andere = [eigen, ...andere.filter(f => f !== sauber)]; eigen = sauber; p = eigen.projekt; if (s.id === 'ruhig') basis = p; }
     benutzt.add(eigen.art);
     const sonne = v.ort ? sonneAmWohnen(p, v.ort) : null;
@@ -207,7 +222,7 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     const leer = eigen.projekt.haeuser.length < f.koerper.length ? `für ${f.koerper.length - eigen.projekt.haeuser.length === 1 ? 'eines der Häuser' : 'die Häuser'} geht kein Grundriss auf` : leerText(eigen.projekt);
     if (leer) { nichtErreicht.push({ id: f.art, name: f.name, grund: `${f.satz.split(';')[0]}: ${leer}` }); continue; }
     let andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== frei).map(a => rechne(grund0, a, f)).filter((x): x is Fassade => !!x);
-    const sauber = eigen.rot.length ? andere.find(x => !x.rot.length) : undefined;
+    const sauber = haelt(eigen) ? undefined : andere.find(haelt);
     if (sauber) { andere = [eigen, ...andere.filter(x => x !== sauber)]; eigen = sauber; }
     benutzt.add(eigen.art);
     const p = eigen.projekt;
@@ -227,7 +242,7 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   // Ein Haus, in dem ein Weg abbricht, ist kein Vorschlag: es steht als Satz da, solange eine Variante ohne diesen Fehler da ist
   // (Zufallsprüfung 25. Dezember: am Winkel stand die Haustür vor dem Flügel).
   const unbegehbar = (a: Szenario) => a.rot.find(b => b.regel === BEGEHBAR_REGEL);
-  if (aus.some(a => !a.rot.length)) for (const a of aus.filter(unbegehbar)) {
+  if (aus.some(haelt)) for (const a of aus.filter(unbegehbar)) {
     aus.splice(aus.indexOf(a), 1);
     nichtErreicht.push({ id: a.id, name: a.name, grund: `nicht begehbar: ${unbegehbar(a)!.ist}` });
   }
@@ -240,8 +255,11 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   const hnfMax = Math.max(...aus.map(a => a.hnf));
   const waehlbar = aus.filter(a => a.figur.art === 'studie' || a.hnf >= 0.9 * hnfMax);
   // Ohne harte Verletzung zuerst unter den grossen, dann unter allen; geht keine auf, ist keine empfohlen.
-  const auf = (xs: Szenario[]) => xs.filter(a => !a.rot.length);
-  const sortiert = [...(auf(waehlbar).length ? auf(waehlbar) : auf(aus).length ? auf(aus) : waehlbar)].sort((a, b) => a.rot.length - b.rot.length || Number(!!leerText(a.projekt)) - Number(!!leerText(b.projekt)) || a.zimmerStrasse - b.zimmerStrasse || b.hnf - a.hnf);
+  const auf = (xs: Szenario[]) => xs.filter(haelt);
+  // Weniger als die Hälfte der verlangten Parkplätze gegen eine Variante mit mehr wiegt schwerer als ein Zimmer an der Strasse (Annahme; Lachen: derselbe
+  // Bau mit 9 oder 36 von 51 Plätzen, je nachdem, vor welcher Wohnung der Sitzplatz liegt).
+  const ohnePlatz = (a: Szenario) => { const g = a.projekt.garage; return Number(!!g && g.plaetze < g.noetig / 2); };
+  const sortiert = [...(auf(waehlbar).length ? auf(waehlbar) : auf(aus).length ? auf(aus) : waehlbar)].sort((a, b) => a.rot.length - b.rot.length || Number(haelt(b)) - Number(haelt(a)) || Number(!!leerText(a.projekt)) - Number(!!leerText(b.projekt)) || ohnePlatz(a) - ohnePlatz(b) || a.zimmerStrasse - b.zimmerStrasse || b.hnf - a.hnf);
   const e = sortiert[0];
   for (const a of aus) if (a !== e) {
     const teile = [`${a.hnf >= e.hnf ? '+' : '−'}${de(Math.abs(a.hnf - e.hnf))} m² HNF`];
@@ -256,9 +274,26 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   // Der Tausch in einem Satz (Jury: Tim soll ihn sehen); in m², weil die Studie keinen Verkaufspreis kennt (der steht in CALC).
   const mehr = aus.filter(a => a !== e && a.hnf > e.hnf).sort((a, b) => b.hnf - a.hnf)[0];
   const tausch = mehr ? ` «${mehr.name}» brächte ${de(mehr.hnf - e.hnf)} m² Hauptnutzfläche mehr${mehr.zimmerStrasse > e.zimmerStrasse ? `, dafür ${mehr.zimmerStrasse - e.zimmerStrasse} Zimmer mehr an der Strasse` : ''}${mehr.rot.length > e.rot.length ? ` und ${mehr.rot.length - e.rot.length} verletzte Regeln mehr` : ''}; den Wert der Fläche rechnet CALC.` : '';
-  const grund = `${e.rot.length ? `Keine Variante geht auf, keine ist empfohlen. Am wenigsten verletzt «${e.name}»: ${e.rot.map(b => b.regel).join(', ')};` : `«${e.name}» empfohlen: keine verletzte Regel,`} ${e.zimmerStrasse ? `${e.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse'}, ${de(e.hnf)} m² Hauptnutzfläche (Regel: erst wenige Verstösse, dann ruhige Zimmer, dann Fläche).${tausch}`;
-  return { szenarien: aus, empfohlen: e.rot.length ? null : e.id, zuerst: e.id, grund, nichtErreicht };
+  const grund = `${!haelt(e) ? `Keine Variante geht auf, keine ist empfohlen. Am wenigsten verletzt «${e.name}»: ${woran(e).join(', ')};` : `«${e.name}» empfohlen: keine verletzte Regel, ${offenText(e.projekt)};`} ${e.zimmerStrasse ? `${e.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse'}, ${de(e.hnf)} m² Hauptnutzfläche (Regel: erst wenige Verstösse, dann mindestens die Hälfte der Parkplätze, dann ruhige Zimmer, dann Fläche).${tausch}`;
+  return { szenarien: aus, empfohlen: haelt(e) ? e.id : null, zuerst: e.id, grund, nichtErreicht };
 }
+
+/**
+ * Was an einem Projekt ohne harte Verletzung noch offen ist, mit Zahl: Parkplätze, Stufen zur Haustür, die übrigen weichen Befunde (sechste Abnahme:
+ * «keine verletzte Regel» stand über einem Haus mit 14 Wohnungen und keinem einzigen von 16 Parkplätzen).
+ */
+export function offenText(p: Pick<Bauprojekt, 'garage' | 'aussen' | 'befunde'>): string {
+  const g = p.garage, stufen = (p.aussen?.eingaenge ?? []).reduce((s, e) => s + (e.profil?.treppen ?? []).reduce((t, x) => t + x.stufen, 0), 0), genannt = [...(g && g.plaetze < g.noetig ? [/^Parkplätze/] : []), ...(stufen ? [/^(Weg zum Hauseingang|Stufenloser Zugang)/] : [])];
+  const rest = new Set(p.befunde.filter(b => !b.ok && !genannt.some(r => r.test(b.regel))).map(b => b.regel)).size;
+  const teile = [...(g && g.plaetze < g.noetig ? [g.plaetze ? `erst ${g.plaetze} von ${g.noetig} Parkplätzen gelöst` : `keiner der ${g.noetig} verlangten Parkplätze gelöst`] : []), ...(stufen ? [`${stufen} Stufen bis zur Haustür`] : [])];
+  if (rest) teile.push(`${rest} ${teile.length ? (rest === 1 ? 'weiterer ' : 'weitere ') : ''}${rest === 1 ? 'Punkt' : 'Punkte'} unter «Noch offen»`);
+  return teile.length ? `aber offen: ${teile.join(', ')}` : 'und nichts offen';
+}
+type Gemessen = Pick<Fassade, 'rot' | 'projekt'>;
+/** Keine harte Regel verletzt, mindestens eine Wohnung, und die Zeichnungen sind freigegeben. */
+export const haelt = (f: Gemessen): boolean => !f.rot.length && f.projekt.wohnungen.length > 0 && f.projekt.freigabe?.frei !== false;
+/** Woran es fehlt, in Stichworten: die harten Regeln, und «Zeichnungen», wo nur die Freigabe fehlt. */
+const woran = (f: Gemessen): string[] => (f.rot.length ? f.rot.map(b => b.regel) : ['Zeichnungen nicht freigegeben']);
 
 /** Ob die Variante «Ruhig» heissen darf: kein Zimmer an der Strasse, oder höchstens halb so viele wie jede andere. */
 export function ruhigVerdient(r: Pick<Szenario, 'zimmerStrasse'>, alle: Pick<Szenario, 'zimmerStrasse'>[]): boolean {
@@ -272,14 +307,16 @@ export function ruhigVerdient(r: Pick<Szenario, 'zimmerStrasse'>, alle: Pick<Sze
  * Wohnungen. Vorher zählte die Seite `vorn` des Hauses: bei Grundrissen über Eck liegt das Wohnen an der Stirnseite,
  * `vorn` schaut nach Norden, und die Variante stand mit «Sonne 1 %» da, während die Ort-Tafel 55 bis 91 % nannte
  * (Lachen, Parzelle 151, 19. Dezember).
+ * `schatten`: an der Mitte jedes Fensters gemessen, im Schatten der Nachbarhäuser.
  */
-export function sonneAmWohnen(p: Pick<Bauprojekt, 'haeuser'>, ort: NonNullable<Variante['ort']>): number | null {
+export function sonneAmWohnen(p: Pick<Bauprojekt, 'haeuser'>, ort: NonNullable<Variante['ort']>, schatten = false): number | null {
   const werte: number[] = [];
   for (const h of p.haeuser) {
-    const { winkel } = achsen(h.koerper);
-    for (const w of h.grundrisse.flatMap(g => g.wohnungen)) {
-      const seiten = w.raeume.filter(r => r.art === 'wohnen').flatMap(r => r.fassaden);
-      if (seiten.length) werte.push(Math.max(...seiten.map(sd => sonnenAnteil(winkel(sd), ort))));
+    const { winkel, inLandesnetz } = achsen(h.koerper);
+    for (const g of h.grundrisse) for (const w of g.wohnungen) {
+      // Hinter einer Loggia zählt die Seite, zu der sie offen ist.
+      const fenster = w.raeume.filter(r => r.art === 'wohnen').flatMap(r => r.fenster).map(f => ({ f, w: winkel(f.seite === 'loggia' ? f.blick ?? 'vorn' : f.seite) }));
+      if (fenster.length) werte.push(Math.max(...fenster.map(({ f, w: blick }) => (schatten ? besonnung(inLandesnetz([(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2]), blick, ort.sonne.maerz, ort.nachbarhaeuser, Math.max(0, g.geschoss.von) + 1).anteil : sonnenAnteil(blick, ort)))));
     }
   }
   return werte.length ? werte.reduce((a, b) => a + b, 0) / werte.length : null;

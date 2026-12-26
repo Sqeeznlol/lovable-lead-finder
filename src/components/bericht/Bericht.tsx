@@ -15,6 +15,7 @@ import { kernzoneLesen, kernzoneWarnung, neubauGesperrt } from '@/lib/architekt/
 import { reihenLaden } from '@/lib/preis-herleitung';
 import { kalkulationLaden, phase, phaseText } from '@/lib/calc-ablauf';
 import { berichtModell, DRUCK_NAME, NAME, type Bericht as Modell } from '@/lib/bericht';
+import { berichtAusfall, berichtLuecken, ohneHausGruende } from '@/lib/bericht/ausfall';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
 import { useUrlSetzen, useUrlWert } from '@/hooks/use-url-wert';
 import { drucken } from '@/lib/drucken';
@@ -54,20 +55,27 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   // Dieselben gemessenen Nachbarn wie die Studie: der Bericht zeigt dasselbe Dach.
   const nachbarn = useUmgebung(g && zone && zone.bauzone !== false ? g.lage : null);
 
+  // Bezeichnetes Gebäude (Bergstrasse 12 in Stäfa, 25. Dezember): der Bericht zeichnete den Neubau mit Attika, den die
+  // Kernzone nicht zulässt. Ein Bericht über ein Haus, das niemand bauen darf, geht nie hinaus und wird nicht gerechnet: die
+  // Sperre steht, sobald Zone und Festlegungen da sind, ohne die Dächer der Nachbarn.
+  const kern = useMemo(() => (g && zone ? kernzoneLesen(baurecht(zone, g.lage.kanton ?? 'ZH', zone.gemeinde), g.lage) : null), [g, zone]), gesperrt = !!kern && neubauGesperrt(kern);
+
   const [stand, setStand] = useState<Stand | null>(null);
   const schluessel = `${wert}|${grundlage.dataUpdatedAt}|${nachbarn.stand}`;
   useEffect(() => {
-    if (!g || !zone || zone.bauzone === false || nachbarn.laedt || bauweiseZuerich(zone.abkuerzung, zone.gemeinde)) return;
+    if (!g || !zone || zone.bauzone === false || nachbarn.laedt || gesperrt || bauweiseZuerich(zone.abkuerzung, zone.gemeinde)) return;
     const name = (z: NonNullable<typeof zone>) => z.abkuerzung ?? z.bezeichnung ?? 'ohne Namen';
     const zonen = g.zonen?.map(z => ({ name: name(z.regeln), anteil: z.anteil, gerechnet: z.regeln === zone, regeln: z.regeln, umriss: z.umriss }));
     return studieRechnen({ lage: g.lage, zone, dazu: [], zonen, umgebung: nachbarn.umgebung }, e => setStand({ schluessel, ...e }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- der Schlüssel fasst Ziel und Stand der Daten zusammen
-  }, [schluessel, nachbarn.laedt]);
+  }, [schluessel, nachbarn.laedt, gesperrt]);
 
   const fertig = stand?.schluessel === schluessel ? stand : null;
   const wartetKalk = !!kalkulationId && kalkulation.isLoading;
+  // Fehlt eine Abfrage des Kantons, die das Haus bestimmt, oder gibt es keines, entsteht kein Blatt und keine Kaufpreisempfehlung.
+  const ausfall = fertig?.studie ? berichtAusfall(fertig.studie) : null, ohneHaus = !!fertig?.studie && !standVon(fertig, wahl)?.variante;
   const modell: Modell | null = useMemo(() => {
-    if (!fertig?.studie || !zone || reihen.isLoading || wartetKalk) return null;
+    if (!fertig?.studie || !zone || gesperrt || ausfall || ohneHaus || reihen.isLoading || wartetKalk) return null;
     const k = kalkulation.data ?? null;
     const ohne = eingabeAusStudie({ studie: fertig.studie, variante: standVon(fertig, wahl)?.variante ?? null, zone, reihen: reihen.data ?? null });
     return berichtModell({
@@ -77,7 +85,7 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
       kalkulation: k ? { id: k.id, phase: phaseText(phase(k, [])), stand: new Date(k.geaendert_am).toLocaleDateString('de-CH'), preisFreigegeben: k.zustand === 'angebot' || k.zustand === 'gesendet' } : null,
       datum: new Date(),
     });
-  }, [fertig, zone, reihen.isLoading, reihen.data, kalkulation.data, wartetKalk, wahl]);
+  }, [fertig, zone, reihen.isLoading, reihen.data, kalkulation.data, wartetKalk, wahl, gesperrt, ausfall, ohneHaus]);
 
   // Die Visualisierung des Projekts (src/lib/architekt/visualisierung/), nur mit VISUALISIERUNG_IM_BERICHT;
   // bis sie fertig ist (oder wenn das Gerät kein WebGL hat), stehen Axonometrie und Luftbild da.
@@ -114,9 +122,6 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   if (grundlage.isError) return <div className="mx-auto max-w-[1200px] space-y-6">{kopf('Die Grundlagen fehlen')}<Leer titel="Der Kanton hat nicht geantwortet." aktion={{ text: 'Nochmals versuchen', onClick: () => void grundlage.refetch() }} /></div>;
   if (g && (!zone || zone.bauzone === false)) return <div className="mx-auto max-w-[1200px] space-y-6">{kopf('Hier wird nicht gebaut')}<Leer titel="Ohne Bauzone kein Bericht." /></div>;
   if (fertig?.fehler) return <div className="mx-auto max-w-[1200px] space-y-6">{kopf('Der Bericht liess sich nicht rechnen', `Technische Meldung: ${fertig.fehler}`)}</div>;
-  // Bezeichnetes Gebäude (Bergstrasse 12 in Stäfa, 25. Dezember): der Bericht zeichnete den Neubau mit Attika, den die
-  // Kernzone nicht zulässt. Ein Bericht über ein Haus, das niemand bauen darf, geht nie hinaus. Dafür braucht es weder die
-  // Rechnung noch die Dächer der Nachbarn: die Sperre steht, sobald Zone und Festlegungen da sind.
   // In den Quartiererhaltungszonen der Stadt Zürich zeichnet der Bericht das Haus noch nicht: er bestand aus leeren Blättern neben einer
   // Kaufpreisempfehlung (Abnahme vom 25. Dezember). Wer die Adresse direkt öffnet, liest es hier.
   if (zone && bauweiseZuerich(zone.abkuerzung, zone.gemeinde)) {
@@ -127,12 +132,27 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
       </div>
     );
   }
-  const kern = g && zone ? kernzoneLesen(baurecht(zone, g.lage.kanton ?? 'ZH', zone.gemeinde), g.lage) : null;
-  if (kern && neubauGesperrt(kern)) {
+  if (kern && gesperrt) {
     return (
       <div className="mx-auto max-w-[1200px] space-y-6">
         {kopf('Hier ist kein freier Neubau zugelassen', kernzoneWarnung(kern))}
         <Leer titel="Darum gibt es für diese Parzelle noch keinen Bericht." aktion={{ text: 'Zurück', onClick: onZurueck }}>Die zulässigen Wege, Erhalt mit Umbau oder Ersatz im bisherigen Profil, stehen im Auitekt.</Leer>
+      </div>
+    );
+  }
+  if (ausfall) {
+    return (
+      <div className="mx-auto max-w-[1200px] space-y-6" data-teil="bericht-ausfall">
+        {kopf(ausfall)}
+        <Leer titel="Ohne diese Angaben gibt es keinen Bericht." aktion={{ text: grundlage.isFetching ? 'Lädt …' : 'Nochmals laden', onClick: () => void grundlage.refetch() }}>Der Dienst des Kantons hat nicht geantwortet. Ob und wie gross hier gebaut werden kann, ist damit nicht gerechnet, auch kein Preis.</Leer>
+      </div>
+    );
+  }
+  if (ohneHaus && fertig?.studie) {
+    return (
+      <div className="mx-auto max-w-[1200px] space-y-6" data-teil="bericht-ohne-haus">
+        {kopf('Hier lässt die Studie kein Haus zu')}
+        <Leer titel="Darum gibt es für diese Parzelle keinen Bericht." aktion={{ text: 'Auitekt', onClick: () => urlSetzen({ bericht: null, studie: wert }) }}>{ohneHausGruende(fertig.studie).join(' ')}</Leer>
       </div>
     );
   }
@@ -147,7 +167,7 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
 
   const ort = [modell.studie.recht.gemeinde, `Parzelle ${modell.parzellen.join(', ')}`].filter(Boolean).join(' · ');
   const name = `Aui ${DRUCK_NAME} ${FASSUNGEN[fassung]} ${projektname || modell.studie.recht.gemeinde} Parzelle ${modell.parzellen.join(' ')}${modell.kalkulation ? '' : ' Entwurf'}`;
-  const emp = modell.bewertung.empfehlung;
+  const emp = modell.bewertung.empfehlung, luecken = berichtLuecken(modell.studie);
   return (
     <div className="mx-auto max-w-[1200px] space-y-6">
       <style>{AUI_CSS}</style>
@@ -169,6 +189,12 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground print:hidden" data-teil="ohne-umgebung">
           <p>{nachbarn.ausfall} {fertig.hausform.satz}</p>
           <button type="button" className={KNOPF} onClick={nachbarn.nochmals}>Nochmals messen</button>
+        </div>
+      )}
+      {luecken.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground print:hidden" data-teil="bericht-luecken">
+          <p>{luecken.join(' ')}</p>
+          <button type="button" className={KNOPF} onClick={() => void grundlage.refetch()} disabled={grundlage.isFetching}>{grundlage.isFetching ? 'Lädt …' : 'Nochmals laden'}</button>
         </div>
       )}
       {!modell.kalkulation && <p className="text-sm text-muted-foreground print:hidden">Ohne gespeicherte Kalkulation ist der Bericht ein Entwurf. Zum Abgeben aus CALC öffnen.</p>}

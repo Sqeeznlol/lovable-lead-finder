@@ -33,6 +33,7 @@ import { OrtsmodellAmOrt } from '@/components/architekt/OrtsmodellAmOrt';
 import { calcWerte } from '@/lib/architekt/calc-werte';
 import { setzungKurz } from '@/lib/architekt/setzung-kurz';
 import { Bauprojekt, ProjektAnnahmen, ProjektOffen } from '@/components/architekt/Bauprojekt';
+import { StadtSchnittRahmen } from '@/components/architekt/SchnittStadt';
 import { ZeilenHausAmOrt } from '@/components/architekt/ZeilenHausAmOrt';
 import { OerebSzTafel } from '@/components/architekt/OerebSz';
 import { Kosten } from '@/components/architekt/Kosten';
@@ -308,19 +309,19 @@ export function Studie({ wert, onZurueck }: {
   const nichtAuf = gehtNichtAuf(e);
   // Kernzone und Schutz (24. Dezember, Bergstrasse 12 in Stäfa): ein bezeichnetes Gebäude steht über allem rot.
   const kern = kernzoneLesen(recht, lage);
+  const gesperrt = neubauGesperrt(kern);
   // Hält die Empfehlung einen Mindestwert der Jury nicht, steht das oben rot (bewertung.ts); über einem bezeichneten
-  // Gebäude nicht: die Werte messen den Neubau, der hier nicht gilt.
-  const befund = kern.bezeichnet ? null : bewertungsBefund(haupt);
+  // Gebäude nicht: die Mindestwerte messen den Neubau, der hier nicht gilt.
+  const befund = gesperrt ? null : bewertungsBefund(haupt);
   // Nur Ortsbilder, die die Parzelle betreffen können (schutz.ts): das der Gemeinde und jedes unter 300 m.
   const schutz = lage.schutz ? { ...lage.schutz, ortsbilder: ortsbilderNah(lage.schutz.ortsbilder, recht.gemeinde) } : null;
   const kernWarnung = kernzoneWarnung(kern);
-  // Was dort nicht gebaut werden darf, wird auch nicht gezeichnet, auch nicht «zum Vergleich» (25. Dezember, Julian mit
-  // dem Schnitt A–A aus Stäfa: «immer dasselbe Haus»): keine Variante, kein Schnitt, kein Projekt, keine Kosten.
-  const gesperrt = neubauGesperrt(kern);
   const formGrundlage = entwurfsgrundlage({ lage, recht, ort: haupt?.ort ?? null, kern, umgebung: nachbarn.umgebung });
   // Eine Wahl, ein Haus: Titel, Prüfliste, Lageplan, Schnitt A–A, Kennzahlen und Pläne lesen nur `v` und sein Projekt.
   const gezeigt = standVon(e, wahl)!;
   const gewaehlt = gezeigt.basis;
+  // Was dort nicht gebaut werden darf, wird auch nicht gezeichnet, auch nicht «zum Vergleich» (25. Dezember, Julian mit
+  // dem Schnitt A–A aus Stäfa: «immer dasselbe Haus»): keine Variante, kein Schnitt, kein Projekt, keine Kosten.
   const v = gesperrt ? null : gezeigt.variante;
   const klaeren = gesperrt ? [] : gewaehlt.klaeren ?? [];
   const nummern = [parzelle.nummer, ...studie.dazu];
@@ -348,7 +349,7 @@ export function Studie({ wert, onZurueck }: {
   const geschossText = (x: Variante) => `${x.vollgeschosse} ${x.vollgeschosse === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${dachText(x) ?? dachWort(x.koerper)}`;
   // Der Satz oben gehört der gewählten Variante (roter Faden, Paket 8): wer «Maximal» wählt, liest oben dessen Zahl.
   const fertigesProjekt = gesperrt ? null : gezeigt.projekt;
-  const szenarienHier = gezeigt.szenarien;
+  const szenarienHier = gesperrt ? null : gezeigt.szenarien;
   // Quartiererhaltungszone: das gezeichnete Haus ist das gerechnete, oder es steht ein Satz da (projekt/zeile.ts).
   const zeile = v ? meine?.zeilen?.find(x => x?.variante === v.art) ?? null : null;
   const zeichnung = zeile && !('grund' in zeile) ? zeile : null;
@@ -559,7 +560,7 @@ export function Studie({ wert, onZurueck }: {
                   </Aufklappbar>
                   <div className={`${TAFEL} p-3 sm:p-4`}>
                     <p className={ETIKETT}>Schnitt A–A</p>
-                    <div className="mt-2"><Schnitt koerper={v.koerper} projekt={fertigesProjekt} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={fertigesProjekt?.wand ?? VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={studie.dazu} gelaende={v.ort?.gelaende} /></div>
+                    <div className="mt-2"><StadtSchnittRahmen plan={zeichnung} stadt={!!recht.bauweise} folgt={!!meine?.vorlaeufig}><Schnitt koerper={v.koerper} projekt={fertigesProjekt} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={fertigesProjekt?.wand ?? VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={studie.dazu} gelaende={v.ort?.gelaende} /></StadtSchnittRahmen></div>
                   </div>
                 </>
               )}
@@ -599,7 +600,7 @@ export function Studie({ wert, onZurueck }: {
               <OrtsmodellAmOrt lage={lage} kern={kern} anbau={anbau} neigung={neigungKern} hoeheAnbau={recht.hoehe?.wert ?? 7.5} annahmen={anbau.annahmen} />
             </Abschnitt>
           )}
-          {!kern.bezeichnet && v && (zeichnung ? <ZeilenHausAmOrt lage={lage} projekt={zeichnung} titel={v.titel} /> : szenarienHier && gezeigt.szenario && gezeigt.fassade
+          {!kern.bezeichnet && v && (zeichnung ? <ZeilenHausAmOrt lage={lage} haus={v.koerper[0]} projekt={zeichnung} titel={v.titel} /> : szenarienHier && gezeigt.szenario && gezeigt.fassade
             ? <Varianten ergebnis={szenarienHier} szenario={gezeigt.szenario} fassade={gezeigt.fassade} setWahl={(id, wand) => setWahl(wahlText(gewaehlt.art, id, wand))} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} gelaende={v.ort?.gelaende ?? null} kanton={lage.kanton} calc={calcWerte(kalk.data)} />
             : <Bauprojekt projekt={fertigesProjekt ?? { variante: v.art, grund: gezeigt.grund ?? '' }} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} kanton={lage.kanton} />)}
 

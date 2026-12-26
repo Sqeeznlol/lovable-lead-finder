@@ -2,6 +2,7 @@ import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 import { describe, expect, it } from 'vitest';
 import { bauprojekt } from '@/lib/architekt/projekt';
 import { glb } from '@/lib/architekt/projekt/gltf';
+import { DACHRAND } from '@/lib/architekt/projekt/hoehe';
 import { planset } from '@/components/architekt/planset';
 import { planfolge } from '@/lib/architekt/projekt/plankopf';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
@@ -20,12 +21,15 @@ describe('3D-Modell (Schritt 5)', () => {
     const jsonLen = dv.getUint32(12, true);
     const json = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 20, jsonLen)));
     expect(json.asset.version).toBe('2.0');
-    expect(json.meshes[0].primitives).toHaveLength(2);
+    // Je Bauteil ein Knoten mit Namen und Angaben, je Stoff ein Teil.
+    expect(json.nodes.length).toBeGreaterThan(20);
+    for (const k of json.nodes) expect(k.extras.art).toBeTruthy();
+    for (const s of ['Fassade', 'Glas', 'Tür', 'Flachdach']) expect(json.materials.some((m: { name: string }) => m.name === s), s).toBe(true);
     const binLen = dv.getUint32(20 + jsonLen, true);
     expect(binLen).toBeGreaterThanOrEqual(json.buffers[0].byteLength);
     for (const a of json.accessors) { const bv = json.bufferViews[a.bufferView]; expect(bv.byteOffset + bv.byteLength).toBeLessThanOrEqual(json.buffers[0].byteLength); }
-    // Höhe: fünf Geschosse zu 3 m.
-    expect(json.accessors[0].max[1]).toBeCloseTo(15, 6);
+    // Höhe: fünf Geschosse zu 3 m und der Dachrand darüber.
+    expect(Math.max(...json.accessors.filter((a: { max?: number[] }) => a.max).map((a: { max: number[] }) => a.max[1]))).toBeCloseTo(15 + DACHRAND, 2);
   });
 });
 

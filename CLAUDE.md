@@ -1047,6 +1047,53 @@ seit dem 15. November der Typ der Machbarkeit.
     (`glas-gelaende.ts`, harter Befund «Loggien und Fenster über dem Erdreich»). Über 1.00 m abgegraben wird nur «am Zugang». Der Schnitt
     A–A weicht einer Wand aus, in der er liefe (`koerper.schnittA`: Grundriss, Lageplan, beide Schnitte). Eine Abstandslinie
     (Wald, Gewässer) steht im Plan, wo sie Baufeld wegnimmt. `huelle-schnitte.test.tsx`.
+  * Wohnungen, die man bewohnen kann (25. Dezember, Abnahme: das Sofa 0.2 m vor der Küche, Wohnen mit 151 bis 182 m², der einzige
+    Balkon vor dem Schlafzimmer): ein Kreis von 0.80 m (Annahme) muss mit Möbeln von der Wohnungstür in jeden Raum, vor jede Tür,
+    jede Fenstertür zum Aussenraum und die ganze Küchenzeile kommen; Küche, Möbel, Planer und Prüfung rechnen das nur in `gang.ts`.
+    Wohnen über dem Anderthalbfachen von `WOHNEN_MAX` ist eine harte Verletzung, ein Zimmer über 24 m² (hell 28) auch. Häuser ab
+    rund 19 m Tiefe werden quer geteilt (`tiefhaus.ts`: Zonen hinten und vorn, Gang und Nebenräume in der Mitte); neue Spänner
+    liefern dort Zonen. Wege meiden die Gärten und münden ineinander, statt sich zu kreuzen (`aussen.ts`). «Sonne» misst die
+    Fenster am Wohnen im Schatten der Nachbarn, nicht die Richtung des Hauses. Wer Räume, Küche oder Möbel ändert, lässt
+    `bewohnbar.test.ts` laufen: es misst unabhängig vom Planer.
+  * Freigabe je Variante (25. Dezember, statt einer Weiche für alles): `freigabe.ts` misst am fertigen Projekt, was die Zeichnungen
+    zeigen, nie die Eingaben: ein Dach in Plan, Ansichten, Schnitten, Axonometrie, Dachaufsicht und Planset; höchstens 0.15 m Erde vor
+    Glas und Loggia; Loggiatür ab 1.90 m; alles mit Möbeln erreichbar; Wohnen bis zum Anderthalbfachen; jede Decke und jede Wand im
+    Schnitt; kein Neubau über einem bezeichneten Gebäude (auch im Bericht nicht). Das Ergebnis steht am Projekt (`freigabe`); Ansichten,
+    Dachaufsicht und .glb hängen an `huelleFrei` (`huelle-frei.ts`: Weiche und Freigabe). Ohne Freigabe nie empfohlen, die Seite sagt
+    den Grund. Eine neue Zeichnung kommt in die Freigabe, bevor sie auf die Seite kommt; sie liest ihre Daten aus derselben Funktion
+    (`ansichtenVon`, `deckenVon`, `dachaufsicht`). `freigabe.test.ts` rechnet alle Prüffälle und je Regel einen Gegenfall.
+  * Eine Liste der Bauteile (25. Dezember, fünfte Abnahme: an 15 von 24 freigegebenen Varianten widersprachen sich zwei Zeichnungen
+    desselben Hauses; der Schnitt zog ein geschlossenes Dach über Lukarnen und Einschnitte, Balkone und Loggien fehlten, die
+    Axonometrie liess Aufbauten auf sichtbaren Dachseiten weg): `projekt/bauteile.ts` führt jedes Haus als Körper (Wand mit Brüstung,
+    Sturz und Glas, Decke, Treppe, Podest, Balkon, Geländer, Sitzplatz, Dachfläche mit ihren Öffnungen, Lukarne, Dachrand, Keller),
+    jeder ein Umriss aus beliebigen Ringen zwischen zwei Höhen. `schnittbild.ts` schneidet sie mit einer Linie; A–A und B–B auf Seite,
+    Planset und Bericht malen nur das (`SchnittBild.tsx`), die Axonometrie und der Grundriss des Dachgeschosses lesen dieselbe Liste.
+    Keine Zeichnung setzt sich ein Bauteil selbst zusammen: ein neues Teil kommt in die Liste. Fenster rücken im Plan auf ihre Achse
+    (`hausfenster.ts`), nicht mehr nur in der Ansicht (42 von 832 standen bis 0.30 m daneben). A–A liegt neben dem Treppenhaus, und die
+    Marken zeigen in die Richtung, in die der Schnitt schaut. Wer Zeichnungen ändert, lässt `schnitt-bauteile.test.tsx` laufen: es fragt
+    die gemalten Bilder Punkt für Punkt ab, 2 cm neben jeder Kante (`schnitt-messen.tsx`).
+  * Ein Aussenraum, der gebaut werden kann (25. Dezember, fünfte Abnahme: am Rainweg 3 lag der Weg stellenweise beim Nachbarn und stand mit 29 % als
+    glatter Belag da): `wegnetz.ts` sucht den Weg in ganzer Breite auf eigenem Land (1.80, sonst 1.50 und 1.20 m mit Befund), `weg.ts` legt so wenige
+    Stufen wie möglich hinein, höchstens 1.00 m Abtrag und 1.50 m Auftrag, auch vor der Tür. Geht es nicht, rückt das Treppenhaus oder der Boden; sonst
+    ist kein Weg gezeichnet, «Zugang zum Haus» ist hart, und die Variante nie empfohlen. Zufahrt und Rampe haben Kurven von 3.20 m innen, Kuppe und
+    Wanne (`fahrt.ts`, VSS 40 291); ohne Lage dafür keine Garage (Lachen 51 → 35 von 51). `garage.rampe.koerper` ist die Rampe als vertiefter
+    Körper. Eine Baulinie gilt nur für die Front ihrer Strasse, ein Versatz bis 3 m gehört zur Front. Fällt ein Szenario aus, sagt die Seite nichts:
+    darum prüft `aussenraum.test.ts`, dass jeder Prüffall mindestens eines hat. Wer Wege, Eingang, Garage oder Baufeld ändert, lässt ihn laufen.
+  * Freigabe mit eigener Rechnung (26. Dezember): `bildpruefung.ts` sagt aus Plan, Ansicht und Dach, was an jeder Schnittlinie und in der Axonometrie
+    stehen muss, `aussenpruefung.ts` misst Weg, Zufahrt, Rampe und Garage an den gezeichneten Linien; keine der beiden fragt die Funktion, die
+    gezeichnet oder gelegt hat, und die Grenzwerte stehen dort nochmals. Gefunden: Tiefgaragen, die am Hang bis 3.5 m aus dem Boden
+    schauten, und eine Lukarne im Plan, die kein Dach zeigte. Die Garage liegt am Haus (`koerper.garage`) und kommt aus `garage-teile.ts` in Schnitte und
+    Axonometrie, mit 0.30 m Boden darüber (Annahme). Wer eine Zeichnung oder den Aussenraum ändert, lässt `freigabe.test.ts` laufen.
+    Die Erdarbeit am Eingang hat zwei Masse, geplant (`erde`) und in der Ansicht gemessen (`erdeBild`); der Text nennt das grössere.
+  * Modell, Schnitte der Stadt, Bericht bei Ausfall (26. Dezember, sechste Abnahme: 66 von 66 Modellen ohne Haustür, 17 von 17 Schnitten A–A
+    der Stadt mit erfundenen Fenstern, ein Bericht «Hier lässt die Studie kein Haus zu», weil der Kanton nicht antwortete): das .glb kommt aus
+    `bauteile.ts`, und `modellpruefung.ts` misst die fertige Datei mit Strahlen gegen die Ansichten: als Regel «modell» der Freigabe und nochmals
+    am Knopf. In den
+    Quartiererhaltungszonen kommen A–A und B–B mit allen Öffnungen aus dem Grundriss (`zeile-schnitt.ts`); ohne Grundriss nur die Hülle, und es steht
+    dabei. Ansichten und Axonometrie dieser Häuser hängen an `freigabe-stadt.ts`, die mit eigener Projektion die gemalten Bilder fragt: ein neues
+    Teil der Stadt kommt in `schnittOeffnen` und in diese Prüfung. Fällt eine Abfrage aus, die das Haus bestimmt, nennt der Bericht den Ausfall mit
+    «Nochmals laden», ohne Blatt und ohne Preis (`lib/bericht/ausfall.ts`). Wer Blätter ändert, druckt sie im Browser und misst jedes: Fussnoten, die
+    nicht passen, gehören auf ein Folgeblatt (`notenPlatz`). `modell-bauteile.test.ts`, `stadt-freigabe.test.ts`, `bericht-ausfall.test.tsx`.
   * Stadt, Fenster und Dach wie in Wirklichkeit (25. Dezember, dritte Abnahme: 25 von 233 Grundrissen mit einem Fenster vor fremder
     Mauer, vier davon unter 1 m; Türen und Treppen unter der Schräge mit 1.50 m): vor jedem Fenster 3.5 m frei bis zum nächsten fremden
     Haus (`zeile-sicht.ts`; Annahme, PBG und BZO nennen kein Mass, § 302 Abs. 2 PBG verlangt nur «ins Freie»). Die Fensterachse bleibt
@@ -1075,6 +1122,14 @@ seit dem 15. November der Typ der Machbarkeit.
     Nummer, EGRID, EGID und Koordinaten darin. Seither heissen sie `zuerich-q01` bis `q24`, Nachbarn N…, nur gemessene Parzellen in
     Texten Z…; die Lage ist je Fall als Ganzes verschoben, und welche es sind, steht nirgends im Repository. Auch Texte und
     Commits nennen keine Nummer einer fremden Parzelle. `faelle-neutral.test.ts` wird rot, wenn ein neuer Fall eine EGRID trägt.
+  * Plan wie Dach, keine leeren Geschosse, Mauern statt Steilböschung (26. Dezember, sechste Abnahme: im Doppelhaus standen die Lukarnen im
+    Grundriss anders als im Schnitt, ein empfohlenes Haus hatte ein leeres Erdgeschoss): der Plan des Dachgeschosses entsteht einmal mit allen
+    Häusern der Figur (`dachplaeneSetzen`), und die Freigabe misst ihn. Ein Vollgeschoss ohne Wohnung oder über 5 % «nicht geplant»
+    ist eine harte Verletzung (`leereGeschosse`); zuerst die Ursache im Planer suchen. Geböscht wird nie steiler als 1:1 und nie auf fremdem
+    Land, sonst steht eine Stützmauer (`stuetzmauer.ts`, nicht bemessen) in Lageplan, Schnitten, Ansichten, Axonometrie, Planset und 3D-Modell,
+    mit Mass in Lageplan und Schnitten; Auftrag am Weg über die ganze Breite höchstens 1.50 m. Ein neues Bauteil gehört in alle sieben
+    (`modell-freigabe.test.tsx`). Jeder Estrich hat eine Türe oder Luke (`estrich.ts`). Die Empfehlung nennt im selben Satz, was offen ist, mit Zahl
+    (`offenText`): nie allein «keine verletzte Regel». Wer daran etwas ändert, lässt `abnahme-sechste-runde.test.tsx` laufen.
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
     in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).
@@ -1089,7 +1144,7 @@ Entwicklungsdossier»): verbindlich ist `docs/aui-marke.md` (Wortzeichen «aui»
 Petrol #173F3F, Terrakotta #C8693C, Fraunces und Inter, A4 quer, eine Aussage
 je Blatt, höchstens 4 Kennzahlen, 60 Wörter, Tabellen bis 8 Zeilen, Herkunft
 als Fussnote, Nachweise im Anhang, Fuss «Studie, ersetzt kein Baugesuch»).
-Drei Fassungen per Knopf: «Investoren» 14 Blätter, «Nachweise» (der frühere
+Drei Fassungen per Knopf: «Investoren» 19 Blätter (mit Ansichten 20), «Nachweise» (der frühere
 Anhang als eigenes Dokument, gleiche Fussnotennummern), «Verkauf» 8 Blätter;
 die Preisliste im Verkauf nur nach Tims Freigabe (Kalkulation im Zustand
 «angebot» oder «gesendet»), sonst «Preise auf Anfrage». Nach der Jury vom

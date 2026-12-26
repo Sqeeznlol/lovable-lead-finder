@@ -461,7 +461,8 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     let r0 = u0 + badB + WL;
     // Ab 4.5 Zimmern ein separates WC neben dem Bad (Programm Unteraffoltern III), dann ein Reduit von höchstens 2.40 m
     // Breite; was bleibt, gehört zu Essen/Küche dahinter (Lachen, 24. Dezember: Reduit 12.5 m² neben 1.40 m Küche).
-    if (k + (vkZ ? 1 : 0) >= 3 && B - r0 >= MASSE.wcBreite) {
+    // Ebenso, wo das Reduit sonst über 8 m² gross würde (tiefhaus.ts, vordere Wohnungen: 10 m²).
+    if ((k + (vkZ ? 1 : 0) >= 3 || (!essenHinten && (B - r0) * bt > 8)) && B - r0 >= MASSE.wcBreite) {
       const wb = B - (r0 + MASSE.wcBreite + WL) < 1.0 ? B - r0 : MASSE.wcBreite;
       raeume.push(raum('dusche', wb >= MASSE.duscheBreite ? 'Dusche/WC' : 'WC', [U(r0, yb0, r0 + wb, yb0 + bt)], 'NNF'));
       tueren.push(tuerY(r0 + 0.55, yKo0, 0.7, -1));
@@ -469,8 +470,12 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     }
     if (B - r0 >= 1.0) {
       const ende = essenHinten && B - r0 - 2.4 - WL >= 1.2 ? r0 + 2.4 : B;
-      raeume.push(raum('reduit', 'Reduit', [U(r0, yb0, ende, yb0 + bt)], 'NNF'));
-      tueren.push(tuerY(r0 + Math.min(0.5, (ende - r0) / 2), yKo0, 0.7, -1));
+      // Bleibt auch neben dem WC mehr als 8 m², werden es zwei Räume mit eigener Tür, wie sonst nirgends ein Reduit über 8 m².
+      const stuecke = (ende - r0) * bt > 8 ? [[r0, (r0 + ende - WL) / 2], [(r0 + ende + WL) / 2, ende]] : [[r0, ende]];
+      stuecke.forEach(([p, q], i) => {
+        raeume.push(raum('reduit', i ? 'Abstellraum' : 'Reduit', [U(p, yb0, q, yb0 + bt)], 'NNF'));
+        tueren.push(tuerY(p + Math.min(0.5, (q - p) / 2), yKo0, 0.7, -1));
+      });
       if (ende < B) wekTeile.push(U(ende + WL, yBad0 - WL, B, yb0 + bt));
     }
     raeume.push(raum('korridor', 'Korridor', [U(wekB, yKo0, B, yKo1)], 'VF'));

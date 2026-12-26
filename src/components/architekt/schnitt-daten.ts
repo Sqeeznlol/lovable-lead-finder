@@ -11,6 +11,7 @@
 import { dachHoeheAn, profilWaende } from '@/lib/architekt/form-q';
 import { abstandPunktStrecke, enthaelt, kanten, type Flaeche, type Punkt, type Ring } from '@/lib/architekt/geometrie';
 import { gelaendeAmHaus, gelaendeHoehe, type Ort } from '@/lib/architekt/projekt/ort';
+import { mitSpruengen } from '@/lib/architekt/projekt/stuetzmauer';
 import { dachmodell, type Dachmodell } from '@/lib/architekt/projekt/dach';
 import { versatzVon } from '@/lib/architekt/projekt/sprache';
 import { DACH_AUFBAU } from '@/lib/architekt/anbau-raeume';
@@ -34,12 +35,13 @@ const punkt = (a: Achse, t: number): Punkt => [a.o[0] + a.u[0] * t, a.o[1] + a.u
 export const aufAchse = (a: Achse, t: number): Punkt => punkt(a, t);
 
 /** Die Achse quer zu einem Haus, wo sein Schnitt A–A liegt. Der Blick geht nach Norden, liegt die Linie Nord-Süd, nach Osten. */
-export function achseDurch(k: Pick<Baukoerper, 'mitte' | 'richtung'> & Partial<Pick<Baukoerper, 'laenge' | 'tiefe' | 'vorn' | 'schnittA'>>): Achse {
-  let u: Punkt = [-Math.sin(k.richtung), Math.cos(k.richtung)];
+export function achseDurch(k: Pick<Baukoerper, 'mitte' | 'richtung'> & Partial<Pick<Baukoerper, 'laenge' | 'tiefe' | 'vorn' | 'schnittA' | 'schnittLinie'>>): Achse {
+  const richtung = k.schnittLinie?.richtung ?? k.richtung;
+  let u: Punkt = [-Math.sin(richtung), Math.cos(richtung)];
   // Blick = u um 90° im Gegenuhrzeigersinn: dann liegt rechts im Bild, wohin u zeigt.
   let blick: Punkt = [-u[1], u[0]];
   if (blick[1] < -1e-9 || (Math.abs(blick[1]) <= 1e-9 && blick[0] < 0)) { u = [-u[0], -u[1]]; blick = [-blick[0], -blick[1]]; }
-  const o = k.schnittA == null || k.laenge == null || k.tiefe == null ? k.mitte : achsen(k as Baukoerper).inLandesnetz([k.schnittA, k.tiefe / 2]);
+  const o = k.schnittLinie ? k.schnittLinie.o : k.schnittA == null || k.laenge == null || k.tiefe == null ? k.mitte : achsen(k as Baukoerper).inLandesnetz([k.schnittA, k.tiefe / 2]);
   return { o, u, blick };
 }
 
@@ -145,6 +147,8 @@ export interface DachImSchnitt {
   von: number; bis: number; boden: number;
   /** Oberkante des Dachs an den beiden Aussenwänden (Traufe) und der höchste Punkt auf der Linie. */
   traufe: [number, number]; first: number;
+  /** Der First dieses Dachs, wo die Linie neben ihm liegt (im Walm): höher als alles, was sie schneidet. */
+  hausFirst: number;
   /** Abseitenwände des Dachgeschosses, wo Wohnräume darunter liegen. */
   abseiten: number[];
   bewohnt: boolean;
@@ -169,9 +173,12 @@ export function daecherImSchnitt(a: Achse, koerper: Baukoerper[], p: Pick<Baupro
     const cut = abschnitte(a, voll[0].umriss)[0];
     if (!cut) return [];
     const [von, bis] = cut, um = versatz(k, index) - dz[z.i];
-    const h = (t: number) => { const y = modell.hoehe(punkt(a, t)); return y == null ? null : y + um; };
-    // Vom Haus nach aussen, bis das Dach aufhört: so bleibt es beim Dach dieses Hauses.
-    const rand = (t0: number, s: number) => { let t = t0; while (Math.abs(t - t0) < 2 && h(t + s * 0.01) != null) t += s * 0.01; return t; };
+    // Nur das Dach dieses Hauses: neben einem höheren Teil der Figur (versetzte Geschosse am Hang) sprang die Linie sonst auf dessen
+    // Dach, und der tiefere Flügel stand mit einem First da, den er nicht hat (Freigabe 25. Dezember, Maur: +7.28 statt +5.71).
+    const h = (t: number) => { const y = modell.hoehe(punkt(a, t), z.i); return y == null ? null : y + um; };
+    // Vom Haus nach aussen, bis das Dach aufhört oder unter ein höheres läuft.
+    const frei = (t: number) => { const y = h(t); return y != null && modell.hoehe(punkt(a, t))! + um < y + 0.3; };
+    const rand = (t0: number, s: number) => { let t = t0; while (Math.abs(t - t0) < 2 && frei(t + s * 0.01)) t += s * 0.01; return t; };
     const A = rand(von + 0.02, -1), B = rand(bis - 0.02, 1), n = Math.ceil((B - A) / 0.05);
     const oben: { t: number; z: number }[] = [];
     // Die Mitte dazu: dort liegt der First, und zwischen zwei Stellen abgetastet stand er bis 7 cm tiefer als in der Ansicht.
@@ -186,7 +193,7 @@ export function daecherImSchnitt(a: Achse, koerper: Baukoerper[], p: Pick<Baupro
     const { ey } = achsen(k), s = a.u[0] * ey[0] + a.u[1] * ey[1], mitte = (von + bis) / 2;
     return [{
       index, oben, von, bis, boden: Math.max(...voll.map(g => g.bis)) + versatz(k, index),
-      traufe: [h(von + 1e-4) ?? 0, h(bis - 1e-4) ?? 0], first: Math.max(...oben.map(q => q.z)), bewohnt: k.schraegdach.bewohnt,
+      traufe: [h(von + 1e-4) ?? 0, h(bis - 1e-4) ?? 0], first: Math.max(...oben.map(q => q.z)), hausFirst: (modell.fluegel.find(f => f.haeuser.includes(z.i))?.first ?? 0) + um, bewohnt: k.schraegdach.bewohnt,
       // Nur wo die Linie quer zum Haus liegt, stehen die Abseiten als Striche im Schnitt.
       abseiten: k.schraegdach.bewohnt && Math.abs(s) > 0.999 ? (dachSchnitt(z.haus)?.abseiten ?? []).map(q => mitte + Math.sign(s) * (q.t - k.tiefe / 2)) : [],
     }];
@@ -271,7 +278,9 @@ export function profilAmHaus(a: Achse, lage: Pick<Lage, 'parzelle'>, k: Pick<Bau
   const n = Math.max(2, Math.ceil((bis - von) / 0.25) + 1), kote = k.kote;
   const ts = [...Array.from({ length: n }, (_, i) => von + ((bis - von) * i) / (n - 1)), ...stellen.filter(t => t > von && t < bis)].sort((x, y) => x - y);
   const neu = gelaendeAmHaus(k, g), roh = gelaendeAmHaus(k, g, true);
-  return { quelle: g.raster ? 'bund' : 'ecken', punkte: ts.map(t => ({ t, z: neu(punkt(a, t)) + kote })), gewachsen: ts.map(t => ({ t, z: roh(punkt(a, t)) + kote })) };
+  // An einer Stützmauer springt das neue Gelände: dort stehen beide Höhen.
+  const punkte = mitSpruengen(ts, t => neu(punkt(a, t)) + kote).map(([t, z]) => ({ t, z }));
+  return { quelle: g.raster ? 'bund' : 'ecken', punkte, gewachsen: punkte.map(({ t }) => ({ t, z: roh(punkt(a, t)) + kote })) };
 }
 
 /** Die Höhe des Profils an einer Stelle der Achse, linear zwischen den Punkten. */

@@ -39,13 +39,14 @@ describe('Varianten: Aussehen', () => {
     // Die anderen Figuren stehen mit Grund unter «Hier nicht erreichbar».
     expect(screen.getByText(/Hier nicht erreichbar/).textContent).toMatch(/«Winkel»/);
   });
-  it('Maur, Tägernhügel 7: der Winkel ist eine Variante; seine Ansichten zeigen beide Häuser, eine Wahl für das Gebäude', () => {
-    const { e } = rechnen('maurHang');
+  // Bis zur fünften Abnahme der Winkel am Tägernhügel 7: dort wären vor dem Flügel 1.9 m aufzuschütten, und er steht nur noch als Satz da.
+  it('Maur, Kehlhofstrasse 22: das Doppelhaus ist eine Variante; seine Ansichten zeigen beide Häuser, eine Wahl für das Gebäude', () => {
+    const { e } = rechnen('maur');
     const { container } = render(<MemoryRouter><VariantenMitWahl ergebnis={e} /></MemoryRouter>);
-    const knopf = container.querySelector('[data-szenario="winkel"]') as HTMLButtonElement;
+    const knopf = container.querySelector('[data-szenario="doppel"]') as HTMLButtonElement;
     expect(knopf).toBeTruthy();
     fireEvent.click(knopf);
-    expect(container.querySelector('[data-teil="figur"]')!.textContent).toMatch(/Winkel/);
+    expect(container.querySelector('[data-teil="figur"]')!.textContent).toMatch(/Doppelhaus/);
     expect(container.querySelectorAll('[data-teil="ansichten"] figure')).toHaveLength(4);
     // Zwei Fassaden in mindestens einer Ansicht (die Figur), und keine Wahl «Haus A» / «Haus B» einzeln.
     expect([...container.querySelectorAll('[data-teil="ansichten"] figure')].some(f => f.querySelectorAll('[data-teil="fassade"]').length >= 2)).toBe(true);

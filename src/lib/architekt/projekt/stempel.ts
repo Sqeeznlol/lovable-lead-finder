@@ -51,3 +51,23 @@ export function freiTitel(kanton: string | null | undefined): string {
   if (kanton === 'SZ') return 'Frei nach Art. 9 PBR';
   return 'Frei (Annahme)';
 }
+/**
+ * Wo in einem Raum ein Text von `breite` Metern steht, der `hinten` Meter über und `vorn` Meter unter seine Mitte reicht: im breitesten
+ * freien Feld des ganzen Raums, möglichst in der Mitte. Ein Raum besteht aus Streifen; in der Mitte des grössten lag die Wohnungsnummer
+ * sonst zur Hälfte in der Wand daneben (Planset, Dachgeschoss, 25. Dezember).
+ */
+export function textPlatz(r: Pick<Raum, 'teile'>, breite: number, hinten: number, vorn: number): { m: [number, number]; breite: number } {
+  const g = r.teile.reduce((a, q) => ((q.x1 - q.x0) * (q.y1 - q.y0) > (a.x1 - a.x0) * (a.y1 - a.y0) ? q : a)), mitte: [number, number] = [(g.x0 + g.x1) / 2, (g.y0 + g.y1) / 2];
+  const strecken = (y: number) => r.teile.filter(q => y > q.y0 && y < q.y1).map((q): [number, number] => [q.x0, q.x1]).sort((a, b) => a[0] - b[0]).reduce<[number, number][]>((l, q) => { const v = l[l.length - 1]; if (v && q[0] <= v[1] + 0.02) v[1] = Math.max(v[1], q[1]); else l.push([...q]); return l; }, []);
+  const schnitt = (a: [number, number][], b: [number, number][]) => a.flatMap(p => b.map((q): [number, number] => [Math.max(p[0], q[0]), Math.min(p[1], q[1])])).filter(q => q[1] - q[0] > 0.2);
+  let best: { m: [number, number]; breite: number } = { m: mitte, breite: g.x1 - g.x0 }, wert = -Infinity;
+  for (let y = Math.min(...r.teile.map(q => q.y0)) + hinten; y <= Math.max(...r.teile.map(q => q.y1)) - vorn; y += 0.1) {
+    let frei = strecken(y - hinten + 0.02);
+    for (let v = y - hinten + 0.12; v < y + vorn; v += 0.1) frei = schnitt(frei, strecken(v));
+    for (const [a, b] of frei) {
+      const x = Math.min(b - Math.min(breite, b - a) / 2, Math.max(a + Math.min(breite, b - a) / 2, mitte[0])), w = 10 * Math.min(1, (b - a) / breite) - 0.2 * Math.hypot(x - mitte[0], y - mitte[1]);
+      if (w > wert) { wert = w; best = { m: [x, y], breite: 2 * Math.min(x - a, b - x) }; }
+    }
+  }
+  return best;
+}

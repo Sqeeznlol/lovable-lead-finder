@@ -137,10 +137,9 @@ describe('Lücke 4: Planset in der Reihenfolge echter Pläne', () => {
 describe('Lücke 5: Ansichten', () => {
   it('Fenster auf gemeinsamen Achsen, Storenkasten über jedem Fenster, Flügel ≤ 1.20 m, Koten, Bäume und Figur', () => {
     for (const n of FAELLE_HIER) for (const a of ansichten(P[n].haeuser[0], P[n].wand ?? 0.4, null)) {
-      for (const f of a.fenster) {
-        const m = (f.u0 + f.u1) / 2;
-        expect(a.achsen.some(x => Math.abs(x - m) < 0.005) || a.achsen.every(x => Math.abs(x - m) > 0.3)).toBe(true);
-      }
+      // Eine Achse ist, wo Fenster stehen: zwei liegen nie knapp nebeneinander (vorher stand das Attika 8 cm neben den Fenstern darunter, weil
+      // eines im Erdgeschoss nicht auf die gemeinsame Achse passt).
+      a.achsen.forEach((x, i) => { if (i) expect(x - a.achsen[i - 1]).toBeGreaterThan(0.25); });
       a.storen.forEach((s, i) => { if (!s) { expect(a.fenster[i].treppe).toBe(true); return; } expect(s.z0).toBeCloseTo(a.fenster[i].z1, 9); expect((a.fenster[i].u1 - a.fenster[i].u0) / a.fluegel[i]).toBeLessThanOrEqual(1.2 + 1e-9); });
       expect(a.koten[0].text).toMatch(/[−±+]\d\.\d\d/);
       expect(a.koten.at(-1)!.z).toBeCloseTo(a.dach, 2);

@@ -9,7 +9,7 @@ import { wohnseiteAmOrt } from '@/lib/architekt/projekt/ort';
 import { baufeldVorbereiten } from '@/lib/architekt/baufeld';
 import { flaecheMass, ohne } from '@/lib/architekt/geometrie';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
-import { fugenVon } from '@/lib/architekt/projekt';
+import { bauprojekt, fugenVon } from '@/lib/architekt/projekt';
 import { dachmodell } from '@/lib/architekt/projekt/dach';
 import { hausformAusUmgebung } from '@/lib/architekt/projekt/hausform';
 import { fall } from './faelle';
@@ -59,8 +59,10 @@ describe('Figuren im Baufeld', () => {
 
   it('an der Fuge kein Fenster und keine offene Loggia; das Fenster des Eckraums rückt an die freie Fassade', () => {
     const { f, v } = studie('maurHang');
-    const e = szenarien(v, f.recht)!;
-    const s = e.szenarien.find(x => x.id === 'winkel')!;
+    // Unmittelbar geplant: als Variante steht der Winkel hier nur als Satz da (vor dem Flügel wären 1.9 m aufzuschütten).
+    const p = bauprojekt({ ...v, koerper: v.figuren!.find(x => x.art === 'winkel')!.koerper }, f.recht);
+    if ('grund' in p) throw new Error(p.grund);
+    const s = { projekt: p };
     let fenster = 0;
     for (const h of s.projekt.haeuser) {
       const fugen = fugenVon(h.koerper, s.projekt.haeuser.filter(x => x !== h).map(x => x.koerper));

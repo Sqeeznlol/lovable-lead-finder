@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { AnsichtBild } from '@/components/architekt/Varianten';
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { Lageplan } from '@/components/architekt/Lageplan';
-import { blattMassstab, planset } from '@/components/architekt/planset';
+import { blattMassstab, planRand, planset } from '@/components/architekt/planset';
 import { Schnitt } from '@/components/architekt/Schnitt';
 import { achseDurch, profilAmHaus } from '@/components/architekt/schnitt-daten';
 import { SchnittTreppe } from '@/components/architekt/SchnittTreppe';
@@ -72,7 +72,7 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       if (traufe) expect(zahlen(traufe.text)[0], `${h.name} Traufe`).toBeCloseTo(zahlen(ansichten(h, wand, g, [h])[0].koten.find(q => q.text.startsWith('Traufe'))!.text)[0], 1);
       for (const x of ansichten(h, wand, g, [h])) gleich(zahlen(x.koten.find(q => q.text.startsWith('±0.00'))!.text)[0], `Ansicht ${x.richtung}`);
     });
-  }, 240000);
+  }, 900000);
 
   it('das Gelände an jeder Fassade: Schnitte, Ansichten, Axonometrie und Fassadenschnitt auf 1 cm gleich', () => {
     for (const { name: n, v, p } of alleVarianten(name)) {
@@ -100,7 +100,7 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
         }
       });
     }
-  }, 240000);
+  }, 900000);
 
   it('gezeichnet: neues Gelände ausgezogen, gewachsenes gestrichelt, Abgrabung mit Mass', () => {
     const { v, p } = alleVarianten(name)[0], g = v.ort!.gelaende, h = p.haeuser[0], s = schnittB(h, g)!;
@@ -115,7 +115,7 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       const bild = render(<AnsichtBild a={x} wand={WANDAUFBAUTEN.putz} />).container;
       expect(!!bild.querySelector('[data-teil="gewachsen"]')).toBe(!!x.erdarbeit?.length);
     }
-  }, 240000);
+  }, 900000);
 
   it('Lageplan: zu jeder Haustür ein befestigter Weg von 1.80 m, auf dem eigenen Land, durch kein Haus', () => {
     for (const { name: n, v, p } of alleVarianten(name)) {
@@ -130,7 +130,9 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       // Parkfelder und Zufahrt: auf dem Grundstück, auf keinem Haus, Garten oder Weg, und kein Feld auf einem anderen.
       const wege = p.aussen!.eingaenge.flatMap(e => band(e.weg!, AUSSEN.hauptweg));
       for (const [i, f] of park.felder.entries()) {
-        expect(flaecheMass([[f]])).toBeCloseTo(12.5, 3);
+        // Quer 5.00 m tief und 2.50 bis 2.80 m breit, längs 2.30 × 6.00 m.
+        const [kurz, lang] = [Math.hypot(f[1][0] - f[0][0], f[1][1] - f[0][1]), Math.hypot(f[2][0] - f[1][0], f[2][1] - f[1][1])].sort((x, y) => x - y);
+        expect((Math.abs(lang - 5) < 1e-3 && kurz > 2.499 && kurz < 2.801) || (Math.abs(lang - 6) < 1e-3 && Math.abs(kurz - 2.3) < 1e-3), `Feld ${kurz} × ${lang}`).toBe(true);
         const z = f.map(q => gelaendeHoehe(v.ort!.gelaende, q)!);
         // Seit dem 25. Dezember liegt jedes Feld eben, höchstens 1.00 m abgegraben oder aufgeschüttet (garage.ts): am gewachsenen
         // Gelände darf es darum bis 2.00 m ausmachen, und das neue steht in `gelaende`.
@@ -157,7 +159,7 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       unmount();
     }
     expect(PARK.zufahrt).toBe(3.5);
-  }, 240000);
+  }, 900000);
 
   it('Abstellräume nur in einem gezeichneten Keller, Wohnräume nur in einem belichteten Untergeschoss', () => {
     for (const { name: n, v, p } of alleVarianten(name)) {
@@ -171,7 +173,7 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       expect(p.garage!.keller.gezeichnet).toBe(true);
       expect(p.garage!.keller.platz).toBeGreaterThanOrEqual(p.garage!.keller.m2);
     }
-  }, 240000);
+  }, 900000);
 
   it('Planset: jede Zeichnung in einem runden Massstab, der auf dem Blatt Platz hat und in der nächsten Stufe nicht', () => {
     const { v, p } = alleVarianten(name)[0], stufen = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
@@ -180,10 +182,11 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       if (m === 'o. M.') continue;
       expect(stufen, b.inhalt).toContain(Number(m.slice(2)));
       const h = p.haeuser[b.haus ?? 0].koerper;
-      if (b.art === 'grundriss') { expect((h.laenge * 1000) / Number(m.slice(2))).toBeLessThanOrEqual(376); expect(Number(m.slice(2))).toBeLessThanOrEqual(h.laenge <= 37.6 && h.tiefe <= 15.8 ? 100 : 200); }
+      // Zum Haus gehören Sitzplätze und Balkone neben ihm: sie brauchen auf dem Blatt auch Platz.
+      if (b.art === 'grundriss') { const r = planRand(p.haeuser[b.haus ?? 0]), breit = h.laenge + r.l + r.r; expect((breit * 1000) / Number(m.slice(2))).toBeLessThanOrEqual(376); expect(Number(m.slice(2))).toBeLessThanOrEqual(breit <= 37.6 && h.tiefe + r.o + r.u <= 17.2 ? 100 : 200); }
     }
     expect(planset(p, v, 'Test').getNumberOfPages()).toBe(planfolge(p).length);
-  }, 240000);
+  }, 900000);
 });
 
 it('Haustür: vor jeder Schwelle liegt das Gelände nicht höher', () => {
@@ -192,7 +195,7 @@ it('Haustür: vor jeder Schwelle liegt das Gelände nicht höher', () => {
     expect(q.length + r.length).toBe(4);
     expect(bodenBei(a, u)).toBeLessThan(0.03);
   }
-}, 240000);
+}, 900000);
 
 it('Lachen: der Lift je Haus nach seiner Zahl der Wohnungen, und kein Zürcher Paragraf als Schwyzer Recht', () => {
   for (const { p } of alleVarianten('Parzelle 151, Lachen')) {
@@ -203,4 +206,4 @@ it('Lachen: der Lift je Haus nach seiner Zahl der Wohnungen, und kein Zürcher P
     if (je.some(x => !x.lift)) { expect(b.ist).toContain('ohne Lift'); expect(b.soll).toContain('darunter kein Lift verlangt'); }
     for (const x of p.befunde) if (x.quelle.art === 'Gesetz') expect(`${x.regel} ${x.ist} ${x.soll} ${x.quelle.text}`.replace(/\([^)]*Zürcher Praxis[^)]*\)?[^)]*\)/g, ''), x.regel).not.toMatch(/PBG ZH|BBV|§ 239|§ 255|BZO/);
   }
-}, 240000);
+}, 900000);

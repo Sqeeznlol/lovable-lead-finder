@@ -10,7 +10,9 @@ import { enthaelt, type Punkt } from '@/lib/architekt/geometrie';
 import { achsen, bauprojekt, type Bauprojekt } from '@/lib/architekt/projekt';
 import { ansichten } from '@/lib/architekt/projekt/ansicht';
 import { gelaendeAmHaus } from '@/lib/architekt/projekt/ort';
+import { dachmodell } from '@/lib/architekt/projekt/dach';
 import { glb } from '@/lib/architekt/projekt/gltf';
+import { glbLesen, modellWidersprueche } from '@/lib/architekt/modellpruefung';
 import { schnittB, schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import { zuerich, type Pruefling } from '@/lib/architekt/projekt/__tests__/begehbar-faelle';
 import { fall } from '@/lib/architekt/__tests__/faelle';
@@ -62,20 +64,10 @@ describe('Ein Dach je Gebäude, in jeder Ausgabe', () => {
     const firste = texte(blaetter[0]).filter(t => t.startsWith('First '));
     expect(firste).toHaveLength(4);
     for (const t of firste) expect(t).toContain(`First +${first.toFixed(2)}`);
-    // Das Modell zum Herunterladen: höchster Punkt der Ziegel ist der First.
-    const roh = glb(x.p), json = JSON.parse(new TextDecoder().decode(new Uint8Array(roh, 20, new DataView(roh).getUint32(12, true)))), mat = json.materials.findIndex((m: { name: string }) => m.name === 'Ziegel');
-    const teil = json.meshes[0].primitives.find((t: { material: number }) => t.material === mat);
-    expect(teil).toBeDefined();
-    expect(json.accessors[teil.attributes.POSITION].max[1]).toBeCloseTo(first, 1);
-    // Die Wände schauen nach aussen: vorher sah man durch jede Fassade auf die Rückwand.
-    const bin = 28 + new DataView(roh).getUint32(12, true), wand = json.meshes[0].primitives.find((t: { material: number }) => t.material === 0), lies = (n: number) => { const a = json.accessors[n], b = json.bufferViews[a.bufferView]; return new Float32Array(roh.slice(bin + b.byteOffset, bin + b.byteOffset + a.count * 12)); };
-    const pos = lies(wand.attributes.POSITION), nor = lies(wand.attributes.NORMAL), eck = json.accessors[wand.attributes.POSITION].min;
-    let innen = 0, viele = 0;
-    for (let i = 0; i < pos.length; i += 72) { const m = [0, 1, 2].map(k => { let t = 0; for (let j = 0; j < 24; j++) t += pos[i + 3 * j + k]; return t / 24; }); for (let j = 0; j < 24; j++) { viele++; if ([0, 1, 2].reduce((t, k) => t + (pos[i + 3 * j + k] - m[k]) * nor[i + 3 * j + k], 0) < -1e-4) innen++; } }
-    expect(eck[1]).toBeLessThan(0);
-    expect(viele).toBeGreaterThan(500);
-    // Nach den Quadern folgen Giebel und Kniestock aus dem Dachmodell mit anderer Zahl von Ecken.
-    expect(innen / viele).toBeLessThan(0.15);
+    // Das Modell zum Herunterladen: höchster Punkt der Ziegel ist der First; was darin steht, misst modellpruefung.ts an der Datei.
+    const datei = glb(x.p, { gel, grundstueck: x.v.baufeld.grundstueck }), ziegel = glbLesen(datei).filter(d => d.stoff === 'Ziegel').flatMap(d => d.p.map(q => q[1]));
+    expect(ziegel.reduce((a, b) => Math.max(a, b), -Infinity)).toBeCloseTo(first, 1);
+    expect(modellWidersprueche(datei, x.p, gel)).toEqual([]);
   }, 120_000);
 
   it('keine Linie des Ansichtenblatts läuft über den Blattrand oder durch den Plankopf', () => {
@@ -101,9 +93,37 @@ describe('Ein Dach je Gebäude, in jeder Ausgabe', () => {
       // Über jedem Geschoss liegt eine Decke; über dem obersten Vollgeschoss trägt sie das Dach.
       const bild = mal(h(SchnittTreppe, { s, titel: '' }));
       expect((bild.match(/data-teil="decke"/g) ?? []).length).toBeGreaterThanOrEqual(s.geschosse.filter(g => !g.dach).length + 1);
-      expect(bild).toContain('data-teil="dach"');
+      expect(bild).toContain('data-teil="dachflaeche"');
     }
   }, 60_000);
+
+  it('Walmdach: der Schnitt B–B zeigt das Dach, das dort steht, nicht das volle Dreieck bis zum First', () => {
+    // Zufallsziehung 25. Dezember, Winterthur: das Treppenhaus lag unter der Walmfläche, der Schnitt zeichnete den First darüber.
+    let unterWalm = 0;
+    for (const [b, t] of [[24, 26], [30, 30], [40, 30], [44, 34]]) for (const k0 of rechne(lage(b, t, () => 450), fall('maur').recht, { ...sattel, dach: 'walm' }).p.haeuser) for (const x of [0.12, 0.3, 0.5]) {
+      // Ein Walmdach mit dem Treppenhaus an jeder Stelle: hier zählt nur, was der Schnitt dort zeichnet.
+      const k: Haus = { ...k0, dachraum: undefined, grundrisse: k0.grundrisse.filter(g => !g.dachraum), gestalt: { ...k0.gestalt!, dach: 'walm', walmEnden: [true, true] } };
+      const s = schnittB(k, undefined, x * k.koerper.laenge)!, { inLandesnetz } = achsen(k.koerper), m = dachmodell({ haeuser: [k] }, k.grundrisse[0].band.x0);
+      const oben = s.dach!.band.slice(0, s.dach!.band.length / 2), bei = (u: number) => { const i = Math.max(1, oben.findIndex(q => q[0] >= u)), [p, q] = [oben[i - 1], oben[i]]; return p[1] + ((q[1] - p[1]) * (u - p[0])) / (q[0] - p[0] || 1); };
+      for (let u = 0.1; u < s.tiefe; u += 0.5) expect(Math.abs(bei(u) - m.hoehe(inLandesnetz([s.x, u]))!), `${b} × ${t}, ${u.toFixed(1)}`).toBeLessThan(0.05);
+      if (Math.max(...oben.map(q => q[1])) < s.dach!.first - 0.1) { unterWalm++; expect(mal(h(SchnittTreppe, { s, titel: '' }))).toContain('data-teil="dahinter-dach"'); }
+    }
+    expect(unterWalm).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('unter der Walmfläche endet keine Treppe: an der Stirnseite trägt das Haus ein Satteldach, und der Grund steht da', () => {
+    let gewechselt = 0;
+    for (const [b, t] of [[24, 26], [26, 30], [30, 30], [40, 30]]) {
+      const { p } = rechne(lage(b, t, () => 450), fall('maur').recht, { ...sattel, dach: 'walm' });
+      for (const k of p.haeuser) {
+        const dg = k.grundrisse.find(g => g.dachraum), d = dg?.dachraum;
+        if (k.gestalt!.dach === 'sattel') { gewechselt++; expect(p.offen.join()).toMatch(/Satteldach statt Walmdach/); }
+        // Von Hand: Kniestock und Steigung bis zur Stirnseite, 0.40 m Dach, 0.30 m vor der Wand.
+        if (d) for (const c of dg!.kerne) for (const [walm, ab] of [[d.walmEnden[0], c.rahmen.x0 + 0.3], [d.walmEnden[1], k.koerper.laenge - c.rahmen.x1 + 0.3]] as const) if (walm) expect(d.kniestock + Math.tan((d.neigung * Math.PI) / 180) * ab - 0.4, `${b} × ${t}`).toBeGreaterThanOrEqual(2.1 - 1e-6);
+      }
+    }
+    expect(gewechselt).toBeGreaterThan(0);
+  }, 120_000);
 
   it('der Schnitt A–A läuft in keinem Haus in einer Wand entlang', () => {
     const lang = (k: Haus, x: number) => Math.max(0, ...k.grundrisse.flatMap(g => g.waende).flatMap(v => { const ys: number[] = []; for (const r of v) r.forEach((a, i) => { const b = r[(i + 1) % r.length]; if ((a[0] > x + 1e-4) !== (b[0] > x + 1e-4)) ys.push(a[1] + ((b[1] - a[1]) * (x + 1e-4 - a[0])) / (b[0] - a[0])); }); ys.sort((a, b) => a - b); return ys.flatMap((y, i) => (i % 2 ? [y - ys[i - 1]] : [])); }));
@@ -143,16 +163,18 @@ describe('Ein Gelände vor jeder Öffnung', () => {
 });
 
 describe('Zeichnung und Text nennen dieselbe Erdarbeit', () => {
-  it('neben der Zufahrt am steilen Bord schneidet die Böschung tiefer ein: der Satz zur Parkierung sagt es', () => {
-    const { v, p } = rechne(lage(40, 50, a => 450 + 0.35 * Math.min(5, Math.max(0, a[1]))), fall('maur').recht, sattel), g = v.ort?.gelaende, k = p.haeuser[0].koerper, neu = gelaendeAmHaus(k, g), roh = gelaendeAmHaus(k, g, true);
-    const [x0, y0, x1, y1] = [Math.min(...v.baufeld.grundstueck[0][0].map(q => q[0])), Math.min(...v.baufeld.grundstueck[0][0].map(q => q[1])), Math.max(...v.baufeld.grundstueck[0][0].map(q => q[0])), Math.max(...v.baufeld.grundstueck[0][0].map(q => q[1]))];
-    let tief = 0;
-    for (let x = x0; x <= x1; x += 0.5) for (let y = y0; y <= y1; y += 0.5) if (enthaelt(v.baufeld.grundstueck, [x, y]) && p.aussen!.eingaenge.every(e => Math.hypot(e.tuer[0] - x, e.tuer[1] - y) > 6)) tief = Math.max(tief, roh([x, y]) - neu([x, y]));
-    expect(tief).toBeGreaterThan(1.05);
-    const m = /In der Böschung daneben bis ([\d.]+) m abgegraben/.exec(p.garage!.satz);
-    expect(m).not.toBeNull();
-    expect(Math.abs(+m![1] - tief)).toBeLessThan(0.2);
-  }, 60_000);
+  it('neben Zufahrt und Feldern am steilen Bord ist nirgends mehr als 1.00 m abgegraben; wäre es mehr, sagte es der Satz zur Parkierung', () => {
+    // Bis zum 25. Dezember schnitt die Böschung hier tiefer ein, und der Satz musste es nennen; seither suchen sich Zufahrt und Felder eine Lage, in der
+    // auch die Böschung innerhalb von 1.00 m bleibt (garage.ts). Gemessen im Raster von 0.5 m, 5 cm Toleranz.
+    for (const [b, t, hang, bis] of [[40, 50, 0.35, 5], [30, 50, 0.45, 5], [40, 50, 0.6, 8]]) {
+      const { v, p } = rechne(lage(b, t, a => 450 + hang * Math.min(bis, Math.max(0, a[1]))), fall('maur').recht, sattel), g = v.ort?.gelaende, k = p.haeuser[0].koerper, neu = gelaendeAmHaus(k, g), roh = gelaendeAmHaus(k, g, true);
+      const r = v.baufeld.grundstueck[0][0], xs = r.map(q => q[0]), ys = r.map(q => q[1]);
+      let tief = 0;
+      for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.5) for (let y = Math.min(...ys); y <= Math.max(...ys); y += 0.5) if (enthaelt(v.baufeld.grundstueck, [x, y]) && p.aussen!.eingaenge.every(e => Math.hypot(e.tuer[0] - x, e.tuer[1] - y) > 6)) tief = Math.max(tief, roh([x, y]) - neu([x, y]));
+      const m = /In der Böschung daneben bis ([\d.]+) m abgegraben/.exec(p.garage!.satz);
+      if (m) expect(Math.abs(+m[1] - tief)).toBeLessThan(0.2); else expect(tief).toBeLessThanOrEqual(1.05);
+    }
+  }, 120_000);
 });
 
 describe('Lesbar', () => {
@@ -161,9 +183,14 @@ describe('Lesbar', () => {
   it('Masse des Geländes im Schnitt B–B überdecken sich nicht und liegen unter der Geländelinie', () => {
     for (const { p, v, name } of [...hang(), ...kehlhof()]) for (const k of p.haeuser) {
       const s = schnittB(k, v.ort?.gelaende); if (!s?.gelaende) continue;
-      const t = kaesten(mal(h(SchnittTreppe, { s, titel: '' })), 'erdarbeit');
-      t.forEach((a, i) => t.slice(i + 1).forEach(b => expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1, `${name} ${a.text} auf ${b.text}`).toBe(false)));
-      for (const a of t) for (const l of [s.gelaende.neu, s.gelaende.gewachsen]) for (const [u, z] of l) if (u > a.x0 && u < a.x1) expect(-z, `${name} ${a.text}`).toBeLessThanOrEqual(a.y0 + 0.02);
+      // Die Schrift gibt es zweimal, für das Handy grösser: gezeigt wird immer nur eine.
+      const breiten = mal(h(SchnittTreppe, { s, titel: '' })).split('data-breite=').slice(1);
+      expect(breiten).toHaveLength(2);
+      for (const bild of breiten) {
+        const t = kaesten(bild, 'erdarbeit');
+        t.forEach((a, i) => t.slice(i + 1).forEach(b => expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1, `${name} ${a.text} auf ${b.text}`).toBe(false)));
+        for (const a of t) for (const l of [s.gelaende.neu, s.gelaende.gewachsen]) for (const [u, z] of l) if (u > a.x0 && u < a.x1) expect(-z, `${name} ${a.text}`).toBeLessThanOrEqual(a.y0 + 0.02);
+      }
     }
   }, 120_000);
   it('die Fusszeile des obersten Geschosses passt in das Bild', () => {

@@ -486,6 +486,9 @@ export interface WennBauamt {
   seitlichFrei?: number;
 }
 
+/** So lang ist ein Versatz in der Strassenfront höchstens, Meter (Annahme). */
+const VERSATZ = 3;
+
 export function baufeld(lage: Lage, recht: Baurecht, wahl: BaufeldWahl = {}): Baufeld {
   return baufeldVorbereiten(lage, recht, wahl.dazu).fuer(wahl.haus);
 }
@@ -556,6 +559,18 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
     if (z.strasse + z.weg < summe / 2) return 'nachbar' as const;
     return z.strasse >= z.weg ? 'strasse' as const : 'weg' as const;
   };
+  /** Ob man von einem Grenzstück bis zu einem Punkt das Grundstück verlässt und über eine Strasse oder einen Weg geht. */
+  const ueberStrasse = (a: Punkt, b: Punkt) => {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
+    for (let k = 1; k < n; k++) {
+      const p: Punkt = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+      if (enthaelt(grundstueck, p)) continue;
+      if (strassenraum(p) || wege(p)) return true;
+      const nr = nachbarAm(p)?.nummer, z = nr ? jeNachbar.get(nr) : null;
+      if (z && z.strasse + z.weg >= (z.strasse + z.weg + z.nachbar) / 2) return true;
+    }
+    return false;
+  };
   // Eine Verkehrsbaulinie auf oder an der Grenze belegt die Strasse dahinter, auch wo die Vermessung am Rand der
   // Strassenparzelle keine Fahrbahn führt (Q18). Sie muss neben dem Stück herlaufen und nach aussen wirken.
   const anLinie = roh.map(r => linien.some(l => {
@@ -585,6 +600,9 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
         const t = Math.min(0.3, n.d / 2) / Math.max(n.d, 1e-9);
         const dahinter: Punkt = [r.mitte[0] + (n.fuss[0] - r.mitte[0]) * t, r.mitte[1] + (n.fuss[1] - r.mitte[1]) * t];
         if (n.d >= 0.05 && !enthaelt(grundstueck, dahinter)) return;
+        // Und auf dem Weg dorthin darf keine andere Strasse liegen: bei einer Parzelle zwischen zwei Strassen gehört die Linie
+        // jenseits der zweiten nicht zu dieser Front (Abnahme 25. Dezember, Uster: 554 von 554 m² gingen «vor der Baulinie» ab).
+        if (ueberStrasse(r.mitte, n.fuss)) return;
         // Und dort muss ihr Raum liegen: an Q05 zählte ein Stück von 2 m an der Grundstücksecke zur Linie einer Querstrasse
         // auf der anderen Strassenseite, 24 m weit weg, und die Bautiefe von 12 m begann erst dort.
         if (n.d >= 0.05 && !raeume[nr].some(x => enthaelt(x, dahinter))) return;
@@ -601,6 +619,15 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
     }
     return { an, nachbar: davor[i].nachbar, linie: gefunden && { nr: gefunden.nr, d: gefunden.d, quer: gefunden.schneiden } };
   });
+
+  // Ein kurzer Versatz in der Strassenfront steht quer zur Baulinie, die an ihm vorbeiläuft: er gehört zur selben Front und trägt keine 6 m (Uster: drei
+  // Nischen von 0.5 m sperrten das halbe Baufeld). Kurz: zusammen höchstens 3 m, auf beiden Seiten eine Front mit Baulinie (Annahme).
+  for (let i = 0; i < roh.length; i++) {
+    if (!art[i].linie) continue;
+    let j = i, lang = 0;
+    while (j + 1 < roh.length && Math.hypot(roh[j].b[0] - roh[j + 1].a[0], roh[j].b[1] - roh[j + 1].a[1]) < 1e-6 && art[j + 1].an !== 'nachbar' && !art[j + 1].linie && lang <= VERSATZ) lang += roh[++j].laenge;
+    if (j > i && lang <= VERSATZ && j + 1 < roh.length && art[j + 1].linie && Math.hypot(roh[j].b[0] - roh[j + 1].a[0], roh[j].b[1] - roh[j + 1].a[1]) < 1e-6) for (let k = i + 1; k <= j; k++) art[k].linie = { ...art[i].linie!, quer: false };
+  }
 
   // QI und QIII bauen auf die Flucht; QII misst ab «der Baulinie oder der Strassenabstandslinie» (Art. 24l Abs. 3): ohne Baulinie 6 m.
   const aufFlucht = recht.bauweise?.typ === 'QI' || recht.bauweise?.typ === 'QIII' ? recht.bauweise.aufFlucht : null;
@@ -652,7 +679,10 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
   // ---- was feststeht: Strassenstücke, Baulinien, Gewässer, Wald
   const strassenstueck = (r: Roh, i: number): Grenzstueck => {
     const { an, nachbar, linie } = art[i];
-    const basis: Pick<Grenzstueck, 'a' | 'b' | 'laenge' | 'art' | 'nachbar'> = { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar };
+    // Wie breit der Belag davor ist: ein Weg von drei Metern lässt sich befahren, ein schmaler nicht (garage.ts).
+    let belag = 0;
+    for (let d = 0.3; d <= 9; d += 0.3) { const p: Punkt = [r.mitte[0] + r.aussen[0] * d, r.mitte[1] + r.aussen[1] * d]; if (strassenraum(p) || wege(p)) belag = d; else if (d - belag > 1) break; }
+    const basis = { a: r.a, b: r.b, laenge: r.laenge, art: an, nachbar, belag: Math.round(belag * 10) / 10 };
     if (linie != null) return { ...basis, baulinie: true, abstand: 0, grund: 'Verkehrsbaulinie tritt an die Stelle des Abstands',
       herkunft: { art: 'amtlich', quelle: '§ 264 PBG; Baulinien im ÖREB-Kataster' } };
     if (alsWeg[i]) {

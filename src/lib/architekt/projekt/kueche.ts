@@ -7,6 +7,7 @@
  * Fassade, lieber gerade als über Eck. Wie lang sie ist, hängt an der Wohnung: `ZEILE`.
  */
 import type { Hoch } from './dachgeschoss';
+import { gangFuer } from './gang';
 import { rechteckM2 } from './raum';
 import { Raster, schneidet, tuerRechteck } from './raster';
 import type { Fenster, KuechenZeile, Quelle, Raum, Rechteck, Tuer } from './typen';
@@ -25,7 +26,10 @@ const KUECHENFENSTER = 1.4;
 /** Wo ein Raum ohne Wand an einen anderen stösst (Korridor offen zum Wohnen), als Öffnung ohne Blatt. */
 export function offeneKanten(r: Raum, alle: Raum[]): Tuer[] {
   const aus: Tuer[] = [], E = 0.01;
-  for (const o of alle) if (o !== r && o.art !== 'loggia') for (const a of r.teile) for (const b of o.teile) {
+  // Beim Schneiden bleiben Streifen von Bruchteilen eines Millimeters stehen: durch sie geht niemand (Winterthur: das Entrée galt als
+  // offen zum Wohnen, und der bessere Grundriss fiel weg).
+  const breit = (t: Rechteck) => t.x1 - t.x0 > 0.05 && t.y1 - t.y0 > 0.05;
+  for (const o of alle) if (o !== r && o.art !== 'loggia') for (const a of r.teile.filter(breit)) for (const b of o.teile.filter(breit)) {
     const x0 = Math.max(a.x0, b.x0), x1 = Math.min(a.x1, b.x1), y0 = Math.max(a.y0, b.y0), y1 = Math.min(a.y1, b.y1);
     if (Math.abs(x1 - x0) < E && y1 - y0 > 0.3) aus.push({ achse: 'y', bei: (y0 + y1) / 2, wand: [x0, x0], breite: y1 - y0, auf: 1, ohneBlatt: true });
     if (Math.abs(y1 - y0) < E && x1 - x0 > 0.3) aus.push({ achse: 'x', bei: (x0 + x1) / 2, wand: [y0, y0], breite: x1 - x0, auf: 1, ohneBlatt: true });
@@ -208,7 +212,7 @@ function kuecheMit(wek: Raum, alle: Raum[], tueren0: Tuer[], zimmer: number, mei
   // Wo der Korridor offen ans Wohnen stösst, geht man auch durch ihn von der Küche zum Tisch.
   const wege = [...wek.teile, ...offeneNachbarn(wek, alle)];
   const st = wandstuecke(wek, tueren), sw = schwellen(wek, tueren), nass = alle.filter(r => r.art === 'bad' || r.art === 'dusche').flatMap(r => r.teile);
-  const soll = zeileSoll(zimmer);
+  const soll = zeileSoll(zimmer), geht = gangFuer(wek, alle, tueren0);
   const zumNass = (r: Rechteck) => (nass.length ? Math.min(...nass.map(n => Math.hypot(Math.max(0, n.x0 - r.x1, r.x0 - n.x1), Math.max(0, n.y0 - r.y1, r.y0 - n.y1)))) : 0);
   // Die Stirn der Zeile bleibt 0.12 m vor jedem Glas bis zum Boden weg, auch wo dessen Mitte frei wäre.
   const glas = wek.fenster.filter(bisBoden).map(f => ({ x0: Math.min(f.a[0], f.b[0]), x1: Math.max(f.a[0], f.b[0]), y0: Math.min(f.a[1], f.b[1]), y1: Math.max(f.a[1], f.b[1]) }));
@@ -258,10 +262,11 @@ function kuecheMit(wek: Raum, alle: Raum[], tueren0: Tuer[], zimmer: number, mei
     }
     // Die billigste Lage, neben der noch ein Esstisch steht; sonst die billigste überhaupt.
     // Ab zwei Räumen mindestens 6 m² Küche (BBV I § 36), mit der Bedienfläche.
+    // Und man kommt überall hin: an die ganze Zeile, vor jede Tür, in jeden Teil des Raums (gang.ts).
     let frei: Lage | null = null;
     for (const l of lagen.filter(l => kuechenFlaeche(l.zeilen, wek.teile) >= (zimmer < 2 ? KUECHE_KLEIN : 6) - 1e-6).sort((a, b) => a.kosten - b.kosten).slice(0, 12)) {
       const mitTisch = tischPlatz(l.zeilen);
-      if ((frei && !mitTisch) || !durchgehend(wege, sw, l.zeilen.map(z => z.r), 0.8)) continue;
+      if ((frei && !mitTisch) || !durchgehend(wege, sw, l.zeilen.map(z => z.r), 0.8) || !geht([], l.zeilen)) continue;
       frei = l;
       if (mitTisch) break;
     }

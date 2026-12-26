@@ -174,10 +174,10 @@ const vonPc = (m: pc.MultiPolygon): Flaeche => m.map(v => v.map((r, i) => ringOr
  * Wege, die sich ein Stück teilen, von einem Grundstück abgezogen; das ganze Bauprojekt fiel aus). Hilft auch gröberes Runden
  * nicht (`mitRundung`), dann Stück um Stück, auf den Millimeter gerundet; ein Stück, das auch so nicht geht, bleibt stehen.
  */
+const aufMillimeter = (x: Flaeche): Flaeche => x.map(v => v.map(r => r.map(([a, b]): Punkt => [Math.round(a * 1e3) / 1e3, Math.round(b * 1e3) / 1e3])));
 function stueckweise(f: Flaeche, weg: Flaeche[]): Flaeche {
-  const mm = (x: Flaeche): Flaeche => x.map(v => v.map(r => r.map(([a, b]): Punkt => [Math.round(a * 1e3) / 1e3, Math.round(b * 1e3) / 1e3])));
-  let aus = mm(f);
-  for (const v of weg.flat()) try { if (aus.length) aus = vonPc(pc.difference(zuPc(aus), zuPc(mm([v])))); } catch { /* dieses Stück bleibt */ }
+  let aus = aufMillimeter(f);
+  for (const v of weg.flat()) try { if (aus.length) aus = vonPc(pc.difference(zuPc(aus), zuPc(aufMillimeter([v])))); } catch { /* dieses Stück bleibt */ }
   return aus;
 }
 export function ohne(f: Flaeche, ...weg: Flaeche[]): Flaeche {
@@ -209,7 +209,17 @@ export function gemeinsam(a: Flaeche, b: Flaeche): Flaeche {
 export function vereint(...f: Flaeche[]): Flaeche {
   const w = f.filter(x => x.length);
   if (!w.length) return [];
-  return w.length === 1 ? w[0] : vonPc(mitRundung(k => pc.union(zuPc(w[0], k), ...w.slice(1).map(x => zuPc(x, k)))));
+  if (w.length === 1) return w[0];
+  const eins = (x: Flaeche[]) => vonPc(pc.union(zuPc(x[0]), ...x.slice(1).map(zuPc)));
+  try { return eins(w); } catch { /* wie unten */ }
+  // Um einen nahen Ursprung gerechnet, geht es meist: im Landesnetz fehlen die letzten Stellen (Lachen, 26. Dezember: drei Stücke der Zufahrt, und alle Szenarien fielen aus).
+  const [x0, y0] = w[0][0][0][0].map(Math.floor), um = (x: Flaeche, d: number): Flaeche => x.map(v => v.map(q => q.map(([a, b]): Punkt => [a + d * x0, b + d * y0])));
+  try { return um(eins(w.map(x => um(x, -1))), 1); } catch { /* wie unten */ }
+  try { return vonPc(mitRundung(k => pc.union(zuPc(w[0], k), ...w.slice(1).map(x => zuPc(x, k))))); } catch {
+    // Wie bei `ohne`: Stück um Stück auf den Millimeter; was sich
+    // so nicht verbinden lässt, liegt mit dem, was es nicht schon überdeckt, daneben. Die Fläche stimmt.
+    return w.flat().reduce((aus: Flaeche, v) => { const n = aufMillimeter([v]); try { return aus.length ? vonPc(pc.union(zuPc(aus), zuPc(n))) : n; } catch { return [...aus, ...ohne(n, aus)]; } }, []);
+  }
 }
 
 /**

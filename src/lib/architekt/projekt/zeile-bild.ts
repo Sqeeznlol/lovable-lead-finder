@@ -5,17 +5,19 @@
  *
  * Achssystem wie zeile-plan.ts: u entlang der Strasse, v in die Tiefe, z ab dem Erdgeschossboden.
  */
-import { abstandPunktStrecke, type Punkt } from '@/lib/architekt/geometrie';
+import { abstandPunktStrecke, gemeinsam, type Punkt } from '@/lib/architekt/geometrie';
 import { hoeheAn } from '@/lib/architekt/hang-q';
 import { baubareForm, dachEinzug, dachFlaechen, dachHoeheAn, dachTeile, dachWaende, LUKARNE, profilWaende, teileVon } from '@/lib/architekt/form-q';
 import { richtungText } from './himmel';
 import type { GemessenesGebaeude } from '@/lib/architekt/umgebung';
 import { treppe, ZM } from './zeile-plan';
-import { TH } from './zeile-spaenner';
+import { TH, type ZKern } from './zeile-spaenner';
+import { aufGerade, abschnitteIn, schnittOeffnen, traufeVon, type Gerade, type SchnittOffen } from './zeile-schnitt';
+import { DACHRAND } from './hoehe';
 import type { ZDach, ZeilenProjekt, ZKante, ZSeite } from './zeile';
 
 type P3 = [number, number, number];
-export type BildArt = 'wand' | 'brandmauer' | 'giebel' | 'dach' | 'dachflaeche' | 'terrasse' | 'gelaender' | 'fenster' | 'tuer' | 'dachfenster' | 'gesims' | 'sockel' | 'traufe' | 'lukarne' | 'balkon' | 'erdgeschoss' | 'loggia' | 'dachwand' | 'nachbar' | 'nachbarHinten' | 'nachbarDach' | 'grund';
+export type BildArt = 'wand' | 'brandmauer' | 'giebel' | 'dach' | 'dachflaeche' | 'terrasse' | 'gelaender' | 'fenster' | 'tuer' | 'dachfenster' | 'gesims' | 'sockel' | 'traufe' | 'lukarne' | 'balkon' | 'erdgeschoss' | 'loggia' | 'dachwand' | 'dachrand' | 'nachbar' | 'nachbarHinten' | 'nachbarDach' | 'grund';
 export interface BildFlaeche { punkte: Punkt[]; art: BildArt; /** Helligkeit nach dem Licht, 0 bis 1. */ licht: number; offen?: true }
 /** Ein Mass zum Haus nebenan; ohne `linie` steht nur die Zahl, weil die Ansicht den Abstand verkürzt oder verlängert zeigt. */
 export interface BildMass { a: Punkt; b: Punkt; text: string; nummer: string | null; mitte: Punkt; linie: boolean }
@@ -33,12 +35,15 @@ const abstandRing = (m: Punkt, r: Punkt[]) => { let d = false; for (let i = 0, j
  * In welcher Folge gemalt wird, was auf dem Grundriss nebeneinander liegt: was entlang der Blickrichtung weiter weg ist, zuerst.
  * Verglichen wird je Paar auf gemeinsamen Sehstrahlen; die Mitte allein genügt nicht (eine lange Fläche hinter einer kurzen Wand).
  */
-export function malFolge(teile: Punkt[][], d: Punkt, r: Punkt): number[] {
+export function malFolge(teile: Punkt[][], d: Punkt, r: Punkt, /** Was auf einer Fläche sitzt, kommt nach ihr: [Fläche, Aufbau]. */ nachher: [number, number][] = []): number[] {
   const uv = teile.map(t => t.map(q => [q[0] * r[0] + q[1] * r[1], q[0] * d[0] + q[1] * d[1]] as Punkt)), xs = uv.map(t => [Math.min(...t.map(q => q[0])), Math.max(...t.map(q => q[0]))]);
   // Der Schnitt eines Strahls mit einem Teil: nächste und fernste Tiefe.
   const strahl = (t: Punkt[], x: number): [number, number] | null => { let a = Infinity, b = -Infinity; t.forEach((p, i) => { const q = t[(i + 1) % t.length]; if ((p[0] <= x) === (q[0] <= x)) return; const z = p[1] + ((q[1] - p[1]) * (x - p[0])) / (q[0] - p[0]); a = Math.min(a, z); b = Math.max(b, z); }); return b < a ? null : [a, b]; };
   const n = teile.length, nach: number[][] = teile.map(() => []), grad = new Array<number>(n).fill(0);
+  const fest = new Set(nachher.map(([i, j]) => `${Math.min(i, j)} ${Math.max(i, j)}`));
+  for (const [i, j] of nachher) { nach[i].push(j); grad[j]++; }
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (fest.has(`${i} ${j}`)) continue;
     const a = Math.max(xs[i][0], xs[j][0]), b = Math.min(xs[i][1], xs[j][1]);
     if (b - a < 0.05) continue;
     let s = 0;
@@ -175,7 +180,12 @@ export function zeilenBild(p: ZeilenProjekt, blick: Blick, daecher: Map<ZeilenPr
       if (l.art !== 'loggia' || abstandPunktStrecke(l.a, a, b) > 0.09 || abstandPunktStrecke(l.b, a, b) > 0.09) continue;
       const g = p.geschosse[i].geschoss, z0 = g.von + 0.02, z1 = Math.min(g.bis - 0.3, g.von + 2.6), t = einheit(sub(l.b, l.a)), rein = (q: Punkt, s: number): Punkt => [q[0] + t[0] * s, q[1] + t[1] * s];
       zeige([[...l.a, z0], [...l.b, z0], [...l.b, z1], [...l.a, z1]], 'loggia', helle(n) * 0.6);
-      zeige([[...rein(l.a, 0.28), z0 + 0.05], [...rein(l.b, -0.28), z0 + 0.05], [...rein(l.b, -0.28), z1 - 0.3], [...rein(l.a, 0.28), z1 - 0.3]], 'fenster');
+      // Das Glas dahinter, wo es steht und so gross wie im Grundriss: schräg gesehen deckt die Leibung einen Teil davon.
+      const glas = p.geschosse[i].fenster.find(f => f.innen && abstandPunktStrecke([(f.a[0] + f.b[0]) / 2 + n[0] * l.tief, (f.a[1] + f.b[1]) / 2 + n[1] * l.tief], l.a, l.b) < 0.1);
+if (glas) {
+        const bild = gemeinsam([[[[...l.a, z0], [...l.b, z0], [...l.b, z1], [...l.a, z1]].map(q => B(q as P3))]], [[[[...glas.a, glas.z0], [...glas.b, glas.z0], [...glas.b, glas.z1], [...glas.a, glas.z1]].map(q => B(q as P3))]]).map(v => v[0]).sort((x, y) => y.length - x.length)[0];
+        if (bild) flaechen.push({ punkte: bild, art: 'fenster', licht: 1 });
+      }
       const L2 = Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]), N = Math.round(L2 / 0.22);
       zeige([[...l.a, z0 + 1], [...l.b, z0 + 1]], 'gelaender', 1, true);
       for (let j = 0; j <= N; j++) { const q = rein(l.a, (L2 * j) / N); zeige([[...q, z0], [...q, z0 + 1]], 'gelaender', 1, true); }
@@ -183,9 +193,10 @@ export function zeilenBild(p: ZeilenProjekt, blick: Blick, daecher: Map<ZeilenPr
   };
   sch.forEach((s, i) => {
     const ks = s.ring.map((a, j) => ({ a, b: s.ring[(j + 1) % s.ring.length], j }));
-    for (const k of fern(ks)) {
+    // Nach Sehstrahlen geordnet, nicht nach der Mitte: am Winkel deckte sonst die lange Rückwand den Flügel davor zu (Q02, Q07, Q19).
+    const vorn = ks.filter(k => sichtbar(normale(k.a, k.b)));
+    for (const k of malFolge(vorn.map(x => [x.a, x.b]), d, r).map(j => vorn[j])) {
       const n = normale(k.a, k.b);
-      if (!sichtbar(n)) continue;
       const unten = i === 0 ? entlang(k.a, k.b).map(x => [...x.q, Math.min(0, x.z)] as P3) : [[...k.a, s.z0], [...k.b, s.z0]] as P3[], brand = s.kanten[k.j].art === 'brandmauer';
       zeige([...unten, [...k.b, s.z1], [...k.a, s.z1]], brand ? 'brandmauer' : 'wand', helle(n));
       // Sockel aus Stein bis 0.45 m über den Boden, und ein Gurt über dem Erdgeschoss: es ist höher als die übrigen (Art. 24cbis Abs. 5 BZO).
@@ -197,7 +208,15 @@ export function zeilenBild(p: ZeilenProjekt, blick: Blick, daecher: Map<ZeilenPr
     }
     const darueber = sch[i + 1];
     if (darueber || !p.dach) {
-      if (blick.hoehe > 0) zeige(s.ring.map(q => [...q, s.z1] as P3), 'terrasse');
+      // Flachdach: der Rand steht 0.30 m über der Decke, dieselbe Höhe wie in den Schnitten; hinten sieht man von oben seine Innenseite.
+      const freiAn = (m: Punkt) => !darueber || !darueber.ring.some((a, j) => abstandPunktStrecke(m, a, darueber.ring[(j + 1) % darueber.ring.length]) < 0.05);
+      const rand = (vorn: boolean) => { if (!p.dach) for (const k of ks) {
+        const n = normale(k.a, k.b), l = Math.hypot(k.b[0] - k.a[0], k.b[1] - k.a[1]), N = Math.max(1, Math.round(l / 0.25)), q = (j: number): Punkt => [k.a[0] + ((k.b[0] - k.a[0]) * j) / N, k.a[1] + ((k.b[1] - k.a[1]) * j) / N];
+        if (sichtbar(n) !== vorn) continue;
+        for (let i = 0; i < N; i++) { if (!freiAn(q(i + 0.5))) continue; let j = i; while (j < N && freiAn(q(j + 0.5))) j++; zeige([[...q(i), s.z1], [...q(j), s.z1], [...q(j), s.z1 + DACHRAND], [...q(i), s.z1 + DACHRAND]], 'dachrand', helle(n)); i = j; }
+      } };
+      if (blick.hoehe > 0) { zeige(s.ring.map(q => [...q, s.z1] as P3), 'terrasse'); rand(false); }
+      rand(true);
       // Wo das Geschoss darüber zurückspringt, steht ein Geländer.
       // Stück für Stück: an Q03 springt nur das Ende einer langen Fassade zurück, und das Geländer hing dort in der Luft.
       // Nur, wo man hinauskommt: auf das oberste Flachdach führt keine Tür, dort steht kein Geländer (Q01, 25. Dezember 2026).
@@ -231,7 +250,9 @@ export function zeilenBild(p: ZeilenProjekt, blick: Blick, daecher: Map<ZeilenPr
     const istTraufe = (m: Punkt) => da.traufen.some(([a, b]) => abstandPunktStrecke(m, a, b) < 0.02);
     const ks = ring.map((a, i) => { const b = ring[(i + 1) % ring.length]; return { a, b, traufe: istTraufe([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]) }; });
     // Flächen, Giebel und Wände in der Reihenfolge ihrer Tiefe; was in einer Fläche sitzt, kommt gleich nach ihr.
-    const teil: { grund: Punkt[]; malen: () => void }[] = [];
+    const teil: { grund: Punkt[]; malen: () => void }[] = [], nachher: [number, number][] = [];
+    // Lukarnen und Einschnitte sitzen in einer Dachfläche: sie kommen nach ihr (Q06: das Dach lag über einem Lukarnenfenster).
+    const sitzt = (a: Punkt, b: Punkt, n: Punkt) => { const f0 = bei([(a[0] + b[0]) / 2 - n[0] * 0.3, (a[1] + b[1]) / 2 - n[1] * 0.3]), i = f0 ? teil.findIndex(t => t.grund === f0.q.ring) : -1; if (i >= 0) nachher.push([i, teil.length]); };
     const flaechenTeil = f.schraeg.map(q => {
       const n = normale(q.a, q.b), zu = -(n[0] * d[0] + n[1] * d[1]) * ce + se, kinder: (() => void)[] = [];
       teil.push({ grund: q.ring, malen: () => { if (zu > 1e-3) zeige(q.ring.map(x => [...x, da.traufe + Math.min(h, Math.max(0, -(x[0] - q.a[0]) * n[0] - (x[1] - q.a[1]) * n[1]))] as P3), 'dach', helle(n)); kinder.forEach(k => k()); } });
@@ -263,7 +284,7 @@ export function zeilenBild(p: ZeilenProjekt, blick: Blick, daecher: Map<ZeilenPr
     } });
     // Dachflächenfenster liegen in der Schräge ihrer Traufe.
     for (const x of fenster) if (x.dach) {
-      const m: Punkt = [(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2], t = [...da.traufen].sort((u, v) => abstandPunktStrecke(m, u[0], u[1]) - abstandPunktStrecke(m, v[0], v[1]))[0], n = normale(t[0], t[1]);
+      const m: Punkt = [(x.a[0] + x.b[0]) / 2, (x.a[1] + x.b[1]) / 2], t = traufeVon(da, x), n = normale(t[0], t[1]);
       if (-(n[0] * d[0] + n[1] * d[1]) * ce + se <= 0.2) continue;
       const rt = einheit(sub(t[1], t[0])), auf = (q: Punkt, z: number): P3 => { const s = (q[0] - t[0][0]) * rt[0] + (q[1] - t[0][1]) * rt[1], w = z - da.traufe; return [t[0][0] + rt[0] * s - n[0] * w, t[0][1] + rt[1] * s - n[1] * w, z]; };
       bei(m)?.kinder.push(() => zeige([auf(x.a, x.z0), auf(x.b, x.z0), auf(x.b, x.z1), auf(x.a, x.z1)], 'dachfenster', helle(n)));
@@ -274,6 +295,7 @@ export function zeilenBild(p: ZeilenProjekt, blick: Blick, daecher: Map<ZeilenPr
       const n = normale(l.a, l.b), v = -(n[0] * d[0] + n[1] * d[1]);
       if (v * ce + se <= 1e-3) continue;
       const hin = (q: Punkt): Punkt => [q[0] - n[0] * tiefL, q[1] - n[1] * tiefL], t: Punkt = einheit(sub(l.b, l.a));
+      sitzt(l.a, l.b, n);
       teil.push({ grund: [l.a, l.b, hin(l.b), hin(l.a)].map(q => [q[0] + n[0] * 0.02, q[1] + n[1] * 0.02] as Punkt), malen: () => {
         for (const [q, m] of [[l.a, [-t[0], -t[1]]], [l.b, t]] as [Punkt, Punkt][]) if (sichtbar(m)) zeige([[...q, da.traufe], [...q, oben], [...hin(q), oben]], 'lukarne', helle(m));
         if (blick.hoehe > 0) zeige([[...l.a, oben], [...l.b, oben], [...hin(l.b), oben], [...hin(l.a), oben]], 'dachflaeche');
@@ -287,6 +309,7 @@ export function zeilenBild(p: ZeilenProjekt, blick: Blick, daecher: Map<ZeilenPr
       const n = normale(l.a, l.b), v = -(n[0] * d[0] + n[1] * d[1]);
       if (v * ce + se <= 1e-3) continue;
       const hin = (q: Punkt, x = l.tief): Punkt => [q[0] - n[0] * x, q[1] - n[1] * x], t: Punkt = einheit(sub(l.b, l.a)), hinten = Math.min(da.oben, da.traufe + l.tief), br = l.boden + 1;
+      sitzt(l.a, l.b, n);
       teil.push({ grund: [l.a, l.b, hin(l.b), hin(l.a)].map(q => [q[0] + n[0] * 0.02, q[1] + n[1] * 0.02] as Punkt), malen: () => {
         if (blick.hoehe > 0) zeige([[...l.a, l.boden], [...l.b, l.boden], [...hin(l.b), l.boden], [...hin(l.a), l.boden]], 'terrasse');
         if (sichtbar(n)) {
@@ -298,7 +321,7 @@ export function zeilenBild(p: ZeilenProjekt, blick: Blick, daecher: Map<ZeilenPr
         if (sichtbar(n)) { zeige([[...l.a, da.fuss], [...l.b, da.fuss], [...l.b, br], [...l.a, br]], 'wand', helle(n)); zeige([[...l.a, br - 0.08], [...l.b, br - 0.08], [...l.b, br], [...l.a, br]], 'traufe', helle(n)); }
       } });
     }
-    for (const i of malFolge(teil.map(x => x.grund), d, r)) teil[i].malen();
+    for (const i of malFolge(teil.map(x => x.grund), d, r, nachher)) teil[i].malen();
   }
 
   // ---- Gelände der Ansicht: entlang der sichtbaren Fassaden, nach links und rechts verlängert.
@@ -350,6 +373,8 @@ export interface SchnittB {
   haus: Punkt[][];
   /** Eine Aussenwand, die fast längs geschnitten wird: über 0.60 m hinaus keine Mauermasse, sondern die Wand in der Schräge. */
   schraeg: Punkt[][];
+  /** Dasselbe mit Fenstern, Türen, Loggien, Balkonen und Dachaufbauten, wie es gemalt wird (zeile-schnitt.ts). */
+  offen: SchnittOffen;
   /** Die Linie des Schnitts im Grundriss und die Blickrichtung. */
   linie: [Punkt, Punkt]; blick: Punkt;
 }
@@ -369,24 +394,24 @@ export const schriftUnterDach = (dach: Punkt[], x: number, z: number, breite: nu
 export function zeilenSchnittB(p: ZeilenProjekt): SchnittB {
   // Der Schnitt liegt im ersten Lauf dort, wo er am wenigsten in einer Wand der Länge nach läuft (Z053: grauer Block im Erdgeschoss).
   const lang = (s: SchnittB) => s.schraeg.reduce((m, r) => m + Math.abs(r[1][0] - r[0][0]) * Math.abs(r[2][1] - r[1][1]), 0);
-  let best = schnittBei(p, 0.5);
-  for (const x of [0.35, 0.65, 0.2, 0.8]) { if (lang(best) < 0.5) break; const s = schnittBei(p, x); if (lang(s) < lang(best) - 0.5) best = s; }
+  const c = p.kerne[0], bei = (x: number) => schnittBei(p, { q0: [c.o[0] + c.d[0] * ZM.lauf * x, c.o[1] + c.d[1] * ZM.lauf * x], n: c.n }, c);
+  let best = bei(0.5);
+  for (const x of [0.35, 0.65, 0.2, 0.8]) { if (lang(best) < 0.5) break; const s = bei(x); if (lang(s) < lang(best) - 0.5) best = s; }
   return best;
 }
-function schnittBei(p: ZeilenProjekt, teil: number): SchnittB {
-  const c = p.kerne[0], DECKE = 0.3, q0: Punkt = [c.o[0] + c.d[0] * ZM.lauf * teil, c.o[1] + c.d[1] * ZM.lauf * teil];
-  const an = (x: number): Punkt => [q0[0] + c.n[0] * x, q0[1] + c.n[1] * x];
-  // Abschnitte der Linie in einem Umriss, gemessen von der Fassade ins Haus.
-  const quer = (ring: Punkt[]): [number, number][] => {
-    const m: Punkt = [-c.n[1], c.n[0]], S = (q: Punkt) => (q[0] - q0[0]) * m[0] + (q[1] - q0[1]) * m[1], T = (q: Punkt) => (q[0] - q0[0]) * c.n[0] + (q[1] - q0[1]) * c.n[1], xs: number[] = [];
-    ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], sa = S(a), sb = S(b); if ((sa <= 0) !== (sb <= 0)) xs.push(T(a) + ((T(b) - T(a)) * -sa) / (sb - sa)); });
-    xs.sort((a, b) => a - b);
-    return Array.from({ length: Math.floor(xs.length / 2) }, (_, i) => [xs[2 * i], xs[2 * i + 1]] as [number, number]);
-  };
+/** Schnitt A–A: dasselbe Haus, geschnitten von einer Geraden im Landesnetz (`achseDurch`); x läuft wie auf ihr. */
+export function zeilenSchnittA(p: ZeilenProjekt, achse: { o: Punkt; u: Punkt }): SchnittB { return schnittBei(p, geradeA(p, achse), null); }
+export function geradeA(p: Pick<ZeilenProjekt, 'richtung' | 'ursprung'>, achse: { o: Punkt; u: Punkt }): Gerade {
+  const c = Math.cos(p.richtung), s = Math.sin(p.richtung), x = achse.o[0] - p.ursprung[0], y = achse.o[1] - p.ursprung[1];
+  return { q0: [x * c + y * s, -x * s + y * c], n: [achse.u[0] * c + achse.u[1] * s, -achse.u[0] * s + achse.u[1] * c] };
+}
+/** Der Schnitt auf einer Geraden; `c`: das Treppenhaus, dessen ersten Lauf sie der Länge nach trifft (B–B), oder keines. */
+function schnittBei(p: ZeilenProjekt, gerade: Gerade, c: ZKern | null): SchnittB {
+  const DECKE = 0.3, an = (x: number): Punkt => aufGerade(gerade, x), quer = (ring: Punkt[]) => abschnitteIn(gerade, ring);
   const R = (x0: number, z0: number, x1: number, z1: number): Punkt[] => [[x0, -z0], [x1, -z0], [x1, -z1], [x0, -z1]];
   const schraeg: Punkt[][] = [], schwarz: Punkt[][] = [], stufen: Punkt[][] = [], ansicht: Punkt[][] = [], raeume: SchnittB['raeume'] = [], treppen: string[] = [];
   const voll = p.geschosse.filter(g => !g.geschoss.unterDach).at(-1)!, [ua, ub] = quer(voll.aussen)[0];
-  const h = (x: number) => (p.dach ? dachHoehe(p.dach, an(x)) : Infinity), y1 = c.tiefe - TH.podest;
+  const h = (x: number) => (p.dach ? dachHoehe(p.dach, an(x)) : Infinity), y1 = c ? c.tiefe - TH.podest : 0;
   /** Die Unterseite des Dachs. */
   const unten = (x: number) => { const y = h(x); return y - (p.dach && y < p.dach.oben - 1e-6 ? p.dach.dicke * Math.SQRT2 : p.dach?.dicke ?? 0); };
   // Eine Wand unter dem Dach: oben schliesst sie an die Schräge an oder, wo darüber noch ein Boden liegt, an dessen Decke.
@@ -401,7 +426,7 @@ function schnittBei(p: ZeilenProjekt, teil: number): SchnittB {
     const G = g.geschoss, dachraum = !!G.unterDach, spann = dachraum ? ([[ua, ub]] as [number, number][]) : quer(g.aussen);
     const decke = (x: number) => Math.min(G.bis - DECKE, h(x) - (p.dach ? p.dach.dicke * Math.SQRT2 : 0));
     // Decke unter dem Geschoss, offen über Lauf und Zwischenpodest.
-    const loch: [number, number][] = i > 0 && mitKern.includes(g) ? [[Math.min(-0.02, (spann[0]?.[0] ?? 0) + 0.35), y1]] : [];
+    const loch: [number, number][] = c && i > 0 && mitKern.includes(g) ? [[Math.min(-0.02, (spann[0]?.[0] ?? 0) + 0.35), y1]] : [];
     for (const [a, b] of spann) {
       let st: [number, number][] = [[a, b]];
       for (const [x, y] of loch) st = st.flatMap(([s, t]) => [[s, Math.min(t, x)], [Math.max(s, y), t]] as [number, number][]).filter(([s, t]) => t - s > 0.02);
@@ -420,7 +445,8 @@ function schnittBei(p: ZeilenProjekt, teil: number): SchnittB {
       if (drauf) for (const [s, t] of frei) schwarz.push(R(s, G.bis - DECKE, t, G.bis));
     }
     // Räume entlang der Linie; was dazwischen liegt, ist Wand.
-    const teile = g.raeume.filter(r => r.art !== 'entree' && r.art !== 'treppe').flatMap(r => quer(r.umriss).map(x => ({ r, x }))).sort((a, b) => a.x[0] - b.x[0]);
+    // Eine Loggia steht offen bis an die Fassade; Dacheinschnitte schneidet `schnittOeffnen` aus.
+    const teile = [...g.raeume.filter(r => r.art !== 'entree' && r.art !== 'treppe'), ...(dachraum ? [] : (g.nischen ?? []).map(q => ({ art: 'loggia' as const, name: 'Loggia', umriss: q.umriss })))].flatMap(r => quer(r.umriss).map(x => ({ r, x }))).sort((a, b) => a.x[0] - b.x[0]);
     for (const t of teile) raeume.push({ x: (t.x[0] + t.x[1]) / 2, y: -(G.von + 1.1), text: t.r.name === 'Wohnen/Essen/Küche' ? 'Wohnen' : t.r.name, breite: t.x[1] - t.x[0] });
     let bis = dachraum ? null : spann[0]?.[0] ?? null;
     for (const t of teile) {
@@ -460,7 +486,7 @@ function schnittBei(p: ZeilenProjekt, teil: number): SchnittB {
       if (w > bis) schraeg.push(R(bis, G.von, w, decke(bis)));
     }
     // Treppe zum nächsten Geschoss mit Treppenhaus: der erste Lauf geschnitten vom Podest zur Fassade, der zweite in Ansicht zurück.
-    if (mitKern.indexOf(g) >= 0 && mitKern.indexOf(g) < mitKern.length - 1) {
+    if (c && mitKern.indexOf(g) >= 0 && mitKern.indexOf(g) < mitKern.length - 1) {
       const t = treppe(G.bis - G.von), n = t.steigungen / 2, zm = G.von + n * t.steigung, x = (k: number) => y1 - k * t.auftritt;
       if (!treppen.some(q => q.includes(`${t.steigungen} ×`))) treppen.push(`${g.kurz} ${t.steigungen} × ${(t.steigung * 100).toFixed(1)} / ${(t.auftritt * 100).toFixed(1)} cm`);
       const lauf = (z: number, rauf: 1 | -1): Punkt[] => {
@@ -494,14 +520,15 @@ function schnittBei(p: ZeilenProjekt, teil: number): SchnittB {
   } else { const g = p.geschosse.at(-1)!, o = quer(g.aussen); for (const [a, b] of o) schwarz.push(R(a, g.geschoss.bis - DECKE, b, g.geschoss.bis)); }
   // Die oberste Kote steht am gezeichneten First: der Schnitt trifft das Dach oft tiefer als an seiner höchsten Stelle (bis zum 25. Dezember
   // 2026 stand dort die höchste, an 35 von 231 Schnitten bis 2.60 m über der Zeichnung in der Luft). Dachböden nur, wo er sie trifft.
-  const zahl = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}`, top = dach ? Math.max(...dach.map(q => -q[1])) : oben0.bis;
-  const koten = [...p.geschosse.filter(g => !g.geschoss.unterDach || boeden.has(g)).map(g => ({ z: g.geschoss.von, text: g.geschoss.von === 0 ? '±0.00' : zahl(g.geschoss.von) })), { z: top, text: zahl(top) }];
+  const zahl = (x: number) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}`, top = dach ? Math.max(...dach.map(q => -q[1])) : oben0.bis + DACHRAND;
+  const koten = [...p.geschosse.filter(g => !g.geschoss.unterDach || boeden.has(g)).map(g => ({ z: g.geschoss.von, text: g.geschoss.von === 0 ? '±0.00' : zahl(g.geschoss.von) })), ...(dach ? [] : [{ z: oben0.bis, text: zahl(oben0.bis) }]), { z: top, text: zahl(top) }];
   // Untere Geschosse können weiter reichen als das oberste (Q22): der Ausschnitt gehört dem ganzen Haus.
   const alle = p.geschosse.filter(g => !g.geschoss.unterDach).flatMap(g => quer(g.aussen)).flat(), xa = Math.min(ua, ...alle), xb = Math.max(ub, ...alle);
   // Gelände an beiden Enden: das Mittel der zwei Ecken, die dem Schnittpunkt am nächsten liegen.
   const ende = (x: number) => (p.gelaendeLinie ? hoeheAn(p.gelaendeLinie.map(q => q.q), p.gelaendeLinie.map(q => q.z), an(x)) : 0);
   return {
-    schraeg, schwarz, stufen, ansicht, raeume, dach, koten, treppen, linie: [an(xa - 1.2), an(xb + 1.2)], blick: [c.d[0], c.d[1]],
+    schraeg, schwarz, stufen, ansicht, raeume, dach, koten, treppen, linie: [an(xa - 1.2), an(xb + 1.2)], blick: c ? [c.d[0], c.d[1]] : [-gerade.n[1], gerade.n[0]],
+    offen: schnittOeffnen(p, { schwarz, schraeg, dach }, gerade, h),
     haus: [...p.geschosse.filter(g => !g.geschoss.unterDach).flatMap(g => quer(g.aussen).map(([a, b]) => R(a, g.geschoss.von - DECKE, b, g.geschoss.bis))), ...(p.keller ? quer(p.geschosse[0].aussen).map(([a, b]) => R(a, p.keller!.von - DECKE, b, 0)) : []), ...(dach ? [[[ua, -p.dach!.fuss], ...dach.slice(0, dach.length / 2), [ub, -p.dach!.fuss]] as Punkt[]] : [])],
     gelaende: [[xa - 5, -ende(xa)], [xa, -ende(xa)], [xb, -ende(xb)], [xb + 6, -ende(xb)]], rahmen: [xa - 5, -top - 1, xb + 6, Math.max(1.4, p.keller ? 1 - p.keller.von : 0)],
   };

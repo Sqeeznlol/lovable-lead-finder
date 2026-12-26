@@ -7,10 +7,10 @@ import { belegen } from '@/lib/architekt/projekt/belegung';
 import { KERN_BREITE, MASSE } from '@/lib/architekt/projekt/katalog';
 import { kern, kernRaeume, kernTiefeMin } from '@/lib/architekt/projekt/kern';
 import { musterFuer, planeWohnung, type Lage } from '@/lib/architekt/projekt/raeume';
-import { befundeWohnung, fensterSetzen, nordAnteil } from '@/lib/architekt/projekt/regeln';
+import { befundeWohnung, fensterSetzen, nordAnteil, SAAL_REGEL } from '@/lib/architekt/projekt/regeln';
 import { raum } from '@/lib/architekt/projekt/raum';
 import { felder } from '@/lib/architekt/projekt/garage';
-import type { Bauprojekt, Raum, Wohnung } from '@/lib/architekt/projekt/typen';
+import type { Bauprojekt, Befund, Raum, Wohnung } from '@/lib/architekt/projekt/typen';
 import { testVariante } from './hilfe';
 import { KUECHE_KLEIN } from '@/lib/architekt/projekt/kueche';
 
@@ -83,12 +83,14 @@ describe('Belegung (Schritt 1)', () => {
 });
 
 describe('Wohnungen und Räume (Schritt 2)', () => {
+  // Das Muster allein, vor dem Teilen (teilen.ts): ein zu grosses Wohnen ist hier noch keines, das bleibt.
+  const rot = (b: Befund) => b.hart && !b.ok && b.regel !== SAAL_REGEL;
   // Wie bauprojekt(): verletzt ein Plan eine harte Regel, wird es mit einem Zimmer weniger versucht.
   const pruefe = (lage: Lage, B: number, vk: number) => {
     let letzter: ReturnType<typeof pruefeEinmal> = 'nichts';
     for (let zm = 4; zm >= 0; zm--) {
       const r = pruefeEinmal(lage, B, vk, zm);
-      if (typeof r !== 'string' && !r.befunde.some(b => b.hart && !b.ok)) return r;
+      if (typeof r !== 'string' && !r.befunde.some(rot)) return r;
       if (typeof r !== 'string' || typeof letzter === 'string') letzter = r;
     }
     return letzter;
@@ -106,13 +108,12 @@ describe('Wohnungen und Räume (Schritt 2)', () => {
     for (const [T, attika] of [[14, false], [15.8, false], [9.2, false], [10.5, false]] as const) for (const vk of [0, KERN_BREITE]) {
       const lage = regel({ T, muster: musterFuer(T - 2 * W, attika) });
       const gehen: number[] = [];
-      for (let B = 3; B <= 14.001; B += 0.3) { const r = pruefe(lage, B, vk); if (typeof r !== 'string' && !r.befunde.some(b => b.hart && !b.ok)) gehen.push(B); }
+      for (let B = 3; B <= 14.001; B += 0.3) { const r = pruefe(lage, B, vk); if (typeof r !== 'string' && !r.befunde.some(rot)) gehen.push(B); }
       expect(gehen.length, `T ${T} vk ${vk}`).toBeGreaterThan(0);
       for (const B of [Math.min(...gehen), Math.max(...gehen)]) {
         const r = pruefe(lage, B, vk);
         if (typeof r === 'string') throw new Error(r);
-        const rot = r.befunde.filter(b => b.hart && !b.ok);
-        expect(rot.map(b => `${b.regel}: ${b.ist}`).join(" | "), `T ${T}, B ${B.toFixed(2)}, vor Kern ${vk}`).toBe("");
+        expect(r.befunde.filter(rot).map(b => `${b.regel}: ${b.ist}`).join(" | "), `T ${T}, B ${B.toFixed(2)}, vor Kern ${vk}`).toBe("");
       }
     }
   });
@@ -232,7 +233,10 @@ describe('Prüffälle, festgehalten', () => {
     // dunklen Mitte ein Reduit ab; das Reduit ist Nebennutzfläche: 1580 → 1521 (davon rund ein Drittel Entrées, die der Wohnung mit einem Zimmer mehr zustehen), 306 → 303, 182 → 179, 491 → 463, so viele Wohnungen wie vorher.
     // 25. Dezember, vierte Abnahme: geplant wird mit dem abgegrabenen Gelände, das gezeichnet wird. Vor dem Wohnen im Erdgeschoss
     // liegt es eben, ein Sitzplatz ersetzt die Loggia: 303 → 309, 293 → 301.
-    ['neubrunnen', 20, 1521], ['dietliker50', 4, 309], ['dietliker52', 5, 301], ['buelach', 3, 179], ['maur', 6, 463],
+    // 25. Dezember, vierte Abnahme: mit 0.80 m Durchgang bis an die ganze Küche und ohne Sitzplatz vor dem Schlafzimmer liegen an der
+    // Neubrunnenstrasse zwei Loggien mehr im Haus: 1521 → 1506; die übrigen bleiben.
+    // 26. Dezember, sechste Abnahme: gehen nicht alle neuen Zimmer auf, probiert der Planer eines weniger; im Erdgeschoss 1506 → 1514.
+    ['neubrunnen', 20, 1514], ['dietliker50', 4, 309], ['dietliker52', 5, 301], ['buelach', 3, 179], ['maur', 6, 463],
   ];
   for (const [name, n, hnf] of erwartet) it(`${name}: ${n} Wohnungen, rund ${hnf} m² HNF`, () => {
     const p = projekt(name);
@@ -257,10 +261,11 @@ describe('Tiefgarage (Schritt 6)', () => {
     expect(felder(25, 11)).toEqual({ plaetze: 0, reihen: 0 });
   });
   it('die Plätze passen in die Garage, jeder mit mindestens 25 m² samt Gasse; Abstellräume nach BBV I § 39', () => {
-    // Mit gezeichnetem Keller und einer Strasse vor dem Grundstück: Zufahrt und Rampe sind geprüft (garage.ts).
+    // Mit gezeichnetem Keller und 12 m Strasse vor dem Grundstück: Zufahrt und Rampe sind geprüft (garage.ts). An der ganzen Front von
+    // 70 m hätten alle Plätze oberirdisch Platz (seit der fünften Abnahme auch längs und zurückgesetzt).
     const v = testVariante(30, 14, 4), k = v.koerper[0], [r] = v.baufeld.grundstueck[0], e = k.geschosse[0];
     k.geschosse.unshift({ ...e, name: 'Untergeschoss mit Keller und Technik', art: 'unter', von: -3, bis: 0, anrechenbar: 0, nurNebenraeume: true });
-    v.baufeld.grenze = [{ a: r[0], b: r[1], laenge: 70, art: 'strasse', nachbar: null, baulinie: false, abstand: 6, grund: '', herkunft: { art: 'annahme', quelle: '' } }];
+    v.baufeld.grenze = [{ a: r[0], b: [r[0][0] + 12, r[0][1]], laenge: 12, art: 'strasse', nachbar: null, baulinie: false, abstand: 6, grund: '', herkunft: { art: 'annahme', quelle: '' } }];
     const p = bauprojekt(v) as Bauprojekt;
     const g = p.garage!;
     expect(g.unterirdisch).toBeGreaterThan(0);

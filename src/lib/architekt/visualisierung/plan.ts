@@ -13,7 +13,7 @@
  * Keine Namen von Eigentümern: in keinem Typ ein Feld dafür.
  */
 import { enthaelt, abstandPunktStrecke, type Flaeche, type Punkt, type Ring } from '@/lib/architekt/geometrie';
-import { bauteile, type Quader } from '@/lib/architekt/projekt/gltf';
+import { quader, type Quader } from './quader';
 import { dachmodell, type DachArt } from '@/lib/architekt/projekt/dach';
 import { lv95ZuWgs, sonnenstand, type Ort } from '@/lib/architekt/projekt/ort';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
@@ -162,7 +162,7 @@ export function szenenPlan(p: Bauprojekt, v: Pick<Variante, 'baufeld'> & { ort?:
   // Schrägdach: das Dachgeschoss liegt im Dach (hausform.ts); seine Wände und sein Deckel fallen weg.
   const schraeg = p.haeuser.map(h => (h.gestalt && h.gestalt.dach !== 'flach' && h.gestalt.neigung ? { neigung: h.gestalt.neigung, walm: h.gestalt.dach === 'walm' } : null));
   const obenVoll = p.haeuser.map(h => { const dz = (h.koerper.kote ?? k0 ?? 0) - (k0 ?? 0) + hz; return Math.max(...h.grundrisse.filter(g => g.geschoss.art === 'voll').map(g => g.geschoss.bis)) + dz; });
-  const teileLv = bauteile(p).map(t => ({ ...t, q: { ...t.q, von: t.q.von + hz, bis: t.q.bis + hz } })).filter(t => !(schraeg[t.haus] && t.q.von >= obenVoll[t.haus] - 0.01));
+  const teileLv = quader(p).map(t => ({ ...t, q: { ...t.q, von: t.q.von + hz, bis: t.q.bis + hz } })).filter(t => !(schraeg[t.haus] && t.q.von >= obenVoll[t.haus] - 0.01));
   const teile = teileLv.map(t => ({ ...t, q: { ...t.q, a: L(t.q.a), b: L(t.q.b) } }));
 
   // Dächer: je Haus und Geschoss die Decke über dem obersten Rechteck (das Attika kann kleiner sein).

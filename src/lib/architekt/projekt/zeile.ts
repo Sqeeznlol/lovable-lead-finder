@@ -695,8 +695,8 @@ function lichterVon(g: Geschoss, innen: Punkt[], kanten: ZKante[], rand: ZKante[
     if (f.l < 1.6) return;
     if (oben) { const n = Math.floor((f.l - 0.2) / 1.6); f.achsen = Array.from({ length: n }, (_, i) => (f.l * (i + 0.5)) / n); }
     const d: Punkt = [(f.b[0] - f.a[0]) / f.l, (f.b[1] - f.a[1]) / f.l], n: Punkt = [d[1], -d[0]], m: Punkt = [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2];
-    // Die Fassade darunter in derselben Richtung.
-    const r = rand.filter(k => { const l = Math.hypot(k.b[0] - k.a[0], k.b[1] - k.a[1]); return ((k.b[0] - k.a[0]) * d[0] + (k.b[1] - k.a[1]) * d[1]) / l > 0.985; }).map(k => ({ k, ab: abstandGerade(m, k) })).sort((x, y) => x.ab - y.ab)[0];
+    // Die Fassade darunter in derselben Richtung, die nächste Kante: nach der verlängerten Geraden gemessen stand an Q13 ein Giebelfenster 0.35 m in der Wand.
+    const r = rand.filter(k => { const l = Math.hypot(k.b[0] - k.a[0], k.b[1] - k.a[1]); return ((k.b[0] - k.a[0]) * d[0] + (k.b[1] - k.a[1]) * d[1]) / l > 0.985; }).map(k => ({ k, ab: abstandGerade(m, k), nah: abstandPunktStrecke(m, k.a, k.b) })).sort((x, y) => x.nah - y.nah)[0];
     if (!r || r.k.art === 'brandmauer') return;
     const giebel = r.ab < wand + 0.1;
     for (const t of f.achsen) {

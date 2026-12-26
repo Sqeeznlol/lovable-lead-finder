@@ -35,6 +35,8 @@ export interface Hausgestalt {
   neigung: number | null;
   /** Tiefer als lang und frei stehend: der First läuft quer zum Haus, von Traufseite zu Traufseite (dach.ts). */
   firstQuer?: true;
+  /** Walmdach: welche Stirnseiten (Anfang, Ende) abgewalmt sind; an einer Fuge zum Nachbarhaus keine. */
+  walmEnden?: [boolean, boolean];
   attika: AttikaForm;
   aussenraum: Aussenraumart;
   /** Fenster des Wohnens: raumhoch mit Geländer (Villa, Stadthaus) oder Lochfenster mit Brüstung (Kernzone). */
@@ -91,6 +93,7 @@ export function architektursprache(haeuser: Haus[], recht?: Parameters<typeof fo
   if (f && f.dach !== 'flach') gestalten.forEach((g, i) => {
     g.dach = dachJe[i]!.dach;
     g.neigung = f.neigung;
+    if (g.dach === 'walm') { const fu = fugenVon(haeuser[i].koerper, haeuser.filter((_, j) => j !== i).map(h => h.koerper)); g.walmEnden = [!fu.some(x => x.seite === 'anfang'), !fu.some(x => x.seite === 'ende')]; }
     if (gruppe[i].length === 1 && haeuser[i].koerper.tiefe > haeuser[i].koerper.laenge + 0.01) g.firstQuer = true;
     g.attika = 'keins';
     if (g.typ === 'villa') { g.typ = 'stadthaus'; g.typName = g.dach === 'walm' ? 'Haus mit Walmdach' : 'Haus mit Satteldach'; }

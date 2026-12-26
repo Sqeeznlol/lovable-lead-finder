@@ -13,6 +13,7 @@ import { weiterbauen as weiterbauenRechnen, type Weiterbauen } from './weiterbau
 import { bewerten, type Bewertung, type CalcEingabe } from '@/lib/calc';
 import { HINWEIS, type Volumenstudie } from '@/lib/architekt/studie';
 import { empfohleneVariante, standVon } from '@/lib/architekt/projekt/stand';
+import { kernzoneLesen, neubauGesperrt, SCHUTZ_SATZ } from '@/lib/architekt/schutz';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
 import type { Bauprojekt, ProjektErgebnis } from '@/lib/architekt/projekt/typen';
 import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
@@ -186,8 +187,9 @@ export function flaechenBezugRechnen(calc: number | null, gezeichnet: number | n
 
 export function berichtModell(e: BerichtEingang): Bericht {
   // Ein Haus im ganzen Bericht: Variante und Projekt gehören zusammen (stand.ts).
-  const st = standVon(e, e.wahl), v = st?.variante ?? null, projekt = st?.projekt ?? null, fa = st?.fassade ?? null;
-  const grund = projekt ? null : st?.grund ?? 'Keine Variante lässt ein Haus zu.';
+  // Steht ein bezeichnetes Gebäude auf der Parzelle, zeigt der Bericht keinen Neubau: dieselbe Regel wie die Studie (freigabe.ts).
+  const gesperrt = neubauGesperrt(kernzoneLesen(e.studie.recht, e.studie.lage)), st = gesperrt ? null : standVon(e, e.wahl), v = st?.variante ?? null, projekt = st?.projekt ?? null, fa = st?.fassade ?? null;
+  const grund = projekt ? null : gesperrt ? SCHUTZ_SATZ : st?.grund ?? 'Keine Variante lässt ein Haus zu.';
   // Die gewählte Aussenwand steht im Bericht vorn: Pläne, Wandaufbau und Zahlen gehören zu ihr.
   const szenario: Szenario | null = st?.szenario && fa ? { ...st.szenario, projekt: fa.projekt, wand: fa.wand, u: fa.u, dicke: fa.dicke, hnf: fa.hnf, ausnuetzung: fa.ausnuetzung, rot: fa.rot, fassaden: [fa, ...st.szenario.fassaden.filter(x => x !== fa)] } : null;
   const szenarien = st?.szenarien ? { ...st.szenarien, szenarien: st.szenarien.szenarien.map(x => (x.id === szenario?.id ? szenario : x)) } : null;
@@ -229,7 +231,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
       unter: mittel != null ? `im Mittel ${de(mittel)} m² je Wohnung` : hier && hier.laden > 0.5 ? `Wohnungen; dazu ${de(hier.laden)} m² Laden oder Büro` : undefined },
     { titel: 'Kaufpreisempfehlung', wert: b.empfehlung, einheit: 'chf', herkunft: { ...CALC, quelle: `${CALC.quelle}, ${b.massgebend ? WEG[b.massgebend] : 'kein Weg'}${e.kalkulation ? '' : ', Vorgaben ohne gespeicherte Kalkulation'}; Kaufpreis nach Prüfung festzulegen` },
       unter: b.massgebend ? `über den ${WEG[b.massgebend]}` : undefined },
-    { titel: 'Parkplätze', wert: tg && tg.plaetze > 0 ? tg.plaetze : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: tg ? `Parkierung des Bauprojekts; ${tg.satz}` : 'Bauprojekt des Auitekts' },
+    { titel: 'Parkplätze', wert: tg && tg.plaetze > 0 ? tg.plaetze : null, einheit: 'stueck', herkunft: { art: 'berechnet', quelle: tg ? 'Parkierung des Bauprojekts; die Begründung steht in den Nachweisen, «Annahmen und Offenes»' : 'Bauprojekt des Auitekts' },
       unter: tg ? (tg.plaetze > 0 ? `${tg.noetig} nötig` : `keine eigenen Plätze, ${tg.noetig} nötig`) : projekt ? 'keine Parkierung geplant' : undefined },
   ];
   const preise = projekt && n ? preisliste(projekt.wohnungen, n.erloes) : [];
@@ -283,7 +285,7 @@ export function berichtModell(e: BerichtEingang): Bericht {
   if (zf.bezugQuelle) dazu({ art: 'annahme', quelle: `Bezug: ${zf.bezugQuelle.replace(/^Annahme: /, '')}` });
   return {
     istEmpfehlung, gezeichnet: jeVariante, studie: e.studie, variante: v, szenarien, szenario, projekt, ohneProjekt: grund, eingabe: e.eingabe, bewertung: b, kennzahlen,
-    kernsatz: kernsatz({ variante: v, projekt, bewertung: b, gezeichnet: hier }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: tafel, bauzeit: plan,
+    kernsatz: gesperrt ? `${SCHUTZ_SATZ} Der Bericht zeigt Recht und Bewertung.` : kernsatz({ variante: v, projekt, bewertung: b, gezeichnet: hier }), nachweis: v ? nachweisJeGeschoss(v) : [], preise, kosten, kostentafel: tafel, bauzeit: plan,
     zusammenfassung: zf, kennwerte: kw, wuerdigungen, weiterbearbeitung: weiterbearbeitung({ variante: v, projekt, szenario, kennwerte: kw }),
     sensitivitaet: sensitivitaet(e.eingabe, b), risiken: flaechenBezug?.rot ? [{ gruppe: 'Abstimmung', titel: 'Fläche der Kalkulation', umfang: 'hoch', wahrscheinlichkeit: 'hoch', grund: flaechenBezug.satz, massnahme: 'Wert mit der gezeichneten Fläche nachrechnen, bevor ein Preis festgelegt wird.', quelle: 'berechnet · CALC gegen Grundrisse nach SIA 416' } as Risiko, ...rs] : rs,
     weiterbauen: weiterbauenRechnen({ variante: v, gebaeude: e.eingabe.grundlage.gebaeude ?? [], jahr: e.datum.getFullYear(), geschosshoehe: e.eingabe.annahmen.geschosshoehe }), energie: en, annahmen, freigabe, landJeM2, weg, andererWeg, flaechenBezug, zurEmpfehlung, quellen, luecken: e.luecken, kalkulation: e.kalkulation, datum: e.datum,

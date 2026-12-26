@@ -9,6 +9,8 @@ import { describe, expect, it } from 'vitest';
 import { bodenAmHang, HANG, variante } from '@/lib/architekt/volumen';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import { gelaendeAmHaus } from '@/lib/architekt/projekt/ort';
+import { bauprojekt } from '@/lib/architekt/projekt';
+import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { ansichten, bodenBei } from '@/lib/architekt/projekt/ansicht';
 import { gruppenVon } from '@/lib/architekt/projekt/sprache';
 import { fall } from './faelle';
@@ -62,13 +64,12 @@ describe('Figur auf einer Höhe', () => {
     expect(b).toBeLessThanOrEqual(-5 + 1.68 + 0.01);
   });
   it('Maur, Winkel: jede Ansicht der Figur nennt dieselbe Kote für ±0.00', () => {
-    const e = szenarien(v, f.recht)!;
-    const s = e.szenarien.find(x => x.figur.art === 'winkel')!;
-    expect(s).toBeTruthy();
-    const p = s.fassaden[0].projekt;
+    // Unmittelbar geplant: als Variante steht der Winkel seit der fünften Abnahme nur als Satz da (vor dem Flügel wären 1.9 m aufzuschütten).
+    const dicke = wandDicke(WANDAUFBAUTEN.putz), p = bauprojekt({ ...v, koerper: v.figuren!.find(x => x.art === 'winkel')!.koerper }, f.recht, { wand: dicke });
+    if ('grund' in p) throw new Error(p.grund);
     const g = gruppenVon(p.haeuser)[0].map(i => p.haeuser[i]);
     expect(g.length).toBeGreaterThan(1);
-    const null0 = new Set(g.flatMap(h => ansichten(h, s.fassaden[0].dicke, v.ort?.gelaende ?? null, p.haeuser)).map(a => a.koten.find(x => x.text.startsWith('±0.00'))!.text));
+    const null0 = new Set(g.flatMap(h => ansichten(h, dicke, v.ort?.gelaende ?? null, p.haeuser)).map(a => a.koten.find(x => x.text.startsWith('±0.00'))!.text));
     expect([...null0]).toHaveLength(1);
   });
   it('Maur: am Hang ein Keller; bergseitig liegt das Erdgeschoss über dem Gelände, keine Fenster im Erdreich', () => {
@@ -141,9 +142,9 @@ describe('Figur auf einer Höhe', () => {
     expect(html).toContain('data-teil="erdreich"');
     // Die Schwelle liegt bergseitig unter dem Gelände: der Zugang ist bis zu ihr eingeschnitten, die Tür steht frei.
     for (const a of mitTuer) for (const t of a.eingaenge) for (const [u, z] of a.profil!) if (u > t.u0 && u < t.u1) expect(z).toBeLessThanOrEqual(t.z0 + 1e-6);
-    const t0 = mitTuer[0].eingaenge[0], neben = mitTuer[0].profil!.find(q => q[0] > t0.vordach.u1)!;
-    // 25. Dezember: 0.17 statt über 0.20 m; der Weg liegt seither im Gelände, geböscht wird ab seinem Belag (weg.ts).
-    expect(neben[1]).toBeGreaterThan(t0.z0 + 0.1);
+    // An der Stirnseite liegt der Hang auf einer Seite der Tür über der Schwelle.
+    const t0 = mitTuer[0].eingaenge[0];
+    expect(Math.max(...mitTuer[0].profil!.map(q => q[1]))).toBeGreaterThan(t0.z0 + 0.1);
     // Das Erdreich liegt über den Fassaden: es kommt im Bild nach ihnen, das Untergeschoss gestrichelt danach.
     expect(html.indexOf('data-teil="erdreich"')).toBeGreaterThan(html.lastIndexOf('data-teil="fassade"'));
   });

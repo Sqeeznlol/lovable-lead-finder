@@ -14,15 +14,21 @@
  */
 import type { Hoch } from './dachgeschoss';
 import { MASSE, WEK_MIN } from './katalog';
-import { gemerkt, raumText } from './kueche';
+import { drin, gemerkt, raumText } from './kueche';
 import { raum, rechteckM2 } from './raum';
+import { schneidet, tuerRechteck } from './raster';
 import type { Raum, Rechteck, Seite, Tuer } from './typen';
 import type { WohnungsPlan } from './raeume';
 import { anwenden, schneiden, tot, type Kandidat } from './vorraum';
 
 const { wandTragend: WT } = MASSE;
+/** Entrée 1.30 m, Wand und 0.90 m davor (vorraum.ts). */
+const ENTREE_FREI = 2.3;
 /** So gross darf Wohnen/Essen/Küche je Zimmerzahl sein, m² (Annahme: Mindestmass und die Hälfte dazu). */
 export const WOHNEN_MAX: Record<number, number> = { 1.5: 40, 2.5: 42, 3.5: 47, 4.5: 52, 5.5: 58 };
+/** Mehr als so viel Mal `WOHNEN_MAX` ist kein Wohnen, sondern ein Saal: eine solche Wohnung wird nicht geplant und nie empfohlen (Annahme). */
+export const SAAL = 1.5;
+export const saalAb = (zimmer: number) => SAAL * (WOHNEN_MAX[Math.min(5.5, zimmer)] ?? WOHNEN_MAX[5.5]);
 /** Ab so viel Hauptnutzfläche gibt eine Wohnung den Bereich vor dem Treppenhaus als eigene Wohnung ab, m² (Annahme: Mitte von 5.5 Zimmern). */
 export const WOHNUNG_MAX = 122;
 /** Dasselbe, wo die Variante grosse Wohnungen will, und ab hier kostet jede Wohnung die Belegung mehr als ein weiteres Treppenhaus (Annahme). */
@@ -67,6 +73,9 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
   const n0 = p.raeume.length;
   const offen = (['vorn', 'hinten', 'anfang', 'ende'] as Seite[]).filter(s => gut(s) != null && strecken(wek.teile, s, band).length), werte = offen.map(s => `${s}${gut(s)!.toFixed(2)}${laut(s) ? '!' : ''}`).join() + p.muster;
   const loggien = p.raeume.filter(r => r.art === 'loggia').flatMap(r => r.teile), gaenge = p.raeume.filter(r => r.art === 'korridor');
+  // Hinter der Wohnungstür bleibt Platz für das Entrée und den Schritt daraus ins Wohnen: vorher nahm ihn das neue Zimmer, und die ganze
+  // Wohnung fiel weg (tiefes Dachgeschoss in Kloten: 136 m² Estrich).
+  const et = tuerRechteck(p.tueren[p.tueren.length - 1]), vorn = [{ x0: et.x1, x1: et.x1 + ENTREE_FREI, y0: et.y0 - 0.35, y1: et.y1 + 0.35 }, { x0: et.x0 - ENTREE_FREI, x1: et.x0, y0: et.y0 - 0.35, y1: et.y1 + 0.35 }].filter(q => drin(q, wek.teile) > 0.3 * rechteckM2(q));
   const zone = () => JSON.stringify([hoch?.key, band, loggien, gaenge.map(r => r.teile)]);
   // Über 5.5 Zimmer nur, wo das Wohnen sonst weit über seinem Mass bliebe.
   while (was >= 2 && wek.m2 > WOHNEN_MAX[Math.min(5.5, p.zimmer + 1.5)] + (p.zimmer >= 4 ? 14 : 0) && p.zimmer < zimmerMax) {
@@ -102,7 +111,7 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
   function besteLage(lagen: { q: Rechteck; g: number }[], tuer: number, min: number, genug: number): Kandidat | null {
     let best: Kandidat | null = null, gueltig = 0, versucht = 0;
     for (const { q, g } of lagen.sort((x, y) => x.g - y.g)) {
-      if (gueltig >= genug || versucht >= 45 || (best && g >= best.kosten)) break;
+      if (gueltig >= genug || versucht >= 90 || (best && g >= best.kosten)) break;
       versucht++;
       const k = schneiden(wek!, p.tueren, q, tuer, min, () => false, gaenge, 0, Infinity, hoch);
       if (!k) continue;
@@ -128,6 +137,7 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
         const m2 = b * tief;
         if (u < a - 1e-6 || m2 < 12 || m2 > 17.5 || wek!.m2 - m2 < min) continue;
         const q: Rechteck = sd === 'vorn' ? { x0: u, x1: u + b, y0: band.y1 - tief, y1: band.y1 } : sd === 'hinten' ? { x0: u, x1: u + b, y0: band.y0, y1: band.y0 + tief } : sd === 'ende' ? { x0: band.x1 - tief, x1: band.x1, y0: u, y1: u + b } : { x0: band.x0, x1: band.x0 + tief, y0: u, y1: u + b };
+        if (vorn.some(e => schneidet(e, q))) continue;
         const l = lauteSeiten.some(s => an(q, s, band));
         if (l && ruhig) continue;
         lagen.push({ q, g: 5 * gut(sd)! + (l ? 25 : 0) + Math.abs(m2 - 14.5) * 0.5 });
@@ -139,7 +149,7 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
     const felder = dunkleFelder(wek!.teile, band, offen, loggien), lagen: { q: Rechteck; g: number }[] = [];
     for (const t of wek!.teile) for (const b of [1.6, 2.0, 2.4, 3.0]) for (const d of [1.6, 2.0, 2.4, 3.0]) if (b * d >= 3.2 && b * d <= 8) for (const x of [t.x0, t.x1 - b]) for (const y of [t.y0, t.y1 - d]) {
       const q: Rechteck = { x0: x, x1: x + b, y0: y, y1: y + d };
-      if (q.x0 < band.x0 + 0.6 || q.x1 > band.x1 - 0.6 || q.y0 < band.y0 + 0.6 || q.y1 > band.y1 - 0.6 || wek!.m2 - b * d < min) continue;
+      if (q.x0 < band.x0 + 0.6 || q.x1 > band.x1 - 0.6 || q.y0 < band.y0 + 0.6 || q.y1 > band.y1 - 0.6 || wek!.m2 - b * d < min || vorn.some(e => schneidet(e, q))) continue;
       const weg = felder.filter(([a, c]) => a > q.x0 && a < q.x1 && c > q.y0 && c < q.y1).length * F * F;
       if (weg > 2) lagen.push({ q, g: -weg });
     }

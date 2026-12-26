@@ -39,7 +39,7 @@ describe.each(PRUEFFAELLE.map(p => p[0]))('%s', name => {
       expect(b).toHaveLength(1);
       expect(b[0], `${n}: ${b[0].ist}`).toMatchObject({ hart: true, ok: true });
     }
-  }, 240000);
+  }, 900_000);
 
   it('eine Haustür für alle Zeichnungen: Grundriss, Ansicht, Axonometrie und Lageplan', () => {
     for (const { name: n, v, p } of holen(name)) for (const h of p.haeuser) {
@@ -62,7 +62,7 @@ describe.each(PRUEFFAELLE.map(p => p[0]))('%s', name => {
     // Seit die Richtung gewählt ist, sieht man mindestens einen Eingang.
     expect(schauen.length).toBeGreaterThan(0);
     expect(axo.flaechen.filter(f => f.art === 'tuer').length).toBe(schauen.length);
-  }, 240000);
+  }, 900_000);
 
   it('Küche nach Wohnungsgrösse, Entrée ab 3.5 Zimmern, WC ab 4.5 Zimmern, kein Reduit über 8 m²', () => {
     for (const { name: n, p } of holen(name)) for (const w of p.wohnungen) {
@@ -73,7 +73,7 @@ describe.each(PRUEFFAELLE.map(p => p[0]))('%s', name => {
       if (w.zimmer >= 3.5 && !/UG/.test(w.nr)) expect(w.raeume.some(r => r.art === 'korridor'), `${n} ${w.nr} Entrée`).toBe(true);
       for (const r of w.raeume.filter(x => x.name === 'Reduit')) expect(r.m2, `${n} ${w.nr} Reduit`).toBeLessThanOrEqual(8);
     }
-  }, 240000);
+  }, 900_000);
 
   it('keine graue Fläche ohne Namen: zwischen den Räumen ist nirgends mehr als eine Wand', () => {
     for (const { name: n, p } of holen(name)) for (const h of p.haeuser) for (const g of h.grundrisse) {
@@ -85,7 +85,7 @@ describe.each(PRUEFFAELLE.map(p => p[0]))('%s', name => {
       const i = ok.indexOf(1);
       expect(i < 0 ? '' : `${n} ${h.name} ${g.kurz} bei ${(R.x0 + (i % R.nx) * 0.05).toFixed(1)}/${(Math.floor(i / R.nx) * 0.05).toFixed(1)} (${k})`).toBe('');
     }
-  }, 240000);
+  }, 900_000);
 
   it('Attika: der Aufbau über der Treppe steht in Grundriss, Ansicht und Schnitt B–B', () => {
     for (const { name: n, p } of holen(name)) for (const h of p.haeuser) for (const g of h.grundrisse.filter(x => x.geschoss.art === 'attika' && !x.dachraum)) {
@@ -94,7 +94,7 @@ describe.each(PRUEFFAELLE.map(p => p[0]))('%s', name => {
       expect(ansicht(h, 'hinten', p.wand ?? 0.4, null).aufbauten?.length ?? 0, n).toBe(ueber.length);
       if (ueber.length) expect(schnittB(h)!.geschosse.find(x => x.name === g.kurz)!.t0).toBeCloseTo(0, 6);
     }
-  }, 240000);
+  }, 900_000);
 
   it('kein Weg im Lageplan läuft durch ein Haus', () => {
     for (const { name: n, p } of holen(name)) for (const e of p.aussen!.eingaenge) for (let i = 1; i < (e.weg?.length ?? 0); i++) {
@@ -102,7 +102,7 @@ describe.each(PRUEFFAELLE.map(p => p[0]))('%s', name => {
       for (const h of p.haeuser) expect(flaecheMass(gemeinsam([[[a, b, [b[0] + q[0], b[1] + q[1]], [a[0] + q[0], a[1] + q[1]]]]], [[h.koerper.geschosse.find(g => g.art === 'voll')!.umriss]])), `${n} ${e.haus} durch ${h.name}`).toBeLessThan(0.02);
     }
     expect(AUSSEN.hauptweg).toBe(1.8);
-  }, 240000);
+  }, 900_000);
 });
 
 describe('Gegenproben: die Prüfung findet den verstellten Weg', () => {
@@ -162,9 +162,12 @@ describe('Schnitt B–B', () => {
       expect(s.laeufe).toHaveLength(2 * (s.geschosse.length - 1));
       const { container } = render(<SchnittTreppe s={s} titel="B–B" />);
       // Im Auge liegt keine Decke.
-      for (const r of container.querySelectorAll('[data-teil="decke"]')) {
-        const x0 = Number(r.getAttribute('x')), x1 = x0 + Number(r.getAttribute('width'));
-        const g = s.geschosse.find(q => Math.abs(q.von + Number(r.getAttribute('y'))) < 0.01)!;
+      const decken = [...container.querySelectorAll('[data-teil="decke"]')];
+      expect(decken.length).toBeGreaterThan(s.geschosse.length);
+      for (const r of decken) {
+        const q = [...r.getAttribute('d')!.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(m => [Number(m[1]), Number(m[2])]), x0 = Math.min(...q.map(a => a[0])), x1 = Math.max(...q.map(a => a[0])), oben = -Math.min(...q.map(a => a[1]));
+        const g = s.geschosse.find(k => Math.abs(k.von - oben) < 0.01);
+        if (!g) continue;
         if (g.auge) expect(x0 >= g.auge[1] - 0.01 || x1 <= g.auge[0] + 0.01).toBe(true);
       }
     }

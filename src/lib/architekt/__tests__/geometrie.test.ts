@@ -129,6 +129,18 @@ describe('Baufeld: Parzelle ohne die Abstände', () => {
   });
 });
 
+describe('Vereinen im Landesnetz', () => {
+  // Drei Stücke der Zufahrt in Lachen: polygon-clipping brach mit «Unable to complete output ring» ab, und die Seite zeigte kein Szenario.
+  const a: Flaeche = [[[[2706794.7520710104, 1227757.2603622137], [2706798.5008807047, 1227751.7169854566], [2706801.4001448764, 1227753.6776657621], [2706797.651335182, 1227759.2210425192]]]];
+  const b: Flaeche = [[[[2706799.9505127906, 1227752.6973256094], [2706798.5008807047, 1227751.7169854566], [2706798.876110512, 1227751.3159640552]]]];
+  const c: Flaeche = [[[[2706798.876110512, 1227751.3159640552], [2706801.431541179, 1227749.328388446], [2706803.5803457364, 1227752.0911115543], [2706801.0249150693, 1227754.0786871635]]]];
+  it('drei Stücke, die sich an einer Ecke treffen: die Fläche ist die Summe ohne das doppelt Gedeckte', () => {
+    // Von Hand: im Raster von 2 cm gezählt, was in mindestens einem Stück liegt.
+    let n = 0; for (let x = 2706794.01; x < 2706804; x += 0.02) for (let y = 1227749.01; y < 1227760; y += 0.02) if ([a, b, c].some(f => enthaelt(f, [x, y]))) n++;
+    expect(Math.abs(flaecheMass(vereint(a, b, c)) - n * 0.0004)).toBeLessThan(0.05);
+  });
+});
+
 describe('ein Haus ins Baufeld setzen', () => {
   it('findet im Rechteck von 40 × 30 m das Haus von 40 × 14 m, wenn 14 m die grösste Tiefe ist', () => {
     const h = groesstesRechteck(F(rechteck(0, 0, 40, 30)), 0, 60, 14)!;

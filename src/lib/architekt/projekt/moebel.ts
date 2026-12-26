@@ -14,6 +14,7 @@
  * Bauprojekten), Umgang 0.60 m als Annahme. Passt das Bett nicht, steht es
  * trotzdem da (kleiner) und der Raum als Befund.
  */
+import { gangFuer } from './gang';
 import { drin, durchgehend, freieRechtecke, gemerkt, offeneKanten, offeneNachbarn, raumText, schwellen, vorZeile, wandstuecke, ARBEITSGANG } from './kueche';
 import { schneidet } from './raster';
 import type { Befund, KuechenZeile, MoebelStueck, Quelle, Raum, Rechteck, Tuer, Wohnung } from './typen';
@@ -159,19 +160,19 @@ export function moebelStellen(raeume: Raum[], tueren0: Tuer[]): void {
   const haupt0 = raeume.filter(r => r.art === 'zimmer').reduce<Raum | null>((a, r) => (!a || r.m2 > a.m2 ? r : a), null);
   for (const r of raeume) if (r.art === 'zimmer' || r.art === 'wohnen') {
     const tueren = [...tueren0, ...offeneKanten(r, raeume)];
-    r.moebel = gemerkt(GESTELLT, `${r === haupt0}|${raumText(r, tueren)}|${JSON.stringify(offeneNachbarn(r, raeume))}|${(r.kuecheZeilen ?? []).map(z => `${z.front}${z.r.x0.toFixed(3)},${z.r.y0.toFixed(3)},${z.r.x1.toFixed(3)},${z.r.y1.toFixed(3)}`).join(';')}`, () => { stellen(r, r === haupt0, tueren, offeneNachbarn(r, raeume)); return r.moebel!; });
+    r.moebel = gemerkt(GESTELLT, `${r === haupt0}|${raumText(r, tueren)}|${r.art === 'wohnen' ? JSON.stringify(raeume.filter(x => x.art === 'korridor').map(x => x.teile)) : ''}|${JSON.stringify(offeneNachbarn(r, raeume))}|${(r.kuecheZeilen ?? []).map(z => `${z.front}${z.r.x0.toFixed(3)},${z.r.y0.toFixed(3)},${z.r.x1.toFixed(3)},${z.r.y1.toFixed(3)}`).join(';')}`, () => { stellen(r, r === haupt0, tueren, offeneNachbarn(r, raeume), gangFuer(r, raeume, tueren0)); return r.moebel!; });
   }
 }
 const GESTELLT = new Map<string, Moebel[]>();
 
-function stellen(r: Raum, istHaupt: boolean, tueren: Tuer[], nachbarn: Rechteck[]): void {
+function stellen(r: Raum, istHaupt: boolean, tueren: Tuer[], nachbarn: Rechteck[], geht: (dazu: Rechteck[]) => boolean): void {
   const haupt = istHaupt ? r : null;
   {
     r.moebel = undefined;
     // Frei bleibt vor jeder Tür 0.80 m (ihr Blatt) und vor der Fenstertür zum Aussenraum; vor anderem Glas darf ein Sofa stehen.
     const sw = schwellen({ ...r, fenster: r.fenster.filter(f => f.tuer) }, tueren, 0.8);
     const zeilen = (r.kuecheZeilen ?? []).map(z => z.r), gang = (r.kuecheZeilen ?? []).flatMap(z => [z.r, vorZeile(z, ARBEITSGANG)]);
-    const passt = (m: Moebel[]) => m.every(x => !sw.some(q => schneidet(q, x.r)) && drin(x.r, r.teile) > flaeche(x.r) - 0.02) && durchgehend([...r.teile, ...nachbarn], sw, [...zeilen, ...m.map(x => x.r)], UMGANG + 0.1);
+    const passt = (m: Moebel[]) => m.every(x => !sw.some(q => schneidet(q, x.r)) && drin(x.r, r.teile) > flaeche(x.r) - 0.02) && durchgehend([...r.teile, ...nachbarn], sw, [...zeilen, ...m.map(x => x.r)], UMGANG + 0.1) && geht(m.map(x => x.r));
     if (r.art === 'zimmer') {
       const alt = moeblieren(r, r === haupt);
       if (!alt.befund && passt(alt.moebel)) { r.moebel = alt.moebel; return; }
@@ -203,7 +204,7 @@ function stellen(r: Raum, istHaupt: boolean, tueren: Tuer[], nachbarn: Rechteck[
   }
 }
 const innen = (q: Rechteck): Rechteck => ({ x0: q.x0 + UMGANG, y0: q.y0 + UMGANG, x1: q.x1 - UMGANG, y1: q.y1 - UMGANG });
-const stufen = (a: number, b: number) => { if (b < a - 1e-6) return []; const s = [(a + b) / 2, a, b]; for (let x = a + 0.3; x < b; x += 0.3) s.push(x); return s; };
+const stufen = (a: number, b: number) => { if (b < a - 1e-6) return []; const s = [(a + b) / 2, a, b, ...[a + UMGANG, b - UMGANG].filter(x => x > a && x < b)]; for (let x = a + 0.3; x < b; x += 0.3) s.push(x); return s; };
 /** Zum Bett ein Schrank an einer freien Wand, 1.00 bis 2.40 m breit; ohne, wo keiner frei steht. */
 function mitSchrank(r: Raum, bett: Moebel, sw: Rechteck[], tueren: Tuer[], passt: (m: Moebel[]) => boolean): Moebel[] {
   for (const l of [2.4, 1.8, 1.2, 1.0]) for (const s of wandstuecke(r, tueren)) if (!s.fassade) for (const a of [s.a, s.b - l]) {

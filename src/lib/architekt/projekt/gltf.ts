@@ -1,232 +1,205 @@
 /**
- * Das Bauprojekt als 3D-Modell (glTF 2.0, binär als .glb): je Haus die
- * Geschosse mit Decke, Fassaden mit Pfeilern, Brüstungen und Stürzen um die
- * Fenster der Räume, und Glas. Ohne boolesche Operationen: eine Fassade
- * wird entlang ihrer Fenster in Quader geteilt.
+ * Das Bauprojekt als 3D-Modell (glTF 2.0, binär als .glb), aus derselben Liste der Bauteile wie Schnitte und Axonometrie (bauteile.ts).
+ * Bis zum 26. Dezember setzte es sich seine Quader selbst zusammen und zeigte ein anderes Haus (sechste Abnahme: an 66 von 66 Varianten
+ * keine Haustür, Flachdachhäuser ohne Dach, Loggien ohne Rückwand und Glas, Balkone 0.30 m zu hoch).
  *
- * Unter dem Schrägdach ist das Dach dasselbe Modell wie in Ansicht, Schnitt und Axonometrie (dach.ts); bis zum 25. Dezember stand
- * dort das Dachgeschoss als Kiste mit senkrechten Wänden. Jedes Haus steht auf seiner Kote.
+ * Jedes Bauteil ist ein eigener Knoten («Haus A · 1.OG · balkon») mit `extras` (Haus, Geschoss, Art, Seite, Wohnung), seine Form die
+ * Grundfläche zwischen Unter- und Oberkante (netz.ts). Dazu, was um die Häuser liegt: das neue Gelände (`gelaendeAmHaus`, dasselbe wie in
+ * Ansichten und Schnitten), offen über Kellern und Rampe, Wege mit ihren Stufen, Zufahrt, Parkfelder, Tiefgarage und Rampe.
  *
- * Koordinaten: Meter, y nach oben (glTF), x und z im Landesnetz um die Mitte
- * des ersten Hauses (Ost = x, Nord = −z). Wer das Modell auf die Karte
- * setzt, verschiebt es dorthin und auf die Kote des Erdgeschosses.
+ * Ob das fertige Modell zeigt, was die Ansichten zeigen, misst modellpruefung.ts an der Datei; ohne bestandene Prüfung gibt es keinen Knopf.
+ *
+ * Koordinaten: Meter, y nach oben (glTF), x und z im Landesnetz um die Mitte des ersten Hauses (Ost = x, Nord = −z), y = 0 sein
+ * Erdgeschossboden. Wer das Modell auf die Karte setzt, verschiebt es dorthin und auf die Kote des Erdgeschosses.
  */
-import type { Punkt } from '@/lib/architekt/geometrie';
+import { dichterRing } from '@/lib/architekt/hang-q';
+import { gemeinsam, nachInnen, ohne, vereint, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { ansicht, fassadeLage, VORDACH } from './ansicht';
+import { bauteile, kasten, type Bauteil, type BauteilArt, type Bauteilliste, type Hoehe } from './bauteile';
+import { band } from './garage';
+import { garageTeile } from './garage-teile';
 import { achsen } from './index';
-import { dachmodell, type DachArt, type P3 } from './dach';
-import type { Bauprojekt, Fenster, Grundriss, Seite } from './typen';
+import { flaecheInsNetz, koerperInsNetz, leeresNetz, rastern, type Netz, type V3 } from './netz';
+import { gelaendeAmHaus, mitGelaende, type Ort } from './ort';
+import { MAUER, mauernVon } from './stuetzmauer';
+import { DECKE_DICKE, type WandArt } from './wand';
+import type { Bauprojekt, Haus, Seite } from './typen';
 
-/** Höhen in einem Geschoss von 3.00 m (Annahme): Decke 0.30, Sturz ab 2.50, Fensterhöhen nach Raum. */
-const DECKE = 0.3, GELAENDER = 1.0;
-export interface Quader { a: Punkt; b: Punkt; dicke: number; von: number; bis: number; glas?: boolean }
+export type Stoff = 'fassade' | 'sockel' | 'innen' | 'boden' | 'beton' | 'flachdach' | 'ziegel' | 'blech' | 'glas' | 'tuer' | 'gelaender' | 'gelaende' | 'belag' | 'parkfeld';
+type Farbton = [number, number, number, number];
+const FASSADE: Record<WandArt, Farbton> = { putz: [0.93, 0.91, 0.87, 1], holz: [0.67, 0.52, 0.36, 1], klinker: [0.56, 0.29, 0.21, 1] };
+const STOFFE: Record<Exclude<Stoff, 'fassade'>, { name: string; ton: Farbton; rau?: number; metall?: number; durchsichtig?: true }> = {
+  sockel: { name: 'Sockel und Keller', ton: [0.62, 0.61, 0.59, 1] }, innen: { name: 'Innenwand', ton: [0.95, 0.95, 0.94, 1] }, boden: { name: 'Boden', ton: [0.75, 0.66, 0.54, 1] },
+  beton: { name: 'Beton', ton: [0.72, 0.72, 0.7, 1] }, flachdach: { name: 'Flachdach', ton: [0.6, 0.62, 0.56, 1] }, ziegel: { name: 'Ziegel', ton: [0.5, 0.25, 0.19, 1] },
+  blech: { name: 'Blech', ton: [0.36, 0.38, 0.4, 1], rau: 0.6, metall: 0.2 }, glas: { name: 'Glas', ton: [0.4, 0.55, 0.66, 0.55], rau: 0.1, durchsichtig: true }, tuer: { name: 'Tür', ton: [0.33, 0.24, 0.17, 1] },
+  gelaender: { name: 'Geländer', ton: [0.2, 0.21, 0.22, 1], rau: 0.5, metall: 0.4 }, gelaende: { name: 'Gelände', ton: [0.5, 0.6, 0.38, 1] }, belag: { name: 'Belag', ton: [0.74, 0.72, 0.68, 1] }, parkfeld: { name: 'Parkfeld', ton: [0.6, 0.6, 0.6, 1] },
+};
+/** Name des Stoffs in der Datei. */
+export const stoffName = (s: Stoff) => (s === 'fassade' ? 'Fassade' : STOFFE[s].name);
+const ALLE = ['fassade', ...Object.keys(STOFFE)] as Stoff[];
 
-/** Die Quader einer Fassade von a nach b, mit ihren Fenstern (auf der Linie a–b). */
-type Oeffnung = Fenster & { loggia?: boolean };
-/** Die Quader einer Fassade; eine offene Loggia ist eine Öffnung über die ganze Geschosshöhe mit Geländer (SIA 358: 1.00 m). */
-function fassade(a: Punkt, b: Punkt, fenster: Oeffnung[], von: number, bis: number, dicke: number): Quader[] {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  if (len < 0.01) return [];
-  const t = (p: Punkt) => ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / len;
-  const auf = (s: number): Punkt => [a[0] + ((b[0] - a[0]) * s) / len, a[1] + ((b[1] - a[1]) * s) / len];
-  const stuecke = fenster.map(f => [Math.min(t(f.a), t(f.b)), Math.max(t(f.a), t(f.b)), f.flaeche / Math.max(0.01, Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1])), !!f.loggia, f.unten, f.oben] as const)
-    .filter(([s0, s1]) => s1 > 0.01 && s0 < len - 0.01).sort((x, y) => x[0] - y[0]);
-  const q: Quader[] = [];
-  let s = 0;
-  const boden = von + DECKE;
-  for (const [s0, s1, h, loggia, fu, fo] of stuecke) {
-    if (s0 > s + 0.01) q.push({ a: auf(s), b: auf(s0), dicke, von: boden, bis });
-    if (loggia) {
-      q.push({ a: auf(s0), b: auf(s1), dicke: 0.05, von: boden, bis: boden + GELAENDER });
-      s = Math.max(s, s1);
-      continue;
+/** Woraus ein Bauteil ist: Seiten, Oberseite, Unterseite. Die Stirn einer Decke liegt in der Fassade. */
+function stoffe(b: Bauteil, keller: boolean): { seite: Stoff; oben: Stoff; unten: Stoff } {
+  const g = (s: Stoff) => ({ seite: s, oben: s, unten: s });
+  if (b.von === 'garage' || b.von === 'rampe') return g(b.art === 'gelaender' ? 'gelaender' : 'beton');
+  const je: Partial<Record<BauteilArt, Stoff>> = { aussenwand: keller ? 'sockel' : 'fassade', tragwand: 'innen', wand: 'innen', abseite: 'innen', treppe: 'beton', podest: 'beton', balkon: 'beton', sitzplatz: 'belag', vordach: 'blech', dachrand: 'blech', dach: 'ziegel', lukarneWand: 'blech', lukarneDach: 'blech', aufbau: 'blech', kamin: 'blech', glas: 'glas', tuerblatt: 'tuer', gelaender: 'gelaender' };
+  if (b.art === 'decke' || b.art === 'dachplatte') return { seite: keller ? 'sockel' : 'fassade', oben: b.art === 'dachplatte' ? 'flachdach' : 'boden', unten: 'innen' };
+  if (b.art === 'dach') return { seite: 'ziegel', oben: 'ziegel', unten: 'innen' };
+  return g(je[b.art] ?? 'fassade');
+}
+
+export interface ModellTeil { name: string; extras: Record<string, string | number>; netze: Partial<Record<Stoff, Netz>> }
+/** Was ausser dem Projekt ins Modell gehört: das Gelände der Variante (`variante.ort.gelaende`), ihr Grundstück und die Aussenwand. */
+export interface ModellUmfeld { gel?: Ort['gelaende'] | null; grundstueck?: Flaeche; wandArt?: WandArt }
+
+/** Staketengeländer: Handlauf 5 cm, unten ein Gurt, Stäbe von 2 cm alle 12 cm (Öffnungen unter 12 cm, SIA 358; Annahme fürs Modell). */
+const STAB = { handlauf: 0.05, gurt: [0.06, 0.1], dick: 0.02, je: 0.12 } as const;
+/** So weit reicht das Gelände über das Grundstück hinaus, seine Zellen und seine Dicke, Meter. */
+const BODEN = { rand: 4, zelle: 0.5, dicke: 0.8, zellen: 24000 } as const;
+
+/** Alle Teile des Modells: je Bauteil eines, dann Gelände, Belag, Garage. */
+export function modellTeile(p: Bauprojekt, u: ModellUmfeld = {}): ModellTeil[] {
+  const k0 = p.haeuser[0].koerper, m = k0.mitte, kote0 = k0.kote ?? 0, aus = new Map<string, ModellTeil>();
+  const teil = (name: string, extras: ModellTeil['extras']) => { const da = aus.get(name) ?? { name, extras, netze: {} }; aus.set(name, da); return (s: Stoff) => (da.netze[s] ??= leeresNetz()); };
+  /** Alle Bauteile einer Liste; `dz`: ihr Nullpunkt über ±0.00 des Modells. */
+  const setzen = (l: Bauteilliste, k: Haus['koerper'], dz: number, wer: string, haus: number | null, keller: (g?: string) => boolean) => {
+    const { inLandesnetz } = achsen(k), welt = (q: Punkt, z: number): V3 => { const w = inLandesnetz(q); return [w[0] - m[0], z + dz, m[1] - w[1]]; };
+    for (const b of l.teile) {
+      if (b.art === 'raum') continue;
+      const worte = [wer, b.geschoss, b.art, b.von, b.seite, b.nr].filter(Boolean), zu = teil(worte.join(' · '), { ...(haus != null ? { haus } : {}), art: b.art, ...(b.geschoss ? { geschoss: b.geschoss } : {}), ...(b.von ? { von: b.von } : {}), ...(b.seite ? { seite: b.seite } : {}), ...(b.nr ? { nr: b.nr } : {}) });
+      const s = stoffe(b, keller(b.geschoss)), rein = (f: Flaeche, unten: Hoehe, oben: Hoehe, nurSeiten = false) => koerperInsNetz({ oben: zu(s.oben), unten: zu(s.unten), seite: zu(s.seite) }, f, unten, oben, welt, l.knicke, nurSeiten);
+      if (b.art !== 'gelaender') { rein(b.flaeche, b.unten, b.oben); continue; }
+      const r = kasten(b.flaeche), quer = r.x1 - r.x0 < r.y1 - r.y0, [a, z] = quer ? [r.y0, r.y1] : [r.x0, r.x1], um = (h: Hoehe, d: number): Hoehe => (typeof h === 'number' ? h + d : q => h(q) + d), n = Math.max(1, Math.round((z - a) / STAB.je)), h = STAB.dick / 2, mitte = quer ? (r.x0 + r.x1) / 2 : (r.y0 + r.y1) / 2;
+      rein(b.flaeche, um(b.oben, -STAB.handlauf), b.oben);
+      rein(b.flaeche, um(b.unten, STAB.gurt[0]), um(b.unten, STAB.gurt[1]));
+      for (let i = 0; i <= n; i++) { const t = a + h + ((z - a - 2 * h) * i) / n; rein([[quer ? [[mitte - h, t - h], [mitte + h, t - h], [mitte + h, t + h], [mitte - h, t + h]] : [[t - h, mitte - h], [t + h, mitte - h], [t + h, mitte + h], [t - h, mitte + h]]]], um(b.unten, STAB.gurt[1]), um(b.oben, -STAB.handlauf), true); }
     }
-    // Raumhohes Glas beginnt am Boden (hier OK der Platte): es ist so hoch, wie darüber der Sturz lässt.
-    const bruestung = fu != null ? von + fu : Math.max(boden, bis - 0.5 - h), oben = fu != null && fo != null ? von + fo : bis - 0.5;
-    if (bruestung > boden + 0.01) q.push({ a: auf(s0), b: auf(s1), dicke, von: boden, bis: bruestung });
-    q.push({ a: auf(s0), b: auf(s1), dicke, von: oben, bis });
-    q.push({ a: auf(s0), b: auf(s1), dicke: 0.04, von: bruestung, bis: oben, glas: true });
-    s = Math.max(s, s1);
-  }
-  if (len > s + 0.01) q.push({ a: auf(s), b: auf(len), dicke, von: boden, bis });
-  return q;
-}
+  };
 
-function geschossQuader(g: Grundriss, WAND: number): Quader[] {
-  const out: Quader[] = [];
-  const von = g.geschoss.von, bis = g.geschoss.bis;
-  const { x0, y0, x1, y1 } = g.band;
-  const raeume = [...g.kerne.map(c => c.treppenhaus), ...g.wohnungen.flatMap(w => w.raeume), ...g.frei];
-  const loggien: Oeffnung[] = raeume.filter(r => r.art === 'loggia').flatMap(r => (r.offen ?? []).map(sd => {
-    const t = r.teile[0];
-    const [a, b]: [Punkt, Punkt] = sd === 'vorn' || sd === 'hinten' ? [[t.x0, 0], [t.x1, 0]] : [[0, t.y0], [0, t.y1]];
-    return { a, b, seite: sd, flaeche: 0, loggia: true };
-  }));
-  const fenster: Oeffnung[] = [...raeume.flatMap(r => r.fenster), ...loggien];
-  // Decke über dem ganzen Geschoss (mit Aussenwand).
-  const ax0 = x0 - WAND, ax1 = x1 + WAND, ay0 = y0 - WAND, ay1 = y1 + WAND;
-  out.push({ a: [ax0, (ay0 + ay1) / 2], b: [ax1, (ay0 + ay1) / 2], dicke: ay1 - ay0, von, bis: von + DECKE });
-  // Fassaden in der Mitte der Aussenwand.
-  const m = WAND / 2;
-  out.push(...fassade([x0 - m, y0 - m], [x1 + m, y0 - m], fenster.filter(f => f.seite === 'hinten').map(f => ({ ...f, a: [f.a[0], y0 - m], b: [f.b[0], y0 - m] })), von, bis, WAND));
-  out.push(...fassade([x0 - m, y1 + m], [x1 + m, y1 + m], fenster.filter(f => f.seite === 'vorn').map(f => ({ ...f, a: [f.a[0], y1 + m], b: [f.b[0], y1 + m] })), von, bis, WAND));
-  out.push(...fassade([x0 - m, y0 - m], [x0 - m, y1 + m], fenster.filter(f => f.seite === 'anfang').map(f => ({ ...f, a: [x0 - m, f.a[1]], b: [x0 - m, f.b[1]] })), von, bis, WAND));
-  out.push(...fassade([x1 + m, y0 - m], [x1 + m, y1 + m], fenster.filter(f => f.seite === 'ende').map(f => ({ ...f, a: [x1 + m, f.a[1]], b: [x1 + m, f.b[1]] })), von, bis, WAND));
-  // Balkone (aussenplatz.ts): Platte 0.20 m vor der Fassade, Geländer an den drei freien Seiten.
-  for (const p of (g.plaetze ?? []).filter(x => x.art === 'balkon')) {
-    const r = p.rechteck, b = von + DECKE;
-    out.push({ a: [r.x0, (r.y0 + r.y1) / 2], b: [r.x1, (r.y0 + r.y1) / 2], dicke: r.y1 - r.y0, von: b - 0.2, bis: b });
-    const e: [Seite, Punkt, Punkt][] = [['hinten', [r.x0, r.y0], [r.x1, r.y0]], ['ende', [r.x1, r.y0], [r.x1, r.y1]], ['vorn', [r.x0, r.y1], [r.x1, r.y1]], ['anfang', [r.x0, r.y0], [r.x0, r.y1]]];
-    const amHaus: Record<Seite, Seite> = { vorn: 'hinten', hinten: 'vorn', anfang: 'ende', ende: 'anfang' };
-    for (const [s, a, z] of e) if (s !== amHaus[p.seite]) out.push({ a, b: z, dicke: 0.05, von: b, bis: b + GELAENDER });
-  }
-  return out;
-}
-
-/** Ein Quader als 24 Ecken (je Fläche eigene Normale) und 36 Indizes. */
-function quaderNetz(q: Quader, zuWelt: (p: Punkt) => Punkt, pos: number[], nor: number[], idx: number[]) {
-  const d: Punkt = [q.b[0] - q.a[0], q.b[1] - q.a[1]];
-  const len = Math.hypot(d[0], d[1]) || 1;
-  const n: Punkt = [(-d[1] / len) * (q.dicke / 2), (d[0] / len) * (q.dicke / 2)];
-  const grund: Punkt[] = [[q.a[0] - n[0], q.a[1] - n[1]], [q.b[0] - n[0], q.b[1] - n[1]], [q.b[0] + n[0], q.b[1] + n[1]], [q.a[0] + n[0], q.a[1] + n[1]]].map(zuWelt);
-  // Welt: x = Ost, z = −Nord, y = Höhe.
-  const v = (p: Punkt, y: number) => [p[0], y, -p[1]];
-  const unten = grund.map(p => v(p, q.von)), oben = grund.map(p => v(p, q.bis));
-  const flaechen: number[][][] = [
-    [unten[0], unten[1], unten[2], unten[3]].reverse(), [oben[0], oben[1], oben[2], oben[3]],
-    [unten[0], unten[1], oben[1], oben[0]], [unten[1], unten[2], oben[2], oben[1]], [unten[2], unten[3], oben[3], oben[2]], [unten[3], unten[0], oben[0], oben[3]],
-  ];
-  // Das Achssystem des Hauses ist ein Linkssystem: die Flächen zeigten nach innen, und im Modell sah man durch die Fassade hindurch
-  // auf die Rückwände. Jede Fläche schaut von der Mitte des Quaders weg.
-  const mitte = [0, 1, 2].map(i => [...unten, ...oben].reduce((s, p) => s + p[i], 0) / 8);
-  for (const f0 of flaechen) {
-    const [a, b, c0] = f0, aussen = (q: number[][]) => { const u = q[1].map((x, i) => x - q[0][i]), w = q[2].map((x, i) => x - q[0][i]); return (u[1] * w[2] - u[2] * w[1]) * (q[0][0] - mitte[0]) + (u[2] * w[0] - u[0] * w[2]) * (q[0][1] - mitte[1]) + (u[0] * w[1] - u[1] * w[0]) * (q[0][2] - mitte[2]); };
-    const f = aussen([a, b, c0]) < 0 ? [...f0].reverse() : f0;
-    const [p0, p1, p2] = f;
-    const u = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], w = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
-    const c = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
-    const l = Math.hypot(c[0], c[1], c[2]) || 1;
-    const basis = pos.length / 3;
-    for (const p of f) { pos.push(...p); nor.push(c[0] / l, c[1] / l, c[2] / l); }
-    idx.push(basis, basis + 1, basis + 2, basis, basis + 2, basis + 3);
-  }
-}
-
-/**
- * Die Quader aller Häuser im Landesnetz (Meter, Höhe ab Erdgeschoss des
- * Hauses plus dessen Kote gegen das erste Haus), für das .glb und die
- * Visualisierung (visualisierung/). `gelaender`: offene Loggia, 5 cm dick.
- */
-export function bauteile(p: Bauprojekt): { haus: number; q: Quader; gelaender: boolean }[] {
-  const k0 = p.haeuser[0].koerper.kote ?? 0;
-  const out: { haus: number; q: Quader; gelaender: boolean }[] = [];
+  // ---- Die Häuser, jedes auf seiner Kote.
+  const gel = u.gel ?? null, hang = mitGelaende(gel) ? gel : null, boden = gelaendeAmHaus(k0, hang), versatz = p.haeuser.map(h => (h.koerper.kote ?? kote0) - kote0);
+  // Nachbarzellen teilen ihre Ecken: jede Höhe einmal gerechnet.
+  const merk = new Map<number, number>(), zB = (q: Punkt) => { if (!hang) return 0; const k = Math.round(q[0] * 1e4) * 1e8 + Math.round(q[1] * 1e4), da = merk.get(k); if (da !== undefined) return da; const z = boden([q[0] + m[0], q[1] + m[1]]); merk.set(k, z); return z; }, lokal = (f: Flaeche): Flaeche => f.map(v => v.map(r => r.map((q): Punkt => [q[0] - m[0], q[1] - m[1]])));
   p.haeuser.forEach((h, i) => {
-    const { inLandesnetz } = achsen(h.koerper);
-    const dz = (h.koerper.kote ?? k0) - k0;
-    for (const g of h.grundrisse) for (const q of geschossQuader(g, p.wand ?? 0.4)) {
-      out.push({ haus: i, q: { ...q, a: inLandesnetz(q.a), b: inLandesnetz(q.b), von: q.von + dz, bis: q.bis + dz }, gelaender: !q.glas && q.dicke === 0.05 });
+    const unter = new Set(h.grundrisse.filter(g => g.geschoss.art === 'unter').map(g => g.kurz));
+    setzen(bauteile(h, gel, p.haeuser), h.koerper, versatz[i], h.name, i, g => !!g && unter.has(g));
+    // Liegt das Gelände tiefer als der Boden des untersten Geschosses, reicht die Mauer bis hinein wie in Ansicht und Axonometrie.
+    const u0 = h.grundrisse.reduce((x, g) => (g.geschoss.von < x.geschoss.von ? g : x)), { inLandesnetz } = achsen(h.koerper), eg = h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0;
+    const rundum = u0.aussen.flatMap(v => dichterRing(v[0], 1)).map(q => { const w = inLandesnetz(q); return zB([w[0] - m[0], w[1] - m[1]]); }), tief = Math.min(...rundum) - versatz[i], uk = u0.geschoss.von - eg - DECKE_DICKE;
+    if (hang && tief < uk + 0.05) koerperInsNetz(((n: Netz) => ({ oben: n, unten: n, seite: n }))(teil(`${h.name} · ${u0.kurz} · Fundamentmauer`, { haus: i, art: 'aussenwand', geschoss: u0.kurz })('sockel')), ohne(u0.aussen, nachInnen(u0.aussen, p.wand ?? 0.4)), tief - 0.3, uk, (q, z) => { const w = inLandesnetz(q); return [w[0] - m[0], z + versatz[i], m[1] - w[1]]; });
+    // Die Aussentreppe vor einer höheren Schwelle, wie die Ansicht sie zeichnet.
+    if (hang) for (const s of ['vorn', 'hinten', 'anfang', 'ende'] as Seite[]) for (const t of ansicht(h, s, p.wand ?? 0.4, gel, versatz[i]).treppen ?? []) {
+      const l = fassadeLage(h, s), P = (x: number, vor: number): Punkt => [l.o[0] + x * l.d[0] + vor * l.n[0] - m[0], l.o[1] + x * l.d[1] + vor * l.n[1] - m[1]], T = VORDACH.tiefe, uk = Math.min(...[t.u0, t.u1].flatMap(x => [zB(P(x, 0)), zB(P(x, T))]));
+      if (t.z1 - uk < 0.05) continue;
+      for (let n = 0; n < t.stufen; n++) quader(teil(`${h.name} · Aussentreppe ${s}`, { haus: i, art: 'aussentreppe', seite: s })('beton'), n ? [P(t.u0, T + (n - 1) * 0.32), P(t.u1, T + (n - 1) * 0.32), P(t.u1, T + n * 0.32), P(t.u0, T + n * 0.32)] : [P(t.u0, 0), P(t.u1, 0), P(t.u1, T), P(t.u0, T)], uk - 0.2, t.z1 - n * ((t.z1 - uk) / t.stufen));
     }
   });
-  return out;
-}
 
-/** Ein ebenes Vieleck in Dreiecke zerlegt (Ohren abschneiden), als Indizes; `n`: seine Normale. */
-export function dreiecke(p: P3[], n: P3): [number, number, number][] {
-  // In die Ebene der beiden Achsen, in der es am grössten ist, im Gegenuhrzeigersinn.
-  const a = Math.abs(n[2]) >= Math.abs(n[0]) && Math.abs(n[2]) >= Math.abs(n[1]) ? [0, 1] : Math.abs(n[0]) >= Math.abs(n[1]) ? [1, 2] : [2, 0];
-  const v = (n[2] !== 0 && a[0] === 0 ? n[2] : a[0] === 1 ? n[0] : n[1]) < 0 ? -1 : 1, q = p.map((r): Punkt => [r[a[0]] * v, r[a[1]]]);
-  const kreuz = (i: number, j: number, k: number) => (q[j][0] - q[i][0]) * (q[k][1] - q[i][1]) - (q[j][1] - q[i][1]) * (q[k][0] - q[i][0]);
-  const rest = p.map((_, i) => i), aus: [number, number, number][] = [];
-  while (rest.length > 3) {
-    const k = rest.findIndex((j, m) => {
-      const i = rest[(m + rest.length - 1) % rest.length], l = rest[(m + 1) % rest.length];
-      return kreuz(i, j, l) > 1e-9 && !rest.some(x => x !== i && x !== j && x !== l && kreuz(i, j, x) > -1e-9 && kreuz(j, l, x) > -1e-9 && kreuz(l, i, x) > -1e-9);
-    });
-    // Drei Punkte auf einer Geraden: der mittlere fällt weg.
-    const m = k >= 0 ? k : Math.max(0, rest.findIndex((j, x) => Math.abs(kreuz(rest[(x + rest.length - 1) % rest.length], j, rest[(x + 1) % rest.length])) <= 1e-9));
-    if (k >= 0) aus.push([rest[(m + rest.length - 1) % rest.length], rest[m], rest[(m + 1) % rest.length]]);
-    rest.splice(m, 1);
+  // ---- Garage und Rampe.
+  const fuesse = p.haeuser.map(h => h.koerper.geschosse[0].umriss), g = k0.garage ? garageTeile(k0, gel, fuesse) : null;
+  if (g) setzen(g.liste, g.koerper, -kote0, 'Tiefgarage', null, () => false);
+
+  // ---- Das Gelände, offen, wo Häuser und Rampe im Boden stehen; Wege und Plätze liegen darin, nicht darauf.
+  const grund = u.grundstueck?.length ? lokal(u.grundstueck) : null, haeuser: Flaeche = p.haeuser.flatMap(h => lokal(achsRinge(h))), ecken = [...haeuser, ...(grund ?? [])].flatMap(v => v[0]);
+  const [x0, x1] = [Math.min(...ecken.map(q => q[0])) - BODEN.rand, Math.max(...ecken.map(q => q[0])) + BODEN.rand], [y0, y1] = [Math.min(...ecken.map(q => q[1])) - BODEN.rand, Math.max(...ecken.map(q => q[1])) + BODEN.rand];
+  const rahmen: Flaeche = [[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]], weg: Flaeche[] = [haeuser, ...(g?.einschnitt ? [lokal([[g.einschnitt]])] : [])];
+  const zelle = Math.max(BODEN.zelle, Math.sqrt(((x1 - x0) * (y1 - y0)) / BODEN.zellen)), aufLand = (f: Flaeche) => (f.length ? ohne(gemeinsam(vereint(...f.map((v): Flaeche => [v])), grund ?? rahmen), ...weg) : []);
+  const auf = (n: Netz, f: Flaeche, z: (q: Punkt) => number, d = zelle) => { for (const q of rastern(f, d)) flaecheInsNetz(n, q.map((s): V3 => [s[0], z(s), -s[1]]), [0, 1, 0]); };
+  const park = p.aussen?.park, felder = (park?.felder ?? []).map(f => ({ f: aufLand(lokal([[f]])), z: hoeheFeld(f) }));
+  for (const f of felder) { auf(teil('Parkfelder', { art: 'parkfeld' })('parkfeld'), f.f, f.z ?? zB, 1); weg.push(f.f); }
+  const eingaenge = p.aussen?.eingaenge ?? [];
+  const belag = [...eingaenge.flatMap((e, i) => (e.weg || e.vorplatz.length ? [{ name: `Weg zu ${e.haus}${eingaenge.filter(q => q.haus === e.haus).length > 1 ? ` (${i + 1})` : ''}`, art: 'weg', f: lokal([...(e.weg ? band(e.weg, e.breite) : []), ...e.vorplatz]) }] : [])), ...(park?.zufahrt.length ? [{ name: 'Zufahrt', art: 'zufahrt', f: lokal(park.zufahrt.map(z => [z])) }] : [])];
+  for (const b of belag) { const f = aufLand(b.f); if (!f.length) continue; auf(teil(b.name, { art: b.art })('belag'), f, zB); weg.push(f); }
+  // Die Stufen eines Wegs: je Schritt ein Klotz auf der höheren Kante.
+  for (const e of eingaenge) for (const t of e.profil?.treppen ?? []) {
+    const pk = e.profil!.punkte.filter(q => q.s >= t.von - 1e-6 && q.s <= t.bis + 1e-6), h = e.breite / 2, n = teil(`Weg zu ${e.haus} · Stufen`, { art: 'stufen' });
+    for (let i = 0; i + 1 < pk.length; i++) {
+      const [a, b] = [pk[i], pk[i + 1]], l = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]) || 1, q: Punkt = [(-(b.p[1] - a.p[1]) / l) * h, ((b.p[0] - a.p[0]) / l) * h], E = (o: Punkt, s: number): Punkt => [o[0] - m[0] + s * q[0], o[1] - m[1] + s * q[1]];
+      quader(n('beton'), [E(a.p, 1), E(b.p, 1), E(b.p, -1), E(a.p, -1)], Math.min(a.z, b.z) - kote0 - 0.25, Math.max(a.z, b.z) - kote0);
+    }
   }
-  return [...aus, [rest[0], rest[1], rest[2]]];
+  // Stützmauern: ein Körper von Knick zu Knick, von unter dem tieferen bis zum höheren Boden; die Wiese endet an ihnen, statt durch sie hindurch abzufallen.
+  if (hang) mauernVon(k0).forEach((w, nr) => {
+    const l = w.punkte.map(q => q.p), quer = l.map((q, i): Punkt => { const n = [l[i - 1], l[i + 1]].flatMap((r, j) => (r ? [((s): Punkt => { const d = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; return [(-s * (r[1] - q[1])) / d, (s * (r[0] - q[0])) / d]; })(j ? 1 : -1)] : [])), m: Punkt = [n.reduce((a, b) => a + b[0], 0) / n.length, n.reduce((a, b) => a + b[1], 0) / n.length], g = Math.max(0.25, m[0] ** 2 + m[1] ** 2); return [m[0] / g, m[1] / g]; });
+    const E = (i: number, s: number): Punkt => [l[i][0] - m[0] + (s * quer[i][0] * MAUER.dick) / 2, l[i][1] - m[1] + (s * quer[i][1] * MAUER.dick) / 2], n = teil(`Stützmauer ${nr + 1}`, { art: 'stuetzmauer' })('beton'), z = (i: number) => [w.punkte[i].u - MAUER.fuss - kote0, w.punkte[i].o - kote0];
+    for (let i = 0; i + 1 < l.length; i++) {
+      const [A, B, C, D] = [E(i, 1), E(i + 1, 1), E(i + 1, -1), E(i, -1)], [[ua, oa], [ub, ob]] = [z(i), z(i + 1)], V = (q: Punkt, h: number): V3 => [q[0], h, -q[1]], raus = (p: Punkt, q: Punkt): V3 => [p[0] - q[0], 0, -(p[1] - q[1])];
+      flaecheInsNetz(n, [V(A, oa), V(B, ob), V(C, ob), V(D, oa)], [0, 1, 0]);
+      flaecheInsNetz(n, [V(A, ua), V(B, ub), V(B, ob), V(A, oa)], raus(A, D));
+      flaecheInsNetz(n, [V(D, ua), V(C, ub), V(C, ob), V(D, oa)], raus(D, A));
+      if (!i) flaecheInsNetz(n, [V(A, ua), V(D, ua), V(D, oa), V(A, oa)], raus(A, B));
+      if (i + 2 === l.length) flaecheInsNetz(n, [V(B, ub), V(C, ub), V(C, ob), V(B, ob)], raus(B, A));
+      weg.push([[[A, B, C, D]]]);
+    }
+  });
+  const wiese = teil('Gelände', { art: 'gelaende' })('gelaende');
+  auf(wiese, ohne(rahmen, ...weg), zB);
+  // Der Rand der Scholle, lotrecht bis unter den tiefsten Punkt des Geländes am Rand.
+  const rand = rahmen[0][0].flatMap((a, i) => { const b = rahmen[0][0][(i + 1) % 4], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1); return Array.from({ length: n }, (_, j): Punkt => [a[0] + ((b[0] - a[0]) * j) / n, a[1] + ((b[1] - a[1]) * j) / n]); }), tief = Math.min(...rand.map(zB)) - BODEN.dicke;
+  const scholle = teil('Gelände · Rand', { art: 'gelaendeRand' })('sockel');
+  rand.forEach((a, i) => { const b = rand[(i + 1) % rand.length], n: V3 = [(b[1] - a[1]), 0, b[0] - a[0]]; flaecheInsNetz(scholle, [[a[0], tief, -a[1]], [b[0], tief, -b[1]], [b[0], zB(b), -b[1]], [a[0], zB(a), -a[1]]], n); });
+  return [...aus.values()];
+
+  function hoeheFeld(r: Punkt[]): ((q: Punkt) => number) | null {
+    const c = [0, 1].map(j => r.reduce((s, q) => s + q[j], 0) / r.length), w = hang && park?.gelaende?.find(x => Math.hypot(x.mitte[0] - c[0], x.mitte[1] - c[1]) < 0.05);
+    return w ? () => w.za - kote0 : null;
+  }
 }
-/** Zu welchem Stoff ein Teil des Dachs gehört. */
-const STOFF: Partial<Record<DachArt, 'ziegel' | 'glas' | 'blech'>> = { ziegel: 'ziegel', giebelFenster: 'glas', giebelLoggia: 'glas', dachFenster: 'glas', lukarneFenster: 'glas', einschnitt: 'glas', lukarneWand: 'blech', lukarneDach: 'blech', aufbau: 'blech', aufbauDach: 'blech' };
+/** Wo ein Haus im Boden steht: der Aussenrand seines untersten Geschosses und des Erdgeschosses, im Landesnetz. */
+function achsRinge(h: Haus): Flaeche {
+  const { inLandesnetz } = achsen(h.koerper), gs = h.grundrisse.filter(g => g.geschoss.art !== 'attika' && g.geschoss.von < 1);
+  return vereint(...gs.map(g => g.aussen)).map(v => v.map(r => r.map(inLandesnetz)));
+}
+/** Ein Klotz über vier Ecken (Ost, Nord um die Mitte des Modells). */
+function quader(n: Netz, r: Punkt[], unten: number, oben: number): void {
+  const c = [0, 1].map(j => r.reduce((s, q) => s + q[j], 0) / r.length), P = (q: Punkt, z: number): V3 => [q[0], z, -q[1]];
+  flaecheInsNetz(n, r.map(q => P(q, oben)), [0, 1, 0]);
+  flaecheInsNetz(n, r.map(q => P(q, unten)), [0, -1, 0]);
+  r.forEach((a, i) => { const b = r[(i + 1) % r.length]; flaecheInsNetz(n, [P(a, unten), P(b, unten), P(b, oben), P(a, oben)], [(a[0] + b[0]) / 2 - c[0], 0, -((a[1] + b[1]) / 2 - c[1])]); });
+}
 
 /** Das Modell als .glb (ArrayBuffer). */
-export function glb(p: Bauprojekt): ArrayBuffer {
-  const mitte = p.haeuser[0].koerper.mitte;
-  const leer = () => ({ pos: [] as number[], nor: [] as number[], idx: [] as number[] }), teile = { wand: leer(), glas: leer(), ziegel: leer(), blech: leer() };
-  // Jedes Haus steht auf seinem Boden, versetzte Teile einer Figur und frei stehende Häuser (am Hang, volumen.ts).
-  const k0 = p.haeuser[0].koerper.kote, versatz = p.haeuser.map(h => (k0 == null || h.koerper.kote == null ? 0 : h.koerper.kote - k0));
-  const schraeg = p.haeuser.map(h => !!h.gestalt && h.gestalt.dach !== 'flach');
-  for (const [i, h] of p.haeuser.entries()) {
-    const { inLandesnetz } = achsen(h.koerper);
-    const zuWelt = (q: Punkt): Punkt => { const w = inLandesnetz(q); return [w[0] - mitte[0], w[1] - mitte[1]]; };
-    // Unter dem Schrägdach vom Dachgeschoss nur der Boden: Wände und Fenster stehen im Dachmodell.
-    const obenVoll = Math.max(...h.grundrisse.filter(g => g.geschoss.art === 'voll').map(g => g.geschoss.bis)), L = h.koerper.laenge, T = h.koerper.tiefe;
-    const boden: Quader[] = schraeg[i] ? [{ a: [0, T / 2], b: [L, T / 2], dicke: T, von: obenVoll - 0.02, bis: obenVoll }] : [];
-    for (const q of [...h.grundrisse.filter(g => !schraeg[i] || g.geschoss.art !== 'attika').flatMap(g => geschossQuader(g, p.wand ?? 0.4)), ...boden]) {
-      const t = q.glas ? teile.glas : teile.wand;
-      quaderNetz(versatz[i] ? { ...q, von: q.von + versatz[i], bis: q.bis + versatz[i] } : q, zuWelt, t.pos, t.nor, t.idx);
-    }
+export function glb(p: Bauprojekt, u: ModellUmfeld = {}): ArrayBuffer {
+  const teile = modellTeile(p, u).map(t => ({ ...t, netze: Object.entries(t.netze).filter(([, n]) => n.idx.length) as [Stoff, Netz][] })).filter(t => t.netze.length);
+  const punkte = teile.reduce((s, t) => s + t.netze.reduce((r, [, n]) => r + n.pos.length / 3, 0), 0), indizes = teile.reduce((s, t) => s + t.netze.reduce((r, [, n]) => r + n.idx.length, 0), 0);
+  // Drei Puffer hintereinander: alle Ecken, alle Normalen, alle Indizes; die Zugriffe nennen ihre Stelle darin.
+  const pos = new Float32Array(punkte * 3), nor = new Float32Array(punkte * 3), idx = new Uint32Array(indizes), accessors: Record<string, unknown>[] = [], meshes: unknown[] = [], nodes: unknown[] = [];
+  let v = 0, i = 0;
+  for (const t of teile) {
+    const primitives = t.netze.map(([stoff, n]) => {
+      const zahl = n.pos.length / 3, min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      pos.set(n.pos, v * 3); nor.set(n.nor, v * 3); idx.set(n.idx, i);
+      // Die Grenzen aus den gerundeten Werten der Datei: sonst nennt sie ein Prüfprogramm ungültig.
+      for (let j = 0; j < n.pos.length; j++) { const w = pos[v * 3 + j]; if (w < min[j % 3]) min[j % 3] = w; if (w > max[j % 3]) max[j % 3] = w; }
+      const a = accessors.length;
+      accessors.push({ bufferView: 0, byteOffset: v * 12, componentType: 5126, count: zahl, type: 'VEC3', min, max }, { bufferView: 1, byteOffset: v * 12, componentType: 5126, count: zahl, type: 'VEC3' }, { bufferView: 2, byteOffset: i * 4, componentType: 5125, count: n.idx.length, type: 'SCALAR' });
+      v += zahl; i += n.idx.length;
+      return { attributes: { POSITION: a, NORMAL: a + 1 }, indices: a + 2, material: ALLE.indexOf(stoff) };
+    });
+    nodes.push({ mesh: meshes.length, name: t.name, extras: t.extras });
+    meshes.push({ name: t.name, primitives });
   }
-  if (schraeg.some(Boolean)) for (const t of dachmodell(p, p.wand ?? 0.4, versatz).teile) {
-    // Was im Dacheinschnitt liegt, deckt seine Öffnung.
-    if (t.in != null) continue;
-    const z = teile[STOFF[t.art] ?? 'wand'], b = z.pos.length / 3;
-    for (const [x, y, h] of t.punkte) { z.pos.push(x - mitte[0], h, -(y - mitte[1])); z.nor.push(t.normale[0], t.normale[2], -t.normale[1]); }
-    for (const d of dreiecke(t.punkte, t.normale)) z.idx.push(...d.map(i => b + i));
-  }
-  // Puffer: je Teil Positionen, Normalen, Indizes (Uint32), auf 4 Bytes ausgerichtet.
-  const ansichten: { byteOffset: number; byteLength: number; target: number }[] = [];
-  const accessoren: Record<string, unknown>[] = [];
-  const stuecke: ArrayBuffer[] = [];
-  let offset = 0;
-  const anhaengen = (daten: Float32Array | Uint32Array, target: number) => {
-    ansichten.push({ byteOffset: offset, byteLength: daten.byteLength, target });
-    stuecke.push(daten.buffer.slice(daten.byteOffset, daten.byteOffset + daten.byteLength) as ArrayBuffer);
-    offset += daten.byteLength;
-    return ansichten.length - 1;
-  };
-  const primitive: Record<string, unknown>[] = [];
-  (['wand', 'glas', 'ziegel', 'blech'] as const).forEach((name, mat) => {
-    const t = teile[name];
-    if (!t.idx.length) return;
-    const pos = new Float32Array(t.pos), nor = new Float32Array(t.nor), idx = new Uint32Array(t.idx);
-    const min = [0, 1, 2].map(i => Math.min(...t.pos.filter((_, j) => j % 3 === i))), max = [0, 1, 2].map(i => Math.max(...t.pos.filter((_, j) => j % 3 === i)));
-    const vp = anhaengen(pos, 34962), vn = anhaengen(nor, 34962), vi = anhaengen(idx, 34963);
-    accessoren.push({ bufferView: vp, componentType: 5126, count: pos.length / 3, type: 'VEC3', min, max });
-    accessoren.push({ bufferView: vn, componentType: 5126, count: nor.length / 3, type: 'VEC3' });
-    accessoren.push({ bufferView: vi, componentType: 5125, count: idx.length, type: 'SCALAR' });
-    primitive.push({ attributes: { POSITION: accessoren.length - 3, NORMAL: accessoren.length - 2 }, indices: accessoren.length - 1, material: mat });
-  });
+  const material = (s: Stoff) => { const x = s === 'fassade' ? { name: 'Fassade', ton: FASSADE[u.wandArt ?? 'putz'] } as { name: string; ton: Farbton; rau?: number; metall?: number; durchsichtig?: true } : STOFFE[s]; return { name: x.name, ...(x.durchsichtig ? { alphaMode: 'BLEND', doubleSided: true } : {}), pbrMetallicRoughness: { baseColorFactor: x.ton, metallicFactor: x.metall ?? 0, roughnessFactor: x.rau ?? 0.9 } }; };
+  const laenge = pos.byteLength + nor.byteLength + idx.byteLength;
   const json = {
     asset: { version: '2.0', generator: 'Aurora Projektstudie' },
-    scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: 'Projektstudie' }],
-    meshes: [{ primitives: primitive }],
-    materials: [
-      { name: 'Wand', pbrMetallicRoughness: { baseColorFactor: [0.93, 0.92, 0.9, 1], metallicFactor: 0, roughnessFactor: 0.9 } },
-      { name: 'Glas', alphaMode: 'BLEND', pbrMetallicRoughness: { baseColorFactor: [0.55, 0.68, 0.78, 0.45], metallicFactor: 0, roughnessFactor: 0.1 } },
-      { name: 'Ziegel', doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.58, 0.3, 0.23, 1], metallicFactor: 0, roughnessFactor: 0.9 } },
-      { name: 'Blech', doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [0.45, 0.47, 0.5, 1], metallicFactor: 0.2, roughnessFactor: 0.6 } },
-    ],
-    accessors: accessoren, bufferViews: ansichten.map(a => ({ buffer: 0, ...a })), buffers: [{ byteLength: offset }],
+    scene: 0, scenes: [{ name: 'Projektstudie', nodes: nodes.map((_, j) => j) }], nodes, meshes, materials: ALLE.map(material), accessors,
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pos.byteLength, byteStride: 12, target: 34962 }, { buffer: 0, byteOffset: pos.byteLength, byteLength: nor.byteLength, byteStride: 12, target: 34962 }, { buffer: 0, byteOffset: pos.byteLength * 2, byteLength: idx.byteLength, target: 34963 }],
+    buffers: [{ byteLength: laenge }],
   };
-  const text = new TextEncoder().encode(JSON.stringify(json));
-  const jsonLen = Math.ceil(text.length / 4) * 4, binLen = Math.ceil(offset / 4) * 4;
-  const out = new ArrayBuffer(12 + 8 + jsonLen + 8 + binLen);
-  const dv = new DataView(out), u8 = new Uint8Array(out);
+  const text = new TextEncoder().encode(JSON.stringify(json)), jsonLen = Math.ceil(text.length / 4) * 4, out = new ArrayBuffer(12 + 8 + jsonLen + 8 + laenge), dv = new DataView(out), u8 = new Uint8Array(out);
   dv.setUint32(0, 0x46546c67, true); dv.setUint32(4, 2, true); dv.setUint32(8, out.byteLength, true);
   dv.setUint32(12, jsonLen, true); dv.setUint32(16, 0x4e4f534a, true);
-  u8.set(text, 20); for (let i = text.length; i < jsonLen; i++) u8[20 + i] = 0x20;
+  u8.set(text, 20); u8.fill(0x20, 20 + text.length, 20 + jsonLen);
   const b0 = 20 + jsonLen;
-  dv.setUint32(b0, binLen, true); dv.setUint32(b0 + 4, 0x004e4942, true);
+  dv.setUint32(b0, laenge, true); dv.setUint32(b0 + 4, 0x004e4942, true);
   let o = b0 + 8;
-  for (const s of stuecke) { u8.set(new Uint8Array(s), o); o += s.byteLength; }
+  for (const t of [pos, nor, idx]) { u8.set(new Uint8Array(t.buffer), o); o += t.byteLength; }
   return out;
 }
 
-export function glbSpeichern(p: Bauprojekt, name: string): void {
-  const url = URL.createObjectURL(new Blob([glb(p)], { type: 'model/gltf-binary' }));
+export function glbSpeichern(daten: ArrayBuffer, name: string): void {
+  const url = URL.createObjectURL(new Blob([daten], { type: 'model/gltf-binary' }));
   const a = document.createElement('a');
   a.href = url; a.download = `${name.replace(/Auitekt/g, 'Projektstudie')}.glb`;
   document.body.appendChild(a); a.click(); a.remove();

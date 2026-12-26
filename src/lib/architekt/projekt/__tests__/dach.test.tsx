@@ -15,9 +15,8 @@ import { dachmodell, KAMIN, VORDACH_DACH } from '@/lib/architekt/projekt/dach';
 import { ansichten, fassadeLage } from '@/lib/architekt/projekt/ansicht';
 import { eingaengeVon } from '@/lib/architekt/projekt/eingang';
 import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
-import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import { hausformAusUmgebung } from '@/lib/architekt/projekt/hausform';
-import { WANDAUFBAUTEN } from '@/lib/architekt/projekt/wand';
+import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { AnsichtBild } from '@/components/architekt/Varianten';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 
@@ -109,8 +108,10 @@ describe('Dachmodell: Winkel (Maur, Tägernhügel 7)', () => {
   const f = fall('maurHang');
   const v = variante(f.lage, f.recht, 'realistisch', { figuren: true });
   if ('grund' in v) throw new Error(v.grund);
-  const e = szenarien(v, { ...f.recht, hausform: { ...hausformAusUmgebung(null, true), neigung: 30 } })!;
-  const s = e.szenarien.find(x => x.id === 'winkel')!;
+  // Unmittelbar geplant: als Variante steht der Winkel seit der fünften Abnahme nur als Satz da (vor dem Flügel wären 1.9 m aufzuschütten).
+  const dicke = wandDicke(WANDAUFBAUTEN.putz), p = bauprojekt({ ...v, koerper: v.figuren!.find(x => x.art === 'winkel')!.koerper }, { ...f.recht, hausform: { ...hausformAusUmgebung(null, true), neigung: 30 } }, { wand: dicke });
+  if ('grund' in p) throw new Error(p.grund);
+  const s = { projekt: p, dicke };
   const m = dachmodell(s.projekt, s.dicke);
   it('zwei Flügel; der Flügel läuft mit offenem Ende in das Dach des Haupthauses bis zu dessen First', () => {
     expect(m.fluegel).toHaveLength(2);

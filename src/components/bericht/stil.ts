@@ -71,6 +71,7 @@ ${SCHRIFT_CSS}
 .aui .aui-tabelle th, .aui .aui-tabelle td { overflow-wrap: normal; word-break: normal; hyphens: manual; }
 .aui .aui-tabelle td:first-child, .aui .aui-tabelle th:first-child { min-width: 9em; }
 .aui sup.aui-fn { white-space: nowrap; }
+.aui .aui-tabelle td.aui-lang { min-width: 14em; }
 .aui .aui-tabelle .r { text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 639px) {
   .aui .aui-tabelle thead { display: none; }
@@ -101,6 +102,9 @@ ${SCHRIFT_CSS}
 .aui .aui-fuellbild > figure { height: 100%; }
 .aui .aui-fuellbild img { height: 100%; object-fit: cover; }
 .aui .aui-vis img { border-radius: 3px; }
+.aui .aui-termine li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 5px 0; font-size: 14px; border-bottom: 1px solid var(--aui-linie); }
+.aui .aui-termine li > span:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+@media (min-width: 640px) { .aui .aui-termine li { grid-template-columns: minmax(0, 18rem) minmax(0, 1fr) 9rem; } .aui .aui-termine li > span:nth-child(2) { grid-row: auto; grid-column: auto; } .aui .aui-termine li > span:last-child { text-align: right; } }
 .aui .aui-satzliste li { border-bottom: 1px solid var(--aui-linie); padding: 4px 0; font-size: 14px; }
 
 @page { size: 297mm 210mm; margin: 0; }
@@ -137,6 +141,7 @@ ${SCHRIFT_CSS}
   .aui .aui-tabelle { font-size: 9.5pt; } .aui .aui-tabelle thead th { font-size: 8pt; padding: 1.4mm 2mm; } .aui .aui-tabelle td { padding: 1.2mm 2mm; }
   .aui .aui-anhang .aui-tabelle td { padding: .7mm 2mm; }
   .aui .aui-satzliste li { font-size: 9.5pt; padding: .8mm 0; }
+  .aui .aui-termine li { grid-template-columns: 82mm minmax(0, 1fr) 40mm; padding: 1.5mm 0; font-size: 10.5pt; } .aui .aui-termine li > span:nth-child(2) { grid-row: auto; grid-column: auto; } .aui .aui-termine li > span:last-child { text-align: right; }
   .aui .aui-noten { flex: none; }
   .aui .aui-bild svg:not(.h-3) { max-height: var(--bild-hoehe, 118mm) !important; width: 100%; }
   /* Grundriss mit Planfuss (Kürzel, Schlüsselschnitt, Legende): das Bild lässt ihm 16 mm. */
@@ -160,9 +165,9 @@ ${SCHRIFT_CSS}
   .aui .aui-fuellbild { min-height: 0; height: var(--bild-hoehe, 92mm); overflow: hidden; }
   .aui .aui-fuellbild img { max-height: none; height: 100%; }
   /* Blätter, die eine Tabelle oder Grafik allein tragen, grösser und ruhiger gesetzt (19. Dezember: halb leer). */
-  .aui .aui-tabelle.aui-gross { font-size: 12pt; } .aui .aui-tabelle.aui-gross td.r { white-space: nowrap; } .aui .aui-tabelle.aui-gross thead th { font-size: 9pt; padding: 2.4mm 3mm; } .aui .aui-tabelle.aui-gross td { padding: 3.2mm 3mm; }
-  .aui .aui-wasserfall { margin-top: 3mm; } .aui .aui-wasserfall.space-y-2 > * + * { margin-top: 4mm; }
-  .aui .aui-wasserfall > div { font-size: 12pt; grid-template-columns: 42mm minmax(0, 1fr) 32mm; } .aui .aui-wasserfall .h-5 { height: 13mm; }
+  .aui .aui-tabelle.aui-gross { font-size: 12pt; } .aui .aui-tabelle.aui-gross td.r:not(.aui-lang) { white-space: nowrap; } .aui .aui-tabelle.aui-gross thead th { font-size: 9pt; padding: 2.4mm 3mm; } .aui .aui-tabelle.aui-gross td { padding: 3.2mm 3mm; }
+  .aui .aui-wasserfall { margin-top: 1mm; } .aui .aui-wasserfall.space-y-2 > * + * { margin-top: 1.8mm; }
+  .aui .aui-wasserfall > div { font-size: 12pt; grid-template-columns: 42mm minmax(0, 1fr) 32mm; } .aui .aui-wasserfall .h-5 { height: 6mm; }
   .aui .aui-variantenbalken { margin-top: 4mm; } .aui .aui-variantenbalken > div { font-size: 11pt; grid-template-columns: 60mm minmax(0, 1fr) 28mm; }
   .aui .aui-variantenbalken .aui-balken { height: 7mm; }
   .aui .aui-deck .aui-inhalt { top: 0; left: 0; right: 0; bottom: 0; gap: 0; }
@@ -178,6 +183,13 @@ ${SCHRIFT_CSS}
   .aui .aui-fassadenschnitt > div > figure:first-child > * + * { margin-top: 0 !important; }
   .aui .aui-fassadenschnitt svg.max-w-\\[24rem\\] { max-width: none !important; }
   .aui .aui-fassadenschnitt ol, .aui .aui-fassadenschnitt li, .aui .aui-fassadenschnitt p { font-size: 8pt; }
+  /* Angaben unter dem Schnitt A–A in zwei Spalten: einspaltig waren die letzten Zeilen und die Legende abgeschnitten (26. Dezember). */
+  .aui .aui-schnitt-druck figcaption { columns: 2; column-gap: 8mm; font-size: 8pt; line-height: 1.3; }
+  .aui .aui-schnitt-druck figcaption > p { break-inside: avoid; margin-top: 0 !important; margin-bottom: .8mm; }
+  .aui [data-kapitel="Schnitt A–A"] .aui-inhalt { gap: 2mm; }
+  /* Drei Sätze unter dem Wasserfall über die ganze Breite: schmal gesetzt schoben sie mit Abbruch die Fussnoten vom Blatt. */
+  .aui [data-kapitel="Wirtschaftlichkeit"] .aui-text { max-width: 215mm; }
+  .aui [data-steckbrief] .aui-tabelle td { padding: .7mm 2mm; } .aui [data-ziele] .aui-satzliste li { padding: .5mm 0; }
   .aui figure, .aui tr, .aui li { break-inside: avoid; }
 }
 `;

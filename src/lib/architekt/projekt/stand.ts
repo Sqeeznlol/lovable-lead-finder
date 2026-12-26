@@ -66,7 +66,7 @@ function gehtAuf(e: Rechnung, v: Variante): boolean {
   const i = e.studie.varianten.indexOf(v), sz = e.szenarien[i];
   if (sz) return sz.empfohlen != null;
   const p = e.projekte[i];
-  return !!p && !('grund' in p) && !p.befunde.some(b => b.hart && !b.ok);
+  return !!p && !('grund' in p) && !p.befunde.some(b => b.hart && !b.ok) && p.freigabe?.frei !== false;
 }
 
 /**
@@ -121,5 +121,7 @@ export function gehtNichtAuf(e: Rechnung): string | null {
   const s = standVon(e, h.art);
   if (!s?.projekt) return `Keine Variante geht auf: ${s?.grund ?? 'kein Grundriss, der alle Mindestmasse hält'}`;
   const rot = s.projekt.befunde.filter(b => b.hart && !b.ok);
-  return `Keine Variante geht auf; keine ist empfohlen. Gezeigt ist die mit den wenigsten Verletzungen${s.szenario ? `, «${s.szenario.name}»` : ''}: ${rot.map(b => `${b.regel} (${b.ist}; verlangt ${b.soll})`).join('; ')}.`;
+  // Was die Freigabe der Zeichnungen fand, soweit es keine der roten Regeln schon sagt (Wege, Wohnen und Gelände stehen in beiden).
+  const nur = (s.projekt.freigabe?.gruende ?? []).filter(g => !rot.length || g.regel === 'dach' || g.regel === 'schnitt' || g.regel === 'loggiatuer' || g.regel === 'bild' || g.regel === 'modell' || g.regel === 'rampe' || g.regel === 'boeschung' || g.regel === 'schutz').map(g => g.satz);
+  return `Keine Variante geht auf; keine ist empfohlen. Gezeigt ist die mit den wenigsten Verletzungen${s.szenario ? `, «${s.szenario.name}»` : ''}: ${[rot.map(b => `${b.regel} (${b.ist}; verlangt ${b.soll})`).join('; ') + (rot.length ? '.' : ''), ...nur].filter(Boolean).join(' ')}`;
 }

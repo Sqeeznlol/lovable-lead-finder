@@ -253,6 +253,8 @@ export interface Grenzstueck {
   art: GrenzArt;
   /** Nummer der Parzelle jenseits der Grenze, wo eine gefunden ist. */
   nachbar: string | null;
+  /** Wie breit Strasse oder Weg davor befestigt sind (Bodenbedeckung, quer zur Grenze gemessen, höchstens 9 m), Meter; fehlt an Nachbargrenzen. */
+  belag?: number;
   /** Ob hier eine Verkehrsbaulinie an die Stelle des Strassenabstands tritt. */
   baulinie: boolean;
   abstand: number;
@@ -332,9 +334,14 @@ export interface SchraegDach {
 }
 
 /** Ein Haus, um das bergseitig abgegraben wird. `zugaenge`: Haustüren (Mitte an der Fassade, Richtung nach aussen), dort bis zum Boden. */
-export interface Graben { mitte: Punkt; laenge: number; tiefe: number; richtung: number; boden: number; zugaenge?: { o: Punkt; n: Punkt }[]; /** Nur der Zugang zur Haustür ist eingeschnitten, um das Haus bleibt das Gelände. */ nurZugang?: true; /** Aufgeschüttet bis `hoehe` (m ü. M.) unter diesen Rechtecken, z. B. Sitzplätzen, die unter dem Boden lägen. */ auffuellung?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Abgegraben bis `hoehe` unter einem Sitzplatz, vor dem das Gelände über seinem Belag läge (aussenplatz.ts: höchstens 0.40 m). */ abtrag?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Wege, Vorplätze und Zufahrten auf der Höhe ihres Belags (projekt/weg.ts). */ wege?: Wegstueck[] }
+export interface Graben { mitte: Punkt; laenge: number; tiefe: number; richtung: number; boden: number; zugaenge?: { o: Punkt; n: Punkt }[]; /** Nur der Zugang zur Haustür ist eingeschnitten, um das Haus bleibt das Gelände. */ nurZugang?: true; /** Aufgeschüttet bis `hoehe` (m ü. M.) unter diesen Rechtecken, z. B. Sitzplätzen, die unter dem Boden lägen. */ auffuellung?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Abgegraben bis `hoehe` unter einem Sitzplatz, vor dem das Gelände über seinem Belag läge (aussenplatz.ts: höchstens 0.40 m). */ abtrag?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Wege, Vorplätze und Zufahrten auf der Höhe ihres Belags (projekt/weg.ts). */ wege?: Wegstueck[]; /** Das eigene Land, nur am ersten Eintrag: neben Weg und Zufahrt wird nur hier geböscht, beim Nachbarn bleibt das gewachsene Gelände. */ land?: Flaeche; /** Stützmauern im neuen Gelände, nur am ersten Eintrag (projekt/stuetzmauer.ts). */ mauern?: Stuetzmauer[] }
+/** Eine Stützmauer: ihre Linie von einem Ende zum anderen, der tiefere Boden links davon, mit Unter- und Oberkante, m ü. M.; `hoehe`: die grösste. */
+export interface Stuetzmauer { punkte: { p: Punkt; u: number; o: number }[]; laenge: number; hoehe: number }
 /** Ein Stück Weg: ein Rechteck um `mitte`, längs `richtung`, das von `za` nach `zb` läuft, m ü. M. */
 export interface Wegstueck { mitte: Punkt; laenge: number; tiefe: number; richtung: number; za: number; zb: number }
+
+/** Umriss der Garage und Höhe ihres Bodens, m ü. M. (ohne Gelände über dem Boden des ersten Hauses); `rampe`: ihre offene Rampe (garage.ts). */
+export interface Garagenkoerper { umriss: Punkt[]; sohle: number; rampe?: import('./projekt/typen').Rampenkoerper }
 
 /** Ein Haus der Studie: ein Rechteck im Baufeld mit seinen Geschossen. */
 export interface Baukoerper {
@@ -357,10 +364,17 @@ export interface Baukoerper {
   gelaendeSpanne?: [number, number];
   /** Am Hang bergseitig abgegraben (volumen.ts, HANG.abgraben): die Rechtecke des Gebäudes mit ihrem Boden, m ü. M. (`gelaendeAmHaus`). */
   graben?: Graben[];
+  /**
+   * Die Tiefgarage neben oder unter den Häusern als vertiefter Körper: jedes Haus trägt denselben, wie das neue Gelände. Schnitt A–A und
+   * B–B, Planset, Bericht und Axonometrie zeichnen ihn aus `garageTeile` (projekt/garage-teile.ts).
+   */
+  garage?: Garagenkoerper;
   /** Figur am Hang: um so viel liegt der Erdgeschossboden dieses Hauses unter dem höchsten der Figur (Halb- oder Vollgeschosse), Meter. */
   versatz?: number;
   /** Wo der Schnitt A–A dieses Haus quert, Meter entlang der Länge (Achssystem des Projekts, schnitt-b.ts); ohne: in der Mitte. */
   schnittA?: number;
+  /** Quartiererhaltungszonen: die ganze Linie A–A, quer zur Strasse, auch wo das Haus tiefer ist als breit: ein Punkt im Haus und die Richtung der Strassenfassade, Bogenmass. */
+  schnittLinie?: { o: Punkt; richtung: number };
   geschosse: Geschoss[];
   /** Schrägdach über den Vollgeschossen, wo die Hülle eines trägt (huelle-q.ts); ohne: Flachdach, mit oder ohne Attika. */
   dach?: SchraegDach;

@@ -224,8 +224,11 @@ export function doppelteWeg(r: Raum): void {
 
 const NAME: Record<Aussenplatz['art'], [string, string]> = { sitzplatz: ['Sitzplatz', 'Sitzplätze'], loggia: ['Loggia', 'Loggien'], balkon: ['Balkon', 'Balkone'], terrasse: ['Dachterrasse', 'Dachterrassen'] };
 export const platzName = (a: Aussenplatz['art'], n = 1) => NAME[a][n === 1 ? 0 : 1];
+/** Wie der Aussenraum einer Wohnung heisst: ein Dacheinschnitt ist im Plan eine Dachterrasse, nicht eine Loggia (Abnahme 25. Dezember). */
+const artVon = (w: Pick<Wohnung, 'aussenplatz'> & { raeume?: Raum[] }): Aussenplatz['art'] | undefined => (w.aussenplatz?.art === 'loggia' && w.raeume?.some(r => r.einschnitt) ? 'terrasse' : w.aussenplatz?.art);
+export const wohnungPlatz = (w: Pick<Wohnung, 'aussenplatz'> & { raeume?: Raum[] }): string => { const a = artVon(w); return a ? platzName(a) : ''; };
 /** «4 Sitzplätze, 8 Loggien und 2 Dachterrassen»: was gezeichnet ist; leer ohne. */
-export function platzText(wohnungen: Pick<Wohnung, 'aussenplatz'>[]): string {
-  const t = (['sitzplatz', 'loggia', 'balkon', 'terrasse'] as const).map(a => ({ a, n: wohnungen.filter(w => w.aussenplatz?.art === a).length })).filter(x => x.n).map(x => `${x.n} ${platzName(x.a, x.n)}`);
+export function platzText(wohnungen: (Pick<Wohnung, 'aussenplatz'> & { raeume?: Raum[] })[]): string {
+  const t = (['sitzplatz', 'loggia', 'balkon', 'terrasse'] as const).map(a => ({ a, n: wohnungen.filter(w => artVon(w) === a).length })).filter(x => x.n).map(x => `${x.n} ${platzName(x.a, x.n)}`);
   return t.length > 1 ? `${t.slice(0, -1).join(', ')} und ${t[t.length - 1]}` : t[0] ?? '';
 }

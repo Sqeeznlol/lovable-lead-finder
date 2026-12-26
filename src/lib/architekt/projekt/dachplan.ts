@@ -41,12 +41,14 @@ export interface DachLage extends Lage {
   gut: (s: Seite) => number | null;
   /** Lichte Höhe unter der Schräge; ohne: eine ebene Decke. */
   hoch?: Hoch;
+  /** Im tiefen Haus liegt hinter `ya` oder `yb` eine andere Wohnung (tiefhaus.ts): dort hat kein Zimmer ein Fenster. */
+  zu?: 'ya' | 'yb';
 }
 
 /** Die besten Grundrisse eines Streifens, der beste zuerst; leer, wenn keine Wohnung Platz hat. */
 export function dachPlaene(st: Streifen, lage: DachLage, zimmerMax: number, anzahl = 10): WohnungsPlan[] {
   const f = (n: number) => n.toFixed(3);
-  const key = JSON.stringify([f(st.B), f(st.vorKern), !!st.ecke, f(lage.ya), f(lage.yb), lage.vorplatz.map(f), f(lage.kernVorn), zimmerMax, anzahl, lage.hoch?.key, lage.hoch && !/g,g$/.test(lage.hoch.key) ? [f(st.xE), st.s] : 0]);
+  const key = JSON.stringify([f(st.B), f(st.vorKern), !!st.ecke, f(lage.ya), f(lage.yb), lage.vorplatz.map(f), f(lage.kernVorn), zimmerMax, anzahl, lage.zu, lage.hoch?.key, lage.hoch && !/g,g$/.test(lage.hoch.key) ? [f(st.xE), st.s] : 0]);
   // Gemerkt wird die Suche ohne den Ort: gleiche Häuser stehen verschieden zur Sonne, nur die Reihenfolge ändert sich.
   const gutS = (s: Seite) => lage.gut(s) ?? 0;
   const mitOrt = (p: Fund) => p.wert + WERT.front * Math.max(p.front.vorn ? gutS('vorn') : 0, p.front.hinten ? gutS('hinten') : 0, st.ecke && p.front.stirn ? gutS(st.s === 1 ? 'ende' : 'anfang') : 0);
@@ -81,7 +83,7 @@ function suchen(st: Streifen, lage: DachLage, zimmerMax: number, anzahl: number)
 
   // ---- Zimmer im Streifen: an einer Traufe nebeneinander oder zwei übereinander am Giebel.
   const imStreifen: Rechteck[][] = [[]];
-  for (const vorn of [true, false]) for (let k = 1; k <= Math.min(3, zimmerMax); k++) for (const uMin of [0, 1.2 + WL]) {
+  for (const vorn of [true, false]) if (lage.zu !== (vorn ? 'yb' : 'ya')) for (let k = 1; k <= Math.min(3, zimmerMax); k++) for (const uMin of [0, 1.2 + WL]) {
     const a = B - uMin, voll = (a - (k - 1) * WL) / k;
     const lagen: [number, number][] = voll >= 3 - 1e-6 && voll <= ZIMMER_MAX + 1e-6 ? [[uMin, voll]] : [];
     for (const rest of [1.6, 2.2, 3.0, 3.8]) { const w = Math.min(4.2, (a - rest - k * WL) / k); if (w >= 3 - 1e-6) lagen.push([uMin, w], [B - k * w - (k - 1) * WL, w]); }
@@ -90,12 +92,12 @@ function suchen(st: Streifen, lage: DachLage, zimmerMax: number, anzahl: number)
     }
   }
   const h2 = (D - WL) / 2;
-  if (st.ecke && zimmerMax >= 2 && h2 >= 3 - 1e-6) for (const w of new Set([klemme(15.5 / h2, 3, ZIMMER_MAX), klemme(13 / h2, 3, ZIMMER_MAX)])) if (B - w >= 3) imStreifen.push([R(B - w, ya, B, ya + h2), R(B - w, ya + h2 + WL, B, yb)]);
+  if (st.ecke && !lage.zu && zimmerMax >= 2 && h2 >= 3 - 1e-6) for (const w of new Set([klemme(15.5 / h2, 3, ZIMMER_MAX), klemme(13 / h2, 3, ZIMMER_MAX)])) if (B - w >= 3) imStreifen.push([R(B - w, ya, B, ya + h2), R(B - w, ya + h2 + WL, B, yb)]);
   if (st.ecke && D <= 5.5) for (const w of [3.0, 3.6, 4.2]) if (B - w - WL >= 1.3) imStreifen.push([R(B - w, ya, B, yb)]);
 
   // ---- Zimmer vor dem Treppenhaus, daneben ein Reduit, wo es zu breit wäre.
   const imVorfeld: { z: Rechteck[]; neben: Rechteck[] }[] = [{ z: [], neben: [] }];
-  if (mitVk && zimmerMax >= 1 && vk >= MASSE.zimmerBreiteMin && vkT >= 3 - 1e-6) for (const w of [vk, vk - 1.4 - WL]) if (w >= 3 - 1e-6) {
+  if (mitVk && lage.zu !== 'yb' && zimmerMax >= 1 && vk >= MASSE.zimmerBreiteMin && vkT >= 3 - 1e-6) for (const w of [vk, vk - 1.4 - WL]) if (w >= 3 - 1e-6) {
     for (const t of new Set([vkT, klemme(15.5 / w, 3, 4.4), klemme(13 / w, 3, 4.2)])) if (t <= vkT + 1e-6 && w * t <= 18 && (t > vkT - 0.01 || vkT - t - WL >= 1.2)) {
       imVorfeld.push({ z: [R(X0, yb - t, X0 + w, yb)], neben: w < vk ? [R(X0 + w + WL, yb - t, -WT, yb)] : [] });
     }

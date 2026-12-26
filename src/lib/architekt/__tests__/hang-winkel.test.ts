@@ -168,11 +168,12 @@ describe('Der Hang im Bild', () => {
     }
   });
   it.runIf(gemessen)('Axonometrie: das Glas jeder Lukarne liegt über ihrer Stirnwand', () => {
-    const w = variante(f.lage, f.recht, 'realistisch', {});
+    // An der Kehlhofstrasse: am Tägernhügel liegt seit der fünften Abnahme keine Lukarne mehr auf der sichtbaren Seite.
+    const li = fall('maur'), w = variante(li.lage, li.recht, 'realistisch', {});
     if ('grund' in w) throw new Error(w.grund);
-    const q = bauprojekt(w, { ...f.recht, hausform: { dach: 'sattel', neigung: 25, satz: '', quelle: '' } as never });
+    const q = bauprojekt(w, { ...li.recht, hausform: { dach: 'sattel', neigung: 25, satz: '', quelle: '' } as never });
     if ('grund' in q) throw new Error(q.grund);
-    const fl = axonometrie(q, 0.4, w.baufeld.grundstueck, gel).flaechen;
+    const fl = axonometrie(q, 0.4, w.baufeld.grundstueck, w.ort?.gelaende).flaechen;
     const glas = fl.map((x, i) => ({ x, i })).filter(({ x, i }) => x.art === 'loggia' && ['blech', 'blechSchatten'].includes(fl[i - 1].art) );
     expect(glas.length).toBeGreaterThan(0);
     for (const { x, i } of glas) {
@@ -210,8 +211,10 @@ describe('Dach und Axonometrie', () => {
       for (let i = 0; i < n; i++) expect(x.punkte[2 * n - 1 - i][1] - x.punkte[i][1]).toBeCloseTo(GELAENDE_BILD.dicke, 6);
     }
     // Das Haus füllt das Bild: das Gelände reicht 7 bis 8 m um die Häuser, nicht um das Grundstück.
+    // Seit der Weg zu Haus B in den anderen mündet (aussen.ts, 25. Dezember), hat an der Strasse ein Parkfeld Platz, und das Bild
+    // reicht bis zu ihm: 0.42 statt über 0.45.
     const breit = (q: number[][]) => Math.max(...q.map(x => x[0])) - Math.min(...q.map(x => x[0]));
-    expect(breit(von('ziegel').flatMap(x => x.punkte)) / breit(von('gelaende')[0].punkte)).toBeGreaterThan(0.45);
+    expect(breit(von('ziegel').flatMap(x => x.punkte)) / breit(von('gelaende')[0].punkte)).toBeGreaterThan(0.4);
     expect(zahl('grundstueck')).toBeGreaterThan(0);
     // Haupthaus West und Süd, Flügel Süd (seine Westseite ist die Fuge).
     expect(zahl('sockel') + zahl('sockelSchatten')).toBe(3);

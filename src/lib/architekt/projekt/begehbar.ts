@@ -9,8 +9,9 @@
  * Aussenraum. Das Treppenloch ist kein Boden: unter dem Zwischenpodest auf halber Höhe bleiben 1.30 m, unter den Läufen
  * weniger. Die lichte Höhe über Läufen und Podesten rechnet `kopfhoehen` auf ihrer wirklichen Höhe.
  *
- *   Haustür 1.00 m, Wege im Haus bis zur Wohnungstür 0.90 m (Breite der Wohnungstür), in der Wohnung 0.70 m (schmalste
- *   Tür), zwischen Möbeln 0.60 m (UMGANG, moebel.ts); Läufe 1.20 m (VKF 16-15); 2.10 m über Treppen (bfu 2.007).
+ *   Haustür 1.00 m, Wege im Haus bis zur Wohnungstür 0.90 m (Breite der Wohnungstür), durch die Türen der Wohnung 0.70 m
+ *   (schmalste Tür), in ihren Räumen auch zwischen Möbeln 0.80 m, an die ganze Küchenzeile, vor jede Fenstertür zum
+ *   Aussenraum und in jeden Teil des Raums (gang.ts); Läufe 1.20 m (VKF 16-15); 2.10 m über Treppen (bfu 2.007).
  *   Unter der Schräge 2.00 m über jeder Tür und vor jeder Küchenzeile (dachgeschoss.ts, Annahme).
  *   Der Raster rundet auf 5 cm.
  */
@@ -18,6 +19,8 @@ import { enthaelt, type Punkt } from '@/lib/architekt/geometrie';
 import type { Variante } from '@/lib/architekt/typen';
 import { hochVon, lichtBei, STEHHOEHE } from './dachgeschoss';
 import { eingangRechteck, vorEingang } from './eingang';
+import { ESTRICH, istEstrich } from './estrich';
+import { GANG, gangPruefen } from './gang';
 import { kernRaeume, treppenloch } from './kern';
 import { gemerkt, vorZeile } from './kueche';
 import { ausstattung, wohnungMoebel } from './moebel';
@@ -26,10 +29,10 @@ import { FELD, Raster, schneidet, tuerOeffnung, tuerRechteck } from './raster';
 import { ring } from './raum';
 import type { Befund, Fenster, Grundriss, Haus, Kern, Quelle, Raum, Rechteck, Seite, Tuer } from './typen';
 
-export const BREITEN = { haustuer: 1.0, haus: 0.9, wohnung: 0.7, moebel: 0.6, lauf: 1.2, kopf: 2.1, kueche: 1.1 } as const;
+export const BREITEN = { haustuer: 1.0, haus: 0.9, wohnung: 0.7, moebel: 0.6, gang: GANG.breit, lauf: 1.2, kopf: 2.1, kueche: 1.1 } as const;
 /** Zwischen zwei Geschossen: Dicke von Lauf und Podest, Meter (wie schnitt-b.ts zeichnet). */
 const PLATTE = 0.2, DECKE = 0.3, WAND_ZUM_KOPF = 0.3;
-export const BEGEHBAR_QUELLE: Quelle = { art: 'Norm', text: 'Weg vom Gelände in jeden Raum: Haustür 1.00 m und Gänge 1.20 m (§ 305 Abs. 1 PBG ZH), Läufe 1.20 m (VKF 16-15 Ziff. 2.4.5), 2.10 m über Treppen (bfu 2.007); in der Wohnung 0.70 m, zwischen Möbeln 0.60 m (Annahme)' };
+export const BEGEHBAR_QUELLE: Quelle = { art: 'Norm', text: 'Weg vom Gelände in jeden Raum: Haustür 1.00 m und Gänge 1.20 m (§ 305 Abs. 1 PBG ZH), Läufe 1.20 m (VKF 16-15 Ziff. 2.4.5), 2.10 m über Treppen (bfu 2.007); in der Wohnung 0.80 m, auch zwischen Möbeln, durch Nebentüren 0.70 m (Annahme)' };
 
 export const BEGEHBAR_REGEL = 'Jeder Raum ist begehbar';
 
@@ -45,7 +48,9 @@ export function fensterRechteck(f: Fenster, wand: number): Rechteck {
   return s === 'vorn' ? { x0, x1, y0: y0 - v, y1: y0 + d } : s === 'hinten' ? { x0, x1, y0: y0 - d, y1: y0 + v } : s === 'ende' ? { x0: x0 - v, x1: x0 + d, y0, y1 } : { x0: x0 - d, x1: x0 + v, y0, y1 };
 }
 
-const ohneBoden = (r: Raum) => r.art === 'lift' || r.art === 'schacht' || r.art === 'technik' || r.art === 'frei';
+/** Ein Estrich, in den eine Tür führen muss, wird begangen (estrich.ts); mit Luke steigt man hinauf. */
+const mitTuer = (r: Raum) => istEstrich(r) && r.m2 >= ESTRICH.ab && !r.luke;
+const ohneBoden = (r: Raum) => r.art === 'lift' || r.art === 'schacht' || r.art === 'technik' || (r.art === 'frei' && !mitTuer(r));
 
 /**
  * Beide Prüfungen (Wohnung beim Planen, Haus danach) legen ihre Felder auf dasselbe Netz: mit eigenem Ursprung zählte dieselbe
@@ -85,7 +90,7 @@ function hinterDerTuer(g: Grundriss, r: Rechteck, hoehe: number): string {
 }
 
 /** Die lichte Höhe über den Läufen und Podesten von `g` nach `oben`, an der engsten Stelle. */
-export function kopfhoehen(g: Grundriss, oben: Grundriss, dritter: Grundriss | undefined, c: Kern): { min: number; wo: string } {
+export function kopfhoehen(g: Grundriss, oben: Grundriss, dritter: Grundriss | undefined, c: Kern, haus?: { laenge: number; tiefe: number }): { min: number; wo: string } {
   const H = oben.geschoss.von - g.geschoss.von, l = treppenloch(c), ys = c.laeufe[0].stufen.map(s => s[0][1]), yP = Math.min(...ys), yL = Math.max(...ys);
   // Höhe der Auftritte über dem Boden von g: Lauf 1 von vorn (0) nach hinten (H/2), Podest, Lauf 2 nach vorn (H).
   const hP = H * (c.podestAnteil ?? 0.5), yL2 = Math.max(...c.laeufe[1].stufen.map(s => s[0][1]));
@@ -99,7 +104,8 @@ export function kopfhoehen(g: Grundriss, oben: Grundriss, dritter: Grundriss | u
       // Über dem Loch: die nächste Treppe gleicher Bahn, sonst Decke oder Dach des Geschosses darüber.
       let decke: number;
       if (dritter?.kerne.length) decke = z + (dritter.geschoss.von - oben.geschoss.von) - PLATTE;
-      else if (oben.dachraum) decke = H + lichtBei(oben.dachraum, y);
+      // Am Walm fällt das Dach auch zur Stirnseite: gemessen an beiden Rändern der Treppe, 0.30 m vor der Wand.
+      else if (oben.dachraum) decke = H + (haus ? Math.min(...[l.x0 + WAND_ZUM_KOPF, l.x1 - WAND_ZUM_KOPF].map(x => hochVon(oben.dachraum!, haus).bei(x, y))) : lichtBei(oben.dachraum, y));
       else if (inFlaeche(oben, [(l.x0 + l.x1) / 2, y])) decke = H + (oben.geschoss.bis - oben.geschoss.von) - DECKE;
       else decke = H - DECKE;
       const kopf = decke - z;
@@ -115,7 +121,7 @@ const mitte = (r: Rechteck): Punkt => [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
 interface ImGeschoss { wohnung: number; ziel: string; grund: string }
 const GELAUFEN = new Map<string, ImGeschoss[]>();
 /** Alles, was der Weg durch ein Geschoss braucht: gleiche Geschosse (1. bis 3. Obergeschoss) werden einmal gelaufen. */
-const geschossText = (h: Haus, g: Grundriss, wand: number, start: number[]) => JSON.stringify([h.koerper.laenge, h.koerper.tiefe, wand, start, g.kerne.map(c => [c.rahmen, treppenloch(c), kernRaeume(c).map(r => [r.art, r.teile])]), g.frei.map(r => [r.art, r.teile]), g.tueren,
+const geschossText = (h: Haus, g: Grundriss, wand: number, start: number[]) => JSON.stringify([h.koerper.laenge, h.koerper.tiefe, wand, start, g.kerne.map(c => [c.rahmen, treppenloch(c), kernRaeume(c).map(r => [r.art, r.teile])]), g.frei.map(r => [r.art, r.name, r.luke, r.teile]), g.tueren,
   g.wohnungen.map(w => [w.aussenplatz?.art, w.aussenplatz?.rechteck, w.raeume.map(r => [r.art, r.name, r.teile, r.fenster, r.kuecheZeilen, r.moebel])]), g.eingaenge]);
 
 /** Durch ein Geschoss, vom Podest der Treppenhäuser `ab0` aus. */
@@ -137,6 +143,8 @@ function imGeschoss(h: Haus, g: Grundriss, wand: number, ab0: number[]): ImGesch
       if (!erreicht(roh, wRoh, r.teile)) nein(name, `nicht erreichbar: Wände oder ${w.raeume.some(x => ausstattung(x, g.tueren).some(z => z.art === 'kueche')) ? 'Küchenzeile' : 'Einbauten'} verstellen den Weg`);
       else if (!erreicht(voll, wVoll, r.teile)) nein(name, 'nur ohne Möbel erreichbar');
     }
+    // In Wohnen, Zimmern und Korridor mit 0.80 m überall hin, mit allem, was darin steht.
+    for (const x of gangPruefen(w.raeume, g.tueren, r => wohnungMoebel(w)[w.raeume.indexOf(r)].moebel.map(m => m.r))) if (!aus.some(y => y.wohnung === wi && y.ziel === x.raum)) nein(x.raum, x.grund);
     const ap = w.aussenplatz;
     if (ap && ap.art !== 'loggia' && !erreicht(voll, wVoll, [ap.rechteck])) nein(ap.art, 'die Fenstertür ist verstellt oder zu schmal');
     // Vor jeder Küchenzeile bleibt der Arbeitsgang frei, und sie steht vor keiner Öffnung.
@@ -182,9 +190,14 @@ function wegInWohnung(raeume: Raum[], tueren: Tuer[], wohnungstuer: Tuer, wand: 
   const zu = raeume.find(r => !ohneBoden(r) && !R.erreicht(w, r.teile));
   if (zu) return `${zu.name} wäre nicht erreichbar`;
   for (const r of raeume) for (const z of ausstattung(r, tueren)) if (z.art === 'kueche' && oeffnungenVon(r, tueren, wand).some(x => schneidet(z.r, x, 0.1))) return 'die Küchenzeile stünde vor einer Öffnung';
+  // Auch ohne Möbel muss jeder Raum mit 0.80 m ein Stück sein: was die Zeile oder ein Einschnitt abtrennt, holt kein Möbel zurück.
+  const eng = gangPruefen(raeume, tueren, () => [])[0];
+  if (eng) return `${eng.raum}: ${eng.grund}`;
   return null;
 }
 /** Türen und Glas bis zum Boden eines Raums: davor steht keine Küchenzeile. */
+/** Ob ein Fenster in diesem Raum hinter der gezeichneten Küchenzeile läge (raumhohes Glas und Fenstertüren). */
+export const hinterKueche = (r: Raum, f: Fenster, wand: number): boolean => !!r.kuecheZeilen?.some(z => oeffnungenVon({ ...r, fenster: [f] }, [], wand).some(x => schneidet(z.r, x, 0.1)));
 const oeffnungenVon = (r: Raum, tueren: Tuer[], wand: number) => [...tueren.map(tuerRechteck), ...r.fenster.filter(x => x.tuer || x.flaeche / Math.max(0.01, Math.hypot(x.b[0] - x.a[0], x.b[1] - x.a[1])) >= 2.4).map(x => fensterRechteck(x, wand))];
 
 /** Der Weg durch ein Haus; leer, wenn man überall hinkommt. */
@@ -225,7 +238,7 @@ export function wegeImHaus(h: Haus, wand: number, v?: Pick<Variante, 'baufeld' |
       if (o < 0) { nein(oben.kurz, 'Geschoss', 'das Treppenhaus geht hier nicht weiter'); continue; }
       const breit = Math.min(...c.laeufe.map(l => Math.abs(l.stufen[0][1][0] - l.stufen[0][0][0])));
       if (breit < BREITEN.lauf - 1e-6) nein(oben.kurz, 'Treppe', `Lauf ${breit.toFixed(2)} m breit, verlangt 1.20 m`);
-      const k = kopfhoehen(unten, oben, gs[gs.indexOf(oben) + 1], c);
+      const k = kopfhoehen(unten, oben, gs[gs.indexOf(oben) + 1], c, h.koerper);
       if (k.min < BREITEN.kopf - 0.005) { nein(oben.kurz, 'Treppe', `${k.wo}: nur ${k.min.toFixed(2)} m lichte Höhe, verlangt 2.10 m`); continue; }
       if (da.get(g)!.has(schritt === 1 ? ki : o)) set.add(schritt === 1 ? o : ki);
     }
@@ -252,7 +265,7 @@ export function begehbarBefund(u: Unterbruch[]): Befund {
   return {
     regel: BEGEHBAR_REGEL, hart: true, ok: !u.length,
     ist: u.length ? `${u.length} ${u.length === 1 ? 'Weg bricht' : 'Wege brechen'} ab, z. B. ${u.slice(0, 3).map(text).join('; ')}` : 'vom Gelände durch die Haustür über die Treppe in jeden Raum und auf jeden Aussenraum, nachgelaufen im Grundriss',
-    soll: 'Haustür 1.00 m, im Haus 0.90 m, in der Wohnung 0.70 m, zwischen Möbeln 0.60 m, über der Treppe 2.10 m',
+    soll: 'Haustür 1.00 m, im Haus 0.90 m, in der Wohnung mit Möbeln 0.80 m bis an die Küche, vor jede Fenstertür und in jeden Teil jedes Raums, über der Treppe 2.10 m',
     quelle: BEGEHBAR_QUELLE, wo: u.length ? [...new Set(u.map(x => `${x.haus} ${x.geschoss}`))].join(', ') : undefined,
   };
 }

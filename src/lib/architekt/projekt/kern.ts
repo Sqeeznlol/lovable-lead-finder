@@ -84,7 +84,8 @@ export function kern(x0: number, yHinten: number, yVorn: number, geschosshoehe: 
  */
 export function treppenZug(c: Kern, letztes: boolean): { linien: Punkt[][]; gelaender: [Punkt, Punkt] | null; ab: Punkt | null } {
   if (!letztes) return { linien: c.laeufe.map(l => l.lauflinie), gelaender: null, ab: null };
-  const [a, b] = c.laeufe, loch = treppenloch(c), y = Math.max(...a.stufen.map(s => s[0][1])), xs = a.stufen[0].map(p => p[0]);
+  // Das Geländer steht am Rand des Lochs: unter dem Schrägdach ist der zweite Lauf länger als der erste.
+  const [a, b] = c.laeufe, loch = treppenloch(c), y = loch.y1, xs = a.stufen[0].map(p => p[0]);
   const linie = [...[...b.lauflinie].reverse(), ...[...a.lauflinie].reverse()];
   return { linien: [linie], gelaender: [[Math.min(...xs), y], [Math.max(...xs), y]], ab: [linie[0][0], Math.min(linie[0][1] + 0.35, loch.y1 + 0.5)] };
 }

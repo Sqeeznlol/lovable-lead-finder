@@ -1,10 +1,11 @@
+import { MAUER, mauernVon } from '@/lib/architekt/projekt/stuetzmauer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { abstandPunktStrecke, enthaelt, gemeinsam, rahmen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { mitAttika as hatAttika } from '@/lib/architekt/projekt/dach-eintragen';
 import { linieImRahmen, mitte } from '@/lib/architekt/lage';
 import type { Baufeld, Baukoerper, Lage } from '@/lib/architekt/typen';
 import type { Ort } from '@/lib/architekt/projekt/ort';
-import { AUSSEN, type Aussenraum } from '@/lib/architekt/projekt/aussen';
+import { type Aussenraum, wegBreiten } from '@/lib/architekt/projekt/aussen';
 import { band } from '@/lib/architekt/projekt/garage';
 import { lageplanAusschnitt } from '@/components/architekt/plan';
 import { namenSetzen, strassenLaden, STRASSEN_QUELLE, type Strasse } from '@/lib/architekt/strassennamen';
@@ -157,11 +158,21 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
         const quer = pk.map((q, i) => { const r = pk[Math.min(pk.length - 1, i + 1)], o = pk[Math.max(0, i - 1)], l = Math.hypot(r.p[0] - o.p[0], r.p[1] - o.p[1]) || 1, n: Punkt = [(-(r.p[1] - o.p[1]) / l) * h, ((r.p[0] - o.p[0]) / l) * h]; return `M${P([q.p[0] + n[0], q.p[1] + n[1]])}L${P([q.p[0] - n[0], q.p[1] - n[1]])}`; }).join('');
         return { d: quer, x: m.p[0] - x0, y: y1 - m.p[1], text: `${t.stufen} Stufen` };
       })),
+      // Stützmauern im neuen Gelände (stuetzmauer.ts), mit ihrer grössten Höhe auf der Seite des höheren Bodens.
+      mauern: mauernVon(koerper[0]).map(w => {
+        const q = w.punkte, i = Math.max(1, Math.min(q.length - 1, Math.round(q.length / 2))), l = Math.hypot(q[i].p[0] - q[i - 1].p[0], q[i].p[1] - q[i - 1].p[1]) || 1;
+        return { hoehe: w.hoehe, d: `M${q.map(x => P(x.p)).join('L')}`, x: (q[i].p[0] + q[i - 1].p[0]) / 2 - x0, y: y1 - (q[i].p[1] + q[i - 1].p[1]) / 2, n: [(q[i].p[1] - q[i - 1].p[1]) / l, (q[i].p[0] - q[i - 1].p[0]) / l], text: w.hoehe >= MAUER.schrift ? `Mauer ${w.hoehe.toFixed(2)}` : '' };
+      }),
       zufahrt: (aussen?.park?.zufahrt ?? []).map(ring).join(''),
       parkfelder: (aussen?.park?.felder ?? []).map(ring).join(''),
       garage: aussen?.park?.umriss.length ? { d: ring(aussen.park.umriss), rampe: aussen.park.rampe.ring ? ring(aussen.park.rampe.ring) : '', rampeMitte: aussen.park.rampe.ring ? [aussen.park.rampe.ring.reduce((s, q) => s + q[0], 0) / 4 - x0, y1 - aussen.park.rampe.ring.reduce((s, q) => s + q[1], 0) / 4] : null, x: aussen.park.umriss.reduce((s, q) => s + q[0], 0) / aussen.park.umriss.length - x0, y: y1 - aussen.park.umriss.reduce((s, q) => s + q[1], 0) / aussen.park.umriss.length, text: `Tiefgarage, ${aussen.park.unterirdisch} P` } : null,
       tueren: (aussen?.eingaenge ?? []).map(e => ({ x: e.tuer[0] - x0, y: y1 - e.tuer[1] })),
-      zugang: ort?.zugang ? { x: ort.zugang.mitte[0] - x0, y: y1 - ort.zugang.mitte[1], w: ort.zugang.richtung } : null,
+      zugang: ort?.zugang ? (() => {
+        // Der Pfeil steht, wo der gezeichnete Weg beginnt: am Rainweg 3 in Horgen zeigte er auf die Ecke an der Strasse, der Weg kam vom Rainweg.
+        const { mitte: m, richtung } = ort.zugang!, enden = (aussen?.eingaenge ?? []).filter(e => e.weg && e.weg.length > 1).map(e => { const [q, p] = e.weg!.slice(-2); return { p, w: Math.atan2(p[1] - q[1], p[0] - q[0]), d: Math.hypot(p[0] - m[0], p[1] - m[1]) }; }).sort((a, b) => a.d - b.d);
+        const z = enden.length ? enden[0] : { p: m, w: richtung };
+        return { x: z.p[0] - x0, y: y1 - z.p[1], w: z.w };
+      })() : null,
       baufeld: pfad(feld.flaeche),
       neubau: koerper.map(kp => {
         const voll = kp.geschosse.find(g => g.art === 'voll'), attika = hatAttika(kp) ? kp.geschosse.find(g => g.art === 'attika') : undefined;
@@ -221,6 +232,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
         {teile.aussentreppen.map((t, i) => <path key={i} data-teil="aussentreppe" d={t.d} fill="none" className="stroke-foreground/80" strokeWidth={0.8} {...linie} />)}
         {teile.vorplaetze && <path data-teil="vorplatz" d={teile.vorplaetze} fill={BELAG} />}
         {teile.parkfelder && <path data-teil="parkfeld" d={teile.parkfelder} className="fill-card stroke-foreground/70" strokeWidth={0.9} {...linie} />}
+        {teile.mauern.map((w, i) => <path key={i} data-teil="stuetzmauer" d={w.d} fill="none" className="stroke-foreground" strokeWidth={Math.max(0.25, px(2.5))} strokeLinejoin="round" />)}
         {teile.garage && <g data-teil="tiefgarage">
           <path d={teile.garage.d} fill="none" className="stroke-foreground/70" strokeWidth={1.25} strokeDasharray="7 4" {...linie} />
           {teile.garage.rampe && <path data-teil="rampe" d={teile.garage.rampe} className="fill-foreground/50 stroke-foreground/70" strokeWidth={0.9} {...linie} />}
@@ -282,6 +294,16 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
         {teile.garage && <text x={teile.garage.x} y={teile.garage.y} fontSize={px(10)} textAnchor="middle" dominantBaseline="central" className="fill-foreground stroke-card" {...saum}>{teile.garage.text}</text>}
         {teile.garage?.rampeMitte && <text data-teil="rampentext" x={teile.garage.rampeMitte[0]} y={teile.garage.rampeMitte[1]} fontSize={px(10)} textAnchor="middle" dominantBaseline="central" className="fill-foreground stroke-card" {...saum}>Rampe</text>}
         {teile.aussentreppen.map((t, i) => <text key={i} x={t.x + px(12)} y={t.y} fontSize={px(10)} dominantBaseline="central" className="fill-foreground stroke-card" {...saum}>{t.text}</text>)}
+        {(() => {
+          // Die höchste zuerst; ein Mass, das auf einem anderen oder auf der Zahl der Stufen läge, fällt weg (die Legende nennt das grösste).
+          const da: [number, number, number][] = teile.aussentreppen.map(t => [t.x + px(12 + t.text.length * 2.8), t.y, t.text.length]);
+          return teile.mauern.filter(w => w.text).sort((a, b) => b.hoehe - a.hoehe).map((w, i) => {
+            const x = w.x + w.n[0] * px(8 + 22 * Math.abs(w.n[0])), y = w.y + w.n[1] * px(9);
+            if (da.some(q => Math.abs(q[0] - x) < px((q[2] + w.text.length) * 2.8 + 4) && Math.abs(q[1] - y) < px(12))) return null;
+            da.push([x, y, w.text.length]);
+            return <text key={i} data-teil="mauertext" x={x} y={y} fontSize={px(10)} textAnchor="middle" dominantBaseline="central" className="fill-foreground stroke-card" {...saum}>{w.text}</text>;
+          });
+        })()}
         {/* Eingänge als schwarze Dreiecke (Regel 50). */}
         {teile.tueren.map((t, i) => <path key={i} data-teil="eingang" d={`M${zahl(t.x)},${zahl(t.y - px(4.5))}L${zahl(t.x + px(4))},${zahl(t.y + px(3))}L${zahl(t.x - px(4))},${zahl(t.y + px(3))}Z`} className="fill-foreground stroke-background" strokeWidth={0.75} {...linie} />)}
         {situation && teile.neubau.filter(n => n.kote != null).map((n, i) => (
@@ -333,9 +355,10 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
           {auflageLegende?.map(l => <Zeichen key={l.was} was={l.was}>{l.bild}</Zeichen>)}
           {mitBestand && !auflage && <Zeichen was={bestandBezeichnet ? 'Bestand, im Kernzonenplan bezeichnet: Umbau oder Ersatz im Profil' : koerper.length ? 'Bestand, würde abgebrochen' : 'Bestand, bleibt: ein Neubau hat hier keinen Platz'}><rect x={1} y={1} width={16} height={10} className="fill-foreground/[0.12] stroke-foreground/60" strokeWidth={1} strokeDasharray="4 3" /></Zeichen>}
           {teile.gaerten && <Zeichen was="Garten, Sitzplatz"><rect x={0} y={1} width={18} height={10} fill={GARTEN} /><rect x={0} y={1} width={18} height={4} className="fill-foreground/[0.14]" /></Zeichen>}
-          {teile.tueren.length > 0 && <Zeichen was={`Hauseingang, Vorplatz, Weg ${AUSSEN.hauptweg.toFixed(2)} m`}><rect x={0} y={3} width={18} height={6} fill={BELAG} /><path d="M4,2L8,10H0Z" className="fill-foreground" /></Zeichen>}
+          {teile.tueren.length > 0 && <Zeichen was={`Hauseingang, Vorplatz, ${wegBreiten(aussen?.eingaenge ?? [])}`}><rect x={0} y={3} width={18} height={6} fill={BELAG} /><path d="M4,2L8,10H0Z" className="fill-foreground" /></Zeichen>}
           {teile.aussentreppen.length > 0 && <Zeichen was="Aussentreppe"><rect x={0} y={2} width={18} height={8} fill={BELAG} /><path d="M3,2V10M6,2V10M9,2V10M12,2V10M15,2V10" className="stroke-foreground/80" strokeWidth={0.8} /></Zeichen>}
-          {teile.parkfelder && <Zeichen was={`Parkplatz 2.50 × 5.00 m (${aussen!.park!.oberirdisch})${teile.zufahrt ? ', Zufahrt 3.50 m' : ''}`}><rect x={1} y={1} width={8} height={10} className="fill-card stroke-foreground/70" strokeWidth={0.9} /><rect x={9} y={1} width={9} height={10} fill={BELAG} /></Zeichen>}
+          {teile.mauern.length > 0 && <Zeichen was={`Stützmauer, höchstens ${Math.max(...mauernVon(koerper[0]).map(w => w.hoehe)).toFixed(2)} m`}><path d="M0,6H18" className="stroke-foreground" strokeWidth={2.5} /></Zeichen>}
+          {teile.parkfelder && <Zeichen was={`Parkplätze (${aussen!.park!.oberirdisch}), quer 5.00 m tief${aussen!.park!.felder.some(f => Math.hypot(f[2][0] - f[1][0], f[2][1] - f[1][1]) < 3) ? ', längs 2.30 m' : ''}${teile.zufahrt ? ', Zufahrt 3.50 m' : ''}`}><rect x={1} y={1} width={8} height={10} className="fill-card stroke-foreground/70" strokeWidth={0.9} /><rect x={9} y={1} width={9} height={10} fill={BELAG} /></Zeichen>}
           {teile.garage && <Zeichen was={`Tiefgarage (${aussen!.park!.unterirdisch} Plätze) mit Rampe`}><rect x={1} y={1} width={16} height={10} fill="none" className="stroke-foreground/70" strokeWidth={1.25} strokeDasharray="4 2" /><rect x={9} y={4} width={8} height={4} className="fill-foreground/50" /></Zeichen>}
           {teile.zugang && <Zeichen was="Zugang"><path d="M1,6H15M11,3L15,6L11,9" fill="none" className="stroke-foreground" strokeWidth={1.5} /></Zeichen>}
           {ort && <Zeichen was="Sonne mittags (20. März)"><path d="M14,6H3M6,3L3,6L6,9" fill="none" stroke={SONNE} strokeWidth={1.5} /><circle cx={15} cy={6} r={2.5} fill={SONNE} /></Zeichen>}

@@ -65,10 +65,11 @@ describe('Jede Wohnung hat einen Aussenraum', () => {
     if (!p.wohnungen.some(w => w.aussenplatz?.art === 'sitzplatz')) expect(garten.ok).toBe(false);
     expect(p.aussen!.gaerten.map(g => g.nr)).toEqual(p.wohnungen.filter(w => w.aussenplatz?.art === 'sitzplatz').map(w => w.nr));
   });
-  it('Maur: kein Garten 3.3 m über dem Gelände; seit das Haus tiefer steht, einer ebenerdig im Süden, talseitig ein Balkon', () => {
+  it('Maur: kein Garten 3.3 m über dem Gelände, talseitig ein Balkon', () => {
+    // Seit der fünften Abnahme liegt die Haustür an der Stirnseite, wo der Garten der zweiten Wohnung war: hinten wären 1.9 m abzugraben.
     const p = alle.find(f => f.name === 'maurHang')!.p;
-    expect(p.aussen!.gaerten).toHaveLength(1);
-    expect(p.wohnungen.filter(w => w.geschoss === 'Erdgeschoss').map(w => w.aussenplatz!.art)).toEqual(['sitzplatz', 'balkon']);
+    expect(p.aussen!.gaerten).toHaveLength(0);
+    expect(p.wohnungen.filter(w => w.geschoss === 'Erdgeschoss').map(w => w.aussenplatz!.art)).toEqual(['balkon']);
   });
 });
 
@@ -82,7 +83,7 @@ describe('Balkone nur, wo es zulässig ist', () => {
     expect(n).toBeGreaterThan(4);
   });
   it('ohne gelesene Abstände oder mit Überbauungsziffer kein Balkon, sondern eine Loggia', () => {
-    const { v } = alle.find(f => f.name === 'maurHang flach')!, r = fall('maurHang').recht;
+    const { v } = alle.find(f => f.name === 'lindengarten')!, r = fall('lindengarten').recht;
     for (const recht of [{ ...r, abstaendeGelesen: false }, { ...r, ueberbauung: { wert: 0.3, herkunft: r.grundabstand.herkunft } }]) {
       const p = bauprojekt(v, recht) as Bauprojekt;
       expect(p.wohnungen.some(w => w.aussenplatz?.art === 'balkon')).toBe(false);

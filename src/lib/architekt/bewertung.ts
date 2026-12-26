@@ -92,19 +92,16 @@ export function bewerten(v: Variante): Bewertung {
     const p: Punkt = [k.mitte[0] + Math.cos(w) * k.tiefe / 2, k.mitte[1] + Math.sin(w) * k.tiefe / 2];
     return besonnung(p, w, v.ort!.sonne.maerz, v.ort!.nachbarhaeuser).anteil;
   };
+  const sonneStirn = (k: (typeof ks)[number], w: number) => besonnung([k.mitte[0] + Math.cos(w) * k.laenge / 2, k.mitte[1] + Math.sin(w) * k.laenge / 2], w, v.ort!.sonne.maerz, v.ort!.nachbarhaeuser).anteil;
   const sonne = v.ort ? ks.map(k => {
     const vorn = k.vorn ?? 0;
+    // Über Eck liegt Wohnen/Essen an den Stirnseiten und an der Sonnenseite (`hinten`), nach vorn schauen nur Zimmer: gemessen
+    // an `vorn` stand «0 % Sonne» über Wohnungen, deren Wohnen nach Süden liegt (Abnahme 25. Dezember, Uster).
+    if (k.grundriss === 'ueberEck') return [Math.PI / 2, -Math.PI / 2].reduce((t, d) => t + Math.max(sonneAn(k, vorn + Math.PI), sonneStirn(k, vorn + d)) / 2, 0);
     return k.tiefe <= DURCHGESTECKT + 1e-9 ? Math.max(sonneAn(k, vorn), sonneAn(k, vorn + Math.PI)) : sonneAn(k, vorn);
   }) : [];
   const sonneMittel = sonne.length ? sonne.reduce((s, x) => s + x, 0) / sonne.length : 0.5;
-  const wasser = (v.ort?.wasser ?? []).flatMap(f => f.flatMap(x => x[0]));
-  const blick = wasser.length ? ks.filter(k => {
-    const q = wasser.reduce((b, p) => (Math.hypot(p[0] - k.mitte[0], p[1] - k.mitte[1]) < Math.hypot(b[0] - k.mitte[0], b[1] - k.mitte[1]) ? p : b));
-    const w = Math.atan2(q[1] - k.mitte[1], q[0] - k.mitte[0]);
-    // Blick hat ein Haus, dessen Hauptwohnseite oder eine Schmalseite (Terrasse) zum Wasser schaut.
-    return Math.cos((k.vorn ?? 0) - w) > 0.3 || Math.abs(Math.cos(k.richtung - w)) > 0.7;
-  }).length / Math.max(1, ks.length) : null;
-  const wohnwert = Math.round(Math.min(100, (blick == null ? sonneMittel / 0.6 : 0.7 * sonneMittel / 0.6 + 0.3 * blick) * 100));
+  const { wert: wohnwert, satz: wohnSatz } = wohnwertAus(v, sonneMittel, 'auf den Hauptwohnseiten');
 
   // ---- Wirtschaftlichkeit: was von der Ziffer gebaut ist.
   const wirtschaftlichkeit = Math.round(Math.min(100, (v.ziffer.erreicht / Math.max(1, v.ziffer.zulaessig)) * 100));
@@ -119,18 +116,41 @@ export function bewerten(v: Variante): Bewertung {
   for (const k of ks) { const g = k.geschosse.find(x => x.art === 'voll'); if (g) A += 2 * flaecheMass([[g.umriss]]); }
   const kompaktheit = Math.round(Math.min(100, (A ? V / A / 3 : 0) * 100));
 
-  const werte: Record<Kriterium, number> = { setzung, freiraum, wohnwert, wirtschaftlichkeit, kompaktheit };
-  const unter = (Object.keys(werte) as Kriterium[]).filter(k => werte[k] < MINDEST[k]);
-  const xs = Object.values(werte);
-  const gesamt = Math.round(0.5 * Math.min(...xs) + 0.5 * (xs.reduce((s, x) => s + x, 0) / xs.length));
   const saetze: Record<Kriterium, string> = {
     setzung: ks.length < 2 ? 'Ein Haus.' : `${gleich} von ${paare} Paaren parallel oder rechtwinklig, ${inFlucht} von ${ks.length} Häusern in einer gemeinsamen Flucht.`,
     freiraum: !anlage ? `Grösster Garten am Stück ${de(parkM2)} m², ${de((parkM2 / G) * 100)} % des Grundstücks.` : parkM2 ? `Park am Stück (mindestens ${PARK_BREITE} m breit) ${de(parkM2)} m², ${de((parkM2 / B) * 100)} % des Baufelds (verlangt ${de(PARK_ANTEIL * 100)} %).` : `Kein Freiraum am Stück, der ${PARK_BREITE} m breit ist: zwischen den Häusern bleiben Streifen.`,
-    wohnwert: `Sonne auf den Hauptwohnseiten am 20. März im Mittel ${de(sonneMittel * 100)} %${blick == null ? '' : `; ${de(blick * 100)} % der Häuser schauen zum Wasser`}.`,
+    wohnwert: wohnSatz,
     wirtschaftlichkeit: `${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${v.ziffer.art === 'AZ' ? 'm²' : 'm³'} der Ziffer gebaut.`,
     kompaktheit: `${de(A ? V / A : 0, 2)} m³ Volumen je m² Hülle.`,
   };
+  return zusammen({ setzung, freiraum, wohnwert, wirtschaftlichkeit, kompaktheit }, saetze);
+}
+
+function zusammen(werte: Record<Kriterium, number>, saetze: Record<Kriterium, string>): Bewertung {
+  const unter = (Object.keys(werte) as Kriterium[]).filter(k => werte[k] < MINDEST[k]), xs = Object.values(werte);
+  const gesamt = Math.round(0.5 * Math.min(...xs) + 0.5 * (xs.reduce((s, x) => s + x, 0) / xs.length));
   return { werte, mindest: MINDEST, unter, gesamt, saetze };
+}
+
+/** Der Wohnwert aus dem Mittel der Sonne und, wo ein Gewässer nahe ist, dem Blick dorthin. */
+function wohnwertAus(v: Variante, sonneMittel: number, wo: string): { wert: number; satz: string } {
+  const ks = v.koerper, wasser = (v.ort?.wasser ?? []).flatMap(f => f.flatMap(x => x[0]));
+  const blick = wasser.length ? ks.filter(k => {
+    const q = wasser.reduce((b, p) => (Math.hypot(p[0] - k.mitte[0], p[1] - k.mitte[1]) < Math.hypot(b[0] - k.mitte[0], b[1] - k.mitte[1]) ? p : b));
+    const w = Math.atan2(q[1] - k.mitte[1], q[0] - k.mitte[0]);
+    // Blick hat ein Haus, dessen Hauptwohnseite oder eine Schmalseite (Terrasse) zum Wasser schaut.
+    return Math.cos((k.vorn ?? 0) - w) > 0.3 || Math.abs(Math.cos(k.richtung - w)) > 0.7;
+  }).length / Math.max(1, ks.length) : null;
+  return {
+    wert: Math.round(Math.min(100, (blick == null ? sonneMittel / 0.6 : 0.7 * sonneMittel / 0.6 + 0.3 * blick) * 100)),
+    satz: `Sonne ${wo} am 20. März im Mittel ${de(sonneMittel * 100)} %${blick == null ? '' : `; ${de(blick * 100)} % der Häuser schauen zum Wasser`}.`,
+  };
+}
+
+/** Sind die Wohnungen gezeichnet, zählt die Sonne an ihrem Wohnen (szenarien.ts, `sonneAmWohnen`), nicht die Richtung des Hauses. */
+export function mitWohnsonne(b: Bewertung, v: Variante, sonne: number): Bewertung {
+  const { wert, satz } = wohnwertAus(v, sonne, 'am Wohnen, je Wohnung an der besten Seite und im Schatten der Nachbarhäuser,');
+  return zusammen({ ...b.werte, wohnwert: wert }, { ...b.saetze, wohnwert: satz });
 }
 
 /**

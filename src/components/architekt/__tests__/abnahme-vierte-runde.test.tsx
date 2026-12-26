@@ -19,6 +19,7 @@ import { kernzoneLesen } from '@/lib/architekt/schutz';
 import { hnfFuerSeite } from '@/lib/architekt/studie';
 import type { Lage, Variante } from '@/lib/architekt/typen';
 import { kanteOffen, type ZeilenProjekt, type ZGeschoss } from '@/lib/architekt/projekt/zeile';
+import { achseDurch, huellenDach } from '../schnitt-daten';
 import { zeilenAnsichten, zeilenBild, zeilenSchnittB } from '@/lib/architekt/projekt/zeile-bild';
 import { moebel } from '@/lib/architekt/projekt/zeile-moebel';
 import * as rest from '@/lib/architekt/projekt/zeile-rest';
@@ -141,7 +142,8 @@ describe('Schnitte', () => {
         const first = Math.min(...zahlen(dach.getAttribute('d')!).filter((_, i) => i % 2 === 1)), kote = Math.min(...[...container.querySelectorAll('[data-teil="kote"] line')].map(l => Number(l.getAttribute('y1'))));
         expect(Math.abs(first - kote), `${n} ${art}`).toBeLessThan(8);
       }
-      const text = [...container.querySelectorAll('svg text')].map(t => t.textContent), hoch = v.koerper[0].dach!.oben - Math.max(...v.koerper[0].geschosse.filter(g => g.unterDach).map(g => g.bis));
+      // Gemessen, wo die Linie liegt: seit sie dem Treppenhaus ausweicht, trifft sie das Dach oft neben seiner höchsten Stelle.
+      const text = [...container.querySelectorAll('svg text')].map(t => t.textContent), hoch = Math.max(...huellenDach(achseDurch(v.koerper[0]), v.koerper[0])!.aussen.map(q => q[1])) - Math.max(...v.koerper[0].geschosse.filter(g => g.unterDach).map(g => g.bis));
       if (hoch > 1.5) { leer++; expect(text.includes('Estrich') || /Unter dem First Estrich/.test(container.textContent!), `${n} ${art}: ${hoch.toFixed(2)} m leer`).toBe(true); }
       unmount();
     }

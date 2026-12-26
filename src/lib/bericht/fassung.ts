@@ -5,7 +5,7 @@
  * Hier steht nur, welche Blätter in welcher Folge kommen; was darauf steht, zeigt
  * `components/bericht/Seiten.tsx`. Die Zahl der Blätter ist fest, damit ein Druck nachzählbar ist (Test).
  */
-import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
+import { huelleFrei } from '@/lib/architekt/huelle-frei';
 import type { Bericht } from './index';
 
 /**
@@ -15,10 +15,10 @@ import type { Bericht } from './index';
 export type Fassung = 'investoren' | 'verkauf' | 'nachweise';
 export const FASSUNGEN: Record<Fassung, string> = { investoren: 'Investoren', verkauf: 'Verkauf', nachweise: 'Nachweise' };
 
-/** Hauptteil der Investorenfassung, in dieser Folge. */
-export const INVESTOREN = [
+/** Hauptteil der Investorenfassung, in dieser Folge; die Ansichten nur, wo sie freigegeben sind (freigabe.ts). */
+export const investoren = (b: Pick<Bericht, 'projekt'>) => [
   'Deckblatt', 'Zusammenfassung', 'Lage', 'Baurecht', 'Setzung', 'Ausnützung', 'Varianten', 'Würdigung', 'Eingepasst und Bestand', 'Schnitt A–A',
-  ...(HUELLE_GEPRUEFT ? ['Ansichten' as const] : []), 'Wohnungen', 'Kennzahlen', 'Regelgeschoss', 'Kosten und Termine', 'Risiken', 'Energie', 'Wirtschaftlichkeit', 'Freigabepunkte',
+  ...(huelleFrei(b.projekt) ? ['Ansichten' as const] : []), 'Wohnungen', 'Kennzahlen', 'Regelgeschoss', 'Kosten', 'Termine', 'Risiken', 'Energie', 'Wirtschaftlichkeit', 'Freigabepunkte',
 ] as const;
 
 /** Die Nachweise zur Investorenfassung: alles Prüfmaterial (Regel 7). Lange Listen laufen über mehrere Blätter. */
@@ -48,6 +48,13 @@ export function stuecke<T>(liste: T[], je: number): T[][] {
   if (!liste.length) return [[]];
   const aus: T[][] = [];
   for (let i = 0; i < liste.length; i += je) aus.push(liste.slice(i, i + je));
+  return aus;
+}
+
+/** Wie `stuecke`, aber nach der Höhe: ein Stück endet, bevor `hoehe` seiner Zeilen über `platz` liegt oder es `je` Zeilen hat. */
+export function stueckeNachHoehe<T>(liste: T[], je: number, platz: number, hoehe: (teil: T[]) => number): T[][] {
+  const aus: T[][] = [[]];
+  for (const x of liste) { const t = aus[aus.length - 1]; if (t.length && (t.length >= je || hoehe([...t, x]) > platz)) aus.push([x]); else t.push(x); }
   return aus;
 }
 
