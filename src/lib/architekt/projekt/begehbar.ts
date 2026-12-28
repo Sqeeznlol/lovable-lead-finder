@@ -20,7 +20,7 @@ import type { Variante } from '@/lib/architekt/typen';
 import { hochVon, lichtBei, STEHHOEHE } from './dachgeschoss';
 import { eingangRechteck, vorEingang } from './eingang';
 import { ESTRICH, istEstrich } from './estrich';
-import { GANG, gangPruefen } from './gang';
+import { GANG, gangPruefen, sackstreifen } from './gang';
 import { kernRaeume, treppenloch } from './kern';
 import { gemerkt, vorZeile } from './kueche';
 import { ausstattung, wohnungMoebel } from './moebel';
@@ -36,6 +36,8 @@ export const BEGEHBAR_QUELLE: Quelle = { art: 'Norm', text: 'Weg vom Gelände in
 
 export const BEGEHBAR_REGEL = 'Jeder Raum ist begehbar';
 
+/** Tiefer als so viel Meter läuft kein Streifen eines Raums, der schmaler als ein Durchgang ist (Annahme: eine Nische neben dem Schacht ist keiner). */
+export const STREIFEN_AB = 1.0;
 /** Eine Stelle, an der der Weg abbricht. */
 export interface Unterbruch { haus: string; geschoss: string; ziel: string; grund: string }
 
@@ -59,18 +61,19 @@ const ohneBoden = (r: Raum) => r.art === 'lift' || r.art === 'schacht' || r.art 
  */
 const aufFeld = (v: number) => Math.floor(v / (2 * FELD) + 1e-6) * 2 * FELD;
 
-function rasterVon(h: Haus, g: Grundriss, wand: number, moebel: boolean): Raster {
+/** `draussen`: auch Loggia, Balkon und Terrasse mit ihren Fenstertüren. Zu einem Zimmer führt der Weg nie über sie (siebte Abnahme: eine Zimmertür ging auf einen Spalt von 8 cm, gezählt war der Weg über die Loggia). */
+function rasterVon(h: Haus, g: Grundriss, wand: number, moebel: boolean, draussen = false): Raster {
   // Nur so weit, wie gezeichnet ist: vor der Fassade liegen Vorplätze und Aussenräume.
   const vor = [...(g.eingaenge ?? []).map(e => vorEingang(e, h.koerper)), ...g.wohnungen.flatMap(w => (w.aussenplatz ? [w.aussenplatz.rechteck] : []))];
   const R = new Raster(aufFeld(Math.min(0, ...vor.map(q => q.x0))), aufFeld(Math.min(0, ...vor.map(q => q.y0))), Math.max(h.koerper.laenge, ...vor.map(q => q.x1)), Math.max(h.koerper.tiefe, ...vor.map(q => q.y1)));
   const raeume = [...g.kerne.flatMap(kernRaeume), ...g.wohnungen.flatMap(w => w.raeume), ...g.frei];
-  for (const r of raeume) if (!ohneBoden(r)) for (const t of r.teile) R.fuellen(t, 1);
+  for (const r of raeume) if (!ohneBoden(r) && (draussen || r.art !== 'loggia')) for (const t of r.teile) R.fuellen(t, 1);
   // Teile eines Raums, die sich nur durch eine leichte Wand trennen, sind im Umriss verbunden: nichts zu tun.
   for (const c of g.kerne) R.fuellen(treppenloch(c), 0);
   for (const t of g.tueren) R.fuellen(tuerOeffnung(t), 1);
   for (const w of g.wohnungen) {
-    for (const f of w.raeume.flatMap(r => r.fenster)) if (f.tuer) R.fuellen(fensterRechteck(f, wand), 1);
-    if (w.aussenplatz && w.aussenplatz.art !== 'loggia') R.fuellen(w.aussenplatz.rechteck, 1);
+    if (draussen) for (const f of w.raeume.flatMap(r => r.fenster)) if (f.tuer) R.fuellen(fensterRechteck(f, wand), 1);
+    if (draussen && w.aussenplatz && w.aussenplatz.art !== 'loggia') R.fuellen(w.aussenplatz.rechteck, 1);
     for (const r of w.raeume) for (const z of ausstattung(r, g.tueren)) if (z.fest) R.fuellen(z.r, 0);
     if (moebel) for (const m of wohnungMoebel(w)) for (const x of m.moebel) R.fuellen(x.r, 0);
   }
@@ -127,26 +130,28 @@ const geschossText = (h: Haus, g: Grundriss, wand: number, start: number[]) => J
 /** Durch ein Geschoss, vom Podest der Treppenhäuser `ab0` aus. */
 function imGeschoss(h: Haus, g: Grundriss, wand: number, ab0: number[]): ImGeschoss[] {
   const aus: ImGeschoss[] = [];
-  const roh = rasterVon(h, g, wand, false), voll = rasterVon(h, g, wand, true);
+  const roh = rasterVon(h, g, wand, false), voll = rasterVon(h, g, wand, true), rohAuf = rasterVon(h, g, wand, false, true), vollAuf = rasterVon(h, g, wand, true, true);
   const alle = g.kerne.map(c => { const l = treppenloch(c); return { x0: l.x0, x1: l.x1, y0: l.y1, y1: c.rahmen.y1 }; }), start = ab0.map(i => alle[i]);
   // Ist das Treppenhaus schon unterbrochen, prüft der Rest ab seinem Podest: ein Befund soll den nächsten nicht verdecken.
   const ab = start.length ? start : alle;
   const wege = (R: Raster, b: number) => R.gehen(ab, b), erreicht = (R: Raster, w: ReturnType<typeof wege>, t: Rechteck[]) => R.erreicht(w, t);
-  const wHaus = wege(roh, BREITEN.haus), wRoh = wege(roh, BREITEN.wohnung), wVoll = wege(voll, BREITEN.moebel);
+  const wHaus = wege(roh, BREITEN.haus), wRoh = wege(roh, BREITEN.wohnung), wVoll = wege(voll, BREITEN.moebel), wRohAuf = wege(rohAuf, BREITEN.wohnung), wVollAuf = wege(vollAuf, BREITEN.moebel);
   for (const r of g.frei) if (!ohneBoden(r) && r.m2 > 1 && !erreicht(roh, wRoh, r.teile)) aus.push({ wohnung: -1, ziel: r.name, grund: 'keine Tür dorthin' });
   for (const [wi, w] of g.wohnungen.entries()) {
     const nein = (ziel: string, grund: string) => aus.push({ wohnung: wi, ziel, grund });
     const erste = w.raeume.filter(r => r.art === 'korridor' || r.art === 'wohnen');
     if (!erste.some(r => erreicht(roh, wHaus, r.teile))) nein('', 'die Wohnungstür ist vom Treppenhaus aus nicht mit 0.90 m erreichbar');
     for (const r of w.raeume) {
-      const name = r.name;
-      if (!erreicht(roh, wRoh, r.teile)) nein(name, `nicht erreichbar: Wände oder ${w.raeume.some(x => ausstattung(x, g.tueren).some(z => z.art === 'kueche')) ? 'Küchenzeile' : 'Einbauten'} verstellen den Weg`);
-      else if (!erreicht(voll, wVoll, r.teile)) nein(name, 'nur ohne Möbel erreichbar');
+      const name = r.name, aussen = r.art === 'loggia';
+      if (!(aussen ? erreicht(rohAuf, wRohAuf, r.teile) : erreicht(roh, wRoh, r.teile))) nein(name, `nicht erreichbar: Wände oder ${w.raeume.some(x => ausstattung(x, g.tueren).some(z => z.art === 'kueche')) ? 'Küchenzeile' : 'Einbauten'} verstellen den Weg`);
+      else if (!(aussen ? erreicht(vollAuf, wVollAuf, r.teile) : erreicht(voll, wVoll, r.teile))) nein(name, 'nur ohne Möbel erreichbar');
+      const tief = r.art === 'wohnen' || r.art === 'zimmer' ? sackstreifen(r.teile, STREIFEN_AB) : 0;
+      if (tief > STREIFEN_AB) nein(name, `ein Streifen unter ${BREITEN.gang.toFixed(2)} m Breite läuft ${tief.toFixed(1)} m ins Leere`);
     }
     // In Wohnen, Zimmern und Korridor mit 0.80 m überall hin, mit allem, was darin steht.
     for (const x of gangPruefen(w.raeume, g.tueren, r => wohnungMoebel(w)[w.raeume.indexOf(r)].moebel.map(m => m.r))) if (!aus.some(y => y.wohnung === wi && y.ziel === x.raum)) nein(x.raum, x.grund);
     const ap = w.aussenplatz;
-    if (ap && ap.art !== 'loggia' && !erreicht(voll, wVoll, [ap.rechteck])) nein(ap.art, 'die Fenstertür ist verstellt oder zu schmal');
+    if (ap && ap.art !== 'loggia' && !erreicht(vollAuf, wVollAuf, [ap.rechteck])) nein(ap.art, 'die Fenstertür ist verstellt oder zu schmal');
     // Vor jeder Küchenzeile bleibt der Arbeitsgang frei, und sie steht vor keiner Öffnung.
     for (const r of w.raeume) for (const [zi, z] of ausstattung(r, g.tueren).entries()) if (z.art === 'kueche') {
       const f = z.front!, t = BREITEN.kueche;
@@ -172,9 +177,9 @@ const GEPRUEFT = new Map<string, { grund: string | null }>();
 function wegInWohnung(raeume: Raum[], tueren: Tuer[], wohnungstuer: Tuer, wand: number): string | null {
   const alle = raeume.flatMap(r => r.teile), t0 = tuerRechteck(wohnungstuer);
   const R = new Raster(aufFeld(Math.min(t0.x0, ...alle.map(q => q.x0)) - 1.05), aufFeld(Math.min(t0.y0, ...alle.map(q => q.y0)) - 1.05), Math.max(t0.x1, ...alle.map(q => q.x1)) + 1.05, Math.max(t0.y1, ...alle.map(q => q.y1)) + 1.05);
-  for (const q of alle) R.fuellen(q, 1);
+  // Erst ohne die Loggia: über sie führt kein Weg in ein Zimmer.
+  for (const r of raeume) if (r.art !== 'loggia') for (const q of r.teile) R.fuellen(q, 1);
   for (const t of tueren) R.fuellen(tuerOeffnung(t), 1);
-  for (const f of raeume.flatMap(r => r.fenster)) if (f.tuer) R.fuellen(fensterRechteck(f, wand), 1);
   for (const r of raeume) for (const z of ausstattung(r, tueren)) if (z.fest) R.fuellen(z.r, 0);
   // Der Platz gleich hinter der Tür, auf der Seite der Wohnung.
   const s = 0.75, seiten: Rechteck[] = wohnungstuer.achse === 'y' ? [{ ...t0, x0: t0.x0 - s }, { ...t0, x1: t0.x1 + s }] : [{ ...t0, y0: t0.y0 - s }, { ...t0, y1: t0.y1 + s }];
@@ -187,8 +192,16 @@ function wegInWohnung(raeume: Raum[], tueren: Tuer[], wohnungstuer: Tuer, wand: 
     R.fuellen(aussen, 0);
   }
   const w = R.gehen(seiten, BREITEN.wohnung);
-  const zu = raeume.find(r => !ohneBoden(r) && !R.erreicht(w, r.teile));
+  const zu = raeume.find(r => !ohneBoden(r) && r.art !== 'loggia' && !R.erreicht(w, r.teile));
   if (zu) return `${zu.name} wäre nicht erreichbar`;
+  if (raeume.some(r => r.art === 'loggia')) {
+    for (const r of raeume) { if (r.art === 'loggia') for (const q of r.teile) R.fuellen(q, 1); for (const f of r.fenster) if (f.tuer) R.fuellen(fensterRechteck(f, wand), 1); }
+    for (const r of raeume) for (const z of ausstattung(r, tueren)) if (z.fest) R.fuellen(z.r, 0);
+    const auf = R.gehen(seiten, BREITEN.wohnung);
+    if (raeume.some(r => r.art === 'loggia' && !R.erreicht(auf, r.teile))) return 'Loggia wäre nicht erreichbar';
+  }
+  const schmal = raeume.find(r => (r.art === 'wohnen' || r.art === 'zimmer') && sackstreifen(r.teile, STREIFEN_AB) > STREIFEN_AB);
+  if (schmal) return `${schmal.name}: ein Streifen unter ${BREITEN.gang.toFixed(2)} m führt ins Leere`;
   for (const r of raeume) for (const z of ausstattung(r, tueren)) if (z.art === 'kueche' && oeffnungenVon(r, tueren, wand).some(x => schneidet(z.r, x, 0.1))) return 'die Küchenzeile stünde vor einer Öffnung';
   // Auch ohne Möbel muss jeder Raum mit 0.80 m ein Stück sein: was die Zeile oder ein Einschnitt abtrennt, holt kein Möbel zurück.
   const eng = gangPruefen(raeume, tueren, () => [])[0];

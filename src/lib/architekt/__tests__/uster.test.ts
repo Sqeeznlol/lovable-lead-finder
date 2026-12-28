@@ -33,8 +33,8 @@ describe('Uster, Gschwaderstrasse 60 (W3/50)', () => {
     expect(recht.mehrlaenge[0]).toMatchObject({ ab: 12, anteil: 1 / 3, hoechstens: 10 });
     // Unter 4'000 m² keine Arealüberbauung (Art. 40), W3/50 ohne G keine Gewerbeerleichterung (Art. 33).
     expect(recht.bonus).toBeNull();
-    // Die Bauordnung nennt keine Gebäudehöhe (§ 279 PBG alte Fassung): die Studie sagt es, statt eine zu raten.
-    expect(recht.offen.join(' ')).toContain('Gebäudehöhe');
+    // Die Bauordnung nennt keine Gebäudehöhe: dann rechnet § 279 Abs. 1 PBG (alte Fassung) 3 × 3.3 m + 1.5 m.
+    expect(recht.hoehe).toMatchObject({ wert: 11.4, name: 'Gebäudehöhe' });
   });
   it('die Studie bleibt unter der Ziffer: 0.5 × 3318 = 1659 m²', () => {
     for (const art of ['realistisch', 'maximal'] as const) {

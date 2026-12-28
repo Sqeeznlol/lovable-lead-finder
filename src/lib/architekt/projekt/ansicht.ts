@@ -15,6 +15,7 @@
  * rechts (vor der Südfassade liegt Osten rechts); z Meter über dem
  * Erdgeschossboden, bei einer Figur dem ihres ersten Hauses.
  */
+import { fundament } from './fundament';
 import { DACHRAND } from './hoehe';
 import { achsen, fugenVon } from './index';
 import { gelaendeAmHaus, GRUBE, himmelsrichtung, mitGelaende, type Gelaende } from './ort';
@@ -60,6 +61,8 @@ export const STOREN = 0.2, FLUEGEL = 1.2, SOCKEL = 0.3, FIGUR = 1.75;
 const ACHSE_FANG = 0.3;
 /** So weit links und rechts der Figur zeichnet die Ansicht das Gelände, Meter. */
 export const ANSICHT_RAND = 7.5;
+/** So weit vor der Fassade zeigt die Ansicht Stützmauern gestrichelt, Meter: so weit reicht die Böschung neben dem Haus (ort.ts, GRUBE). */
+export const DAVOR_BIS = 3;
 /** Steigung einer Aussentreppe (Annahme, wie im Treppenhaus höchstens 17.5 cm). */
 const STUFE = 0.175;
 
@@ -88,7 +91,7 @@ export interface Ansicht {
   unten: number;
   /** Erdgeschossboden dieses Hauses: 0, ausser es steht in seiner Figur tiefer (versetzte Geschosse am Hang). */
   eg: number;
-  /** Bis hierher reicht die Wand mit ihrem Fundament: nie über dem Gelände an einer der beiden Ecken. */
+  /** Bis hierher reicht die Wand mit ihrer Fundamentmauer (fundament.ts): nie über dem Gelände davor. */
   fuss: number;
   /** Das Gelände in der Ebene der vordersten Fassade, von 7.5 m links bis 7.5 m rechts der Figur (u, z), mit den Ecken aller Fassaden. */
   profil?: [number, number][];
@@ -97,6 +100,16 @@ export interface Ansicht {
   erdarbeit?: Erdarbeit[];
   /** Stützmauern, die die Ebene der vordersten Fassade quert, geschnitten wie in A–A und B–B (stuetzmauer.ts). */
   mauern?: MauerImSchnitt[];
+  /**
+   * Stützmauern, die bis 3 m vor der Ebene stehen, dem Betrachter im Rücken: Ober- und Unterkante als Linien, gestrichelt gezeichnet (achte Abnahme: die Mauer vor der
+   * Ostfassade stand im Lageplan und in der Ansicht Süd, in der Ansicht Ost nicht).
+   */
+  mauernDavor?: { oben: [number, number][]; unten: [number, number][] }[];
+  /**
+   * Wo die Geländelinie am Fuss einer zurückliegenden Fassade läuft statt an der vordersten (`tiefe` dahinter): dort läge das Gelände davor höher
+   * und deckte Haustür und Fenster. Die Ansicht springt an der Hausecke zurück, wie ein versetzter Schnitt.
+   */
+  ebenen?: { von: number; bis: number; tiefe: number }[];
   /**
    * Das Gelände dahinter, von der Rückseite der Figur nach vorn, alle 2 m und vor jeder zurückliegenden Fassade (`tiefe`
    * hinter der vordersten): zwischen den Häusern gezeichnet ergibt es den ansteigenden Hang. Bis zum 24. Dezember stand
@@ -215,7 +228,9 @@ export function ansicht(h: Haus, seite: Seite, wand: number, gel?: Pick<Gelaende
     for (const g of roh.geschosse) if (Math.abs(g.z1 - oben) < 0.01) g.z1 += kniestockVon(h);
     roh.dach = Math.max(...roh.geschosse.map(g => g.z1)) + DACHRAND;
   }
-  const a = ergaenzen(roh, h, sockelObenVon(h, gel, versatz));
+  const a = ergaenzen(roh, h, sockelObenVon(h, gel, versatz)), stuecke = fundament(h, gel).filter(f => f.seite === seite);
+  // Liegt das Gelände vor dieser Fassade unter dem untersten Boden, reicht die Wand bis unter die Bodenplatte, mit Fundamentmauer bis zu deren Fuss.
+  a.fuss = bodenSpanne(a, 0, a.breite)[0] < a.unten ? Math.min(a.unten - DECKE, ...stuecke.map(f => f.unten + versatz)) : a.unten;
   if (a.dachform.art === 'sattel') {
     const df = a.dachform, t = a.dach - 0.3;
     // Lukarnen: nur an der Traufseite, je eine auf einer Fensterachse, von der Mitte aus, bis ein Drittel der Länge belegt ist.
@@ -352,7 +367,7 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel: Pick<Gelaende, 'ne
   const unten = Math.min(versatz, ...geschosse.map(g => g.z0));
   // Gelände an den beiden Ecken der Fassade, aus der Ebene des Orts: bergseitig steckt das Erdgeschoss im Hang,
   // talseitig liegt der Sockel frei. Nie am Boden des Untergeschosses abgeschnitten: liegt das Gelände tiefer, reicht die
-  // Wand hinunter (`fuss`; Jury 24. Dezember, Maur: das Haus schwebte, und die Ecken hatten je Ansicht andere Höhen).
+  // Wand hinunter (fundament.ts; Jury 24. Dezember, Maur: das Haus schwebte, und die Ecken hatten je Ansicht andere Höhen).
   const f = fassadeLage(h, seite), z = gelaendeAmHaus(k, gel);
   const gelaende: [number, number] = [versatz + z(f.o), versatz + z([f.o[0] + breite * f.d[0], f.o[1] + breite * f.d[1]])];
   // Wo das Gelände über dem Boden liegt, hat das Fenster schon im Grundriss eine Brüstung (glas-gelaende.ts). Ein Geländer steht
@@ -369,10 +384,10 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel: Pick<Gelaende, 'ne
 }
 
 /**
- * Sockel, verdeckte Geschosse, Aussentreppen, Kellerfenster und der Fuss der Wand, alles nach der Geländelinie.
+ * Sockel, verdeckte Geschosse, Aussentreppen und Kellerfenster, alles nach der Geländelinie.
  * `sockelOben`: waagrechte Oberkante des Sockels (Haus mit Keller am Hang), je Haus eine; ohne sie folgt er dem Gelände.
  */
-function amGelaende(a: Pick<Ansicht, 'kellerfenster' | 'boden' | 'gelaende' | 'breite' | 'geschosse' | 'fenster' | 'eg' | 'unten' | 'eingaenge' | 'achsen'>, sockelOben: number | null): Pick<Ansicht, 'sockel' | 'verdeckt' | 'treppen' | 'kellerfenster' | 'fuss'> {
+function amGelaende(a: Pick<Ansicht, 'kellerfenster' | 'boden' | 'gelaende' | 'breite' | 'geschosse' | 'fenster' | 'eg' | 'unten' | 'eingaenge' | 'achsen'>, sockelOben: number | null): Pick<Ansicht, 'sockel' | 'verdeckt' | 'treppen' | 'kellerfenster'> {
   const [g0, g1] = a.gelaende, eg = a.eg;
   const g = (u: number) => bodenBei(a, u);
   // Ohne Keller 0.30 m über dem Boden des Hauses, bergseitig 0.30 m über dem Gelände; der Knick liegt, wo das Gelände den
@@ -381,7 +396,7 @@ function amGelaende(a: Pick<Ansicht, 'kellerfenster' | 'boden' | 'gelaende' | 'b
   const oben: [number, number][] = sockelOben != null ? [[a.breite, sockelOben], [0, sockelOben]]
     : [a.breite, ...kreuzt, 0].map(u => [u, Math.max(g(u), eg) + SOCKEL]);
   const sockel: [number, number][] = [[0, g0], [a.breite, g1], ...oben];
-  const [tiefst, hoch] = bodenSpanne(a, 0, a.breite);
+  const [, hoch] = bodenSpanne(a, 0, a.breite);
   const verdeckt = a.geschosse.filter(x => x.z1 <= eg + 0.01 && x.z0 < hoch - 0.01).map(x => ({ u0: x.u0, u1: x.u1, z0: x.z0, z1: Math.min(x.z1, hoch) }));
   const treppen: NonNullable<Ansicht['treppen']> = [];
   for (const e of a.eingaenge) {
@@ -402,7 +417,7 @@ function amGelaende(a: Pick<Ansicht, 'kellerfenster' | 'boden' | 'gelaende' | 'b
     if (kellerfenster.some(f => f.z0 === z0 && u0 < f.u1 + 1 && u1 > f.u0 - 1)) continue;
     kellerfenster.push({ u0, u1, z0, z1 });
   }
-  return { sockel, verdeckt, treppen, kellerfenster, fuss: Math.min(a.unten, tiefst) };
+  return { sockel, verdeckt, treppen, kellerfenster };
 }
 
 /** Je Fenstermitte ihre gemeinsame Achse: Mitten, die näher als der Fang beisammen liegen, von der ersten aus zusammengefasst. */
@@ -421,7 +436,7 @@ function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | '
   const fenster = a.fenster, balkone = a.balkone, achsen = [...new Set(fenster.map(f => Math.round(((f.u0 + f.u1) / 2) * 1000) / 1000))].sort((x, y) => x - y);
   const storen = fenster.map(f => (f.treppe ? null : { u0: f.u0 - 0.05, u1: f.u1 + 0.05, z0: f.z1, z1: f.z1 + STOREN }));
   const fluegel = fenster.map(f => Math.max(1, Math.ceil((f.u1 - f.u0) / FLUEGEL - 1e-9)));
-  const { sockel, verdeckt, treppen = [], kellerfenster = [], fuss } = amGelaende({ ...a, fenster, achsen }, sockelOben);
+  const { sockel, verdeckt, treppen = [], kellerfenster = [] } = amGelaende({ ...a, fenster, achsen }, sockelOben);
   const kote = h.koerper.kote, eg = (h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0) - a.eg;
   const rel = (z: number) => (Math.abs(z) < 0.005 ? '±0.00' : `${z > 0 ? '+' : '−'}${Math.abs(z).toFixed(2)}`);
   const text = (z: number) => (kote == null ? rel(z) : `${rel(z)} = ${(kote + eg + z).toFixed(2)}`);
@@ -439,7 +454,7 @@ function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | '
   const koten = [...[...new Set(a.geschosse.map(g => Math.round(g.z0 * 100) / 100))].map(z => ({ z, text: text(z) })),
     ...(dachform.art === 'sattel' ? [{ z: Math.round((a.dach - DACHRAND) * 100) / 100, name: 'Traufe ' }, { z: dachform.first, name: 'First ' }] : [{ z: Math.round(a.dach * 100) / 100, name: '' }]).map(({ z, name }) => ({ z, text: name + text(z) }))]
     .sort((x, y) => x.z - y.z);
-  return { ...a, ...(balkone ? { balkone } : {}), fuss, fenster, achsen, storen, fluegel, sockel, verdeckt, ...(treppen.length ? { treppen } : {}), ...(kellerfenster.length ? { kellerfenster } : {}), koten, baeume, figur: { u: -1.5, hoehe: FIGUR }, gesimse, dachform };
+  return { ...a, ...(balkone ? { balkone } : {}), fuss: a.unten, fenster, achsen, storen, fluegel, sockel, verdeckt, ...(treppen.length ? { treppen } : {}), ...(kellerfenster.length ? { kellerfenster } : {}), koten, baeume, figur: { u: -1.5, hoehe: FIGUR }, gesimse, dachform };
 }
 
 /** Wie eine Fassade im Landesnetz liegt: Aussennormale, Richtung von u und der Punkt mit u = 0 in ihrer Ebene. */
@@ -555,23 +570,44 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
       // Neben dem Haus dichter: dort liegen Abgrabung und Böschung (ort.ts, GRUBE); am Fuss der Fassaden wie sie selbst.
       const fassaden = [{ du: 0, tiefe: 0, a }, ...nebenan], b = GRUBE.zugang / 2;
       const tueren = fassaden.flatMap(n => n.a.eingaenge.map(e => ({ m: n.du + (e.u0 + e.u1) / 2, z: e.z0 - 0.02, tiefe: n.tiefe })));
-      // Vor einer Haustür, die im Hang liegt, ist der Zugang bis zur Schwelle eingeschnitten; er bleibt bis vorn offen.
-      const hoehe = (u: number, t: number) => { const [, z] = bei(u, t); return tueren.some(q => q.tiefe >= t - 0.02 && Math.abs(u - q.m) < b && z > q.z) ? Math.min(...tueren.filter(q => q.tiefe >= t - 0.02 && Math.abs(u - q.m) < b).map(q => q.z)) : z; };
-      // Wo das Gelände springt, steht eine Mauer: die Linie geht dort lotrecht (bis zum 26. Dezember lief sie als steile Böschung daran vorbei).
-      a.mauern = !mauernVon(h.koerper).length ? [] : mauernImSchnitt(mitSpruengen(Array.from({ length: Math.ceil((re - li + 2 * M) / 0.25) + 1 }, (_, i) => li - M + 0.25 * i), u => hoehe(u, 0)));
+      // Vor einer Haustür, die im Hang liegt, ist der Zugang bis zur Schwelle eingeschnitten, in der Ebene dieser Tür. Bis zur achten Abnahme (27. Dezember) schnitt
+      // eine Tür 22 m hinter der vordersten Fassade auch deren Gelände aus: ein Graben von 1.36 m, den es nicht gibt.
+      const hoehe = (u: number, t: number) => Math.min(bei(u, t)[1], ...tueren.filter(q => Math.abs(q.tiefe - t) < 0.05 && Math.abs(u - q.m) < b).map(q => q.z));
+      // Welche Fassade man an einer Stelle zuvorderst sieht. Läge das Gelände der vordersten Ebene dort höher als am Fuss einer zurückliegenden, läuft die Linie an ihrem Fuss.
+      const grenzen = [...new Set(fassaden.flatMap(n => [n.du, n.du + n.a.breite]).map(u => Math.round(u * 1000) / 1000))].sort((x, y) => x - y);
+      const ebenen: NonNullable<Ansicht['ebenen']> = [];
+      grenzen.slice(1).forEach((bis, i) => {
+        const von = grenzen[i], m = (von + bis) / 2, tiefe = Math.min(Infinity, ...fassaden.filter(n => n.du < m && n.du + n.a.breite > m).map(n => n.tiefe)), n = Math.max(2, Math.ceil((bis - von) / 0.25));
+        if (!Number.isFinite(tiefe) || tiefe < 0.05 || bis - von < 0.05 || !Array.from({ length: n - 1 }, (_, k) => von + ((bis - von) * (k + 1)) / n).some(u => hoehe(u, 0) > hoehe(u, tiefe) + 0.05)) return;
+        const v = ebenen[ebenen.length - 1], e = { von: i ? von : -Infinity, bis: i === grenzen.length - 2 ? Infinity : bis, tiefe };
+        if (v && v.bis === e.von && v.tiefe === tiefe) v.bis = e.bis; else ebenen.push(e);
+      });
+      if (ebenen.length) a.ebenen = ebenen;
+      const ebeneBei = (u: number) => ebenen.find(e => u >= e.von && u <= e.bis)?.tiefe ?? 0, wechsel = ebenen.flatMap(e => [e.von, e.bis]).filter(Number.isFinite), vorn = (u: number) => hoehe(u, ebeneBei(u));
+      // Wo das Gelände springt, steht eine Mauer: die Linie geht dort lotrecht (bis zum 26. Dezember lief sie als steile Böschung daran vorbei); an einer Hausecke springt nur die Ebene.
+      a.mauern = !mauernVon(h.koerper).length ? [] : mauernImSchnitt(mitSpruengen(Array.from({ length: Math.ceil((re - li + 2 * M) / 0.25) + 1 }, (_, i) => li - M + 0.25 * i), vorn)).filter(m => wechsel.every(u => Math.abs(m.t - u) > 0.05));
+      // Niedrige Mauern (unter 0.40 m) wären vor der Fassade nur Striche.
+      const vorDer = mauernVon(h.koerper).filter(w => w.hoehe >= 0.4).flatMap(w => {
+        const zug: { u: number; o: number; z: number }[][] = [[]];
+        for (const q of w.punkte) { const dx = q.p[0] - ref.f.o[0], dy = q.p[1] - ref.f.o[1], u = dx * ref.f.d[0] + dy * ref.f.d[1], t = dx * n0[0] + dy * n0[1] + ebeneBei(u), k = v0 - ref.k.koerper.kote!; if (t > 0.05 && t < DAVOR_BIS && u > li - M && u < re + M) zug[zug.length - 1].push({ u, o: q.o + k, z: q.u + k }); else if (zug[zug.length - 1].length) zug.push([]); }
+        return zug.filter(l => l.length > 1 && Math.max(...l.map(q => q.u)) - Math.min(...l.map(q => q.u)) >= 0.5).map(l => ({ oben: l.map(q => [q.u, q.o] as [number, number]), unten: l.map(q => [q.u, q.z] as [number, number]) }));
+      });
+      if (vorDer.length) a.mauernDavor = vorDer;
       const kante = a.mauern.flatMap(m => [m.t - 0.01, m.t + 0.01]), us = [...[0.5, 1, 1.5, 2, 2.5, 3, M / 2, M].flatMap(d => [li - d, re + d]), ...fassaden.flatMap(n => [n.du, n.du + n.a.breite, ...(n.a.boden ?? []).map(q => n.du + q[0])]),
-        ...tueren.flatMap(t => [t.m - b - 0.02, t.m - b + 0.02, t.m + b - 0.02, t.m + b + 0.02])].filter(u => a.mauern!.every(m => Math.abs(u - m.t) > 0.025)).concat(kante).sort((x, y) => x - y).filter((u, k, l) => !k || u - l[k - 1] > 0.015);
-      const linie = (t: number) => us.map(u => [u, hoehe(u, t)] as [number, number]);
+        ...tueren.flatMap(t => [t.m - b - 0.02, t.m - b + 0.02, t.m + b - 0.02, t.m + b + 0.02])].filter(u => a.mauern!.every(m => Math.abs(u - m.t) > 0.025) && wechsel.every(w => Math.abs(u - w) > 0.025)).concat(kante, wechsel.flatMap(u => [u - 0.01, u + 0.01])).sort((x, y) => x - y).filter((u, k, l) => !k || u - l[k - 1] > 0.015);
+      /** Vor der Ebene, an der die Linie läuft, liegt nichts mehr. */
+      const linie = (t: number) => us.map(u => [u, hoehe(u, Math.max(t, ebeneBei(u)))] as [number, number]);
       a.profil = linie(0);
       const roh = gelaendeAmHaus(ref.k.koerper, gel, true);
-      a.gewachsen = us.map(u => [u, v0 + roh([ref.f.o[0] + u * ref.f.d[0], ref.f.o[1] + u * ref.f.d[1]])]);
+      const am = (u: number): Punkt => { const t = ebeneBei(u); return [ref.f.o[0] + u * ref.f.d[0] - t * n0[0], ref.f.o[1] + u * ref.f.d[1] - t * n0[1]]; };
+      a.gewachsen = us.map(u => [u, v0 + roh(am(u))]);
       // Rechts neben dem Haus stehen die Koten: das grösste Mass zählt bis zur Hausecke.
-      a.erdarbeit = erdarbeiten(a.profil, a.gewachsen, u => u <= re + 0.3, us.map(u => tiefWo(ref.k.koerper, [ref.f.o[0] + u * ref.f.d[0], ref.f.o[1] + u * ref.f.d[1]])));
+      a.erdarbeit = erdarbeiten(a.profil, a.gewachsen, u => u <= re + 0.3, us.map(u => tiefWo(ref.k.koerper, am(u))));
       const tiefen = [...new Set([...Array.from({ length: Math.floor(tief / 2) }, (_, k) => 2 * (k + 1)), tief, ...nebenan.filter(n => n.tiefe > 0.05).map(n => n.tiefe - 0.01)])].sort((x, y) => y - x);
       const schichten = tiefen.map(t => ({ tiefe: t, punkte: linie(t), fuss: nebenan.filter(n => Math.abs(n.tiefe - 0.01 - t) < 1e-9).map(n => [n.du, n.du + n.a.breite] as [number, number]) }));
       // Steigt der Hang bis zu einer zurückliegenden Fassade nur um eine Handbreite, ist er die Linie: ein schmaler heller
       // Keil unter ihrer Wand (Maur, Ansicht Nord) liest sich als Spalt.
-      a.profil = a.profil.map(([u, z], k) => { const an = fassaden.filter(n => u > n.du - 0.01 && u < n.du + n.a.breite + 0.01); if (!an.length || an.some(n => n.tiefe < 0.05)) return [u, z]; const bis = Math.min(...an.map(n => n.tiefe)), h = Math.max(z, ...schichten.filter(x => x.tiefe < bis).map(x => x.punkte[k][1])); return [u, h - z < 0.35 ? h : z]; });
+      a.profil = a.profil.map(([u, z], k) => { const an = fassaden.filter(n => u > n.du - 0.01 && u < n.du + n.a.breite + 0.01); if (!an.length || an.some(n => n.tiefe < ebeneBei(u) + 0.05)) return [u, z]; const bis = Math.min(...an.map(n => n.tiefe)), h = Math.max(z, ...schichten.filter(x => x.tiefe < bis).map(x => x.punkte[k][1])); return [u, h - z < 0.35 ? h : z]; });
       // Gezeichnet wird, was mehr als eine Handbreite hinter der Linie aufsteigt; auf fast ebenem Boden wären es Striche
       // übereinander. Vor einem zurückliegenden Haus immer.
       let letzte: [number, number][] | null = null;

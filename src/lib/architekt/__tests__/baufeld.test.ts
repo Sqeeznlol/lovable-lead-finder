@@ -25,8 +25,11 @@ describe('Baufeld an den fünf Prüffällen (Lage vom 18. Dezember 2026)', () =>
     expect(abzug(b, 'Vor der Verkehrsbaulinie')).toBeLessThan(212);
     expect(abzug(b, 'Abstand zu Strassen')).toBe(0);
     // Die Baulinie der anderen Strassenseite gilt für dieses Grundstück nicht: sonst blieben nur 58 m².
-    expect(b.m2).toBeGreaterThan(300);
-    expect(b.m2).toBeLessThan(330);
+    // Freistehend bleiben 245 m²: das Haus nebenan steht auf der Grenze, zu ihm gelten 3.5 + 3.5 m im Streifen an der Strasse und
+    // 5 + 3.5 m dahinter (§§ 271 und 274 PBG). Ohne sie waren es 313 m², und das Haus stand 4.9 m vor dem Nachbarhaus.
+    expect(abzug(b, 'Gebäudeabstand zu Nachbarhäusern')).toBeGreaterThan(60);
+    expect(b.m2).toBeGreaterThan(235);
+    expect(b.m2).toBeLessThan(255);
     haeltAbstand(b);
   });
 

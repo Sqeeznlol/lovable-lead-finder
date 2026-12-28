@@ -9,7 +9,7 @@ import { render } from '@testing-library/react';
 import { variante } from '@/lib/architekt/volumen';
 import { enthaelt } from '@/lib/architekt/geometrie';
 import { zurGrenze } from '@/lib/architekt/projekt/ort';
-import { fall } from '@/lib/architekt/__tests__/faelle';
+import { ohneHauptseite, fall } from '@/lib/architekt/__tests__/faelle';
 import { bauprojekt } from '@/lib/architekt/projekt';
 import { dachmodell, KAMIN, VORDACH_DACH } from '@/lib/architekt/projekt/dach';
 import { ansichten, fassadeLage } from '@/lib/architekt/projekt/ansicht';
@@ -105,7 +105,7 @@ describe('Dachmodell: Satteldach', () => {
 });
 
 describe('Dachmodell: Winkel (Maur, Tägernhügel 7)', () => {
-  const f = fall('maurHang');
+  const f = ohneHauptseite('maurHang');
   const v = variante(f.lage, f.recht, 'realistisch', { figuren: true });
   if ('grund' in v) throw new Error(v.grund);
   // Unmittelbar geplant: als Variante steht der Winkel seit der fünften Abnahme nur als Satz da (vor dem Flügel wären 1.9 m aufzuschütten).

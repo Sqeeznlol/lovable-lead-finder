@@ -5,13 +5,37 @@
  * kommt, und Lageplan, Schnitte und Axonometrie zeichnen dieselbe Liste (`graben.mauern`).
  */
 import { enthaelt, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
-import type { Baukoerper, Graben, Stuetzmauer } from '@/lib/architekt/typen';
+import type { Baukoerper, Graben, Stuetzmauer, Wegstueck } from '@/lib/architekt/typen';
+import { umDieEcken } from './mauer-ecken';
 import { gelaendeAmHaus, GRUBE } from './ort';
 
 type Gel = Parameters<typeof gelaendeAmHaus>[1];
 /** Ab diesem Sprung steht eine Mauer (darunter ein Stellriemen oder eine Stufe im Rasen), so dick und so tief unter dem tieferen Boden ist sie gezeichnet; ihr Mass steht im Lageplan ab `schrift`, die Legende nennt die höchste. Meter (Annahme). */
 export const MAUER = { ab: 0.28, dick: 0.25, fuss: 0.4, schrift: 0.5 } as const;
 const NETZ = 0.25, NEBEN = 0.45;
+/** Ein einzelner Absatz bis so lang und so hoch wird geböscht statt gemauert, Meter (Annahme). */
+const KLEIN = { lang: 1.6, hoch: 0.6 } as const;
+/** Welche Mauern zu klein sind (`stuetzmauern` danach nochmals gefragt, mit diesen Flecken im Gelände). */
+export const zuKlein = (m: Stuetzmauer[]): NonNullable<Graben['glatt']> => m.filter(w => w.laenge <= KLEIN.lang && w.hoehe <= KLEIN.hoch).map(w => { const p = w.punkte.map(q => q.p), a = p[0], b = p[p.length - 1], mitte: Punkt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return { mitte, r: Math.max(...p.map(q => Math.hypot(q[0] - mitte[0], q[1] - mitte[1]))) + 1.3 }; });
+/** So nah stehen zwei Mauern über demselben tieferen Boden nie, licht, Meter: darunter ist es ein Schlitz, in den niemand kommt. Bis `fuellen` wird aufgefüllt (Annahme). */
+export const SCHLITZ = { licht: 0.8, fuellen: 1.3 } as const;
+/**
+ * Wo sich zwei Mauern (oder zwei Schenkel derselben) über den tieferen Boden hinweg gegenüberstehen: die Mitte dazwischen, der lichte Abstand und die
+ * Tiefe (achte Abnahme, 27. Dezember: neben einer Aussentreppe 0.20 m breit und bis 1.31 m tief). Der tiefere Boden liegt links jeder Mauer.
+ */
+export function schlitze(m: Stuetzmauer[], licht: number = SCHLITZ.licht): { mitte: Punkt; licht: number; tief: number }[] {
+  const st = m.flatMap(w => w.punkte.slice(1).flatMap((q, i) => { const a = w.punkte[i], l = Math.hypot(q.p[0] - a.p[0], q.p[1] - a.p[1]); return l < 0.05 ? [] : [{ a: a.p, l, t: [(q.p[0] - a.p[0]) / l, (q.p[1] - a.p[1]) / l] as Punkt, hoch: Math.max(a.o - a.u, q.o - q.u) }]; }));
+  return st.flatMap(x => Array.from({ length: Math.ceil(x.l / 0.2) }, (_, k) => Math.min(x.l, 0.1 + 0.2 * k)).flatMap(s => {
+    const p: Punkt = [x.a[0] + x.t[0] * s, x.a[1] + x.t[1] * s], n: Punkt = [-x.t[1], x.t[0]];
+    const nah = st.flatMap(y => {
+      if (y === x || y.t[0] * x.t[0] + y.t[1] * x.t[1] > -0.7) return [];
+      // Wo die Senkrechte die andere Mauer trifft.
+      const k = n[0] * y.t[1] - n[1] * y.t[0], dx = y.a[0] - p[0], dy = y.a[1] - p[1], d = (dx * y.t[1] - dy * y.t[0]) / k, r = (dx * n[1] - dy * n[0]) / k;
+      return d > 0.05 && d - MAUER.dick < licht && r >= -0.05 && r <= y.l + 0.05 ? [{ mitte: [p[0] + (n[0] * d) / 2, p[1] + (n[1] * d) / 2] as Punkt, licht: Math.max(0, d - MAUER.dick), tief: Math.min(x.hoch, y.hoch) }] : [];
+    });
+    return nah.length ? [nah.reduce((q, r) => (r.licht < q.licht ? r : q))] : [];
+  }));
+}
 export const mauernVon = (k: Pick<Baukoerper, 'graben'> | null | undefined): Stuetzmauer[] => (k?.graben ?? []).flatMap(g => g.mauern ?? []);
 export const mauerText = (m: number) => `Stützmauer ${m.toFixed(2)}`;
 
@@ -24,8 +48,37 @@ function glaetten(z: Punkt[], tol: number): Punkt[] {
   return weit <= tol ? [a, b] : [...glaetten(z.slice(0, n + 1), tol).slice(0, -1), ...glaetten(z.slice(n), tol)];
 }
 
-/** Die Mauern um die Häuser. `zu`: wo kein Gelände liegt, die Häuser und die offene Rampe (sie hat ihre eigenen Mauern, garage-teile.ts). */
-export function stuetzmauern(k: Pick<Baukoerper, 'mitte' | 'kote' | 'gelaendeUeberEg'>, graben: Graben[], g: Gel, zu: Flaeche): Stuetzmauer[] {
+/** Ein Rechteck Belag (Weg mit Vorplatz und Stufen, Parkfeld, Zufahrt), wie es im Gelände liegt. */
+type Belag = Pick<Wegstueck, 'mitte' | 'laenge' | 'tiefe' | 'richtung'>;
+/** So weit neben jedem Belag liegt die Mitte einer Mauer: sie steht mit ihrer ganzen Dicke daneben, als Wange. */
+const NEBEN_BELAG = MAUER.dick / 2 + 0.01, /** Weiter rückt sie nicht, Meter: dann endet sie dort. */ RUECKEN = 0.6;
+/**
+ * Hält den Belag frei: ein Punkt darauf rückt an den nächsten Rand, `null`, wo keiner nah ist (siebte Abnahme: das Ende einer Mauer ragte bis
+ * 0.32 m hoch in die Aussentreppe, frei blieben 0.70 von 1.20 m).
+ */
+function neben(belaege: Belag[]) {
+  const l = belaege.map(b => ({ b, c: Math.cos(b.richtung), s: Math.sin(b.richtung), r: Math.hypot(b.laenge, b.tiefe) / 2 + NEBEN_BELAG }));
+  const auf = (p: Punkt, luft = NEBEN_BELAG) => l.filter(({ b, c, s, r }) => { const dx = p[0] - b.mitte[0], dy = p[1] - b.mitte[1]; return Math.abs(dx) < r && Math.abs(dy) < r && Math.abs(dx * c + dy * s) < b.laenge / 2 + luft - 1e-4 && Math.abs(dy * c - dx * s) < b.tiefe / 2 + luft - 1e-4; });
+  const raender = (p: Punkt) => auf(p).flatMap(({ b, c, s }): Punkt[] => { const dx = p[0] - b.mitte[0], dy = p[1] - b.mitte[1], u = dx * c + dy * s, v = dy * c - dx * s, a = b.laenge / 2 + NEBEN_BELAG, t = b.tiefe / 2 + NEBEN_BELAG; return ([[a, v], [-a, v], [u, t], [u, -t]] as Punkt[]).map(([x, y]) => [b.mitte[0] + x * c - y * s, b.mitte[1] + x * s + y * c]); });
+  const weit = (p: Punkt, q: Punkt) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  return {
+    auf: (p: Punkt) => auf(p, NEBEN_BELAG - 0.04).length > 0,
+    rand: (p: Punkt): Punkt | null => {
+      if (!auf(p).length) return p;
+      let kand = raender(p).filter(q => weit(p, q) < RUECKEN);
+      for (let i = 0; i < 3; i++) {
+        const frei = kand.filter(q => !auf(q).length).sort((a, b) => weit(p, a) - weit(p, b));
+        if (frei.length) return frei[0];
+        kand = kand.flatMap(raender).filter(q => weit(p, q) < RUECKEN).slice(0, 40);
+      }
+      return null;
+    },
+  };
+}
+/** Ein Absatz ab dieser Höhe, für eine Mauer zu kurz, wird ausgezogen, statt ohne Mauer stehenzubleiben (Stäfa: 0.51 m hoch an der Hausecke), Meter. */
+const STUMMEL = 0.4;
+/** Die Mauern um die Häuser; `stummel` sammelt, was zu kurz für eine ist. `zu`: wo kein Gelände liegt, die Häuser und die offene Rampe (sie hat ihre eigenen Mauern, garage-teile.ts). */
+export function stuetzmauern(k: Pick<Baukoerper, 'mitte' | 'kote' | 'gelaendeUeberEg'>, graben: Graben[], g: Gel, zu: Flaeche, stummel?: NonNullable<Graben['glatt']>): Stuetzmauer[] {
   const flaechen = graben.flatMap(x => [...(x.nurZugang ? [] : [x]), ...(x.wege ?? []), ...(x.auffuellung ?? []), ...(x.abtrag ?? []), ...(x.zugaenge ?? []).map(z => ({ mitte: z.o, laenge: 6, tiefe: 6, richtung: 0 }))]);
   if (!flaechen.length || k.kote == null) return [];
   const neu = gelaendeAmHaus({ ...k, graben }, g), roh = gelaendeAmHaus(k, g, true), kote = k.kote, rand = GRUBE.breit + GRUBE.boeschung + 2 * NETZ, zuK = zu.map(v => ({ v, x0: Math.min(...v[0].map(p => p[0])), x1: Math.max(...v[0].map(p => p[0])), y0: Math.min(...v[0].map(p => p[1])), y1: Math.max(...v[0].map(p => p[1])) }));
@@ -79,21 +132,54 @@ export function stuetzmauern(k: Pick<Baukoerper, 'mitte' | 'kote' | 'gelaendeUeb
     for (let n: number | undefined = n0; n != null;) { weg.add(n); zug.push(stuecke[n].b); sprung = Math.max(sprung, stuecke[n].hoch); n = (ab.get(stuecke[n].name[1]) ?? []).find(x => !weg.has(x)); }
     zuege.push({ zug, sprung });
   }
-  return zuege.flatMap(({ zug, sprung }): Stuetzmauer[] => {
-    const e = glaetten(zug, 0.32), punkte: Stuetzmauer['punkte'] = [];
-    e.slice(1).forEach((b, i) => {
-      const a = e[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]), t: Punkt = [(b[0] - a[0]) / (l || 1), (b[1] - a[1]) / (l || 1)], n = Math.max(1, Math.round(l / 0.5));
-      for (let s = i ? 1 : 0; s <= n; s++) {
-        const p: Punkt = [a[0] + ((b[0] - a[0]) * s) / n, a[1] + ((b[1] - a[1]) * s) / n], m: Punkt = s === 0 ? [p[0] + t[0] * 0.1, p[1] + t[1] * 0.1] : s === n ? [p[0] - t[0] * 0.1, p[1] - t[1] * 0.1] : p;
-        const [links, rechts] = sprungAn([m[0] - t[1] * NEBEN, m[1] + t[0] * NEBEN], [m[0] + t[1] * NEBEN, m[1] - t[0] * NEBEN]).map(z => z + kote);
-        punkte.push({ p, u: Math.min(links, rechts), o: Math.max(links, rechts) });
-      }
-    });
-    // Ein Haken dazwischen, an dem beide Seiten gleich hoch liegen, ist keine Mauer (in einer Ecke des Netzes).
-    const steht = punkte.filter((q, i) => !i || i === punkte.length - 1 || q.o - q.u >= 0.1);
-    const lang = steht.slice(1).reduce((s, b, i) => s + Math.hypot(b.p[0] - steht[i].p[0], b.p[1] - steht[i].p[1]), 0), hoch = Math.max(...steht.map(q => q.o - q.u));
-    return lang < 0.45 ? [] : [{ punkte: steht, laenge: lang, hoehe: Math.max(hoch, sprung) }];
+  const belag = neben(graben.flatMap(x => x.wege ?? [])), kurz = (a: Punkt, b: Punkt) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const auf = (a: Punkt, b: Punkt, n: number) => Array.from({ length: n }, (_, i): Punkt => [a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, a[1] + ((b[1] - a[1]) * (i + 0.5)) / n]), frei = (a: Punkt, b: Punkt) => !auf(a, b, Math.max(5, Math.ceil(kurz(a, b) / 0.08))).some(p => belag.auf(p) || enthaelt(zu, p));
+  // Rechts des Zugs liegt der höhere Boden, alle 0.10 m gefragt; dicht an einer Ecke liegt er quer dazu nicht mehr (mauer-ecken.ts).
+  const springt = (zug: Punkt[]) => { const z = zug.slice(1).flatMap((b, i) => { const a = zug[i], d = kurz(a, b) || 1, t: Punkt = [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; return auf(a, b, Math.max(1, Math.round(d / 0.1))).map(m => { const [l, r] = sprungAn([m[0] - t[1] * NEBEN, m[1] + t[0] * NEBEN], [m[0] + t[1] * NEBEN, m[1] - t[0] * NEBEN]); return r - l; }); }); let eben = 0, lang = 0; for (const d of z) lang = Math.max(lang, eben = d > 0.1 ? 0 : eben + 1); return Math.max(...z) >= MAUER.ab && lang <= 3 && z.filter(d => d > 0.1).length >= 0.6 * z.length; };
+  // Jeder Zug alle 0.5 m ein Punkt, neben dem Belag; wo er ihn quert, endet er davor.
+  const linien = zuege.flatMap(({ zug, sprung }): { l: Punkt[]; sprung: number }[] => {
+    const e = glaetten(zug, 0.32), dicht = e.slice(1).flatMap((b, i) => { const a = e[i], n = Math.max(1, Math.round(kurz(a, b) / 0.5)); return Array.from({ length: n + (i ? 0 : 1) }, (_, k): Punkt => { const s = (k + (i ? 1 : 0)) / n; return [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]; }); });
+    const aus: Punkt[][] = [[]];
+    for (const p of dicht) {
+      const q = belag.rand(p), l = aus[aus.length - 1], v = l[l.length - 1];
+      if (!q) { if (l.length) aus.push([]); continue; }
+      if (v && kurz(v, q) < 0.12) continue;
+      if (v && auf(v, q, Math.ceil(kurz(v, q) / 0.06)).some(z => belag.auf(z))) aus.push([q]); else l.push(q);
+    }
+    return aus.map(l => ({ l: ohneHaken(l, springt), sprung }));
   });
+  return umDieEcken([...verbunden(linien, frei), ...linien.filter(x => x.l.length === 1)], graben.flatMap(x => x.wege ?? []), NEBEN_BELAG, frei, springt).flatMap(({ l, sprung }): Stuetzmauer[] => {
+    if (l.length < 2) return [];
+    if (stummel && sprung >= STUMMEL && l.slice(1).reduce((s, q, i) => s + kurz(l[i], q), 0) < 0.45) { const m = l[Math.floor(l.length / 2)]; stummel.push({ mitte: m, r: 1.3 }); return []; }
+    const punkte = l.map((p, i): Stuetzmauer['punkte'][number] => {
+      const [a, b] = [l[Math.max(0, i - 1)], l[Math.min(l.length - 1, i + 1)]], d = kurz(a, b) || 1, t: Punkt = [(b[0] - a[0]) / d, (b[1] - a[1]) / d], m: Punkt = !i ? [p[0] + t[0] * 0.1, p[1] + t[1] * 0.1] : i === l.length - 1 ? [p[0] - t[0] * 0.1, p[1] - t[1] * 0.1] : p;
+      const [links, rechts] = sprungAn([m[0] - t[1] * NEBEN, m[1] + t[0] * NEBEN], [m[0] + t[1] * NEBEN, m[1] - t[0] * NEBEN]).map(z => z + kote);
+      return { p, u: Math.min(links, rechts), o: Math.max(links, rechts) };
+    });
+    // Ein Haken dazwischen, an dem beide Seiten gleich hoch liegen, ist keine Mauer (in einer Ecke des Netzes); an der Ecke eines Belags bleibt der Punkt.
+    const steht = punkte.filter((q, i) => !i || i === punkte.length - 1 || q.o - q.u >= 0.1 || !frei(punkte[i - 1].p, punkte[i + 1].p));
+    const lang = steht.slice(1).reduce((s, b, i) => s + kurz(steht[i].p, b.p), 0), hoch = Math.max(...steht.map(q => q.o - q.u));
+    return lang < 0.45 || hoch < 0.1 ? [] : [{ punkte: steht, laenge: lang, hoehe: Math.max(hoch, Math.min(sprung, hoch + 0.15)) }];
+  });
+}
+/** Wie weit ein Zug bei `b` abbiegt, 0 bis π. */
+const knick = (a: Punkt, b: Punkt, c: Punkt) => Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1])));
+/** Ein Stummel bis 0.8 m, der am Ende abbiegt, ist aus dem Netz, keine Mauer; ausser der Boden springt dort wirklich (Stäfa, 27. Dezember: 0.53 m an der Hausecke blieben ohne). */
+function ohneHaken(l: Punkt[], springt: (zug: Punkt[]) => boolean): Punkt[] {
+  const vorn = (p: Punkt[], ist: (zug: Punkt[]) => boolean): Punkt[] => { let s = 0; for (let i = 1; i + 1 < p.length; i++) { s += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (s > 0.8) break; if (knick(p[i - 1], p[i], p[i + 1]) > 0.8 && !ist(p.slice(0, i + 1))) return vorn(p.slice(i), ist); } return p; };
+  return vorn([...vorn(l, springt)].reverse(), z => springt([...z].reverse())).reverse();
+}
+/** Mauern, deren Enden bis 1.50 m auseinanderliegen und in dieselbe Richtung laufen, sind eine (`frei`: nichts dazwischen). */
+function verbunden(linien: { l: Punkt[]; sprung: number }[], frei: (a: Punkt, b: Punkt) => boolean): { l: Punkt[]; sprung: number }[] {
+  const aus = linien.filter(x => x.l.length > 1);
+  for (let i = 0; i < aus.length; i++) for (let j = 0; j < aus.length; j++) {
+    if (i === j) continue;
+    const [A, B] = [aus[i].l, aus[j].l], a = A[A.length - 1], b = B[0], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d > 1.5 || (d > 0.05 && (knick(A[A.length - 2], a, b) > 0.8 || knick(a, b, B[1]) > 0.8 || !frei(a, b)))) continue;
+    aus[i] = { l: [...A, ...(d > 0.05 ? B : B.slice(1))], sprung: Math.max(aus[i].sprung, aus[j].sprung) };
+    aus.splice(j, 1); return verbunden(aus, frei);
+  }
+  return aus;
 }
 
 /**

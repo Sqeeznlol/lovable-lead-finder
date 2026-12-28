@@ -49,10 +49,20 @@ for (const n of ['zuerich-q03', 'zuerich-q05']) {
   if (!ERGAENZUNGSPLAN_PFEILE.some(p => p.plan === e.plan)) ERGAENZUNGSPLAN_PFEILE.push({ ...e, docid: 0 });
 }
 
-export function fall(name: keyof typeof FAELLE) {
-  const f = JSON.parse(readFileSync(join(__dirname, 'faelle', `${FAELLE[name]}.json`), 'utf8')) as { adresse: string; zone: Record<string, unknown>; lage: Lage };
+const JE_NAME = { ...FAELLE_GEGENPRUEFT, ...FAELLE };
+export function fall(name: keyof typeof JE_NAME) {
+  const f = JSON.parse(readFileSync(join(__dirname, 'faelle', `${JE_NAME[name]}.json`), 'utf8')) as { adresse: string; zone: Record<string, unknown>; lage: Lage };
   const zone = regelnAusZh(f.zone);
-  return { ...f, zone, recht: baurecht(zone, 'ZH') };
+  return { ...f, zone, recht: baurecht(zone, 'ZH', null, f.lage.festlegungen) };
+}
+
+/**
+ * Ein Fall ohne die Regel zur Hauptwohnseite: am Tägernhügel 7 (Maur Art. 29, 10 m im Sektor Südost bis Südwest) hat seit dem 26. Dezember
+ * kein Winkel mehr Platz. Tests, die nur die Zeichnung eines Winkels am Hang prüfen, setzen ihn ohne die Regel; eine Variante der Seite ist er nicht.
+ */
+export function ohneHauptseite(name: keyof typeof FAELLE) {
+  const f = fall(name);
+  return { ...f, recht: { ...f.recht, hauptseiteRegel: null } };
 }
 
 /**

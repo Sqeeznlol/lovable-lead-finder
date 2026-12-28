@@ -1027,7 +1027,7 @@ seit dem 15. November der Typ der Machbarkeit.
     Jeder Weg und jede Zufahrt hat ein Höhenprofil über die ganze Strecke (`weg.ts`): Fussweg höchstens 6 %, sonst eine
     gezeichnete Aussentreppe, und die Prüfliste sagt unter «Zugang», dass es nicht stufenlos ist; Zufahrt höchstens 15 %, nie über
     eine Treppe, auf der Höhe des Wegs, den sie mitbenutzt, sonst zählen die Plätze dahinter nicht (Dietlikerstrasse 50: 5 → 2).
-    Parkfelder liegen eben, höchstens 1.00 m Erdarbeit; Tiefgarage auch unter den Häusern mit Rampe daneben (Lachen 6 → 51 von
+    Parkfelder an der Strasse folgen ihr (längs höchstens 10 %, quer 5 %, Annahme), die übrigen liegen eben, höchstens 1.00 m Erdarbeit; Tiefgarage auch unter den Häusern mit Rampe daneben (Lachen 6 → 51 von
     51). Zu grosses Wohnen gibt Zimmer, Reduit oder eine Kleinwohnung ab (`teilen.ts`, `WOHNEN_MAX`, Annahme); was bleibt, steht
     als Befund «Wohnen in der Grösse der Wohnung». `wirklichkeit.test.tsx` misst es an allen Prüffällen.
   * Stäfa, der Vorschlag gezeichnet (24. Dezember, Abnahme zur Bergstrasse 12: «Lageplan und Schnitt zeigen den nicht
@@ -1130,6 +1130,26 @@ seit dem 15. November der Typ der Machbarkeit.
     mit Mass in Lageplan und Schnitten; Auftrag am Weg über die ganze Breite höchstens 1.50 m. Ein neues Bauteil gehört in alle sieben
     (`modell-freigabe.test.tsx`). Jeder Estrich hat eine Türe oder Luke (`estrich.ts`). Die Empfehlung nennt im selben Satz, was offen ist, mit Zahl
     (`offenText`): nie allein «keine verletzte Regel». Wer daran etwas ändert, lässt `abnahme-sechste-runde.test.tsx` laufen.
+  * Kein Haus in der Luft, kein Weg durch eine Mauer (26. Dezember, siebte Abnahme: fünf freigegebene Varianten schwebten im Schnitt bis 1.78 m
+    über dem Boden, an 13 von 146 stand eine Stützmauer im Weg oder auf dem Vorplatz): die Mauer unter der Bodenplatte steht als Bauteil in der
+    Liste (`fundament.ts`), keine Zeichnung und kein Modell zieht eine eigene. Das Gelände neben Wegen liest alle nahen Beläge (`abgegraben`), nie über
+    1.50 m Auftrag; eine Stützmauer steht neben dem Belag oder endet davor, kurze werden geböscht. Eine Loggia ist nie der Zugang zu einem Zimmer,
+    ein Wohnstreifen unter 0.80 m nie länger als 1 m (`sackstreifen`). Zwei Wege liegen nie verschieden hoch übereinander: wer mündet, liegt daneben schon auf der Höhe des anderen. Jede Lukarne ist im Modell zu, über
+    der Kehle liegt in jeder Zeichnung das höhere der beiden Dächer (`dach.ueber`). Alles misst die Freigabe. Wer Gelände, Wege, Mauern, Dach oder Räume
+    ändert, lässt `abnahme-siebte-runde.test.tsx` laufen.
+  * Gelände, Mauern, Schnittlinie und Planset (27. Dezember, achte Abnahme: ein Graben von 1.36 m vor einer Haustür, den es nicht gibt, ein Schlitz von 0.20 m
+    zwischen zwei Stützmauern, ein Schnitt 13.5 m in der Wand des anderen Flügels): die Ansicht schneidet und misst das Gelände nur in der Ebene der Tür; verdeckte es einen
+    zurückliegenden Flügel, läuft die Linie an dessen Fuss (`ebenen`). Zwei Mauern stehen licht nie näher als 0.80 m, sonst wird aufgefüllt (`schlitze`); vor Fenstern steht
+    jede Mauer und jedes Parkfeld mindestens 0.80 m weg und nie höher als sein Abstand (`vor-glas.ts`, Annahme), Mauern vor der Ansicht gestrichelt. A–A und B–B laufen in
+    keinem Haus über 1 m in einer Wand. Lageplan und Planset lesen Aussentreppen aus einer Quelle (`aussentreppen`), und das Planset sagt, wenn der Zugang nicht stufenlos ist.
+    Was nur über den Korridor am Wohnen hängt (unter 10 m²), heisst Arbeiten, nicht Wohnen. Wer daran etwas ändert, lässt `abnahme-achte-runde.test.tsx` laufen.
+  * Stützmauern laufen um jede Belagsecke durch (`mauer-ecken.ts`); näher als 0.80 m vor der Hauswand wird bis ans Haus aufgefüllt, nie bis ans Glas (`mauer-haus.ts`). Die Freigabe misst beides
+    selbst. Der Bericht zählt Befunde nur mit `befundSatz` («41 von 54 eingehalten; 13 nicht: …»), liest den Zugang nur aus `bericht/zugang.ts` und nennt Pläne im Verfahren. Kein Satz nennt
+    Pfade oder Dateien. Wer daran etwas ändert, lässt `abnahme-neunte-runde.test.tsx` laufen (27. Dezember, neunte Abnahme).
+  * Das Recht am gezeichneten Haus (27. Dezember: 100 von 156 empfohlenen Häusern waren unzulässig, mit einem Haken daneben): `rechtspruefung.ts` misst Ziffer, Baumasse (bis Oberkante Dach, § 258 PBG),
+    Wohnanteil, Familienbonus, Grenz- und Gebäudeabstand (§§ 271, 274: eigener Abstand und 3.5 m bis zum Haus nebenan), Höhe und Keller (§ 293: höchstens 1.5 m sichtbar) mit eigener Rechnung am
+    fertigen Plan. Ein verletztes Mass ist ein harter Befund, nie empfohlen, und steht im Titel. Den Familienbonus gibt es nur als eigene Variante, deren Wohnungen ihn verdienen. Findet die Suche
+    nichts Zulässiges, steht der Grund da. Schwyz und die Quartiererhaltungszonen misst sie nicht und sagt es. Wer Suche, Dach oder Gelände ändert, lässt `recht-am-haus.test.ts` laufen und zählt neu.
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
     in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).

@@ -5,7 +5,7 @@ import { DahinterBild, SchnittBild } from '@/components/architekt/SchnittBild';
 import { mauerKoerper } from '@/lib/architekt/projekt/stuetzmauer';
 import { garageFelder } from '@/lib/architekt/projekt/garage-teile';
 import { SCHNITT_B_RAND, type SchnittB } from '@/lib/architekt/projekt/schnitt-b';
-import { bodenOffen, ohneStrecken } from '@/lib/architekt/projekt/schnittbild';
+import { bisBodenplatte, bodenOffen, ohneStrecken } from '@/lib/architekt/projekt/schnittbild';
 
 /**
  * Schnitt B–B durch das Treppenhaus (schnitt-b.ts), 1:200 wie der Grundriss:
@@ -40,7 +40,7 @@ export function SchnittTreppe({ s, titel }: { s: SchnittB; titel: string }) {
   const unten = Math.min(...s.geschosse.map(g => g.von), ...s.bild.teile.flatMap(t => [t.u0, t.u1]), ...neu.map(q => q[1]), ...saetze.flatMap(b => b.erde.map(t => t.z - t.zeilen.length * 1.15 * b.erd + 0.4))) - 1.2, oben = hoechst + 1.2;
   // Zugeschnitten auf Haus, Höhenkette links und Koten rechts (Jury 19. Dezember: «zwei Drittel der Bildbreite leer»).
   const xk = rechts + KOTEN, x0 = Math.min(...saetze.map(b => b.xb - 1.2 * b.fs)), x1 = xk + 0.2 + Math.max(...saetze.map(b => zeichen(b.kurz, b.gross, b.klein)));
-  const boden = `M${zug(neu)}L${r3(rechts)},${r3(Y(unten))}L${r3(links)},${r3(Y(unten))}Z`;
+  const erde = bisBodenplatte(neu, s.bild.teile), boden = `M${zug(erde)}L${r3(rechts)},${r3(Y(unten))}L${r3(links)},${r3(Y(unten))}Z`;
   return (
     <figure className="min-w-0 space-y-1">
       <svg viewBox={`${r3(x0)} ${Y(oben)} ${r3(x1 - x0)} ${r3(oben - unten)}`} className="block h-auto w-full text-foreground" style={{ maxWidth: `calc(30rem * ${r3((x1 - x0) / (oben - unten))})` }} role="img" aria-label={titel}>
@@ -51,7 +51,7 @@ export function SchnittTreppe({ s, titel }: { s: SchnittB; titel: string }) {
         <DahinterBild bild={s.bild} P={P} fein={0.03} />
         <path d={boden} fill="hsl(var(--card))" />
         <path data-teil="erdreich" d={boden} fill={`url(#${id}-e)`} />
-        <path data-teil="gelaende" d={ohneStrecken(neu, s.bild.offen).map(l => `M${zug(l)}`).join('')} fill="none" stroke="currentColor" strokeWidth="0.08" />
+        <path data-teil="gelaende" d={ohneStrecken(erde, s.bild.offen).map(l => `M${zug(l)}`).join('')} fill="none" stroke="currentColor" strokeWidth="0.08" />
         {/* Stützmauern, wo das neue Gelände springt (stuetzmauer.ts). */}
         {mauern.map(m => ((k) => <rect key={m.t} data-teil="stuetzmauer" x={r3(k.t0)} y={r3(Y(k.z1))} width={r3(k.t1 - k.t0)} height={r3(k.z1 - k.z0)} fill="currentColor" />)(mauerKoerper(m)))}
         <SchnittBild bild={s.bild} P={P} m={1} fein={0.03} />

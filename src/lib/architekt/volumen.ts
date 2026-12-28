@@ -32,7 +32,7 @@
  */
 import { MINDESTABSTAND, baufeldVorbereiten, grenzabstand, grundstueckParzellen } from '@/lib/architekt/baufeld';
 import {
-  enthaelt, flaecheMass, gemeinsam, groesstesRechteck, groesstesStueck, hauptrichtungen, mitAbstand, ohne, rechteckMit,
+  abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, groesstesRechteck, groesstesStueck, hauptrichtungen, mitAbstand, ohne, rechteckMit,
   type Punkt, type Rechteck, type Vieleck,
 } from '@/lib/architekt/geometrie';
 import { baulinieText } from '@/lib/architekt/baulinien';
@@ -43,6 +43,10 @@ import { FIGUR_ANNAHMEN, FIGUR_MINDEST, FIGUR_NAME, figurenSuchen } from '@/lib/
 import { DACH_AUFBAU } from '@/lib/architekt/anbau-raeume';
 import { ueberDecke } from '@/lib/architekt/projekt/hoehe';
 import { PARK_ANTEIL, parkAmStueck } from '@/lib/architekt/bewertung';
+import { KELLER_QUELLE, KELLER_SICHTBAR } from '@/lib/architekt/hanggeschoss';
+import { FLACHDACH, baumasse, dachMassFuer, dachMittel } from '@/lib/architekt/baumasse';
+import { azimut, hauptseiteNachRecht } from '@/lib/architekt/hauptseite';
+import type { Hausform } from '@/lib/architekt/projekt/hausform';
 import { besonnung, gelaendeEbene, gelaendeHoehe, grundrissAmOrt, hangUnterHaus, umfangPunkte, himmelsrichtung, ortsanalyse, winkelZwischen, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
 
 export interface VolumenAnnahmen {
@@ -81,7 +85,7 @@ export const KLEINHAUS = { laenge: 15, tiefe: 12, hoechstens: 14 };
  * grosse Villen» rechnet damit.
  */
 export const VARIANTE_TITEL: Record<Variante['art'], string> = {
-  realistisch: 'Realistisch', maximal: 'Maximal', zustimmung: 'Mit Zustimmung', villen: 'Wenige grosse Villen', verdichtet: 'Verdichtete Bauweise (Art. 13)',
+  realistisch: 'Realistisch', maximal: 'Maximal', familien: 'Mit Familienbonus', zustimmung: 'Mit Zustimmung', villen: 'Wenige grosse Villen', verdichtet: 'Verdichtete Bauweise (Art. 13)',
 };
 
 export const VILLA = { laenge: 20, tiefe: 19.5 };
@@ -158,6 +162,12 @@ export const STAFFELN = { laenge: 20, gefaelle: 4.5, verlust: 0.15 };
 const HANGHAUS: [number, number][] = [[16, 12], [14, 12], [14, 10], [12, 10], [12, 9], [10, 9], [9, 7.2]];
 /** Wie weit ein Haus der Variante über der zulässigen Höhe steht, Meter: für die Suche nach dem kleineren Haus. */
 const UEBER = new WeakMap<Variante, number>();
+/** Um wie viel der Keller einer Variante talseitig zu weit aus dem Boden steht, Meter (§ 293 Abs. 1 PBG). */
+const KELLER = new WeakMap<Variante, number>();
+/** Kürzester Abstand eines Punkts zu einem Ring, Meter. */
+const abstandRing = (p: Punkt, r: Punkt[]) => Math.min(...r.map((a, i) => abstandPunktStrecke(p, a, r[(i + 1) % r.length])));
+/** So viel darf ein Haus über sein Baufeld ragen, m²: an einer Ecke sind das 5 cm (0.05 m² waren 22 cm, und der Gebäudeabstand fehlte um 0.10 m). */
+const UEBERSTAND = 0.0025;
 const LAENGEN = [9, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 45, 50, 60];
 const TIEFEN = [7.2, 8, 9, 10, 12, 14, 15, 18, 20, 22];
 
@@ -194,13 +204,18 @@ export function gelaendeBei(lage: Pick<Lage, 'gelaende'>, p: Punkt): number | nu
   return s / g;
 }
 
-/** Der Bonus, der auf die Grundziffer zählt: der grössere von Familien- und Arealbonus, wie CALC ihn rechnet. */
-export function bonusFuer(recht: Baurecht, grundstueckM2: number): { wert: number; text: string | null } {
+/**
+ * Der Bonus, der auf die Grundziffer zählt: der Arealbonus ab der Arealfläche. Den Familienbonus gibt es nur für die Variante, deren
+ * Wohnungsmix ihn verdienen muss (`familie`; Art. 23 BZO Kloten): bis zum 26. Dezember 2026 rechnete ihn jede Variante, und an der
+ * Neubrunnenstrasse 15 standen 2'036 m² auf 1'888 zulässigen, mit 9 grossen von 19 Wohnungen statt mehr als der Hälfte. (CALC rechnet weiter
+ * nach Julians Vorgabe: dort zählt der Bonus von selbst, und der Knopf schaltet ihn ab.)
+ */
+export function bonusFuer(recht: Baurecht, grundstueckM2: number, familie = false): { wert: number; text: string | null } {
   const b = recht.bonus;
   if (!b) return { wert: 0, text: null };
   const areal = b.arealAb != null && grundstueckM2 >= b.arealAb ? b.areal : 0;
-  if (areal > b.familie) return { wert: areal, text: `Arealüberbauung +${de(areal * 100)} % (ab ${de(b.arealAb!)} m²; ${b.herkunft.quelle})` };
-  if (b.familie > 0) return { wert: b.familie, text: `Familienwohnungen +${de(b.familie * 100)} % (${b.herkunft.quelle})` };
+  if (areal > 0 && (!familie || areal > b.familie)) return { wert: areal, text: `Arealüberbauung +${de(areal * 100)} % (ab ${de(b.arealAb!)} m²; ${b.herkunft.quelle})` };
+  if (familie && b.familie > 0) return { wert: b.familie, text: `Familienwohnungen +${de(b.familie * 100)} % (${b.herkunft.quelle})` };
   return { wert: 0, text: null };
 }
 
@@ -245,6 +260,10 @@ export interface VolumenWahl {
   richtung?: number;
   /** Das Projekt plant ein Schrägdach (hausform.ts): der Kniestock eines Dachgeschosses zählt an die Höhe der Fassade. */
   schraegdach?: boolean;
+  /** Dach und Neigung aus den Nachbarn (hausform.ts): der Raum darunter zählt zur Baumasse. */
+  hausform?: Hausform | null;
+  /** Höchstens so viel von der Ziffer, m² oder m³: für ein kleineres Haus, wo das gezeichnete über dem Recht lag (plan.ts, `nachRecht`). */
+  zifferHoechstens?: number;
   /** Nur intern: die Geschosshöhe, bevor sie am Hang kleiner wurde. */
   volleGeschosshoehe?: number;
   /** Nur intern: höchstens so viele Vollgeschosse, weil das Haus talseitig sonst über der zulässigen Höhe steht. */
@@ -315,7 +334,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const az = ziffer.art === 'AZ';
   // Schwyz: die Flächennutzungsziffer begrenzt die Innengrundfläche, nicht die Geschossfläche (Art. 11 Abs. 1 PBR).
   const grundfl = az && !!ziffer.grundflaeche;
-  const gross = art === 'maximal' || art === 'verdichtet';
+  const gross = art === 'maximal' || art === 'verdichtet', familie = art === 'familien';
 
   // ---- Geschosse: die Zahl der Zone; wo sie keine nennt (Baumasse), was in die Höhe der Fassade passt.
   let gh = a.geschosshoehe;
@@ -336,12 +355,18 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const unten = wohnUgZone && !wahl.ohneUnten && neigung * Math.hypot(recht.gebaeudelaenge?.wert ?? 60, a.tiefeMaximal) >= gh - 1e-9;
   // Wer auf das anrechenbare Untergeschoss verzichtet, bekommt wo die Bauordnung es so will die höhere Ziffer (Maur W1/25, Art. 34).
   const ohneUg = !unten ? ziffer.ohneUntergeschoss ?? null : null;
-  const bonus = bonusFuer(recht, Fz);
+  const bonus = bonusFuer(recht, Fz, familie);
   const plus = grundfl ? wahl.zifferPlus ?? null : null;
   // Die Studie setzt nie mehr Geschosse als die Baugeschosszahl: Art. 11 Satz 2 mindert darum hier nicht (n ≤ BGZ).
-  const zulaessig = grundfl
+  // Unter dem Schrägdach ist die Baumassenziffer grösser, wo die Bauordnung es sagt (Stäfa: ab 22.5° BZ(S); Winterthur: + 0.2).
+  // Nur unter einem wirklichen Schrägdach: lässt die Zone kein Dachgeschoss zu, zeichnet die Studie ein flaches (Stäfa W2: 1'109 statt 1'045 m³).
+  const schraegPlus = !az && wahl.hausform && wahl.hausform.dach !== 'flach' && recht.bmzSchraegdach && (wahl.hausform.neigung ?? 0) >= (recht.bmzSchraegdach.abNeigung ?? 0) && dachMassFuer(wahl.hausform, 14, 12, false, recht) ? recht.bmzSchraegdach : null;
+  const moeglich = grundfl
     ? (fnzBeiGeschossen(ziffer.wert, recht.vollgeschosse?.wert ?? n, n) + (plus?.wert ?? 0)) * Fz
-    : (ohneUg?.wert ?? ziffer.wert) * Fz * (1 + bonus.wert);
+    : ((ohneUg?.wert ?? ziffer.wert) * (1 + bonus.wert) + (schraegPlus?.plus ?? 0)) * Fz;
+  // Die Grundrisse zeichnen nur Wohnungen: wo der Zonenplan den Wohnanteil begrenzt, ist das Haus so klein, dass es ihn hält (wohnanteil.ts).
+  const wohnDeckel = az && !grundfl && recht.wohnanteil?.max != null ? recht.wohnanteil.max * moeglich : Infinity;
+  const zulaessig = Math.min(moeglich, wohnDeckel, wahl.zifferHoechstens ?? Infinity);
   const w2 = 2 * a.wand;
   const dachErlaubt = (recht.attika?.wert ?? 0) > 0 || (recht.dachgeschosse?.wert ?? 0) > 0 || (!az && (recht.dachhoehe?.wert ?? 0) >= gh);
   const rahmen = (zahl: number): Rahmen => {
@@ -355,6 +380,10 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     // einer Dachterrasse: keine Attikawohnung hatte einen Aussenraum. Ein paar Zentimeter mehr Rücksprung sind immer zulässig.
     const r0 = recht.attikaRuecksprung.wert * gh, rueck = r0 < 1.5 && r0 >= 1.2 ? 1.5 : r0;
     const attikaTiefe = (t: number) => { let ta = t - 2 * rueck; if (anteil != null) ta = Math.min(ta, anteil * t); return dach && ta >= 4.5 ? ta : 0; };
+    const dachUeber = (t: number) => { const d = dachMassFuer(wahl.hausform, 2 * t, t, false, recht); return d ? dachMittel(t, { ...d, art: 'sattel' }) : 0; };
+    // Der Aufbau des Flachdachs gehört zu den Aussenmassen (baumasse.ts).
+    const obenAuf = (t: number) => dachUeber(t) || FLACHDACH;
+    const attikaZaehlt = (t: number) => (dachUeber(t) > 0 ? 0 : attikaTiefe(t));
     // FNZ: jedes Haus braucht seine Innengrundfläche, einmal, gleich wie viele Geschosse es hat.
     if (grundfl) return { art, n: zahl, gh, hoehe, attikaTiefe, bedarf: (l, t) => (l - w2) * (t - w2), laengeFuer: (rest, t) => rest / (t - w2) + w2 };
     return az ? {
@@ -363,9 +392,10 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       laengeFuer: (rest, t) => rest / (zahl * (t - w2)) + w2,
     } : {
       art, n: zahl, gh, hoehe, attikaTiefe,
-      // Die Baumasse zählt das ganze Volumen über Boden, das Dach inbegriffen (§ 258 PBG).
-      bedarf: (l, t) => l * (t * hoehe + attikaTiefe(t) * gh),
-      laengeFuer: (rest, t) => rest / (t * hoehe + attikaTiefe(t) * gh),
+      // Die Baumasse zählt das ganze Volumen über Boden, das Dach inbegriffen (§ 258 PBG): das Attika, oder den Raum unter dem Schrägdach.
+      // Was am Hang vom Untergeschoss über dem Boden steht, kommt dazu, sobald das Haus gesetzt ist (`bauen`, baumasse.ts).
+      bedarf: (l, t) => l * (t * (hoehe + obenAuf(t)) + attikaZaehlt(t) * gh),
+      laengeFuer: (rest, t) => rest / (t * (hoehe + obenAuf(t)) + attikaZaehlt(t) * gh),
     };
   };
   // Auf einem kleinen Grundstück braucht schon das kleinste Haus mit allen Geschossen mehr, als die Ziffer hergibt:
@@ -379,17 +409,19 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   // Was in einem zu engen Baufeld frei bliebe und was dann geht: das grösste Rechteck für ein Haus von höchstens zwei
   // Geschossen, und die beiden Wege, die ein Architekt nennen würde.
   const naeher = lage.kanton === 'SZ' ? '' : ' Mehr Breite gäbe ein Näherbaurecht, das der Nachbar einräumt (§ 270 Abs. 3 PBG), oder das gemeinsame Projekt mit ihm.';
+  // Was die Häuser nebenan dem Baufeld nehmen, gehört zum Grund (Stationsstrasse 32: 5 m davor stand ein Haus, wo 8.5 m verlangt sind).
+  const nahText = () => { const m = leer.abzuege.find(x => /^Gebäudeabstand/.test(x.titel))?.m2 ?? 0; return m > 5 ? ` Der Gebäudeabstand zu den Häusern nebenan nimmt ${de(m)} m² (§§ 271 und 274 PBG).` : ''; };
   const engText = (): string => {
     let best: Rechteck | null = null;
     // Das Einfamilienhaus darf auch mit der Schmalseite zur Sonne stehen.
-    for (const w of richtungen) for (const hs of [wohnseite(w), w]) {
+    for (const w of richtungen) for (const hs of recht.hauptseiteRegel ? [rechtSeite(w)] : [wohnseite(w), w]) {
       const stueck = groesstesStueck(vorbereitet.fuer({ richtung: w, laenge: 10, tiefe: 6, hoehe: Math.min(hoehe, 2 * gh), hauptseite: hs }).flaeche);
       const q = stueck ? groesstesRechteck([stueck], w, 20, 12, 3) : null;
       if (q && (!best || q.laenge * q.tiefe > best.laenge * best.tiefe)) best = q;
     }
     const frei = best ? ` Frei ist höchstens ein Rechteck von rund ${de(best.laenge, 1)} × ${de(best.tiefe, 1)} m.` : '';
     const efh = best && best.tiefe >= 5 && best.laenge * best.tiefe >= 45 ? ' Darin steht ein Einfamilienhaus mit eigener Treppe über die Geschosse; die Studie plant nur Häuser mit Treppenhaus und Wohnungen.' : '';
-    return `${frei}${efh}${naeher}`;
+    return `${nahText()}${frei}${efh}${naeher}`;
   };
   const attikaTiefe = r.attikaTiefe;
   // Was über der obersten Decke mindestens noch an die Höhe der Fassade zählt: Dachfläche oder Dachrand, unter dem
@@ -409,11 +441,13 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const lMax = wahl.hanghaus ? Math.min(wahl.hanghaus[0], recht.gebaeudelaenge?.wert ?? 60) : jeBaute ? Math.min(haus.laenge, recht.gebaeudelaenge?.wert ?? 60) : recht.gebaeudelaenge?.wert ?? 60;
   const leer = vorbereitet.fuer();
   // Kleiner als das kleinste Haus: nichts zu suchen (eine Strassenparzelle mit 22 m² Feld rechnete 29 Sekunden).
-  if (leer.m2 < SCHMALHAUS.laenge * SCHMALHAUS.tiefe) return { grund: leer.m2 < 1 ? `Zwischen den Abständen bleibt kein Baufeld.${verkehrText(lage)}` : `Im Baufeld von ${de(leer.m2)} m² hat kein Haus von rund ${de(VOLUMEN_ANNAHMEN.mindestLaenge)} × ${de(VOLUMEN_ANNAHMEN.mindestTiefe)} m Platz.${verkehrText(lage) || naeher}` };
+  if (leer.m2 < SCHMALHAUS.laenge * SCHMALHAUS.tiefe) return { grund: leer.m2 < 1 ? `Zwischen den Abständen bleibt kein Baufeld.${verkehrText(lage) || nahText()}` : `Im Baufeld von ${de(leer.m2)} m² hat kein Haus von rund ${de(VOLUMEN_ANNAHMEN.mindestLaenge)} × ${de(VOLUMEN_ANNAHMEN.mindestTiefe)} m Platz.${verkehrText(lage) || `${nahText()}${naeher}`}` };
   const aussen = groesstesStueck(leer.grundstueck);
   // Der Ort vor dem ersten Haus: Zugang, Lärm, Sonne, Schatten, Gelände (projekt/ort.ts).
   const ort: Ort = ortsanalyse(lage, leer.grenze, leer.grundstueck);
   const wohnseite = (richtung: number) => wohnseiteAmOrt(hauptseiteFuer(richtung), ort).vorn;
+  // Vor welcher Fassade der grosse Grundabstand gilt: nach dem Wortlaut der Bauordnung, wo sie es sagt (hauptseite.ts), sonst vor der Wohnseite.
+  const rechtSeite = (richtung: number) => hauptseiteNachRecht(recht.hauptseiteRegel, richtung, wohnseite(richtung));
   // Sonne auf der Wohnseite: drei Punkte der Fassade im Erdgeschoss am 20. März, mit dem Schatten der Nachbarn.
   const sonnig = (h: Rechteck, hs: number) => {
     const mx = h.mitte[0] + Math.cos(hs) * h.tiefe / 2, my = h.mitte[1] + Math.sin(hs) * h.tiefe / 2;
@@ -428,6 +462,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     if (!richtungen.some(y => Math.abs(Math.sin(x - y)) < 0.09)) richtungen.push(x);
   }
   if (!richtungen.length) richtungen.push(0, Math.PI / 2);
+  // Nimmt ein Haus nebenan dem Baufeld etwas, steht das neue auch in seiner Flucht zur Wahl: gleichlaufend geht am wenigsten verloren.
+  const dazuRichtung = (w: number) => { const x = ((w % Math.PI) + Math.PI) % Math.PI; if (!richtungen.some(y => Math.abs(Math.sin(x - y)) < 0.09)) richtungen.push(x); };
+  if (leer.abzuege.some(x => /^Gebäudeabstand/.test(x.titel) && x.m2 > 1)) for (const u of vorbereitet.nahe) { const h = u[0]?.[0] ? hauptrichtungen(u[0][0])[0] : null; if (h) { dazuRichtung(h.richtung); dazuRichtung(h.richtung + Math.PI / 2); } }
   if (wahl.richtung != null) {
     const x = ((wahl.richtung % Math.PI) + Math.PI) % Math.PI;
     richtungen.splice(0, richtungen.length, x, (x + Math.PI / 2) % Math.PI);
@@ -478,7 +515,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       const r = rechteckMit(h, h.laenge, h.tiefe, [h.mitte[0] + a * ux + b * vx, h.mitte[1] + a * uy + b * vy]);
       const n = zaehlen(r), weg = Math.hypot(a, b);
       if (n < best.n || (n === best.n && weg >= best.weg)) continue;
-      if (flaecheMass(ohne([[r.ring]], [stueck])) > 0.05) continue;
+      if (flaecheMass(ohne([[r.ring]], [stueck])) > UEBERSTAND) continue;
       best = { r, n, weg };
     }
     return best.r;
@@ -490,14 +527,16 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     let best = { r: h, g: gefaelle(h) };
     for (let a = -8; a <= 8; a++) for (let b = -8; b <= 8; b++) {
       const r = rechteckMit(h, h.laenge, h.tiefe, [h.mitte[0] + a * ux - b * uy, h.mitte[1] + a * uy + b * ux]), g = gefaelle(r);
-      if (g < best.g - 0.01 && flaecheMass(ohne([[r.ring]], [stueck])) <= 0.05) best = { r, g };
+      if (g < best.g - 0.01 && flaecheMass(ohne([[r.ring]], [stueck])) <= UEBERSTAND) best = { r, g };
     }
     return best.r;
   };
   // Wo die Bauordnung nur verlangt, dass der grosse Grundabstand «mindestens vor einer Fassade» liegt (Horgen, Ziff. 5.2.1),
   // darf das schmale Haus wählen, vor welcher: sonst hatte auf 578 m² keines Platz.
   const freieSeite = schmal && /mindestens vor einer Fassade/.test(recht.hauptseite ?? '');
-  const hauptseiten = (w: number) => { const h = wohnseite(w); return freieSeite ? [h, h + Math.PI, h + Math.PI / 2, h - Math.PI / 2] : [h]; };
+  /** Gilt der grosse Grundabstand vor der Längsseite, darf das Haus nicht so kurz werden, dass die andere Seite die längere ist (hauptseite.ts). */
+  const laengsBleibt = (h: { laenge: number; tiefe: number }) => !recht.grundabstandGross || recht.hauptseiteRegel?.art !== 'laengsSued' || h.laenge >= h.tiefe - 0.25;
+  const hauptseiten = (w: number) => { const h = rechtSeite(w); return freieSeite ? [h, h + Math.PI, h + Math.PI / 2, h - Math.PI / 2] : [h]; };
   let hauptAn: number | null = null;
   const setzen = (anzahl: number, frei = false): { haeuser: Rechteck[]; rest: number; wahl: { sonne: number; ohne: number; verlust: number; sonneBest: number }[] } => {
     const haeuser: Rechteck[] = [];
@@ -521,7 +560,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         // Länger als nötig muss das Haus nicht sein: so trägt es auch nur den Mehrlängenzuschlag, den es braucht.
         // Zuerst die nötige Länge, dann kürzere: hat das Haus in voller Grösse Platz, bringt ein kürzeres nicht mehr.
         const noetig = Math.min(lMax, Math.max(schmal ? 0 : T, a.mindestLaenge, r.laengeFuer(teil, T)));
-        for (const L of [noetig, ...laengen.filter(x => x < noetig - 0.5 && (schmal || x >= T)).reverse()]) {
+        const reihe = [noetig, ...laengen.filter(x => x < noetig - 0.5 && (schmal || x >= T)).reverse()];
+        for (let nr = 0; nr < reihe.length; nr++) {
+          const L = reihe[nr];
           const feld = vorbereitet.fuer({ richtung, laenge: L, tiefe: T, hoehe, hauptseite: hs });
           // Zum schon gesetzten Haus die Summe der beiden Grenzabstände (§ 271 PBG): je Seite nach den Fassaden, die
           // sich gegenüberstehen, vor einer Hauptwohnseite mit dem grossen Grundabstand. Wo die Bauordnung im
@@ -530,7 +571,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
           const suchen = (vorn: boolean): Rechteck | null => {
             let frei = feld.flaeche;
             for (const g of haeuser) {
-              const gHs = wohnseite(g.richtung), gVorn = imStreifen(g);
+              const gHs = rechtSeite(g.richtung), gVorn = imStreifen(g);
               const kanten = g.ring.map((p, i) => {
                 const q = g.ring[(i + 1) % 4];
                 const mx = (p[0] + q[0]) / 2 - g.mitte[0], my = (p[1] + q[1]) / 2 - g.mitte[1], ml = Math.hypot(mx, my) || 1;
@@ -549,14 +590,14 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
             // darum wird die Mindesttiefe am Ergebnis geprüft. Eine Reserve in der Suche nähme einem Baufeld von genau 9 m das Haus.
             const h = groesstesRechteck([stueck], richtung, L, T, a.mindestTiefe, 0.25, anzahl > 1 && haeuser.length === 0 ? -1 : 0, schmal);
             letztesStueck = stueck;
-            return h && h.laenge >= a.mindestLaenge - 1e-9 && h.tiefe >= a.mindestTiefe - 1e-9 && (!vorn || imStreifen(h)) ? h : null;
+            return h && h.laenge >= a.mindestLaenge - 1e-9 && h.tiefe >= a.mindestTiefe - 1e-9 && laengsBleibt(h) && (!vorn || imStreifen(h)) ? h : null;
           };
           let letztesStueck: Vieleck | null = null;
           const haus = (streifen && haeuser.length ? suchen(true) : null) ?? suchen(false);
           if (!haus) continue;
           const braucht = r.bedarf(haus.laenge, haus.tiefe);
           const wert = Math.min(braucht, teil), ueber = Math.max(0, braucht - teil);
-          const s = sonnig(haus, hs);
+          const s = sonnig(haus, recht.hauptseiteRegel ? wohnseite(richtung) : hs);
           if (!sonniger || s.anteil > sonniger.sonne + 1e-9) sonniger = { wert, sonne: s.anteil };
           // Mehr von der Ziffer ist besser; bei Gleichstand die sonnigere Wohnseite (ab einem Zehntel mehr Sonnenstunden),
           // sonst das Haus, das näher an 13 m Tiefe liegt (gute Grundrisse), dann das knappere.
@@ -571,6 +612,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
               || (Math.abs(Math.abs(haus.tiefe - 13) - Math.abs(best.r.tiefe - 13)) <= 0.2 && ueber < best.ueber - 0.5)));
           if (besser) best = { r: haus, wert, ueber, sonne: s.anteil, ohne: s.ohne, stueck: letztesStueck, hs };
           if (haus.laenge >= L - 0.5 && haus.tiefe >= T - 0.5) break;
+          // Hat die Tiefe T keinen Platz, braucht das weniger tiefe Haus mehr Länge als `noetig`: auch die längeren kommen zur Wahl
+          // (Lindengartenstrasse 6: 14.9 × 11.2 m verdreht statt 16 × 10.5 m, sobald die Ziffer ohne Familienbonus zählt).
+          if (nr === 0 && haus.tiefe < T - 0.5) reihe.push(...laengen.filter(x => x > noetig + 0.5 && x <= Math.min(lMax, r.laengeFuer(teil, a.mindestTiefe))));
         }
         }
       }
@@ -682,7 +726,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         for (const z of zellen) {
           if (haeuser.length >= ziel) break;
           const h = rechteckMit({ mitte: [0, 0], laenge: L, tiefe: T, richtung, ring: [] }, L, T, [z.cu * ux + z.cv * vx, z.cu * uy + z.cv * vy]);
-          if (flaecheMass(ohne([[h.ring]], feld)) > 0.05) continue;
+          if (flaecheMass(ohne([[h.ring]], feld)) > UEBERSTAND) continue;
           haeuser.push(h);
         }
         // Wie verstreut: die Spanne der belegten Reihen; weniger Reihen lassen mehr Park am Stück.
@@ -766,12 +810,12 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   // Masse, mit denen gesucht wurde). Mehrere Häuser: jedes hat sein eigenes Feld (andere Fassaden, andere Zuschläge);
   // gezeigt wird das Feld mit den Grundabständen, in dem alle liegen.
   const feld = haeuser.length === 1
-    ? vorbereitet.fuer({ richtung: haeuser[0].richtung, laenge: haeuser[0].laenge, tiefe: haeuser[0].tiefe, hoehe, hauptseite: freieSeite && hauptAn != null ? hauptAn : wohnseite(haeuser[0].richtung) })
+    ? vorbereitet.fuer({ richtung: haeuser[0].richtung, laenge: haeuser[0].laenge, tiefe: haeuser[0].tiefe, hoehe, hauptseite: freieSeite && hauptAn != null ? hauptAn : rechtSeite(haeuser[0].richtung) })
     : vorbereitet.fuer();
 
   // ---- Geschosse als Körper. Attika- und Untergeschoss zählen nur über dem Freibetrag: der Fläche, die sich ergibt,
   // wenn die zulässige Ausnützung gleichmässig auf die zulässigen Vollgeschosse verteilt wird (§ 255 PBG).
-  const freibetrag = az && !grundfl ? zulaessig / (recht.vollgeschosse?.wert ?? n) : Infinity;
+  const freibetrag = az && !grundfl ? moeglich / (recht.vollgeschosse?.wert ?? n) : Infinity;
   // Wohin das nächste Gewässer liegt (See, Bach), vom Punkt aus; null ohne Gewässer im Umkreis.
   const wasserRichtung = (p: Punkt): number | null => {
     let best: { d: number; w: number } | null = null;
@@ -781,6 +825,10 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     }
     return best && best.d < 300 ? best.w : null;
   };
+  /** Punkte der Grenze zu Nachbarn: dort ist jede Böschung aus. */
+  const grenzpunkte = leer.grundstueck.flatMap(v => umfangPunkte(v[0], 1));
+  /** Länge einer Figur in der Richtung ihres ersten Hauses: danach richtet sich ihr Dach (sprache.ts). */
+  const spanneVon = (rs: Rechteck[]) => { const c = Math.cos(rs[0].richtung), s = Math.sin(rs[0].richtung), us = rs.flatMap(r => r.ring.map(p => p[0] * c + p[1] * s)); return Math.max(...us) - Math.min(...us); };
   // `zusammen`: die Rechtecke sind ein Gebäude (Doppelhaus, Winkel; figuren.ts). Seine Teile stehen auf einem Boden,
   // ausser am Hang stünde ein Teil talseitig zu hoch über dem Gelände: dann steht er ein halbes oder ganzes
   // Geschoss tiefer (`bodenAmHang`; jeder Teil hat sein eigenes Treppenhaus). Ansicht, Axonometrie und Dach zeichnen
@@ -817,7 +865,10 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const teilVon = (r: Rechteck, ebene: (p: Punkt) => number): HangTeil => ({ ecken: r.ring.map(ebene), tal: Math.min(...umfangPunkte(r.ring).map(ebene)) });
     const boeden = (rs: HangTeil[], m = n) => bodenAmHang(rs, gh, fassade(m), recht.fassung === 'alt' ? gh / 2 : HANG.bodenMittel);
     const versetzt = ebeneAlle && kellerGemeinsam ? boeden(rechtecke.map(r => teilVon(r, ebeneAlle))) : null;
-    let ueberHoehe = -Infinity;
+    let ueberHoehe = -Infinity, kellerHoch = -Infinity;
+    // § 293 Abs. 1 PBG: vom Keller höchstens 1.5 m über dem gestalteten Boden, dafür höchstens 1.50 m aufgeschüttet, und die Böschung (60 %) endet vor der Grenze.
+    const kellerUeber = (h: Rechteck, kote: number, ebene: (p: Punkt) => number) => Math.max(kote - KELLER_SICHTBAR - HANG.aufschuetten - Math.min(...umfangPunkte(h.ring).map(ebene)),
+      ...(Math.min(...umfangPunkte(h.ring).map(ebene)) >= kote - KELLER_SICHTBAR ? [] : grenzpunkte.map(q => kote - KELLER_SICHTBAR - Math.max(0, abstandRing(q, h.ring) - 0.3) * 0.6 - ebene(q) - 0.05)));
     /** Der Erdgeschossboden eines Hauses mit `m` Vollgeschossen und um wie viel es damit über der zulässigen Höhe steht. */
     const stellen = (h: Rechteck, hi: number, keller: boolean, m: number) => {
       const ecken = eckenVon(h);
@@ -841,6 +892,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       while (jeHaus && nH > 1 && ort0.um > 0.005) ort0 = stellen(h, hi, keller, --nH);
       const { ebene, zEcken, kote, tiefer } = ort0;
       ueberHoehe = Math.max(ueberHoehe, ort0.um);
+      if (!mitUnten && kote != null && ebene) kellerHoch = Math.max(kellerHoch, kellerUeber(h, kote, ebene));
       // Auch auf ebenem Land hat jedes Haus einen Keller: Abstellräume, Velos und Technik lägen sonst nirgends (Abnahme 24.
       // Dezember, Kloten: «37 m² Abstellräume im Untergeschoss der Häuser», und kein Schnitt zeigte eines).
       if (mitUnten) geschosse.push({ name: 'Untergeschoss mit Wohnräumen', art: 'unter', umriss: h.ring, von: -gh, bis: 0, gf: h.laenge * h.tiefe, innen, anrechenbar: 0 });
@@ -898,16 +950,66 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       const ueber = alle.filter(g => g.art === artFrei && !g.nurNebenraeume).reduce((t, g) => t + g.innen, 0) - freibetrag;
       if (ueber > 0.5) { const erstes = alle.find(g => g.art === artFrei && !g.nurNebenraeume); if (erstes) erstes.anrechenbar = ueber; }
     }
-    const volumen = koerper.reduce((s, k) => s + k.geschosse.filter(g => g.art !== 'unter').reduce((x, g) => x + g.gf * (g.bis - g.von), 0), 0);
-    return { koerper, alle, summe, volumen, ueberHoehe, erreicht: az ? summe(g => g.anrechenbar) : volumen };
+    // Baumasse: vom gewachsenen Boden bis zur Oberkante des Dachs, mit dem Untergeschoss, wo es aus dem Boden schaut (§ 258 PBG, baumasse.ts).
+    const boden = ebeneAlle ? (p: Punkt) => ebeneAlle(p) : (p: Punkt) => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p);
+    const volumen = az ? koerper.reduce((s, k) => s + k.geschosse.filter(g => g.art !== 'unter').reduce((x, g) => x + g.gf * (g.bis - g.von), 0), 0)
+      : koerper.reduce((s, k) => s + baumasse(k, dachMassFuer(wahl.hausform, zusammen ? spanneVon(rechtecke) : k.laenge, k.tiefe, false, recht), boden).m3, 0);
+    return { koerper, alle, summe, volumen, ueberHoehe, kellerHoch, erreicht: az ? summe(g => g.anrechenbar) : volumen };
   };
   // Mit weniger Geschossen als zulässig sind sie grösser als der Freibetrag: was darüber liegt, zählt an die Ziffer.
   // Reicht sie dafür nicht, bleibt erst das Untergeschoss weg, dann das Attika.
   let mitUnten = unten, mitAttika = !jeBaute || n + 1 <= jeBaute;
   let bau = bauen(mitUnten, mitAttika);
-  if (bau.erreicht > zulaessig + 0.5 && mitUnten) { mitUnten = false; bau = bauen(mitUnten, mitAttika); }
-  if (bau.erreicht > zulaessig + 0.5 && mitAttika) { mitAttika = false; bau = bauen(mitUnten, mitAttika); }
+  if (az && bau.erreicht > zulaessig + 0.5 && mitUnten) { mitUnten = false; bau = bauen(mitUnten, mitAttika); }
+  // Baumasse: was das Untergeschoss am Hang über dem Boden zeigt und was das Dach wirklich fasst, steht erst mit dem gesetzten Haus fest.
+  // Dann wird das längste Haus kürzer, zuletzt schmaler, bevor das oberste Geschoss wegfällt (Stationsstrasse 32: 986 statt 804 m³).
+  const passeEin = (): void => {
+    for (let i = 0; i < 240 && bau.erreicht > zulaessig + 0.5; i++) {
+      const h = haeuser.reduce((a, b) => (b.laenge > a.laenge ? b : a)), hi = haeuser.indexOf(h);
+      if (h.laenge - 0.25 >= a.mindestLaenge && h.laenge - 0.25 >= (schmal ? 0 : h.tiefe)) haeuser[hi] = kuerzen(h, 0, 0.25);
+      else if (h.tiefe - 0.25 >= a.mindestTiefe) haeuser[hi] = rechteckMit(h, h.laenge, h.tiefe - 0.25);
+      else if (h.laenge - 0.25 >= a.mindestLaenge && laengsBleibt(kuerzen(h, 0, 0.25))) haeuser[hi] = kuerzen(h, 0, 0.25);
+      else break;
+      bau = bauen(mitUnten, mitAttika);
+    }
+  };
+  if (!az) passeEin();
+  // Unter dem Schrägdach zählt der Raum mit oder ohne Wohnung: ihn wegzulassen macht die Baumasse nicht kleiner.
+  if (bau.erreicht > zulaessig + 0.5 && mitAttika && !(!az && dachMassFuer(wahl.hausform, haeuser[0].laenge, haeuser[0].tiefe, false, recht))) { mitAttika = false; bau = bauen(mitUnten, mitAttika); }
+  if (!az && bau.erreicht > zulaessig + 0.5) return n > 1 ? varianteRechnen(lage, recht, art, { ...wahl, hoechstensGeschosse: n - 1 })
+    : sonstSchmal(`Schon ein Haus von ${de(a.mindestLaenge)} × ${de(a.mindestTiefe)} m mit einem Geschoss braucht mit Dach und dem Untergeschoss, das am Hang über dem Boden steht, ${de(bau.erreicht)} m³; zulässig sind ${de(zulaessig)} m³ Baumasse.`);
   if (mitUnten && !bau.koerper.every(k => k.sockel)) return varianteRechnen(lage, recht, art, { ...wahl, ohneUnten: true });
+  // Steht der Keller talseitig weiter aus dem Boden, als § 293 PBG zulässt (Rainweg 3 in Horgen: 3.66 m), wird das Haus kleiner, bis das Gefälle
+  // unter ihm klein genug ist: je Schritt die Seite, die am meisten hilft. Reicht auch das kleinste nicht, bleibt es, und die Messung sagt es.
+  let kellerText: Annahme | null = null;
+  if (bau.kellerHoch > 0.02 && !jeBaute) {
+    const rs = [...haeuser], masseVon = (xs: Rechteck[]) => xs.map(h => `${de(h.laenge, 1)} × ${de(h.tiefe, 1)} m`).join(' und ');
+    let b = bau;
+    for (let i = 0; i < 160 && b.kellerHoch > 0.02; i++) {
+      const wahlen = rs.flatMap((h, hi) => [h.tiefe - 0.5 >= a.mindestTiefe ? rechteckMit(h, h.laenge, h.tiefe - 0.5) : null, h.laenge - 0.5 >= a.mindestLaenge ? kuerzen(h, 0, 0.5) : null, h.laenge - 0.5 >= a.mindestLaenge ? kuerzen(h, 1, 0.5) : null, h.laenge - 0.5 >= a.mindestLaenge ? kuerzen(h, -1, 0.5) : null]
+        .flatMap(x => { if (!x || !laengsBleibt(x)) return []; const p = rs.map((y, j) => (j === hi ? x : y)), q = bauen(mitUnten, mitAttika, p); return [{ p, q }]; }));
+      const beste = wahlen.reduce<(typeof wahlen)[number] | null>((m, x) => (!m || x.q.kellerHoch < m.q.kellerHoch - 1e-6 ? x : m), null);
+      if (!beste || beste.q.kellerHoch >= b.kellerHoch - 1e-6) break;
+      rs.splice(0, rs.length, ...beste.p); b = beste.q;
+    }
+    if (b.kellerHoch <= 0.02) {
+      kellerText = { titel: 'Kleineres Haus am Hang', wert: `${masseVon(rs)} statt ${masseVon(haeuser)}: unter dem grösseren stünde der Keller talseitig zu weit aus dem Boden`, herkunft: { art: 'berechnet', quelle: `berechnet aus dem Gelände am Haus; ${KELLER_QUELLE}` } };
+      haeuser.splice(0, haeuser.length, ...rs); bau = b;
+    }
+  }
+  // Unter dem Schrägdach zählt das Dachgeschoss mehr als die letzten Meter Haus: fehlt am Hang die Höhe für seinen Kniestock, wird das Haus
+  // kürzer oder weniger tief, bis er Platz hat, solange Vollgeschoss und Dach zusammen mehr bringen (ein Dachgeschoss bringt rund die Hälfte
+  // eines Vollgeschosses, Annahme; Tägernhügel 7 in Maur). Niedrigere Geschosse helfen nur bis 2.93 m: darunter bleiben über dem Podest an der
+  // Traufe keine 2.10 m Kopfhöhe (gemessen bei 25°).
+  const dgPasst = (b: ReturnType<typeof bauen>) => gh - (b.ueberHoehe + HANG.ueberFassade - ueber) / n - 0.001 >= Math.min(gh, 2.93);
+  if (wahl.schraegdach && dachErlaubt && !jeBaute && haeuser.length === 1 && !dgPasst(bau)) kleiner: for (let um = 0.25; um <= 6; um += 0.25) {
+    const h = haeuser[0];
+    for (const x of [h.tiefe - um >= a.mindestTiefe ? rechteckMit(h, h.laenge, h.tiefe - um) : null, h.laenge - um >= a.mindestLaenge ? kuerzen(h, 0, um) : null]) {
+      if (!x || !laengsBleibt(x) || x.laenge * x.tiefe * (n + 0.5) <= h.laenge * h.tiefe * n) continue;
+      const b = bauen(mitUnten, mitAttika, [x]);
+      if (dgPasst(b) && b.kellerHoch <= Math.max(0.02, bau.kellerHoch)) { haeuser[0] = x; bau = b; break kleiner; }
+    }
+  }
   // Steht das Haus auch so tief wie möglich talseitig noch zu hoch, werden erst die Geschosse niedriger (bis zum Mindestmass
   // des Modells, 2.70 m), dann fällt eines weg. Ein einziges Geschoss bleibt; ist es zu hoch, sagt es der Befund.
   // Unter dem Schrägdach zuerst so, dass ein bewohntes Dachgeschoss mit ganzem Kniestock Platz hat (HANG.ueberFassade).
@@ -943,21 +1045,24 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   }
   // Mit einem Geschoss noch zu hoch: ein kleineres Haus überdeckt weniger Gefälle (Zufallsprüfung 25. Dezember: 13.7 × 13 m auf
   // 20 % Hang stand talseitig 5.27 statt 4.50 m hoch, und die Seite empfahl nichts).
-  if (bau.ueberHoehe > 0.005 && n === 1 && !jeBaute && !wahl.hanghaus) {
+  // Ebenso, wo der Keller talseitig zu weit aus dem Boden stünde (§ 293 Abs. 1 PBG): das kleinere Haus rückt dorthin, wo es flacher ist.
+  const kellerZuHoch = bau.kellerHoch > 0.02;
+  if ((kellerZuHoch || (bau.ueberHoehe > 0.005 && n === 1)) && !jeBaute && !wahl.hanghaus) {
     for (const [l, t] of HANGHAUS) {
       const v = varianteRechnen(lage, recht, art, { ...wahl, hanghaus: [l, t], schmal: t < 9 || wahl.schmal });
-      if ('grund' in v || (UEBER.get(v) ?? 0) > 0.005) continue;
-      v.annahmen.unshift({ titel: 'Kleineres Haus am Hang', wert: `${v.koerper.map(k => `${de(k.laenge, 1)} × ${de(k.tiefe, 1)} m`).join(' und ')} statt ${haeuser.map(h => `${de(h.laenge, 1)} × ${de(h.tiefe, 1)} m`).join(' und ')}: das grössere stünde talseitig ${de(bau.ueberHoehe, 2)} m über den ${de(recht.hoehe!.wert, 1)} m ${recht.hoehe!.name}`, herkunft: { art: 'berechnet', quelle: `berechnet aus dem Gelände am Haus; ${recht.hoehe!.herkunft.quelle}` } });
+      if ('grund' in v || (UEBER.get(v) ?? 0) > 0.005 || (KELLER.get(v) ?? 0) > 0.02) continue;
+      v.annahmen.unshift({ titel: 'Kleineres Haus am Hang', wert: `${v.koerper.map(k => `${de(k.laenge, 1)} × ${de(k.tiefe, 1)} m`).join(' und ')} statt ${haeuser.map(h => `${de(h.laenge, 1)} × ${de(h.tiefe, 1)} m`).join(' und ')}${kellerZuHoch ? ': unter dem grösseren stünde der Keller talseitig zu weit aus dem Boden' : `: das grössere stünde talseitig ${de(bau.ueberHoehe, 2)} m über den ${de(recht.hoehe!.wert, 1)} m ${recht.hoehe!.name}`}`, herkunft: { art: 'berechnet', quelle: `berechnet aus dem Gelände am Haus; ${kellerZuHoch ? KELLER_QUELLE : recht.hoehe!.herkunft.quelle}` } });
       return v;
     }
   }
   const { koerper, alle, summe, volumen, erreicht } = bau;
+  const grenzeVon = (m: number): Variante['begrenzt'] => (m >= moeglich * 0.985 ? 'ziffer' : m >= wohnDeckel * 0.985 ? 'wohnanteil' : 'baufeld');
   // Andere Figuren im selben Baufeld (figuren.ts): nur für ein einzelnes Mehrfamilienhaus der realistischen Variante, mit
   // denselben Geschossen (die maximale vergleicht das Recht, nicht die Form).
   const figuren: NonNullable<Variante['figuren']> = [];
   let figurenNicht: Variante['figurenNicht'];
   if (wahl.figuren && !jeBaute && haeuser.length === 1 && art === 'realistisch') {
-    const h0 = haeuser[0], hs0 = wohnseite(h0.richtung);
+    const h0 = haeuser[0], hs0 = rechtSeite(h0.richtung);
     const such = figurenSuchen({
       richtung: h0.richtung, zulaessig, tMax, lMax, mindestLaenge: a.mindestLaenge, basis: h0, bedarf: r.bedarf,
       feldFuer: (laenge, tiefe) => vorbereitet.fuer({ richtung: h0.richtung, laenge, tiefe, hoehe, hauptseite: hs0 }).flaeche,
@@ -971,6 +1076,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         b = bauen(mitUnten, mitAttika, rs, rs.length > 1);
       }
       if (b.ueberHoehe > Math.max(0.005, bau.ueberHoehe)) { figurenNicht.push({ art: f.art, grund: `stünde talseitig ${de(b.ueberHoehe, 2)} m über der zulässigen Höhe` }); continue; }
+      if (b.kellerHoch > Math.max(0.02, bau.kellerHoch)) { figurenNicht.push({ art: f.art, grund: `sein Keller stünde talseitig ${de(b.kellerHoch, 2)} m zu hoch über dem Boden (§ 293 Abs. 1 PBG)` }); continue; }
       if (b.erreicht > zulaessig + 0.5) { figurenNicht.push({ art: f.art, grund: 'unter der Ziffer zu klein' }); continue; }
       // Eine Figur, die deutlich weniger bringt als das Haus der Studie, ist keine Variante, nur ein Satz (Annahme: 15 %).
       if (b.erreicht < erreicht * FIGUR_MINDEST) { figurenNicht.push({ art: f.art, grund: `brächte im Baufeld nur ${de(b.erreicht)} statt ${de(erreicht)} ${az ? 'm²' : 'm³'}` }); continue; }
@@ -981,18 +1087,18 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         : f.art === 'doppel' ? `zwei Häuser von je ${de(rs[0].laenge, 1)} × ${de(rs[0].tiefe, 1)} m an einer Brandmauer, je mit eigenem Treppenhaus`
         : `Haupthaus und Flügel von ${m}, an der Fuge zusammengebaut`;
       const L = rs[0].laenge + (f.art === 'doppel' ? rs[1].laenge : 0), Q = f.art === 'winkel' ? rs[0].tiefe + rs[1].laenge : rs[0].tiefe;
-      const innenF = b.summe(g => g.innen), dachF = b.koerper.some(k => k.geschosse.some(g => g.art === 'attika')) ? ' und Attika' : '', anteilF = Math.round((b.erreicht / zulaessig) * 100), wortF = az ? 'Ausnützung' : 'Baumasse';
+      const innenF = b.summe(g => g.innen), dachF = b.koerper.some(k => k.geschosse.some(g => g.art === 'attika')) ? ' und Attika' : '', anteilF = Math.round((b.erreicht / moeglich) * 100), wortF = az ? 'Ausnützung' : 'Baumasse';
       const werte: NonNullable<Variante['figuren']>[number]['werte'] = {
         baufeld: vorbereitet.fuer({ richtung: h0.richtung, laenge: L, tiefe: Q, hoehe, hauptseite: hs0 }),
         gf: b.summe(g => g.gf, 'voll') + b.summe(g => g.gf, 'attika'), innen: innenF, innenFrei: b.summe(g => g.innen - g.anrechenbar), hnf: innenF * a.hnfFaktor, volumen: b.volumen,
-        grundflaeche: rs.reduce((s, x) => s + x.laenge * x.tiefe, 0), begrenzt: b.erreicht >= zulaessig * 0.985 ? 'ziffer' : 'baufeld',
-        satz: `${satz[0].toUpperCase()}${satz.slice(1)} mit ${n} ${n === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${dachF}: ${b.erreicht >= zulaessig * 0.985 ? `die ${wortF} ist ausgeschöpft` : `${anteilF} % der ${wortF} sind genutzt`}.`,
+        grundflaeche: rs.reduce((s, x) => s + x.laenge * x.tiefe, 0), begrenzt: grenzeVon(b.erreicht),
+        satz: `${satz[0].toUpperCase()}${satz.slice(1)} mit ${n} ${n === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${dachF}: ${b.erreicht >= moeglich * 0.985 ? `die ${wortF} ist ausgeschöpft` : `${anteilF} % der ${wortF} sind genutzt`}.`,
         setzung: [...ort.saetze, `${FIGUR_NAME[f.art]}: ${satz}.`],
       };
       figuren.push({ werte, art: f.art, name: FIGUR_NAME[f.art], satz: `${satz}; ${de(b.erreicht)} statt ${de(erreicht)} ${az ? 'm²' : 'm³'} (${FIGUR_ANNAHMEN.quelle})`, koerper: b.koerper, erreicht: b.erreicht });
     }
   }
-  const begrenzt: Variante['begrenzt'] = erreicht >= zulaessig * 0.985 ? 'ziffer' : 'baufeld';
+  const begrenzt = grenzeVon(erreicht);
   const innen = summe(g => g.innen);
   const innenFrei = summe(g => g.innen - g.anrechenbar);
   const gf = summe(g => g.gf, 'voll') + summe(g => g.gf, 'attika');
@@ -1009,13 +1115,17 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const spanne = (xs: number[]) => { const a0 = Math.min(...xs), a1 = Math.max(...xs); return Math.abs(a1 - a0) < 0.05 ? de(a0, 1) : `${de(a0, 1)} bis ${de(a1, 1)}`; };
   const masseKurz = haeuser.length > 3 ? `${spanne(haeuser.map(h => h.laenge))} × ${spanne(haeuser.map(h => h.tiefe))} m` : masse;
   const was = `${jeBaute ? (haeuser.length === 1 ? `Ein ${hausArt}` : `${zahlwort} Häuser mit höchstens ${['', 'einer', 'zwei', 'drei'][wohnungenJe] ?? wohnungenJe} ${wohnungenJe === 1 ? 'Wohnung' : 'Wohnungen'} (eine je Geschoss)`) : haeuser.length === 1 ? 'Ein Haus' : `${zahlwort} Häuser`} von ${masseKurz} mit ${n} ${n === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${mitDach}${mitUnten ? ', dazu ein Untergeschoss mit Wohnräumen' : ''}`;
-  const anteil = Math.round((erreicht / zulaessig) * 100);
+  const anteil = Math.round((erreicht / moeglich) * 100);
   const dichte = grundfl ? 'Flächennutzungsziffer' : az ? 'Ausnützung' : 'Baumasse';
   // Was begrenzt, wird gesagt, wie es ist: die Studie setzt wenige Rechtecke und findet nicht jede Lösung, die ein
   // Entwurf fände. («Mehr hat keinen Platz» stand auch da, wo nur die Höchstzahl der Häuser begrenzte.)
   const grenze = ['', 'zwei', 'drei', 'vier', 'fünf'][a.haeuser - 1] ?? String(a.haeuser);
-  const satz = begrenzt === 'ziffer' ? `${was}: die ${dichte} ist ausgeschöpft.`
-    : `${was}: mehr bringt die Studie mit ${!jeBaute && haeuser.length >= a.haeuser && grenze ? `höchstens ${grenze} ` : ''}rechteckigen Häusern zwischen den Abständen nicht unter, ${anteil} % der ${dichte} sind genutzt.`;
+  // Womit gerechnet ist, steht im Satz: «100 % der Ausnützung» gegen die Ziffer mit Bonus war eine andere Zahl als ohne.
+  const womit = grundfl ? '' : ` (${de(erreicht)} von ${de(moeglich)} ${az ? 'm²' : 'm³'}, ${familie && bonus.wert ? `mit ${de(bonus.wert * 100)} % Familienbonus` : bonus.wert ? `mit ${de(bonus.wert * 100)} % Zuschlag für die Arealüberbauung` : recht.familieRegel ? 'ohne Familienbonus' : schraegPlus ? 'mit dem Zuschlag für das Schrägdach' : 'Grundziffer'})`;
+  const satz = begrenzt === 'wohnanteil' ? `${was}: mehr Wohnfläche lässt der Wohnanteil nicht zu, ${anteil} % der ${dichte} sind genutzt${womit}. Der Rest der Ziffer wäre Gewerbe oder Büro, und das zeichnet die Studie nicht.`
+    : begrenzt === 'ziffer' ? `${was}: die ${dichte} ist ausgeschöpft${womit}.`
+    : wahl.zifferHoechstens != null && erreicht >= zulaessig * 0.97 ? `${was}: ${anteil} % der ${dichte} sind genutzt${womit}.`
+    : `${was}: mehr bringt die Studie mit ${!jeBaute && haeuser.length >= a.haeuser && grenze ? `höchstens ${grenze} ` : ''}rechteckigen Häusern zwischen den Abständen nicht unter, ${anteil} % der ${dichte} sind genutzt${womit}.`;
 
   const annahmen: Annahme[] = [
     { titel: 'Geschosshöhe', wert: `${de(gh, 2)} m von Boden zu Boden`, herkunft: { ...MODELL, quelle: `${MODELL.quelle}: Wohnen 2.70 bis 3.30 m` } },
@@ -1029,9 +1139,11 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (jeBaute) annahmen.push({ titel: 'Häuser mit wenigen Wohnungen', wert: `höchstens ${de(jeBaute)} Wohnungen je Haus, eine je Geschoss; jedes Haus höchstens ${de(lMax, 1)} × ${de(tMax, 1)} m (${art === 'villen' ? 'grosse Villen, Wohnungen um 300 m²' : 'eine Wohnung von gut 100 m² neben dem Treppenhaus'})`, herkunft: { art: 'annahme', quelle: `Annahme der Volumenstudie, verstellbar: das Reglement begrenzt die Wohneinheiten, nicht die Grösse des Hauses (${recht.wohneinheitenJeBaute!.herkunft.quelle})` } });
   if (grundfl) annahmen.push({ titel: 'Flächennutzungsziffer', wert: `begrenzt die senkrecht projizierte Innengrundfläche aller oberirdischen Baukörper: ${de(zulaessig)} m² auf ${de(Fz)} m² Land${plus ? ` (${plus.text})` : ''}; die Geschosse ergeben sich aus der Baugeschosszahl, Attika unter 60 % und Untergeschoss zählen nicht. Nebenbauten sind nicht gezeichnet und Fahrbahnflächen der Erschliessung nicht abgezogen: beides mindert die Fläche`, herkunft: plus?.herkunft ?? ziffer.herkunft });
   if (hoeheText) annahmen.unshift(hoeheText);
+  if (kellerText) annahmen.unshift(kellerText);
   if (n < nNachHoehe) annahmen.unshift({ titel: 'Vollgeschosse', wert: `${n} statt ${nNachHoehe}: mit mehr Geschossen braucht schon das kleinste Haus mehr, als die Ziffer zulässt`, herkunft: { art: 'berechnet', quelle: 'berechnet aus Ziffer und Grundstücksfläche' } });
   else if (!recht.vollgeschosse) annahmen.unshift({ titel: 'Vollgeschosse', wert: `${n}, so viele passen in ${de(recht.hoehe!.wert, 1)} m ${recht.hoehe!.name}`, herkunft: { art: 'annahme', quelle: 'Annahme: die Bauordnung legt keine Zahl fest' } });
-  if (recht.grundabstandGross) annahmen.push({ titel: 'Hauptwohnseite', wert: freieSeite && hauptAn != null ? `die Fassade nach ${himmelsrichtung(hauptAn)}: vor ihr hat der grosse Grundabstand Platz` : 'die Längsseite, die mehr nach Süden schaut', herkunft: { art: 'annahme', quelle: `Annahme; die Bauordnung: «${recht.hauptseite ?? 'vor der Hauptwohnseite'}»` } });
+  if (recht.grundabstandGross) annahmen.push({ titel: 'Hauptwohnseite', wert: recht.hauptseiteRegel ? `die Fassade nach ${himmelsrichtung(rechtSeite(haeuser[0].richtung))} (${de(azimut(rechtSeite(haeuser[0].richtung)))}°): vor ihr der grosse Grundabstand` : freieSeite && hauptAn != null ? `die Fassade nach ${himmelsrichtung(hauptAn)}: vor ihr hat der grosse Grundabstand Platz` : 'die Längsseite, die mehr nach Süden schaut', herkunft: { art: recht.hauptseiteRegel ? 'amtlich' : 'annahme', quelle: recht.hauptseiteRegel ? `Bauordnung: «${recht.hauptseite}» (${recht.grundabstandGross.herkunft.quelle})` : `Annahme; die Bauordnung: «${recht.hauptseite ?? 'vor der Hauptwohnseite'}»` } });
+  if (schraegPlus) annahmen.push({ titel: 'Baumassenziffer unter dem Schrägdach', wert: `${de(ziffer.wert + schraegPlus.plus, 2)} statt ${de(ziffer.wert, 2)} m³/m²`, herkunft: schraegPlus.herkunft });
   if (bonus.text) annahmen.push({ titel: `Bonus auf die ${dichte}`, wert: bonus.text, herkunft: recht.bonus!.herkunft });
   if (ohneUg) annahmen.push({ titel: 'Ausnützungsziffer', wert: `${de(ohneUg.wert * 100)} % statt ${de(ziffer.wert * 100)} %: ohne anrechenbares Untergeschoss`, herkunft: ohneUg.herkunft });
 
@@ -1064,24 +1176,26 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const ws = wohnseiteAmOrt(hauptseiteFuer(h.richtung), ort);
     const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, koerper[i]?.hang ? koerper[i].hang!.fall : null);
     setzung.push(`${name}: ${gr.grund}.`);
-    setzung.push(`${name}: Hauptwohnseite für den Grundabstand nach ${himmelsrichtung(ws.vorn)}${hauptseiteKlammer(ws.vorn, gr)}; dort am 20. März ${de(w.sonne * 100)} % der Sonnenstunden${ort.nachbarhaeuser.length ? ` (ohne die Nachbarhäuser ${de(w.ohne * 100)} %)` : ''}.`);
+    const rs = rechtSeite(h.richtung), abweichend = winkelZwischen(rs, ws.vorn) > 0.1;
+    if (abweichend) setzung.push(`${name}: Hauptwohnseite für den grossen Grundabstand nach ${himmelsrichtung(rs)} (${recht.hauptseite}); das Wohnen schaut nach ${himmelsrichtung(gr.vorn)}. Welche Seite gilt, mit dem Bauamt klären.`);
+    setzung.push(`${name}: ${abweichend ? 'Wohnseite' : 'Hauptwohnseite für den Grundabstand'} nach ${himmelsrichtung(ws.vorn)}${abweichend ? '' : hauptseiteKlammer(ws.vorn, gr)}; dort am 20. März ${de(w.sonne * 100)} % der Sonnenstunden${ort.nachbarhaeuser.length ? ` (ohne die Nachbarhäuser ${de(w.ohne * 100)} %)` : ''}.`);
     if (w.sonneBest > w.sonne + 0.05) setzung.push(`${name}: eine Lage mit ${de(w.sonneBest * 100)} statt ${de(w.sonne * 100)} % der Sonnenstunden auf der Wohnseite brächte ${de(w.verlust)} ${az ? 'm²' : 'm³'} weniger; gewählt ist die Ausnützung.`);
   });
   if (gestaffelt) setzung.push(`Zwei gestaffelte Häuser statt eines langen: unter dem langen fiele das Gelände um ${de(gestaffelt, 1)} m.`);
   const aus: Variante = {
     art, titel: VARIANTE_TITEL[art], satz, ort, setzung,
     parzellen: parzellen.map(p => p.nummer), grundstueckM2: F, baufeld: feld, koerper, vollgeschosse: n,
-    ziffer: { art: ziffer.art, flaeche: Fz, zulaessig, erreicht, bonus: plus?.wert ?? bonus.wert, bonusText: plus?.text ?? bonus.text, ...(grundfl ? { grundflaeche: true } : {}) },
+    ziffer: { art: ziffer.art, flaeche: Fz, zulaessig: moeglich, erreicht, bonus: plus?.wert ?? bonus.wert, bonusText: plus?.text ?? bonus.text, ...(grundfl ? { grundflaeche: true } : {}) },
     begrenzt, gf, innen, innenFrei, hnf: innen * a.hnfFaktor, volumen, grundflaeche, annahmen, pruefen,
     ...(figuren.length ? { figuren } : {}), ...(figurenNicht ? { figurenNicht } : {}),
   };
-  UEBER.set(aus, bau.ueberHoehe);
+  UEBER.set(aus, bau.ueberHoehe); KELLER.set(aus, bau.kellerHoch);
   return aus;
 }
 
 /** Ein Rechteck um `um` Meter kürzer; `anker` +1: der Anfang bleibt stehen, −1: das Ende, 0: die Mitte. */
 function kuerzen(r: Rechteck, anker: number, um: number): Rechteck {
-  const L = r.laenge - um, d = (anker * um) / 2;
+  const L = r.laenge - um, d = (-anker * um) / 2;
   return rechteckMit(r, L, r.tiefe, [r.mitte[0] + Math.cos(r.richtung) * d, r.mitte[1] + Math.sin(r.richtung) * d]);
 }
 

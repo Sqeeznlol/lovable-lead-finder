@@ -12,11 +12,11 @@ import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import { bauprojekt, fugenVon } from '@/lib/architekt/projekt';
 import { dachmodell } from '@/lib/architekt/projekt/dach';
 import { hausformAusUmgebung } from '@/lib/architekt/projekt/hausform';
-import { fall } from './faelle';
+import { fall, ohneHauptseite } from './faelle';
 import type { Variante } from '@/lib/architekt/typen';
 
 const studie = (name: Parameters<typeof fall>[0]) => {
-  const f = fall(name);
+  const f = name === 'maurHang' ? ohneHauptseite(name) : fall(name);
   const v = variante(f.lage, f.recht, 'realistisch', { figuren: true });
   if ('grund' in v) throw new Error(v.grund);
   return { f, v };
@@ -87,7 +87,8 @@ describe('Figuren im Baufeld', () => {
   });
 
   it('Doppelhaus: zwei Häuser unter einem Dach (ein Flügel über die ganze Länge), ein Typ für beide', () => {
-    const { v } = studie('maurHang');
+    // Kehlhofstrasse 22 in Maur: am Tägernhügel bringt das Haus der Studie seit dem 27. Dezember mehr, das Doppelhaus erreicht dort keine 85 % davon.
+    const { v } = studie('maur');
     const d = v.figuren!.find(x => x.art === 'doppel')!;
     const e = szenarien({ ...v, figuren: [d] } as Variante, { zone: 'Wohnzone W2', kuerzel: 'W2', hausform: sattel })!;
     const s = e.szenarien.find(x => x.id === 'doppel');

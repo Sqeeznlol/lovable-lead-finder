@@ -28,7 +28,8 @@ export function innenkette(g: Grundriss, achse: 'x' | 'y', bei: number, haus: Ha
   // Aussen: die Fassade, eine Wanddicke vor dem Band (in x hat kein Geschoss einen Rücksprung: g.band.x0 ist die Wand);
   // im zurückversetzten Attika die Fassade des Attikas.
   const w = g.band.x0;
-  return sauber([band[0] - w, band[1] + w, ...innen].map(x => Math.round(x * 1000) / 1000)).filter(x => x >= -1e-6 && x <= ende + 1e-6);
+  // Auf den Millimeter gerundet darf das Ende einen halben darüber liegen: sonst fehlte der Kette an einem Haus von 36.5576 m die Aussenwand.
+  return sauber([band[0] - w, band[1] + w, ...innen].map(x => Math.round(x * 1000) / 1000)).filter(x => x >= -0.001 && x <= ende + 0.001);
 }
 
 /** Die Kette der Öffnungen an einer Fassade: Ecken und Fensterkanten entlang der Fassade, in der Achse x oder y. */

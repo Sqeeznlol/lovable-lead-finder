@@ -47,10 +47,14 @@ const KLOTEN = 'kloten-neubrunnenstrasse-15', BUELACH = 'buelach-alte-winterthur
 /** Was die Seite rechnen lässt: dieselbe Lage, dieselbe Zone, dieselben Nachbarn. */
 const rechnen = (name: string, dazu: string[] = []) => { const g = fall(name); return auftragRechnen({ lage: g.lage, zone: g.zone!, dazu }).studie!; };
 const de = (n: number) => n.toLocaleString('de-CH', { maximumFractionDigits: 0 });
+// Fristen: ein Prüffall rechnet 10 bis 90 Sekunden, manche Tests rechnen ihn dreimal, und neben anderen Läufen dauert es doppelt so lang.
 /** Die Hauptnutzfläche, die die Seite nennt: die des gezeichneten Projekts, sonst die Schätzung (Julians PDF von Lachen). */
-const hnfAufSeite = (name: string, art: Variante['art'], dazu: string[] = []) => {
+const aufSeite = (name: string, art: Variante['art'], dazu: string[] = []) => {
   const g = fall(name), e = auftragRechnen({ lage: g.lage, zone: g.zone!, dazu });
-  const st = standVon({ studie: e.studie!, projekte: e.projekte, szenarien: e.szenarien }, art)!;
+  return standVon({ studie: e.studie!, projekte: e.projekte, szenarien: e.szenarien }, art)!;
+};
+const hnfAufSeite = (name: string, art: Variante['art'], dazu: string[] = []) => {
+  const st = aufSeite(name, art, dazu);
   return hnfFuerSeite(st.variante!, st.projekt?.flaechen.HNF ?? null).wert;
 };
 const variante = (s: ReturnType<typeof rechnen>, art: Variante['art']) => s.varianten.find(x => x.art === art && !('grund' in x)) as Variante;
@@ -137,7 +141,7 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     expect(titel).toMatch(/^[\d']+ m² Hauptnutzfläche in (einem Haus|zwei Häusern|drei Häusern) mit \d+ Vollgeschoss(en)?( und Attika)?$/);
     expect(titel.startsWith(`${m2(hnfAufSeite(KLOTEN, haupt.art))} Hauptnutzfläche`)).toBe(true);
     expect(titel).toContain(`mit ${haupt.vollgeschosse} Vollgeschoss`);
-    expect(text()).toContain(haupt.satz);
+    expect(text()).toContain(aufSeite(KLOTEN, haupt.art).variante!.satz);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
 
     const tafeln = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
@@ -167,7 +171,7 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     const links = [...document.querySelectorAll('a[target]')];
     expect(links.length).toBeGreaterThan(0);
     for (const a of links) expect(Object.values(FENSTER)).toContain(a.getAttribute('target'));
-  }, 180000);
+  }, 600000);
 
   it('Satz und Zahlen folgen der gewählten Variante: «Maximal» ändert Satz, Ausnützung und Geschossfläche', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
@@ -176,7 +180,8 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     const kennzahl = (titel: string) => screen.getAllByText(titel)[0].parentElement!.textContent!.replace(titel, '');
     // Die Zeile der Variante: Wert ohne Balken; die Geschossfläche steht hinter «Wie gezählt».
     const zeile = (titel: string) => screen.getAllByText(titel)[0].parentElement!.querySelector('dd')!.textContent;
-    const soll = rechnen(KLOTEN), real = variante(soll, 'realistisch'), max = variante(soll, 'maximal');
+    // Gezeigt wird das gezeichnete Haus: seine am Plan gemessene Ziffer (rechtspruefung.ts), nicht die der Suche.
+    const soll = rechnen(KLOTEN), real = aufSeite(KLOTEN, 'realistisch').variante!, max = aufSeite(KLOTEN, 'maximal').variante!;
     // In Kloten ist «Maximal» seit dem 24. Dezember gleich gross: das Untergeschoss ohne Licht zählt nicht als Wohnraum.
     expect(max.hnf).toBeGreaterThanOrEqual(real.hnf - 1);
     const anteil = (v: Variante) => `${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m²`;
@@ -253,7 +258,7 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     expect(nachher[2].textContent).toContain('Befunde mit Quelle');
     expect(nachher[1].textContent).toMatch(/Volumen.*Projekt/);
     expect(nachher[0].textContent).toMatch(/Studie ±25 %|Lädt die Preise|keinen Neubau/);
-  }, 180000);
+  }, 600000);
 
   it('ein angekreuzter Nachbar steht in der Adresse, und die Studie rechnet das gemeinsame Projekt', async () => {
     laden.mockResolvedValue(fall('kloten-dietlikerstrasse-50'));
@@ -273,7 +278,7 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent!.startsWith(`${m2(hnfAufSeite('kloten-dietlikerstrasse-50', zusammen.art, ['2056']))} Hauptnutzfläche`)).toBe(true);
     expect(screen.getAllByText('Grundstück')[0].parentElement!.textContent).toBe(`Grundstück${m2(zusammen.grundstueckM2)}`);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
-  }, 180000);
+  }, 600000);
 
   it('Bülach nennt keine Vollgeschosse: ihre Zahl steht als Annahme da', async () => {
     laden.mockResolvedValue(fall(BUELACH));
@@ -296,7 +301,7 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     expect(v.ziffer.art).toBe('BMZ');
     expect(text()).toContain(`Baumasse genutzt${de((v.ziffer.erreicht / v.ziffer.zulaessig) * 100)} % · ${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} m³`);
     expect(text()).not.toMatch(/NaN|undefined|\[object Object\]/);
-  }, 180000);
+  }, 600000);
 
   it('ohne Zone rechnet nichts: die Seite sagt es und bietet an, es nochmals zu versuchen', async () => {
     laden.mockResolvedValue({ lage: fall(KLOTEN).lage, zone: null, ohneZone: 'antwortet-nicht' });
@@ -352,7 +357,7 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     zeigen('CH707705790812', '&dazu=9999');
     await fertig();
     await waitFor(() => expect(laden.mock.calls.some(c => typeof c[2] === 'number' && c[2] >= 110)).toBe(true));
-  }, 180000);
+  }, 600000);
 
   it('«Auitekt» heisst es nur auf dem Schirm: das gedruckte PDF heisst «Volumenstudie»', async () => {
     laden.mockResolvedValue(fall(KLOTEN));
@@ -366,7 +371,7 @@ describe('Studie: die Seite', { timeout: 60_000 }, () => {
     // Ausser in der Überzeile steht der Name nirgends: der Satz am Schluss und der Name der Datei bleiben «Volumenstudie».
     expect(text().split('Auitekt').length - 1).toBe(1);
     expect(text()).toContain('Volumenstudie, ersetzt kein Baugesuch.');
-  }, 180000);
+  }, 600000);
 
   it('wo der Kanton keine Parzelle führt, steht das da; «Zurück» ruft den Aufrufer', async () => {
     laden.mockResolvedValue(null);

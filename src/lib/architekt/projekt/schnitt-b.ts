@@ -14,7 +14,7 @@ import { kniestockVon, lichtBei, LUKARNE } from './dachgeschoss';
 import { VORDACH_DACH } from './dach';
 import { achsen } from './index';
 import { bauteile, type Bauteilliste } from './bauteile';
-import { schnittbild, type Ebene, type Schnittbild } from './schnittbild';
+import { abschnitteVon, amBildrand, imHaus, schnittbild, type Ebene, type Schnittbild } from './schnittbild';
 import { mitGarage } from './garage-teile';
 import { gruppenVon, versatzVon } from './sprache';
 import { tiefWo, type TiefWo } from './gelaende-neu';
@@ -70,15 +70,16 @@ export const SCHNITT_B_RAND = 4;
  * Wo der Schnitt A–A das Haus quert: in der Mitte, ausser die Ebene liefe dort in einer Wand entlang oder durch das Treppenhaus. Dann die
  * nächste Stelle daneben, an der jede Wand quer geschnitten ist und Wohnräume liegen: das Treppenhaus zeigt der Schnitt B–B (Abnahmen
  * 25. Dezember, Winterthur: eine schwarze Fläche; Tägernhügel: zweimal dieselbe Treppe). Grundriss, Lageplan und beide Schnitte lesen
- * `koerper.schnittA`.
+ * `koerper.schnittA`. `alle`: die Häuser des Projekts; auch durch die anderen läuft die Linie quer zu jeder Wand (achte Abnahme, 27. Dezember: im
+ * Winkel lief sie 13.5 m in der Aussenwand des anderen Flügels, eine schwarze Fläche mit Löchern).
  */
-export function schnittAStelle(h: Haus): number {
+export function schnittAStelle(h: Haus, alle: Haus[] = [h]): number {
   const L = h.koerper.laenge;
   const kerne = h.grundrisse.flatMap(g => g.kerne.map(c => c.rahmen)), wohnen = (x: number, ab: number) => kerne.every(r => x < r.x0 - ab || x > r.x1 + ab);
   // Eine Handbreite neben jeder Wand, nicht hart an ihr.
-  const frei = (x: number) => [x - 0.15, x, x + 0.15].every(q => freiBei(h, q));
+  const frei = (x: number) => [x - 0.15, x, x + 0.15].every(q => freiBei(h, q)), ueberall = (x: number) => frei(x) && [x - 0.15, x, x + 0.15].every(q => freiDurch(h, q, alle));
   // Zuerst mit Abstand zum Treppenhaus: hart daneben lägen die Marken A und B im Grundriss übereinander.
-  for (const [bis, gut] of [[L / 2 - 1.5, (x: number) => frei(x) && wohnen(x, 1.5)], [L / 2 - 1.5, (x: number) => frei(x) && wohnen(x, 0.3)], [L / 4, frei]] as const)
+  for (const [bis, gut] of [[L / 2 - 1.5, (x: number) => wohnen(x, 1.5) && ueberall(x)], [L / 2 - 1.5, (x: number) => wohnen(x, 0.3) && ueberall(x)], [L / 2 - 1.5, ueberall], [L / 2 - 1.5, (x: number) => frei(x) && wohnen(x, 1.5)], [L / 2 - 1.5, (x: number) => frei(x) && wohnen(x, 0.3)], [L / 4, frei]] as const)
     for (let i = 0; i * 0.05 <= bis; i++) for (const s of i ? [1, -1] : [1]) if (gut(L / 2 + s * i * 0.05)) return L / 2 + s * i * 0.05;
   return L / 2;
 }
@@ -91,12 +92,21 @@ const blickA = (h: Haus): -1 | 1 => { const { ex } = achsen(h.koerper); return e
  */
 const freiBei = (h: Haus, x: number) => h.grundrisse.every(g => linieDurch(g.waende, x).every(([a, b]) => b - a <= 0.6))
   && h.grundrisse.flatMap(g => [...g.wohnungen.flatMap(w => w.raeume), ...g.kerne.map(c => c.treppenhaus)]).flatMap(r => r.fenster).every(f => { const d = Math.abs(x - (f.a[0] + f.b[0]) / 2) - LUKARNE.breite / 2; return f.dach !== 'lukarne' || d < -LUKARNE.rahmen - 0.03 || d > LUKARNE.vorstand + 0.03; });
+/** Ob die Linie bei x auch durch jedes andere Haus quer zu seinen Wänden läuft: kein Stück Wand über 1 m (dieselbe Zahl sperrt die Freigabe). */
+const freiDurch = (h: Haus, x: number, alle: Haus[]): boolean => { const { ex, ey, inLandesnetz } = achsen(h.koerper), e: Ebene = { o: inLandesnetz([x, 0]), u: ey, n: ex }; return alle.every(k => { if (k === h) return true; const l = imHaus(e, k.koerper); return k.grundrisse.every(g => [...abschnitteVon(g.waende, l), ...ohneStrecken(abschnitteVon(g.aussen, l), abschnitteVon(g.innen, l))].every(([a, b]) => b - a <= WAND_LAENGS)); }); };
+/** Strecken ohne die Teile, die `weg` deckt: die Aussenwand auf einer Linie ist der äussere Umriss ohne den inneren. */
+const ohneStrecken = (l: [number, number][], weg: [number, number][]) => weg.reduce<[number, number][]>((r, [a, b]) => r.flatMap(([x, y]): [number, number][] => ([[x, Math.min(y, a)], [Math.max(x, b), y]] as [number, number][]).filter(q => q[1] - q[0] > 1e-3)), l);
+/** So lang läuft ein Schnitt höchstens in einer Wand, Meter: darüber liegt er in ihr, statt sie zu queren. */
+export const WAND_LAENGS = 1;
+/** Wo B–B liegt, wenn auch die anderen Häuser gefragt sind (index.ts, `koerper.schnittB`). */
+export const schnittBStelle = (h: Haus, alle: Haus[]): number | undefined => stelleB(h, alle)?.x;
 /** B–B liegt durch den ersten Lauf, so nah an seiner Mitte, wie jede Wand quer geschnitten ist, und schaut zum zweiten. */
-function stelleB(h: Haus): { x: number; blick: -1 | 1 } | null {
+function stelleB(h: Haus, alle?: Haus[]): { x: number; blick: -1 | 1 } | null {
   const c = h.grundrisse.find(g => g.kerne.length)?.kerne[0];
   if (!c) return null;
   const m = c.laeufe[0]?.lauflinie[0]?.[0] ?? (c.rahmen.x0 + c.rahmen.x1) / 2, zweiter = c.laeufe[1]?.lauflinie[0]?.[0] ?? m + 1;
-  const x = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map(i => m + i * 0.08).find(q => freiBei(h, q)) ?? m;
+  const lagen = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6].map(i => m + i * 0.08);
+  const x = (alle ? lagen.find(q => freiBei(h, q) && freiDurch(h, q, alle)) : h.koerper.schnittB) ?? lagen.find(q => freiBei(h, q)) ?? m;
   return { x, blick: zweiter < m ? -1 : 1 };
 }
 /** Der Querschnitt A–A durch dieses Haus, mit allem, was dort steht (Planset). `alle`: die Häuser des Projekts. */
@@ -185,7 +195,7 @@ export function schnittB(h: Haus, gel?: Ort['gelaende'], bei?: number, alle: Hau
   const roh = dachSchnitt(h, x), dach = roh && blick < 0 ? gespiegelt(roh, T) : roh, inKern = (r: { x0: number; x1: number }) => r.x0 <= x && r.x1 >= x;
   const c0 = folge.find(g => g.kerne.length)!.kerne[0], t0 = Math.min(0, ...da.map(t => t.t0)), t1 = Math.max(T, ...da.map(t => t.t1));
   // Die Tiefgarage und ihre offene Rampe, so weit das Bild reicht.
-  const bild = mitGarage(roh0, h.koerper, gel, haeuser.map(k => k.koerper.geschosse[0].umriss), ebene, (h.koerper.kote ?? 0) + eg, [t0 - SCHNITT_B_RAND, t1 + SCHNITT_B_RAND]);
+  const bild = mitGarage(amBildrand(roh0, t0 - SCHNITT_B_RAND, t1 + SCHNITT_B_RAND), h.koerper, gel, haeuser.map(k => k.koerper.geschosse[0].umriss), ebene, (h.koerper.kote ?? 0) + eg, [t0 - SCHNITT_B_RAND, t1 + SCHNITT_B_RAND]);
   // Dieselbe Höhe an jedem Punkt wie in Schnitt A–A, Ansichten und Axonometrie.
   const netz = (t: number) => inLandesnetz([x, Y(t)]), linie = (): [number, number][] => {
     const z = gelaendeAmHaus(h.koerper, gel), von = t0 - SCHNITT_B_RAND, lang = t1 - t0 + 2 * SCHNITT_B_RAND, n = Math.ceil(lang / 0.25);

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { volumenstudie } from '@/lib/architekt/studie';
 import { bauprojekt } from '@/lib/architekt/projekt';
+import { rechtMessen } from '@/lib/architekt/rechtspruefung';
 import { pruefliste } from '@/lib/architekt/pruefliste';
 import type { Variante } from '@/lib/architekt/typen';
 import { fall } from './faelle';
@@ -16,8 +17,10 @@ const p = bauprojekt(v, s.recht);
 const projekt = 'grund' in p ? null : p;
 
 describe('Prüfliste', () => {
-  it('nennt acht Punkte in fester Reihenfolge', () => {
-    expect(pruefliste({ recht: s.recht, variante: v, projekt }).map(x => x.titel)).toEqual(['Zone', 'Ortsbild und Schutz', 'Grenzabstand', 'Höhe', 'Ziffer', 'Parkplätze', 'Zugang', 'Lift']);
+  it('nennt seine Punkte in fester Reihenfolge, seit dem 27. Dezember mit Wohnanteil und, wo er gemessen ist, Gebäudeabstand', () => {
+    expect(pruefliste({ recht: s.recht, variante: v, projekt }).map(x => x.titel)).toEqual(['Zone', 'Ortsbild und Schutz', 'Grenzabstand', 'Höhe', 'Ziffer', 'Wohnanteil', 'Parkplätze', 'Zugang', 'Lift']);
+    const gemessen = { ...projekt!, recht: rechtMessen(projekt!, v, s.recht, f.lage) };
+    expect(pruefliste({ recht: s.recht, variante: v, projekt: gemessen }).map(x => x.titel)).toEqual(['Zone', 'Ortsbild und Schutz', 'Grenzabstand', 'Gebäudeabstand', 'Höhe', 'Ziffer', 'Wohnanteil', 'Parkplätze', 'Zugang', 'Lift']);
   });
   it('Kloten eingelesen: Abstand und Ziffer erfüllt, mit Artikel der Bauordnung', () => {
     const l = pruefliste({ recht: s.recht, variante: v, projekt });

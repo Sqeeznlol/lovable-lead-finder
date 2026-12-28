@@ -9,20 +9,25 @@
  *                  die Böschung an der Grenze, nur der Zugang.
  *   Aufschütten    unter einem Sitzplatz, der sonst über dem Gelände läge (aussenplatz.ts: höchstens 0.50 m, am Sockel
  *                  1.50 m), rundum geböscht. Läge er darunter (höchstens 0.40 m), wird er bis zum Belag abgegraben.
+ *                  Am Keller ohne Wohnräume so weit, dass höchstens 1.5 m von ihm zu sehen sind (§ 293 Abs. 1 PBG), höchstens
+ *                  1.50 m hoch, rundum geböscht; an der Grenze ist die Böschung aus (`kellerFuellung`).
  *
  * Gewachsen bleibt gewachsen: Höhen nach Recht zählen ab dem gewachsenen Gelände (`gelaendeAmHaus(…, true)`).
  */
 import { enthaelt, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
-import type { Graben, Variante, Wegstueck } from '@/lib/architekt/typen';
+import type { Graben, Stuetzmauer, Variante, Wegstueck } from '@/lib/architekt/typen';
+import { KELLER_SICHTBAR } from '@/lib/architekt/hanggeschoss';
 import { eingaengeVon, eingangPunkt } from './eingang';
 import { gelaendeAmHaus, GRUBE, mitGelaende, zurGrenze } from './ort';
 import type { Aussenraum } from './aussen';
-import { stuetzmauern, type MauerImSchnitt } from './stuetzmauer';
+import { MAUER, SCHLITZ, schlitze, stuetzmauern, zuKlein, type MauerImSchnitt } from './stuetzmauer';
+import { spalteAmHaus, spaltSchliessen } from './mauer-haus';
 import type { Haus } from './typen';
+import { davor, glasVon, insHaus, VOR_GLAS, zuNah } from './vor-glas';
 import { WEG_NOT, wegGelaende } from './weg';
 
 
-export const ERDARBEIT_QUELLE = 'Annahme: am Haus höchstens 1.00 m abgegraben (BZO Maur Art. 36 Abs. 1 ab 10 % Hang, anderswo nicht gelesen), 1.50 m breit, dann geböscht, am Zugang zur Haustür bis zur Schwelle; Sitzplätze bis zu ihrem Belag aufgeschüttet';
+export const ERDARBEIT_QUELLE = 'Annahme: am Haus höchstens 1.00 m abgegraben (BZO Maur Art. 36 Abs. 1 ab 10 % Hang, anderswo nicht gelesen), 1.50 m breit, dann geböscht, am Zugang zur Haustür bis zur Schwelle; Sitzplätze bis zu ihrem Belag aufgeschüttet, am Keller so weit, dass höchstens 1.5 m von ihm zu sehen sind (§ 293 Abs. 1 PBG)';
 /** Ab diesem Unterschied zwischen gewachsenem und neuem Gelände steht ein Mass, Meter. */
 export const ERDARBEIT_AB = 0.05;
 
@@ -32,6 +37,24 @@ const umfang = (h: Pick<Haus, 'koerper'>, netz: (p: Punkt) => Punkt): Punkt[] =>
   return [...Array.from({ length: n + 1 }, (_, i) => (L * i) / n).flatMap(x => [[x, 0], [x, T]] as Punkt[]), ...Array.from({ length: m + 1 }, (_, i) => (T * i) / m).flatMap(y => [[0, y], [L, y]] as Punkt[])].map(netz);
 };
 
+/** Streifen vor der Fassade, auf dem die Aufschüttung am Keller eben liegt, bevor sie fällt, Meter (Annahme). */
+const FUELL_RAND = 0.3;
+/** Bis hierher ist die Oberkante des Kellers anrechenbar: das oberste Untergeschoss ohne Wohnung, m über dem Erdgeschossboden des Hauses; null ohne. */
+export function kellerOben(h: Pick<Haus, 'koerper'> & { grundrisse: { geschoss: Haus['grundrisse'][number]['geschoss'] }[] }): number | null {
+  const nur = h.grundrisse.map(x => x.geschoss).filter(g => g.art === 'unter' && !g.hang && g.nurNebenraeume);
+  return nur.length ? Math.max(...nur.map(g => g.bis)) : null;
+}
+/**
+ * Nicht anrechenbare Untergeschosse dürfen höchstens 1.5 m über dem gestalteten Boden in Erscheinung treten (§ 293 Abs. 1 PBG). Steht der
+ * Boden talseitig höher, wird das Gelände dort aufgeschüttet: ein ebener Streifen rundum auf dieser Höhe, dann eine Böschung.
+ */
+function kellerFuellung(h: Haus, z: (p: Punkt) => number, netz: (p: Punkt) => Punkt): NonNullable<Graben['auffuellung']> {
+  const k = h.koerper, oben = kellerOben(h);
+  if (oben == null || k.kote == null) return [];
+  const soll = oben - KELLER_SICHTBAR;
+  if (Math.min(...umfang(h, netz).map(z)) >= soll - 0.02) return [];
+  return (k.fluegel ?? [k]).map(f => ({ mitte: f.mitte, laenge: f.laenge + 2 * FUELL_RAND, tiefe: f.tiefe + 2 * FUELL_RAND, richtung: f.richtung, hoehe: k.kote! + soll }));
+}
 const MAX_RAND = GRUBE.breit + GRUBE.boeschung;
 /**
  * Wo um ein Haus abgegraben wird: ringsum (`ganz`), nur am Zugang, weil die Böschung über die Grenze reichte (`zugang`), oder nicht
@@ -44,6 +67,20 @@ export function grubeAmHaus(h: Pick<Haus, 'koerper'>, netz: (p: Punkt) => Punkt,
   const rand = umfang(h, netz);
   if (Math.max(...rand.map(gelaendeAmHaus(k, g, true))) - egVon <= 0.02) return null;
   return Math.min(...rand.map(p => (enthaelt(grundstueck, p) ? zurGrenze(p, grundstueck) : 0))) < MAX_RAND - 0.1 ? 'zugang' : 'ganz';
+}
+
+/**
+ * Vor welchen Fassaden eines Hauses eine Mauer den Fenstern zu nahe steht (vor-glas.ts): dort ein Streifen von `weit` Metern, in dem Weg und Parkfeld nichts aufschütten, die ganze
+ * Fassade entlang und um beide Ecken. Die Mauer steht dann gerade an seinem Rand statt 0.38 m vor dem Glas.
+ */
+function glasFrei(h: Haus, netz: (p: Punkt) => Punkt, mauern: Stuetzmauer[], weit: number): NonNullable<Graben['freiVor']> {
+  const L = h.koerper.laenge, T = h.koerper.tiefe, lok = insHaus(netz), o = netz([0, 0]), ex = netz([1, 0]);
+  const punkte = mauern.flatMap(w => w.punkte.slice(1).flatMap((b, i) => { const a = w.punkte[i]; return [0, 0.25, 0.5, 0.75, 1].map(s => ({ q: lok([a.p[0] + (b.p[0] - a.p[0]) * s, a.p[1] + (b.p[1] - a.p[1]) * s]), z: a.o + (b.o - a.o) * s })); }));
+  const zu = glasVon(h).filter(g => punkte.some(({ q, z }) => { const v = davor(g, q, L, T); return v != null && v < 3 && zuNah(g, v - MAUER.dick / 2, z); }));
+  return [...new Set(zu.map(g => g.seite))].map(s => {
+    const laengs = s === 'vorn' || s === 'hinten', l = laengs ? L : T, v = weit / 2, mitte: Punkt = s === 'vorn' ? [l / 2, T + v] : s === 'hinten' ? [l / 2, -v] : s === 'ende' ? [L + v, l / 2] : [-v, l / 2];
+    return { mitte: netz(mitte), laenge: laengs ? l + 2 * weit : weit, tiefe: laengs ? weit : l + 2 * weit, richtung: Math.atan2(ex[1] - o[1], ex[0] - o[0]), hoehe: Math.min(...zu.filter(g => g.seite === s).map(g => g.unten)) - GRUBE.unterBoden };
+  });
 }
 
 /** Trägt das neue Gelände in die Häuser ein. `achsenVon`: das Achssystem eines Hauses (index.ts). */
@@ -64,7 +101,7 @@ export function gelaendeGestalten(v: Pick<Variante, 'ort' | 'baufeld'>, haeuser:
       // Das Rechteck liegt im Achssystem des Hauses: seine Länge läuft entlang ex.
       return { tief: Math.min(...ecken), hoch: Math.max(...ecken), flaeche: { mitte: inLandesnetz([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2]), laenge: r.x1 - r.x0, tiefe: r.y1 - r.y0, richtung: Math.atan2(ex[1], ex[0]), hoehe } };
     }));
-    const auffuellung = k.versatz ? [] : plaetze.filter(q => q.tief < q.flaeche.hoehe - ERDARBEIT_AB).map(q => q.flaeche);
+    const auffuellung = [...(k.versatz ? [] : plaetze.filter(q => q.tief < q.flaeche.hoehe - ERDARBEIT_AB).map(q => q.flaeche)), ...kellerFuellung(h, z, inLandesnetz)];
     // Liegt das Gelände darüber (nahe der Grenze gräbt das Haus nicht ringsum ab), wird der Platz selbst abgegraben.
     const abtrag = plaetze.filter(q => q.hoch > q.flaeche.hoehe + 0.02).map(q => q.flaeche);
     if (grube || auffuellung.length || abtrag.length) liste.push({ ...grund, zugaenge, ...(grube !== 'ganz' ? { nurZugang: true as const } : {}), ...(auffuellung.length ? { auffuellung } : {}), ...(abtrag.length ? { abtrag } : {}) });
@@ -83,7 +120,34 @@ export function gelaendeGestalten(v: Pick<Variante, 'ort' | 'baufeld'>, haeuser:
   if (!liste.length) return;
   const rampe = aussen?.park?.unterirdisch ? aussen.park.rampe.ring : null;
   liste[0] = { ...liste[0], land: v.baufeld.grundstueck };
-  liste[0] = { ...liste[0], mauern: stuetzmauern(haeuser[0].koerper, liste, g, [...haeuser.map((h): Flaeche[number] => [h.koerper.geschosse[0].umriss]), ...(rampe ? [[rampe]] : [])]) };
+  const zu: Flaeche = [...haeuser.map((h): Flaeche[number] => [h.koerper.geschosse[0].umriss]), ...(rampe ? [[rampe]] : [])], rechne = (stummel?: NonNullable<Graben['glatt']>) => stuetzmauern(haeuser[0].koerper, liste, g, zu, stummel);
+  let stummel: NonNullable<Graben['glatt']> = [], roh = rechne(stummel);
+  // Steht eine Mauer zu nah vor Glas, rückt sie hinaus, nötigenfalls weiter als 0.80 m, bis sie nicht mehr höher ist als ihr Abstand.
+  for (const weit of [VOR_GLAS.licht + MAUER.dick / 2 + 0.03, 1.3, 1.7, 2.2, 2.7]) {
+    const freiVor = haeuser.flatMap(h => (h.koerper.kote == null ? [] : glasFrei(h, achsenVon(h).inLandesnetz, roh, weit)));
+    if (!freiVor.length) break;
+    // Wo sie schon hinausgerückt ist und noch stört, nochmals weiter; die übrigen Fassaden bleiben, wie sie sind.
+    const bleibt = (liste[0].freiVor ?? []).filter(f => !freiVor.some(n => Math.hypot(n.mitte[0] - f.mitte[0], n.mitte[1] - f.mitte[1]) < 1));
+    liste[0] = { ...liste[0], freiVor: [...bleibt, ...freiVor] }; roh = rechne(stummel = []);
+  }
+  // Zwischen einer Mauer und dem Haus bleibt kein Spalt (mauer-haus.ts), solange dabei weniger davon übrig ist.
+  const spalte = (m: Stuetzmauer[]) => haeuser.flatMap(h => (h.koerper.kote == null ? [] : spalteAmHaus(h, achsenVon(h).inLandesnetz, m).map(q => ({ h, q })))), lang = (s: ReturnType<typeof spalte>) => s.reduce((t, x) => t + x.q.b - x.q.a, 0);
+  for (let n = 0, da = spalte(roh); n < 4 && da.length; n++) {
+    const probe = da.reduce((l, x) => spaltSchliessen(x.h, achsenVon(x.h).inLandesnetz, x.q, l, g), liste), st: NonNullable<Graben['glatt']> = [], neu = stuetzmauern(haeuser[0].koerper, probe, g, zu, st), rest = spalte(neu);
+    if (lang(rest) >= lang(da)) break;
+    liste.splice(0, liste.length, ...probe); roh = neu; stummel = st; da = rest;
+  }
+  const glatt = [...zuKlein(roh), ...stummel];
+  // Kurze, niedrige Mauerstücke im Garten werden zur Böschung (siebte Abnahme); was danach noch springt, bleibt Mauer.
+  if (glatt.length) liste[0] = { ...liste[0], glatt };
+  let mauern = glatt.length ? rechne() : roh;
+  // Ein Schlitz zwischen zwei Mauern wird aufgefüllt, solange dabei weniger davon bleibt; was bleibt, sperrt die Freigabe (aussenpruefung.ts).
+  for (let n = 0, da = schlitze(mauern, SCHLITZ.fuellen); n < 3 && da.length; n++) {
+    const vorher = liste[0].fuellen ?? [], fuellen = [...vorher, ...da.map(q => ({ mitte: q.mitte, r: q.licht / 2 + MAUER.dick + 0.25 }))], probe = [{ ...liste[0], fuellen }, ...liste.slice(1)], neu = stuetzmauern(haeuser[0].koerper, probe, g, zu), rest = schlitze(neu, SCHLITZ.fuellen);
+    if (rest.length >= da.length) break;
+    liste[0] = probe[0]; mauern = neu; da = rest;
+  }
+  liste[0] = { ...liste[0], mauern };
   for (const h of haeuser) h.koerper = { ...h.koerper, graben: liste };
 }
 

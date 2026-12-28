@@ -25,6 +25,7 @@ import { achsen, bauprojekt, fugenVon, UNGEPLANT, ungeplant } from './index';
 import { BEGEHBAR_REGEL } from './begehbar';
 import { MIX } from './katalog';
 import { FIGUR_NAME } from '@/lib/architekt/figuren';
+import { rechtBefunde, zifferAmHaus, type RechtMass } from '@/lib/architekt/rechtspruefung';
 import { freigabe } from '@/lib/architekt/freigabe';
 import { ERDE_GENAU } from './aussen';
 import { besonnung, sonnenAnteil, zurStrasse } from './ort';
@@ -73,6 +74,17 @@ export interface Szenario {
   figur: { art: 'studie' | FigurArt; name: string };
 }
 
+/**
+ * Das Haus mit Familienbonus (`Variante.art` «familien»): der Bonus gilt nur, wenn mehr als die Hälfte der gezeichneten Wohnungen mindestens
+ * vier Zimmer hat und sie mehr als 40 % der Fläche ausmachen (Kloten Art. 23). Gesucht wird ein Mix, der das hält, der Reihe nach mit mehr
+ * grossen Wohnungen (Anteile Annahme); an der Neubrunnenstrasse 15 hatten mit dem gewohnten Mix 9 von 19 vier Zimmer.
+ */
+const BONUS_MIX: Vorgabe[] = [
+  { ...SZENARIEN[2] },
+  { ...SZENARIEN[2], mix: { 2.5: 0.1, 4.5: 0.6, 5.5: 0.3 }, mixGewicht: 20, kernKosten: 1.5 },
+  { ...SZENARIEN[2], mix: { 4.5: 0.5, 5.5: 0.5 }, mixGewicht: 40, kernKosten: 3 },
+];
+
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
 
 /** Ein Szenario, das sein Ziel an diesem Ort nicht erreicht: es steht nicht als Variante da, nur als Satz (Jury 19. Dezember). */
@@ -92,7 +104,12 @@ function zielVerfehlt(id: SzenarioId, p: Bauprojekt, basis: Bauprojekt | undefin
   if (!basis || id === 'ruhig') return null;
   if (id === 'maximal' && p.wohnungen.length <= basis.wohnungen.length) return `nicht mehr als ${basis.wohnungen.length} Wohnungen; mit einem Treppenhaus passen hier nicht mehr`;
   if (id === 'zimmer' && zimmerSumme(p) <= zimmerSumme(basis)) return 'nicht mehr Zimmer als der Grundmix';
-  if (id === 'familien' && (familienAnteil(p) < 0.5 || familienAnteil(p) <= familienAnteil(basis))) return `nur ${de(familienAnteil(p) * 100)} % der Wohnungen ab 4.5 Zimmern, 5.5 Zimmer haben keinen Platz`;
+  if (id === 'familien') {
+    const a = familienAnteil(p), vorher = familienAnteil(basis), gross = p.mix.some(m => m.zimmer >= 5.5) ? '' : ', grössere mit 5.5 Zimmern haben keinen Platz';
+    // Was wirklich fehlt (siebte Abnahme, Horgen: «nur 100 % der Wohnungen ab 4.5 Zimmern»).
+    if (a < 0.5) return `nur ${de(a * 100)} % der Wohnungen ab 4.5 Zimmern, gesucht ist mindestens die Hälfte${gross}`;
+    if (a <= vorher) return `${vorher > 1 - 1e-9 ? 'schon im Grundmix haben alle Wohnungen 4.5 Zimmer oder mehr' : `nicht mehr Wohnungen ab 4.5 Zimmern als im Grundmix (${de(vorher * 100)} %)`}${gross}`;
+  }
   return null;
 }
 
@@ -105,7 +122,7 @@ function zielVerfehlt(id: SzenarioId, p: Bauprojekt, basis: Bauprojekt | undefin
 export const BODEN_RUECKEN = 1.0;
 /** Regeln am Zugang, die ein anderer Boden des Hauses lösen kann. */
 const AM_ZUGANG = ['Stufenloser Zugang', 'Erdarbeit am Zugang', 'Zugang zum Haus'];
-function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => ProjektErgebnis): Bauprojekt {
+function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => ProjektErgebnis, erlaubt: (p: Bauprojekt) => boolean): Bauprojekt {
   const rot = p.befunde.filter(b => b.hart && !b.ok);
   if (!rot.length || rot.some(b => !AM_ZUGANG.includes(b.regel)) || p.haeuser.some(h => h.koerper.versatz || fugenVon(h.koerper, v.koerper.filter(o => Math.hypot(o.mitte[0] - h.koerper.mitte[0], o.mitte[1] - h.koerper.mitte[1]) > 0.01)).length)) return p;
   // Je Haus: wie hoch die Stufen seiner Wege sind, und ob die Strasse höher liegt als die Haustür.
@@ -127,7 +144,7 @@ function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => P
       return !d ? k : { ...k, kote: k.kote! + d, gelaendeUeberEg: (k.gelaendeUeberEg ?? 0) - d, ...(k.gelaendeSpanne ? { gelaendeSpanne: [k.gelaendeSpanne[0] - d, k.gelaendeSpanne[1] - d] as [number, number] } : {}), ...(k.graben ? { graben: k.graben.map(g => ({ ...g, boden: g.boden + d })) } : {}) };
     });
     const n = plane({ ...v, koerper });
-    if (!('grund' in n) && !n.befunde.some(b => b.hart && !b.ok)) return n;
+    if (!('grund' in n) && !n.befunde.some(b => b.hart && !b.ok) && erlaubt(n)) return n;
   }
   // Liegt die Strasse zu weit über oder unter dem Haus, bleibt das oberste Geschoss weg, wo dann vier Wohnungen bleiben: erst ab
   // fünf verlangt das Recht den stufenlosen Zugang (§ 239b PBG). Die Seite sagt es.
@@ -146,7 +163,7 @@ function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => P
  */
 const leerText = (p: Bauprojekt): string | null => { const m = ungeplant(p); return m > UNGEPLANT * p.flaechen.HNF ? `${de(m)} m² blieben leer: dort hält kein Grundriss alle Mindestmasse` : null; };
 
-export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] & Partial<Pick<Baurecht, 'zone'>> & { /** Ein im Kernzonenplan bezeichnetes Gebäude steht auf der Parzelle (schutz.ts). */ bezeichnet?: boolean }, nachher?: (v: Variante, p: Bauprojekt) => void): SzenarienErgebnis | null {
+export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] & Partial<Pick<Baurecht, 'zone'>> & { /** Ein im Kernzonenplan bezeichnetes Gebäude steht auf der Parzelle (schutz.ts). */ bezeichnet?: boolean; /** Ziffer, Wohnanteil, Abstände und Höhe am gezeichneten Haus nachmessen (rechtspruefung.ts). */ rechtPruefen?: (p: Bauprojekt, v: Variante) => RechtMass[] }, nachher?: (v: Variante, p: Bauprojekt) => void): SzenarienErgebnis | null {
   const aus: Szenario[] = [];
   const nichtErreicht: NichtErreicht[] = [];
   const innenAlt = (v.planKoerper ?? v.koerper).reduce((t, k) => t + k.geschosse.filter(g => g.art === 'voll').reduce((u, g) => u + g.innen, 0), 0);
@@ -157,7 +174,7 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     const plane = (x: Variante) => bauprojekt(x, recht, { wand: dicke, mix: s.mix, ohneOrtMuster: s.ohneOrtMuster, zimmerMax: s.zimmerMax, mixGewicht: s.mixGewicht, kernKosten: s.kernKosten });
     let p = plane(vx);
     if ('grund' in p) return null;
-    p = stufenlosGestellt(vx, p, plane);
+    p = stufenlosGestellt(vx, p, plane, n => !recht?.rechtPruefen || recht.rechtPruefen(n, varianteZu(v, n, figur)).every(m => m.ok));
     const hoehe = Math.max(...p.haeuser.flatMap(h => h.grundrisse.map(g => g.geschoss.bis))) + 0.3;
     p.befunde.push(...wandBefunde(wand, hoehe));
     const innenNeu = p.haeuser.reduce((t, h) => t + h.grundrisse.filter(g => g.geschoss.art === 'voll').reduce((u, g) => u + (g.band.x1 - g.band.x0) * (g.band.y1 - g.band.y0), 0), 0);
@@ -167,6 +184,8 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     const ausnuetzung = (vx.ziffer.erreicht * (alt > 0 ? Math.min(1, innenNeu / alt) : 1)) / Math.max(1, vx.ziffer.flaeche);
     const variante = varianteZu(v, p, figur), sonne = variante.ort ? sonneAmWohnen(p, variante.ort, true) : null;
     if (variante.bewertung && sonne != null) variante.bewertung = mitWohnsonne(variante.bewertung, variante, sonne);
+    // Das gezeichnete Haus gegen das Recht: mit dem Wohnungsmix, den es hat, und dem Dach, das es trägt.
+    if (recht?.rechtPruefen) { p.recht = recht.rechtPruefen(p, variante); p.befunde.push(...rechtBefunde(p.recht)); zifferAmHaus(variante, p.recht); }
     p.freigabe = freigabe(p, variante, { bezeichnet: recht?.bezeichnet });
     return { art, wand, u: uWert(wand), dicke, projekt: p, hnf: p.flaechen.HNF, ausnuetzung, rot: p.befunde.filter(b => b.hart && !b.ok), variante };
   };
@@ -176,7 +195,9 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   // Jede Variante hat ihre eigene Aussenwand, solange eine frei ist (Julian, 19. Dezember: «die Häuser sehen immer gleich
   // aus»): sonst standen «Ruhig» und «Mehr Zimmer» beide verputzt da.
   const benutzt = new Set<WandArt>();
-  for (const s of SZENARIEN) {
+  // Mit Familienbonus zählt nur ein Mix aus grossen Wohnungen, und der erste, der ihn verdient; verdient ihn keiner, steht der letzte rot da.
+  const vorgaben = v.art !== 'familien' ? SZENARIEN : [BONUS_MIX.find((s, i) => { if (i === BONUS_MIX.length - 1) return true; const x = rechne(s, s.wand); return !!x && haelt(x); })!];
+  for (const s of vorgaben) {
     const frei = (Object.keys(WANDAUFBAUTEN) as WandArt[]).find(a => !benutzt.has(a));
     const art = benutzt.has(s.wand) && frei ? frei : s.wand;
     let eigen = rechne(s, art);

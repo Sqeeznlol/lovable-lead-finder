@@ -5,7 +5,7 @@ import { mauerKoerper, mauernImSchnitt } from '@/lib/architekt/projekt/stuetzmau
 import { bauteile, bauteileAusKoerper } from '@/lib/architekt/projekt/bauteile';
 import type { Ort } from '@/lib/architekt/projekt/ort';
 import { garageFelder, mitGarage } from '@/lib/architekt/projekt/garage-teile';
-import { bodenOffen, schnittbild, type Schnittbild } from '@/lib/architekt/projekt/schnittbild';
+import { bisBodenplatte, bodenOffen, schnittbild, type Schnittbild } from '@/lib/architekt/projekt/schnittbild';
 import { platzImDach } from '@/lib/architekt/projekt/zeile-bild';
 import type { Flaeche } from '@/lib/architekt/geometrie';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
@@ -120,7 +120,7 @@ export function Schnitt({ koerper, projekt = null, lage, grundstueck, recht, wan
   const schnitt = useMemo(() => {
     if (!achse || !erstes) return null;
     if (stadt) return { teile: [], dahinter: [], innen: [] };
-    const haeuser = koerper.map((k, index) => { const h = hausZu(projekt, k)?.haus; return { liste: h ? bauteile(h, gelaende, projekt!.haeuser) : bauteileAusKoerper(k, wand), koerper: k, dz: k.kote != null && erstes.kote != null ? k.kote - erstes.kote : 0, index }; });
+    const haeuser = koerper.map((k, index) => { const h = hausZu(projekt, k)?.haus; return { liste: h ? bauteile(h, gelaende, projekt!.haeuser) : bauteileAusKoerper(k, wand, gelaende), koerper: k, dz: k.kote != null && erstes.kote != null ? k.kote - erstes.kote : 0, index }; });
     const ebene = { o: achse.o, u: achse.u, n: achse.blick }, k0 = hausZu(projekt, erstes)?.haus.koerper ?? erstes;
     return mitGarage(schnittbild(haeuser, ebene), k0, gelaende, koerper.map(k => k.geschosse[0].umriss), ebene, erstes.kote ?? 0);
   }, [achse, erstes, koerper, projekt, gelaende, wand, stadt]);
@@ -241,7 +241,7 @@ function Zeichnung({ schnitt, koerper, projekt, lage, recht, wand, grenze, dazu,
   const y = (z: number) => (oben - z) * k;
   const rechts = x(w1);
   const P = (t: number, z: number) => `${r2(x(t))},${r2(y(z))}`;
-  const gelaendePfad = gelaende ? `M${gelaende.map(p => P(p.t, p.z)).join('L')}` : `M${P(w0, 0)}L${P(w1, 0)}`;
+  const gelaendePfad = gelaende ? `M${bisBodenplatte(gelaende.map((p): [number, number] => [p.t, p.z]), schnitt.teile).map(p => P(p[0], p[1])).join('L')}` : `M${P(w0, 0)}L${P(w1, 0)}`;
   const gewachsenPfad = gewachsen ? `M${gewachsen.map(p => P(p.t, p.z)).join('L')}` : gelaendePfad;
   const gelaendeVon = gelaende ? gelaende[0].t : w0, gelaendeBis = gelaende ? gelaende[gelaende.length - 1].t : w1;
 

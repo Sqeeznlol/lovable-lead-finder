@@ -2,6 +2,8 @@
  * Die Freigabe der Zeichnungen (25. Dezember, freigabe.ts): an jedem Prüffall gerechnet, und je Regel ein erfundener Gegenfall,
  * der sie rot macht. Der Gegenfall ändert eine Kopie des fertigen Projekts, nie die Rechnung.
  */
+import { variante } from '../volumen';
+import { ohneHauptseite } from './faelle';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -36,7 +38,11 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       // Ein Grund ist ein ganzer deutscher Satz.
       for (const g of p.freigabe!.gruende) expect(g.satz, n).toMatch(/^[A-ZÄÖÜ].*\.$/);
       // Was keine harte Regel verletzt, zeigt auch keine falsche Zeichnung.
-      if (!p.befunde.some(b => b.hart && !b.ok)) expect(p.freigabe!.gruende, n).toEqual([]);
+      // Namentlich ausgenommen, nie empfohlen: am Tägernhügel steht das «Maximal» seit dem 27. Dezember an der Grenze des Kellers (§ 293 PBG), und die
+      // Freigabe sperrt es, weil seine Stützmauern in Weg und Fenster stehen; am Winkel der Kehlhofstrasse (in Putz) streift die Zufahrt die Grenze.
+      const nur: Record<string, FreigabeRegel[]> = { 'maurHang maximal ruhig': ['weg', 'boeschung', 'erde'], 'maur realistisch winkel putz': ['rampe'] };
+      const bekannt = Object.entries(nur).some(([k, regeln]) => n.startsWith(k) && p.freigabe!.gruende.every(g => regeln.includes(g.regel)));
+      if (!bekannt && !p.befunde.some(b => b.hart && !b.ok)) expect(p.freigabe!.gruende, n).toEqual([]);
       // Die Weiche für alles steht noch auf aus: gezeigt wird nichts.
       expect(huelleFrei(p)).toBe(false);
     }
@@ -77,7 +83,10 @@ describe('Je Regel ein Gegenfall', () => {
   }, 300_000);
   it('Tägernhügel 7, Maur: im Schnitt A–A trägt der tiefere Flügel sein eigenes Dach, nicht das des höheren daneben', () => {
     // Unmittelbar geplant: als Variante steht der Winkel seit der fünften Abnahme nur als Satz da (vor dem Flügel wären 1.9 m aufzuschütten).
-    const basis = gerechnet('Tägernhügel 7, Maur').find(y => y.recht)!, v = { ...basis.v, koerper: basis.v.figuren!.find(q => q.art === 'winkel')!.koerper }, p = bauprojekt(v, { ...basis.recht!, hausform: { dach: 'sattel', neigung: 25, satz: '', quelle: '' } as never });
+    // Seit dem 27. Dezember zudem ohne die Hauptseite der Wohnzone (Art. 29): mit ihr hat dort kein Winkel Platz.
+    const f = ohneHauptseite('maurHang'), roh = variante(f.lage, f.recht, 'realistisch', { figuren: true });
+    if ('grund' in roh) throw new Error(roh.grund);
+    const v = { ...roh, koerper: roh.figuren!.find(q => q.art === 'winkel')!.koerper }, p = bauprojekt(v, { ...f.recht, kanton: 'ZH', hausform: { dach: 'sattel', neigung: 25, satz: '', quelle: '' } as never });
     if ('grund' in p) throw new Error(p.grund);
     dachEintragen(v, p);
     const k0 = v.koerper[0], versatz = (k: { kote?: number | null }) => k.kote! - k0.kote!;

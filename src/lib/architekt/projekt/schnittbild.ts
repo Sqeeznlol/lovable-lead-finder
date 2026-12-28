@@ -147,6 +147,11 @@ function innenVon(l: Bauteilliste, e: Ebene, dz: number, haus: number): Umrisste
 }
 
 export interface SchnittHaus { liste: Bauteilliste; koerper: Haus['koerper']; /** Sein Erdgeschossboden über ±0.00 der Zeichnung. */ dz: number; index: number }
+/** Was dahinter steht, am Bildrand abgeschnitten wie das Gelände: der andere Flügel eines Winkels lief sonst unter die Höhenkoten. */
+export function amBildrand(b: Schnittbild, von: number, bis: number): Schnittbild {
+  const kappen = (p: Punkt[], offen: boolean, g: number, s: 1 | -1): Punkt[] => p.flatMap((a, i): Punkt[] => { const n = p[(i + 1) % p.length], da = s * (a[0] - g), dn = s * (n[0] - g), letzter = offen && i === p.length - 1; return [...(da >= 0 ? [a] : []), ...(!letzter && da * dn < 0 ? [[g, a[1] + ((n[1] - a[1]) * da) / (da - dn)] as Punkt] : [])]; });
+  return { ...b, dahinter: b.dahinter.flatMap(u => { if (u.punkte.every(q => q[0] >= von && q[0] <= bis)) return [u]; const punkte = kappen(kappen(u.punkte, !!u.linie, von, 1), !!u.linie, bis, -1); return punkte.length > (u.linie ? 1 : 2) ? [{ ...u, punkte }] : []; }) };
+}
 /** Der ganze Schnitt durch alle Häuser, die er trifft, und was dahinter steht. */
 export function schnittbild(haeuser: SchnittHaus[], e: Ebene): Schnittbild {
   const teile: SchnittTeil[] = [], dahinter: Umrissteil[] = [], innen: Umrissteil[] = [];
@@ -157,6 +162,22 @@ export function schnittbild(haeuser: SchnittHaus[], e: Ebene): Schnittbild {
     if (da.some(t => t.art === 'raum')) innen.push(...innenVon(h.liste, lok, h.dz, h.index));
   }
   return { teile, dahinter: dahinter.sort((a, b) => b.tiefe - a.tiefe), innen };
+}
+/**
+ * Das neue Gelände, unter jedem Haus bis an seine Bodenplatte: zwischen den Fundamentmauern (fundament.ts) wird aufgefüllt, dort bleibt kein
+ * Hohlraum über dem gewachsenen Boden. Für das Erdreich der Schnitte; gemessen wird neben dem Haus.
+ */
+export function bisBodenplatte(linie: [number, number][], teile: Pick<SchnittTeil, 'art' | 'haus' | 't0' | 't1' | 'u0' | 'o0'>[]): [number, number][] {
+  let aus = linie;
+  for (const i of new Set(teile.filter(t => t.art === 'fundament').map(t => t.haus))) {
+    const decken = teile.filter(t => t.haus === i && t.art === 'decke'), u = Math.min(...decken.map(t => t.u0)), platte = decken.filter(t => t.u0 < u + 0.05);
+    if (!platte.length) continue;
+    const [a, b, z] = [Math.min(...platte.map(t => t.t0)), Math.max(...platte.map(t => t.t1)), (u + platte[0].o0) / 2];
+    if (b <= aus[0][0] || a >= aus[aus.length - 1][0]) continue;
+    const bei = (t: number) => { const k = Math.max(1, aus.findIndex(q => q[0] >= t)), [p, q] = [aus[k - 1], aus[k]]; return p[1] + ((q[1] - p[1]) * (t - p[0])) / (q[0] - p[0] || 1); }, [za, zb] = [bei(a), bei(b)];
+    aus = [...aus.filter(q => q[0] < a), [a, za], [a, Math.max(z, za)], ...aus.filter(q => q[0] > a && q[0] < b).map(([t, h]): [number, number] => [t, Math.max(z, h)]), [b, Math.max(z, zb)], [b, zb], ...aus.filter(q => q[0] > b)];
+  }
+  return aus;
 }
 /** Eine Linie (t, z) ohne die Strecken, auf denen der Boden offen ist: ihre Stücke. */
 export function ohneStrecken(linie: [number, number][], offen: [number, number][] = []): [number, number][][] {

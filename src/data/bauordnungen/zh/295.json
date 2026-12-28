@@ -209,6 +209,14 @@
         "zuschlagHoechstens": 5
       }
     ],
+    "grenzbau": {
+      "zonen": null,
+      "tiefe": 14,
+      "gesamtlaenge": true,
+      "laengenZaehlen": true,
+      "fundstelle": "Ziff. 5.3 und 5.2.2 (S. 14)",
+      "wortlaut": "Die geschlossene Bauweise ist bis zur jeweils zulässigen Gesamtlänge gestattet, sofern gleichzeitig gebaut oder an ein bestehendes Gebäude angebaut wird."
+    },
     "hauptseite": "vor der Hauptwohnseite; bei jedem Hauptgebäude mindestens vor einer Fassade; liegt er an der Strasse, ersetzt ihn der Strassenabstand",
     "strasse": 6,
     "weg": 3.5,
@@ -275,6 +283,13 @@
         "klein": 5,
         "mehrlaenge": []
       }
+    },
+    "hang": {
+      "abgraben": 1.5,
+      "umfang": 0.5,
+      "nutzungFrei": true,
+      "fundstelle": "Ziff. 5.1.1 (S. 14), Ziff. 10.4 (S. 23)",
+      "wortlaut": "Die Aufteilung der Nutzung auf Dach-, Unter- und Vollgeschosse ist innerhalb der zulässigen Gebäude- und Firsthöhe frei. Das Freilegen von Geschossen ist nur bis zu 1,5 m unterhalb des gewachsenen Terrains zulässig."
     }
   },
   "kernzonen": {

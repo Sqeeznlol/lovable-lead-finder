@@ -171,7 +171,7 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   return (
     <div className="mx-auto max-w-[1200px] space-y-6">
       <style>{AUI_CSS}</style>
-      {kopf(ort, `${modell.kennzahlen[0].wert ?? '–'} Wohnungen${emp != null ? `, Kaufpreisempfehlung CHF ${(emp / 1e6).toLocaleString('de-CH', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} Mio.` : ''}. ${modell.kalkulation ? `Mit der gespeicherten Kalkulation (${modell.kalkulation.phase}).` : 'Ohne gespeicherte Kalkulation: Vorgaben von CALC.'}`)}
+      {kopf(ort, `${modell.kennzahlen[0].wert ?? '–'} Wohnungen${emp != null ? `, Kaufpreisempfehlung CHF ${(emp / 1e6).toLocaleString('de-CH', { maximumFractionDigits: 2, minimumFractionDigits: 2 })} Mio.` : '.'} ${modell.kalkulation ? `Mit der gespeicherten Kalkulation (${modell.kalkulation.phase}).` : 'Ohne gespeicherte Kalkulation: Vorgaben von CALC.'}`)}
       <div className="flex flex-wrap items-center gap-3 print:hidden">
         <div role="group" aria-label="Fassung" className="inline-flex rounded-md border p-0.5">
           {(Object.keys(FASSUNGEN) as Fassung[]).map(f => (

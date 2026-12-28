@@ -3,7 +3,6 @@
  * W2/1.4. Lage und Zone am 19. Dezember beim Kanton geholt und gekürzt (lageKuerzen), ohne Eigentümer. Die Sollwerte
  * stehen in Art. 13, 14a und 22 bis 24 der Bauordnung (docid 6111, S. 16, 17, 19 und 20), nicht aus dem Programm übernommen.
  */
-import { hoechstesHaus } from '@/lib/architekt/projekt/hoehe';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -39,15 +38,14 @@ describe('Stäfa, Stationsstrasse 32 (W2/1.4)', () => {
     expect(f.lage.parzelle.flaeche).toBeLessThan(3000);
     expect(recht.offen).toEqual([]);
   });
-  it('die Studie setzt ein Haus mit einem Vollgeschoss: mit zweien stünde es talseitig über 8.5 m', () => {
+  it('mit dem Gebäudeabstand bleibt kein Platz für ein Haus mit Treppenhaus und Wohnungen, und der Grund steht da', () => {
+    // Das Haus nebenan steht auf der Grenze: 5 + 3.5 m bis zu ihm (§§ 271 und 274 PBG). Bis zum 27. Dezember 2026 empfahl die Studie ein Haus 5 m davor,
+    // mit 986 statt der zulässigen 1.4 × 574 = 804 m³.
     for (const art of ['realistisch', 'maximal'] as const) {
       const v = variante(f.lage, recht, art);
-      if ('grund' in v) throw new Error(v.grund);
-      // Bis zum 25. Dezember zwei: das Gelände fällt unter dem Haus um 5.6 m, die Fassade war talseitig 9.9 statt 8.5 m hoch.
-      expect(v.vollgeschosse).toBe(1);
-      expect(hoechstesHaus(v.koerper, null, v.ort?.gelaende, recht)!.ok).toBe(true);
-      expect(v.annahmen.find(a => a.titel === 'Höhe am Hang')?.wert).toMatch(/^(1 statt 2 Vollgeschosse|niedrigere Geschosse)/);
-      expect(v.innen - v.innenFrei).toBeGreaterThan(0);
+      if (!('grund' in v)) throw new Error(`${v.satz} Hält es 8.5 m und 804 m³, ist dieser Test nachzuführen.`);
+      expect(v.grund).toMatch(/Der Gebäudeabstand zu den Häusern nebenan nimmt \d+ m² \(§§ 271 und 274 PBG\)/);
+      expect(v.grund).toMatch(/Näherbaurecht/);
     }
   });
 });

@@ -7,7 +7,7 @@
  * Von oben dasselbe gegen Geschosse und Dachmodell. Wie das Modell entsteht (gltf.ts, bauteile.ts), wird hier nicht gefragt.
  *
  *   Fenster, Glas im Giebel, in Lukarne und Dachfläche: Glas · Haustür: Tür, darüber das Vordach · Loggia: offen bis hinter die Fassade,
- *   mit Glas und Geländer · Balkon: Platte und Handlauf auf ihrer Höhe · sonst Wand bis unter das Gelände, oben der Dachrand · Dach
+ *   mit Glas und Geländer · Lukarne: Giebel und Wangen geschlossen · Balkon: Platte und Handlauf auf ihrer Höhe · sonst Wand bis unter das Gelände, oben der Dachrand · Dach
  *   geschlossen, auf der Höhe des Dachs, First wie gezeichnet · Gelände vor keiner Öffnung höher als in der Ansicht · jede Fläche schaut nach
  *   aussen · Stützmauern, wo der Lageplan sie zeichnet, mit ihrer Höhe
  *
@@ -142,14 +142,14 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
         if (oeffnung.some(x => tiefIn(x.r, [u - NAH, z]) || tiefIn(x.r, [u + NAH, z]) || tiefIn(x.r, [u, z - NAH]) || tiefIn(x.r, [u, z + NAH])) || a.gelaender?.some(g => tiefIn(rect(g), q)) || a.fenster.some(f => f.u0 - NAH < u && f.u1 + NAH > u && a.gelaender?.some(g => g.z1 > z && g.z0 - 0.35 < z && f.z0 >= g.z1 - 0.01))) continue;
         const rand = raender.find(r => tiefIn(rect(r), q, NAH)), wand = waende.some(r => tiefIn(r, q, NAH));
         // Ein Strahl genau auf der Fuge zweier Bauteile fällt hindurch: dann gilt der einen Zentimeter daneben.
-        const erster = dichte(u, z)[0], e = erster && ['Fassade', 'Sockel und Keller', 'Blech', 'Ziegel'].includes(erster.stoff) ? erster : dichte(u + 0.011, z + 0.013)[0];
+        const erster = dichte(u, z)[0], e = erster?.vorn && ['Fassade', 'Sockel und Keller', 'Blech', 'Ziegel'].includes(erster.stoff) ? erster : dichte(u + 0.011, z + 0.013)[0];
         if (rand) { if (e?.art !== 'dachrand') nein(`${wo}: im Modell fehlt der Dachrand|bei ${z2(u)} m auf ${z2(z)}: ${e?.art ?? 'nichts'}`); }
         // Unter der Dachfläche liegt das Dach selbst über der Wand: am Giebel schaut man dort auf seinen Rand.
         else if (wand && !amDach(z) && !(schraeg && e?.stoff === 'Ziegel' && dachBei(u) - z < DACH_AUFBAU + 0.1)) { if (!e || !['Fassade', 'Sockel und Keller', 'Blech'].includes(e.stoff)) nein(`${wo}: im Modell ist in der Fassade ein Loch|bei ${z2(u)} m auf ${z2(z)}: ${e?.stoff ?? 'nichts'}`); else if (!e.vorn) nein(`${wo}: im Modell schauen Wände nach innen`); }
       }
-      // ---- Der Fuss der Wand steckt im Gelände, und das Gelände liegt vor keiner Öffnung höher als gezeichnet.
+      // ---- Der Fuss der Wand steckt im Gelände (auf der Fuge zweier Mauerstücke gilt der Strahl daneben), und das Gelände liegt vor keiner Öffnung höher als gezeichnet.
       if (gel) {
-        for (let u = 0.3; u < a.breite; u += 1) { const b = bodenBei(a, u); if (b < a.dach && !dichte(u, b - 0.05).length) nein(`${wo}: das Haus steht im Modell nicht im Gelände|bei ${z2(u)} m`); }
+        for (let u = 0.3; u < a.breite; u += 1) { const b = bodenBei(a, u); if (b < a.dach && ![0, 0.011].some(d => dichte(u + d, b - 0.05).length)) nein(`${wo}: das Haus steht im Modell nicht im Gelände|bei ${z2(u)} m`); }
         for (const x of [...a.eingaenge, ...a.fenster, ...(a.kellerfenster ?? []), ...a.loggien]) for (const u of [x.u0 + 0.1, (x.u0 + x.u1) / 2, x.u1 - 0.1]) {
           const P: Punkt = [o[0] + u * l.d[0] + 0.06 * l.n[0], o[1] + u * l.d[1] + 0.06 * l.n[1]], z = grund.an(P[0], P[1])[0], soll = Math.max(bodenBei(a, u), a.profil ? profilBei(a, u) : -Infinity);
           if (z && z.t - dz > Math.max(x.z0, soll) + 0.15) nein(`${wo}: im Modell liegt das Gelände vor einer Öffnung ${z2(z.t - dz - x.z0)} m zu hoch`);
@@ -158,12 +158,13 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
     }
 
     // ---- Von oben: überall Dach, auf seiner Höhe.
-    const oben = new Blickrichtung(eigene, q => [q[0], -q[2], q[1]], 1), { inLandesnetz } = achsen(h.koerper), eben = (q: Punkt) => Math.max(...h.grundrisse.filter(g => g.aussen.length && enthaelt(g.aussen, q)).map(g => g.geschoss.bis - eg));
-    const lok = (q: Punkt): Punkt => [q[0] - mitte[0], q[1] - mitte[1]], imPlan = (q: Punkt) => dach.filter(t => t.art !== 'ziegel' && t.art !== 'giebel' && t.art !== 'knie' && t.normale[2] > 0.05).some(t => { const r = t.punkte.map((x): Punkt => [x[0], x[1]]); return [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(d => tiefIn(r, [q[0] + d[0], q[1] + d[1]])); });
+    // Über einem Haus im Winkel liegt bis zur Kehle das Dach des anderen Flügels.
+    const oben = new Blickrichtung(schraeg ? alle.filter(d => d.haus != null) : eigene, q => [q[0], -q[2], q[1]], 1), { inLandesnetz } = achsen(h.koerper), eben = (q: Punkt) => Math.max(...h.grundrisse.filter(g => g.aussen.length && enthaelt(g.aussen, q)).map(g => g.geschoss.bis - eg));
+    const lok = (q: Punkt): Punkt => [q[0] - mitte[0], q[1] - mitte[1]], imPlan = (q: Punkt) => m.dach.teile.filter(t => t.art !== 'ziegel' && t.art !== 'giebel' && t.art !== 'knie' && t.normale[2] > 0.05).some(t => { const r = t.punkte.map((x): Punkt => [x[0], x[1]]); return [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].some(d => tiefIn(r, [q[0] + d[0], q[1] + d[1]])); });
     for (let x = 0.55; x < h.koerper.laenge; x += 0.9) for (let y = 0.55; y < h.koerper.tiefe; y += 0.9) {
       const welt = inLandesnetz([x, y]), lot = (q: Punkt) => oben.an(...lok(q)).filter(r => r.stoff !== GELAENDER)[0], wo = `|bei ${z2(x)}, ${z2(y)}`;
       if (schraeg) {
-        const soll = m.dach.hoehe(welt, hi);
+        const soll = m.dach.ueber(welt, hi);
         if (soll == null || imPlan(welt)) continue;
         // Genau auf der Kante eines Dachfensters fällt der Strahl zwischen Ziegel und Glas hindurch: dann gilt der einen Zentimeter daneben.
         const erster = lot(welt), t = erster?.stoff === 'Ziegel' ? erster : lot(inLandesnetz([x + 0.011, y + 0.013]));
@@ -181,8 +182,22 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
       for (const t of dach) if (t.art === 'lukarneFenster' || t.art === 'dachFenster' || t.art === 'einschnitt') {
         const c = [0, 1, 2].map(j => t.punkte.reduce((s, q) => s + q[j], 0) / t.punkte.length), M: [number, number, number] = [c[0] - mitte[0], c[2] - m.versatz[hi] - eg + dz, -(c[1] - mitte[1])];
         if (t.art === 'einschnitt') { const q = oben.an(M[0], -M[2]).filter(x => x.stoff !== GELAENDER)[0]; if (!q || q.t > M[1] - 0.2) nein(`${h.name}: im Modell fehlt ein Dacheinschnitt`); continue; }
-        const N: [number, number, number] = [t.normale[0], t.normale[2], -t.normale[1]], q = entlang(eigene.filter(d => d.stoff !== GELAENDER), M, N);
+        const N: [number, number, number] = [t.normale[0], t.normale[2], -t.normale[1]], q = entlang(eigene.filter(d => d.stoff !== GELAENDER), M, N)?.d;
         if (q?.stoff !== 'Glas') nein(`${h.name}: im Modell fehlt ${t.art === 'dachFenster' ? 'ein Dachfenster' : 'das Fenster einer Lukarne'}`);
+      }
+      // Stirn mit Giebel und Wangen jeder Lukarne: überall Blech in ihrer Ebene (siebte Abnahme: über dem Fenster sah man 1.8 bis 2.7 m ins Haus,
+      // gemessen war nur die Mitte des Glases). Gefragt wird knapp innerhalb jeder Ecke und auf halbem Weg zur Mitte, ohne das Glas.
+      const fest = eigene.filter(d => d.stoff !== GELAENDER);
+      for (const t of dach) if (t.art === 'lukarneWand') {
+        const q = t.punkte, c = [0, 1, 2].map(j => q.reduce((s, x) => s + x[j], 0) / q.length), N: [number, number, number] = [t.normale[0], t.normale[2], -t.normale[1]], glaeser = dach.filter(x => x.art === 'lukarneFenster').map(x => x.punkte);
+        // In der Ebene der Wand: entlang und Höhe.
+        const eben = (x: readonly number[]): Punkt => [x[0] * -t.normale[1] + x[1] * t.normale[0], x[2]], amGlas = (x: number[]) => glaeser.some(g => Math.abs((g[0][0] - x[0]) * t.normale[0] + (g[0][1] - x[1]) * t.normale[1]) < 0.1 && ((r: Punkt[]) => tiefIn(r, eben(x)) || [[NAH, 0], [-NAH, 0], [0, NAH], [0, -NAH]].some(d => tiefIn(r, [eben(x)[0] + d[0], eben(x)[1] + d[1]])))(g.map(eben)));
+        // Die Kanten, an denen sie unter Dach und Dachblech steckt, liegen bis 20 cm tiefer als ihre Oberkante.
+        for (const x of [c, ...q.flatMap(e => [0.35, 0.6].map(f => e.map((w, j) => w + (c[j] - w) * f)))]) {
+          if (amGlas(x)) continue;
+          const o = entlang(fest, [x[0] - mitte[0], x[2] - m.versatz[hi] - eg + dz, -(x[1] - mitte[1])], N, 0.25);
+          if (!o || o.t > 0.25 + 0.1 || o.d.stoff === 'Glas') nein(`${h.name}: im Modell ist eine Lukarne ${q.length > 4 ? 'über dem Fenster' : 'an einer Wange'} offen`);
+        }
       }
     }
     if (dach.some(t => t.art === 'kamin') && !eigene.some(d => d.art === 'kamin')) nein(`${h.name}: im Modell fehlt der Kamin`);
@@ -192,8 +207,10 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
     const mauer = new Blickrichtung(alle.filter(d => d.art === 'stuetzmauer'), q => [q[0], -q[2], q[1]], 1);
     for (const w of mauernVon(p.haeuser[0].koerper)) w.punkte.slice(1).forEach((b, i) => {
       // An einem Knick liegt das nächste Stück darüber: höher als die ganze Mauer ist keines.
-      const a = w.punkte[i], t = mauer.an((a.p[0] + b.p[0]) / 2 - mitte[0], (a.p[1] + b.p[1]) / 2 - mitte[1])[0];
-      if (!t || t.t < (a.o + b.o) / 2 - k0 - NAH || t.t > Math.max(...w.punkte.map(q => q.o)) - k0 + NAH) nein(`im Modell ${t ? 'hat eine Stützmauer eine andere Höhe' : 'fehlt eine Stützmauer'} (${z2(w.hoehe)} m)`);
+      const a = w.punkte[i], da = mauer.an((a.p[0] + b.p[0]) / 2 - mitte[0], (a.p[1] + b.p[1]) / 2 - mitte[1]), hoechst = Math.max(...w.punkte.map(q => q.o)) - k0 + NAH;
+      // Eine zweite Mauer darüber (an einer Ecke stossen zwei zusammen) ist kein Fehler: gefragt ist, ob diese hier steht. Neben einem Knick liegt die
+      // Krone schief im Gehrungsschnitt: höher als ihr tieferes Ende muss sie sein.
+      if (!da.some(t => t.t > Math.min(a.o, b.o) - k0 - NAH && t.t < hoechst)) nein(`im Modell ${da.length ? 'hat eine Stützmauer eine andere Höhe' : 'fehlt eine Stützmauer'} (${z2(w.hoehe)} m)`);
     });
   }
   // ---- Die Rampe: über ihrer Fahrbahn liegt kein Gelände.
@@ -208,15 +225,18 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
   return [...satz].map(([s, { n, wo }]) => `${s}${wo ? ` (${wo}${n > 1 ? `; ${n} Stellen` : ''})` : ''}`);
 }
 
-/** Was ein Strahl von 0.6 m vor dem Punkt entlang −n zuerst trifft. */
-function entlang(dreiecke: Dreieck[], m: [number, number, number], n: [number, number, number]): Dreieck | null {
-  const o = m.map((x, i) => x + 0.6 * n[i]), d = n.map(x => -x), kreuz = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], mal = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ab = (a: number[], b: number[]) => a.map((x, i) => x - b[i]);
-  let best: Dreieck | null = null, nah = 2;
+/** Was ein Strahl von `vor` Metern vor dem Punkt entlang −n zuerst trifft, und wie weit es ist. */
+function entlang(dreiecke: Dreieck[], m: [number, number, number], n: [number, number, number], vor = 0.6): { d: Dreieck; t: number } | null {
+  const o = m.map((x, i) => x + vor * n[i]), d = n.map(x => -x), kreuz = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], mal = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ab = (a: number[], b: number[]) => a.map((x, i) => x - b[i]);
+  let best: { d: Dreieck; t: number } | null = null, nah = 2;
+  // Zuerst der Kasten: ein Dreieck, das ganz neben den zwei Metern des Strahls liegt, wird nicht gerechnet.
+  const e = o.map((x, i) => x + 2 * d[i]), u0 = o.map((x, i) => Math.min(x, e[i]) - 1e-6), u1 = o.map((x, i) => Math.max(x, e[i]) + 1e-6), daneben = ([p, q, r]: Dreieck['p'], i: number) => (p[i] < u0[i] && q[i] < u0[i] && r[i] < u0[i]) || (p[i] > u1[i] && q[i] > u1[i] && r[i] > u1[i]);
   for (const t of dreiecke) {
+    if (daneben(t.p, 0) || daneben(t.p, 1) || daneben(t.p, 2)) continue;
     const e1 = ab(t.p[1], t.p[0]), e2 = ab(t.p[2], t.p[0]), h = kreuz(d, e2), a = mal(e1, h);
     if (Math.abs(a) < 1e-9) continue;
     const s = ab(o, t.p[0]), u = mal(s, h) / a, q = kreuz(s, e1), v = mal(d, q) / a, w = mal(e2, q) / a;
-    if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9 && w > 0 && w < nah) { nah = w; best = t; }
+    if (u >= -1e-9 && v >= -1e-9 && u + v <= 1 + 1e-9 && w > 0 && w < nah) { nah = w; best = { d: t, t: w }; }
   }
   return best;
 }

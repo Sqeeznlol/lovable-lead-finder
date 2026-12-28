@@ -172,6 +172,11 @@ export interface Grundriss {
   band: Rechteck;
   kerne: Kern[];
   wohnungen: Wohnung[];
+  /**
+   * Räume für Gewerbe oder Büro in diesem Geschoss, statt Wohnungen (`Variante.nutzung.jeGeschoss` sagt, wie viel verlangt ist). Ihre
+   * Fläche zählt nicht zum Wohnen (`Flaechen.gewerbe`); dieselben Räume stehen auch in `frei`, damit jede Zeichnung sie malt. Treppenhaus und Gänge teilen sich nach dem Verhältnis (§ 20 Abs. 2 ABV, rechtspruefung.ts).
+   */
+  gewerbe?: Raum[];
   /** Was keine Wohnung nimmt (Streifen ohne Grundriss, Bereich vor einem Treppenhaus). */
   frei: Raum[];
   /** Wände innerhalb der Aussenwand als Fläche (was zwischen den Räumen bleibt). */
@@ -279,6 +284,8 @@ export interface Bauprojekt {
   wand?: number;
   /** Architektursprache des Projekts (sprache.ts). */
   sprache?: import('./sprache').Architektursprache;
+  /** Ziffer, Wohnanteil, Abstände und Höhe, am gezeichneten Haus nachgemessen (rechtspruefung.ts); ohne: nicht gemessen. */
+  recht?: import('../rechtspruefung').RechtMass[];
   /** Ob seine Zeichnungen gezeigt werden dürfen, am fertigen Projekt nachgemessen (freigabe.ts); ohne: nicht gemessen, nichts frei. */
   freigabe?: import('../freigabe').Freigabe;
 }

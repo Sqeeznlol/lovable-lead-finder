@@ -67,9 +67,12 @@ describe('Jede Wohnung hat einen Aussenraum', () => {
   });
   it('Maur: kein Garten 3.3 m über dem Gelände, talseitig ein Balkon', () => {
     // Seit der fünften Abnahme liegt die Haustür an der Stirnseite, wo der Garten der zweiten Wohnung war: hinten wären 1.9 m abzugraben.
-    const p = alle.find(f => f.name === 'maurHang')!.p;
-    expect(p.aussen!.gaerten).toHaveLength(0);
-    expect(p.wohnungen.filter(w => w.geschoss === 'Erdgeschoss').map(w => w.aussenplatz!.art)).toEqual(['balkon']);
+    // Seit dem 27. Dezember (Hauptwohnseite nach Art. 29, Keller nach § 293 PBG) misst das Haus mit Dach 13.4 × 13.1 m und steht flacher: der eine Garten
+    // liegt ebenerdig (der Test oben misst es). Mit Flachdach, 17.9 × 12.7 m, bleibt es bei keinem Garten.
+    const flach = alle.find(f => f.name === 'maurHang flach')!.p, dach = alle.find(f => f.name === 'maurHang')!.p;
+    expect(flach.aussen!.gaerten).toHaveLength(0);
+    expect(flach.wohnungen.filter(w => w.geschoss === 'Erdgeschoss').map(w => w.aussenplatz!.art)).toEqual(['loggia', 'balkon']);
+    expect(dach.wohnungen.filter(w => w.geschoss === 'Erdgeschoss').map(w => w.aussenplatz!.art)).toEqual(['sitzplatz']);
   });
 });
 
@@ -121,7 +124,7 @@ describe('Grundriss, Ansicht und Axonometrie zeigen denselben Aussenraum', () =>
     expect(axo.flaechen.filter(x => x.art === 'balkon')).toHaveLength(sicht.length);
   });
   it('die Ansicht zeichnet den Balkon mit Geländer', () => {
-    const f = alle.find(x => x.name === 'maurHang')!, a = bilder(f).find(x => x.balkone?.some(b => !b.profil))!;
+    const f = alle.find(x => x.name === 'maurHang flach')!, a = bilder(f).find(x => x.balkone?.some(b => !b.profil))!;
     const { container } = render(<AnsichtBild a={a} wand={WANDAUFBAUTEN.putz} />);
     expect(container.querySelectorAll('[data-teil="balkon"] [data-teil="gelaender"]').length).toBeGreaterThan(0);
     expect(container.textContent).toMatch(/Balkone/);
@@ -144,7 +147,8 @@ describe('Fenster', () => {
         // Über der Küchenzeile hat das Fenster eine Brüstung von 1.10 m (kueche.ts).
         if (x.kueche) { expect(x.z1 - x.z0).toBeLessThan(1.41); continue; }
         const hoch = Math.max(...Array.from({ length: 41 }, (_, i) => bodenBei(a, x.u0 + ((x.u1 - x.u0) * i) / 40)));
-        expect(x.raumhoch || Math.abs(x.z0 - hoch - 0.15) < 0.05, `${a.richtung} ${x.u0.toFixed(2)} beginnt auf ${x.z0.toFixed(2)}`).toBe(true);
+        // Bis 0.10 m weniger, wo die Auffüllung am Keller (§ 293 PBG) das Gelände nach dem Planen des Fensters noch um Zentimeter hebt; nie im Erdreich.
+        expect(x.raumhoch || (x.z0 - hoch > 0.05 && x.z0 - hoch < 0.2), `${a.richtung} ${x.u0.toFixed(2)} beginnt auf ${x.z0.toFixed(2)}`).toBe(true);
       }
       for (const x of a.fenster.filter(x => x.raumhoch)) {
         const boden = a.geschosse.some(g => Math.abs(g.z0 - x.z0) < 0.01), terrasse = (a.gelaender ?? []).some(t => Math.abs(x.z0 - t.z1) < 0.01 && x.u1 > t.u0 && x.u0 < t.u1);

@@ -14,6 +14,7 @@ import { AnsichtBild, Axonometrie, TON, TON_DUNKEL } from '@/components/architek
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
+import { rechtTitel } from '@/lib/architekt/recht-satz';
 import { ansichtenVon } from '@/lib/architekt/projekt/ansicht';
 import { himmelsrichtung } from '@/lib/architekt/projekt/ort';
 import { schwerpunkt } from '@/lib/architekt/geometrie';
@@ -23,6 +24,8 @@ import { BEWILLIGUNG_QUELLE } from '@/lib/bericht/bauzeit';
 import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preisFreigegeben, preisGerundet, stuecke, stueckeNachHoehe, type Fassung } from '@/lib/bericht/fassung';
 import { WUERDIGUNG_FOLGE } from '@/lib/bericht/zusammenfassung';
 import { GENAUIGKEIT } from '@/lib/bericht/bkp';
+import { befundSatz } from '@/lib/bericht/befund-stand';
+import { zugangOrt } from '@/lib/bericht/zugang';
 import { SCHRITTE } from '@/lib/bericht/sensitivitaet';
 import type { Herkunft } from '@/lib/architekt/typen';
 
@@ -248,7 +251,9 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   // Ohne Ziffer (Quartiererhaltungszone) ist die Ausnützung ein Ergebnis der Hülle, kein Anteil an einer zulässigen.
   const huelle = !!v?.ziffer.huelle;
   const ergebnis = v && huelle ? `Keine Ziffer: die Hülle ergibt eine Ausnützung von ${proz(v.ziffer.erreicht / Math.max(1, v.ziffer.flaeche))}` : null;
-  const kurzAussage = v && p
+  // Hält das gezeichnete Haus ein Mass nicht, ist das die Aussage, nicht seine Wohnungen.
+  const unzulaessig = rechtTitel(p, b.szenarien?.empfohlen == null);
+  const kurzAussage = unzulaessig ? unzulaessig : v && p
     ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}${attika ? ' mit Attika' : dachgeschoss ? ' mit Dachgeschoss' : ''}`
     : v ? `${flaecheText(b.gezeichnet[v.art] ?? { wohnungen: v.hnf, laden: 0 })} in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}` : 'Hier lässt die Studie kein Haus zu';
   /** Luftbild mit der Parzelle; `voll` füllt das ganze Feld (Titel), Bild und Umriss gleich beschnitten, die Parzelle in der Mitte. */
@@ -284,7 +289,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const zweitbild = bilder.vogel ? <div className="aui-bild aui-fuellbild">{visBild(bilder.vogel, `Vogelschau ${titel}`, 'aui-voll')}</div> : bauBild();
 
   const lagepunkte: { titel: string; wert: string; h?: string }[] = v?.ort ? [
-    { titel: 'Strasse', wert: v.ort.laerm != null ? `Zugang und Lärm von ${himmelsrichtung(v.ort.laerm)}` : 'keine Strasse am Grundstück' },
+    { titel: 'Zugang', wert: [zugangOrt(v) ? `Zugang ${zugangOrt(v)}` : null, v.ort.laerm != null ? `Lärm von ${himmelsrichtung(v.ort.laerm)}` : 'keine Strasse am Grundstück'].filter(Boolean).join(', ') },
     { titel: 'Sonne', wert: `mittags von ${himmelsrichtung(v.ort.sonne.mittag)}`, h: 'berechnet · Sonnenstand 20. März und 21. Dezember' },
     b.eingabe.umfeld.oev
       ? { titel: 'Öffentlicher Verkehr', wert: `Güteklasse ${b.eingabe.umfeld.oev}`, h: 'amtlich · Bundesamt für Raumentwicklung' }
@@ -323,11 +328,11 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const projektVarianten = empfohlen ? b.szenarien!.szenarien.filter(x => x === empfohlen || zaehlt(x, empfohlen)) : [];
   /** Wie die gezeigte Variante heisst: die Empfehlung der Studie, oder nur gewählt (stand.ts). */
   const wort = b.istEmpfehlung ? 'Empfehlung' : 'gewählt';
-  const volumen = s.varianten.map(x => (v && x.art === v.art ? v : x)).filter(x => !('grund' in x) && x.art !== 'zustimmung').slice(0, 3) as Exclude<typeof s.varianten[number], { grund: string }>[];
+  const volumen = s.varianten.map(x => b.gezeigt[x.art] ?? x).filter(x => !('grund' in x) && x.art !== 'zustimmung').slice(0, 3) as Exclude<typeof s.varianten[number], { grund: string }>[];
 
   const befunde = (p?.befunde ?? []).filter(x => !x.ok);
   // Gleiche Befunde je Haus einmal sagen (Regel 7).
-  const befundSaetze = [...new Map(befunde.map(x => [`${x.regel}|${x.soll}`, x])).values()].map(x => {
+  const befundArten = [...new Map(befunde.map(x => [`${x.regel}|${x.soll}`, x])).values()], befundSaetze = befundArten.map(x => {
     const haeuser = [...new Set(befunde.filter(y => y.regel === x.regel && y.soll === x.soll).map(y => y.wo).filter(Boolean))];
     return `${x.hart ? 'Verletzt' : 'Hinweis'}: ${x.regel}${haeuser.length ? ` (${haeuser.join(', ')})` : ''}. ${x.ist}, verlangt ${x.soll}.`;
   });
@@ -408,14 +413,15 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const baurecht = () => {
     const x = blatt('Baurecht');
     const zeilen = s.zeilen.slice(0, ZEILEN_HAUPT);
-    // Viele lange Regeln: normale Schrift statt der grossen, sonst laufen sie unter den Blattrand.
+    // Viele lange Regeln oder ein Satz zum Gestaltungsplan darunter: normale Schrift statt der grossen, sonst laufen sie unter den Blattrand.
     const reihen = zeilen.reduce((m, z) => m + Math.max(Math.ceil(z.titel.length / 34), Math.ceil(z.wert.length / 60)), 0);
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten}
              aussage={recht.ziffer ? `${recht.kuerzel || recht.zone}: ${recht.ziffer.art === 'BMZ' ? `Baumassenziffer ${de(recht.ziffer.wert, 2)}` : `Ausnützung ${proz(recht.ziffer.wert)}`}` : `${recht.zone || 'Zone'} ohne Ziffer`}
              unter={recht.erlass ? `${recht.erlass.titel}, Stand ${recht.erlass.stand}` : 'Bauordnung nicht eingelesen: kantonales Recht'}>
-        <Tabelle gross={reihen <= 9} kopf={['Regel', 'Wert']} rechts={[1]} zeilen={zeilen.map(z => [<>{z.titel}{fn.marke(herkunft(z.herkunft), x.noten)}</>, z.wert])} />
+        <Tabelle gross={reihen <= 9 && !b.sondernutzung} kopf={['Regel', 'Wert']} rechts={[1]} zeilen={zeilen.map(z => [<>{z.titel}{fn.marke(herkunft(z.herkunft), x.noten)}</>, z.wert])} />
         {s.zeilen.length > ZEILEN_HAUPT && <p className="aui-uz">Weitere {s.zeilen.length - ZEILEN_HAUPT} Regeln im Anhang.</p>}
+        {b.sondernutzung && <p className="aui-text" data-sondernutzung>{b.sondernutzung.satz}{fn.marke(b.sondernutzung.quelle, x.noten)}</p>}
         {v && new Set(v.koerper.map(k => k.zone)).size > 1 && <p className="aui-text" data-andere-zone>Häuser in anderen Zonen der Parzelle folgen deren Recht: {geschosseText(v.koerper)}.</p>}
       </Blatt>
     );
@@ -442,7 +448,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const az = v?.ziffer.art !== 'BMZ', e = az ? 'm²' : 'm³';
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={ergebnis ?? (anteil != null ? `${proz(anteil)} der zulässigen ${az ? 'Ausnützung' : 'Baumasse'} genutzt` : 'Keine Ziffer')}
-             unter={huelle ? 'Geschosse, Höhe, Bautiefe und Abstände begrenzen; Begründung im Anhang.' : v?.begrenzt === 'ziffer' ? 'Die Ziffer ist ausgeschöpft.' : 'Das Baufeld begrenzt; Begründung im Anhang.'}>
+             unter={huelle ? 'Geschosse, Höhe, Bautiefe und Abstände begrenzen; Begründung im Anhang.' : v?.begrenzt === 'ziffer' ? 'Die Ziffer ist ausgeschöpft.' : v?.begrenzt === 'wohnanteil' ? 'Der Wohnanteil des Zonenplans begrenzt.' : 'Das Baufeld begrenzt; Begründung im Anhang.'}>
         {v && (<>
           <div className="aui-kennzahlen">
             <Zahl titel={huelle ? 'Aus der Hülle' : 'Zulässig'} wert={`${de(v.ziffer.zulaessig)} ${e}`} unter={v.ziffer.bonusText ?? undefined} note={recht.ziffer ? fn.marke(herkunft(recht.ziffer.herkunft), x.noten) : undefined} />
@@ -463,14 +469,17 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const variantenBlatt = () => {
     const x = blatt('Varianten');
     const zeilen: ReactNode[][] = [
-      ...volumen.map(y => [`${y.titel}${y === v ? ` · ${wort}` : ''}`, flaecheKurz(b.gezeichnet[y.art], y.hnf), String(y.koerper.length), y.ziffer.huelle ? `${proz(y.ziffer.erreicht / Math.max(1, y.ziffer.flaeche))} (Ergebnis)` : y.ziffer.zulaessig > 0 ? proz(y.ziffer.erreicht / y.ziffer.zulaessig) : '–']),
-      ...projektVarianten.filter(y => y !== empfohlen).map(y => [`Projekt «${y.name}»`, m2(y.hnf), `${y.wohnungen} Whg.`, y.gegen || '–']),
+      ...volumen.map(y => [`${y.titel}${y === v ? ` · ${wort}` : ''}${b.gezeichnet[y.art]?.gesperrt ? ' · gesperrt' : ''}`, flaecheKurz(b.gezeichnet[y.art], y.hnf), String(y.koerper.length), y.ziffer.huelle ? `${proz(y.ziffer.erreicht / Math.max(1, y.ziffer.flaeche))} (Ergebnis)` : y.ziffer.zulaessig > 0 ? proz(y.ziffer.erreicht / y.ziffer.zulaessig) : '–']),
+      ...projektVarianten.filter(y => y !== empfohlen).map(y => [`Projekt «${y.name}»${y.projekt.freigabe?.frei === false ? ' · gesperrt' : ''}`, m2(y.hnf), `${y.wohnungen} Whg.`, y.gegen || '–']),
     ].slice(0, ZEILEN_HAUPT);
+    // Eine gesperrte Variante steht nur mit ihrem Grund da.
+    const zu = [...volumen.flatMap(y => (b.gezeichnet[y.art]?.gesperrt ? [`«${y.titel}»: ${b.gezeichnet[y.art]!.gesperrt}`] : [])), ...projektVarianten.filter(y => y !== empfohlen && y.projekt.freigabe?.frei === false).map(y => `«${y.name}»: ${y.projekt.freigabe!.gruende[0].satz}`)];
     const nichtZaehlend = (b.szenarien?.szenarien.length ?? 0) - projektVarianten.length;
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `${b.istEmpfehlung ? 'Empfohlen' : 'Gewählt, nicht empfohlen'}: «${v.titel}»` : 'Keine Variante lässt ein Haus zu'}
-             unter={nichtZaehlend > 0 ? `${nichtZaehlend} weitere Projektvarianten unterscheiden sich kaum und stehen nicht da.` : undefined}>
+             unter={nichtZaehlend > 0 ? nichtZaehlend === 1 ? '1 weitere Projektvariante unterscheidet sich kaum und steht nicht da.' : `${nichtZaehlend} weitere Projektvarianten unterscheiden sich kaum und stehen nicht da.` : undefined}>
         <Tabelle gross kopf={['Variante', 'HNF', 'Häuser / Wohnungen', 'Ziffer / Unterschied']} rechts={[1, 2]} zeilen={zeilen} />
+        {zu.length > 0 && <p className="aui-uz" data-teil="gesperrt">Gesperrt, nur zum Vergleich: {zu.join(' ')}</p>}
         <div data-empfehlung>
           <p className="aui-etikett">{b.istEmpfehlung ? 'Empfehlung' : 'Gewählt'}{v ? ` «${v.titel}»` : ''}{b.wuerdigungen[0] ? ` mit Projekt «${b.wuerdigungen[0].name}»` : ''}: in der Weiterbearbeitung prüfen</p>
           <ol className="aui-satzliste" style={{ listStyle: 'none', paddingLeft: 0 }}>{b.weiterbearbeitung.map((t, i) => <li key={i}>{i + 1}. {druckText(t)}</li>)}</ol>
@@ -883,19 +892,20 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     );
   };
 
+  // Die Blätter der Fassung «Investoren»: «Nachweise» baut dieselben, damit die Fussnoten dieselben Nummern tragen (neunte Abnahme: ohne die Termine fehlte dort
+  // eine, und bis zum Ende waren alle um eins verschoben).
+  const hauptteil: (() => ReactNode)[] = [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ...(huelleFrei(b.projekt) ? [ansichtenBlatt] : []), wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, terminBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt];
   if (fassung === 'verkauf') {
     blaetter.push(deckblatt(true), lageBlatt(true), projektBlatt(), typBlatt(0), typBlatt(1), ausstattung());
     if (preisFreigegeben(b)) blaetter.push(preisBlatt());
     blaetter.push(umgebung(), kontakt());
   } else if (fassung === 'investoren') {
-    blaetter.push(deckblatt(false), kernaussage(), lageBlatt(false), baurecht(), setzung(), ausnuetzung(), variantenBlatt(), wuerdigungBlatt(), weiterbauenBlatt(), schnittBlatt(),
-      ...(huelleFrei(b.projekt) ? [ansichtenBlatt()] : []), wohnungenBlatt(), kennzahlenBlatt(), regelBlatt(), kostenBlatt(), terminBlatt(), risikoBlatt(), energieBlatt(), wirtschaft(), freigabeBlatt());
+    blaetter.push(deckblatt(false), ...hauptteil.map(f => f()));
   } else {
     blaetter.push(deckblatt(false));
     // Die Blätter der Investorenfassung einmal bauen (die Fussnoten werden beim Bauen vergeben), nicht zeigen: so tragen die Fussnoten dieselben Nummern wie dort,
     // und die Quellen am Schluss gelten für beide Dokumente.
-    [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ...(huelleFrei(b.projekt) ? [ansichtenBlatt] : []), wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt]
-      .forEach(f => void f());
+    hauptteil.forEach(f => void f());
 
     // A: Baurecht im Einzelnen (alle Regeln, ÖREB, Festlegungen).
     // Lange Regeln und ihre Fussnoten brauchen mehr als sechzehn Zeilen: das Stück endet, bevor das Blatt voll ist (Bülach).
@@ -920,7 +930,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     anhang(ANHANG[4], () => (
       <div className="aui-spalten">
         <div><p className="aui-etikett">Chancen</p>{satzliste(bw.chancen.slice(0, 6))}<p className="aui-etikett mt-3">Risiken</p>{satzliste(bw.risiken.slice(0, 6))}</div>
-        <div><p className="aui-etikett">Befunde der Jury, nicht eingehalten</p>{befundSaetze.length ? satzliste(befundSaetze.slice(0, 8)) : <p className="aui-text">{p ? `Alle ${p.befunde.length} Befunde eingehalten.` : 'Kein Bauprojekt.'}</p>}</div>
+        <div><p className="aui-etikett">Befunde der Jury, nicht eingehalten</p>{befundSaetze.length ? <>{satzliste(befundSaetze.slice(0, 8))}{befundSaetze.length > 8 && <p className="aui-uz">Weitere {befundSaetze.length - 8}: {[...new Set(befundArten.slice(8).map(q => q.regel))].join(', ')}.</p>}</> : <p className="aui-text">{p ? `${befundSatz(p.befunde).replace(/^a/, 'A')}.` : 'Kein Bauprojekt.'}</p>}</div>
       </div>
     ));
     anhang(ANHANG[5], () => fassade && p ? (

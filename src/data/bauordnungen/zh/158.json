@@ -19,6 +19,25 @@
     "areal": "Art. 22 bis 24 (S. 19 und 20)"
   },
   "arealMin": 3000,
+  "bmzSchraegdach": {
+    "plus": 0.1,
+    "abNeigung": 22.5,
+    "zonen": [
+      "KA",
+      "KB",
+      "KS",
+      "Z",
+      "W2/1.0",
+      "W2/1.4",
+      "W2/1.6",
+      "W2/1.9",
+      "W3/2.4",
+      "W3/2.4*",
+      "WG3/2.4"
+    ],
+    "fundstelle": "Art. 1 Abs. 2 (S. 10) und Art. 13 Abs. 1 (S. 16)",
+    "wortlaut": "Die BZ(S) wird nur für Bauten mit Dachneigungen von mindestens 22,5 Grad angewendet."
+  },
   "hinweise": [
     "Die Bauordnung rechnet mit Baumassenziffer, Vollgeschossen und Gebäudehöhe (nicht nach IVHB harmonisiert). Laut Kanton (AreIVHBZH, 19. Dezember 2026) ist die harmonisierte Bauordnung am 5. Oktober 2026 genehmigt (KS-0182/26, Vorlage docid 15434), aber noch nicht in Kraft: bis zur Inkraftsetzung gilt diese Bauordnung mit dem PBG in der alten Fassung. Tritt sie in Kraft, ist Stäfa neu einzulesen.",
     "bmz ist die Grundziffer BZ(G); für Hauptbauten mit mindestens 22.5° Dachneigung gilt BZ(S), je 0.1 m³/m² mehr (Art. 1 Abs. 2, Art. 13 Abs. 1).",
@@ -203,7 +222,41 @@
       "unterirdisch": "Art. 34 Abs. 2 (S. 24)"
     },
     "mehrlaenge": [],
+    "grenzbau": {
+      "zonen": [
+        "W2/1.4",
+        "W2/1.6",
+        "W2/1.9",
+        "W3/2.4",
+        "W3/2.4*",
+        "WG3/2.4"
+      ],
+      "tiefe": 14,
+      "gesamtlaenge": true,
+      "laengenZaehlen": true,
+      "fundstelle": "Art. 17 (S. 18) und Art. 14a Abs. 2 (S. 17)",
+      "wortlaut": "Die geschlossene Bauweise bis zur zulässigen Gesamtlänge ist ausser in der Zone W2/1,0 zulässig."
+    },
     "hauptseite": "für die am meisten gegen Süden gerichtete Hauptfassade",
+    "hauptseiteRegel": {
+      "art": "laengsSued"
+    },
+    "laengenZusammen": {
+      "unter": 10,
+      "unterZonen": {
+        "W2/1.9": 8
+      },
+      "zonen": [
+        "W2/1.0",
+        "W2/1.4",
+        "W2/1.6",
+        "W2/1.9",
+        "W3/2.4",
+        "W3/2.4*",
+        "WG3/2.4"
+      ],
+      "fundstelle": "Art. 14a Abs. 2 (S. 17)"
+    },
     "strasse": 6,
     "weg": 3.5,
     "plaetzeWieWege": true,
@@ -318,6 +371,13 @@
           }
         ]
       }
+    },
+    "hang": {
+      "abgraben": 0,
+      "umfang": null,
+      "sichtbarHoehe": true,
+      "fundstelle": "Art. 13 Abs. 2 und 3, Art. 35 Abs. 1",
+      "wortlaut": "Abgrabungen untergeordneter Natur sind erlaubt, sofern das Mass der zulässigen Gebäudehöhe auch ab dem gestalteten Terrain eingehalten bleibt."
     }
   },
   "kernzone": {

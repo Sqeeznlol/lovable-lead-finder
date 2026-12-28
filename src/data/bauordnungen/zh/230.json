@@ -20,6 +20,20 @@
     "gewerbe": "Art. 57 (S. 24)"
   },
   "arealMin": 6000,
+  "bmzSchraegdach": {
+    "plus": 0.2,
+    "begehbar": true,
+    "zonen": [
+      "W2/1.0",
+      "W2/1.2",
+      "W2/1.6",
+      "W2/2.0",
+      "W3/2.6",
+      "W4/3.4"
+    ],
+    "fundstelle": "Art. 54 Abs. 2 (S. 23)",
+    "wortlaut": "Für Gebäude mit begehbaren Räumen unter Sattel- und Walmdächern über Vollgeschossen wird der Wert gemäss Abs. 1 lit. a um 0,2 erhöht."
+  },
   "hinweise": [
     "Winterthur rechnet in Wohnzonen mit Baumassenziffer (Art. 54 Abs. 1 lit. a); Höhen sind traufseitige Fassadenhöhen (harmonisierte Begriffe, Teilrevision CRS 2025-33, in Kraft 1. Oktober 2026).",
     "Baumassenausgleich: begehbare Räume unter Sattel- und Walmdach über den Vollgeschossen erhöhen die Baumassenziffer um 0.2 (Art. 54 Abs. 2).",
@@ -208,6 +222,18 @@
       "abstand": "Art. 54 (S. 22), Tabelle bis S. 23",
       "laenge": "Art. 54 (S. 22), Tabelle bis S. 23"
     },
+    "grenzbau": {
+      "zonen": [
+        "W2/1.2",
+        "W2/1.6",
+        "W2/2.0"
+      ],
+      "tiefe": 14,
+      "gesamtlaenge": true,
+      "laengenZaehlen": false,
+      "fundstelle": "Art. 56 Abs. 1 (S. 24)",
+      "wortlaut": "In den zweigeschossigen Wohnzonen ist der Grenzbau nur gestattet, wenn an ein bestehendes Gebäude angebaut wird oder wenn der Nachbar schriftlich zustimmt."
+    },
     "mehrlaenge": [],
     "hinweise": [
       "Mehrlängenzuschlag ab 14 m und Höchstmass des Grenzabstands (Tabelle Art. 54 lit. i und j) sind aufgehoben (CRS 2026-13, in Kraft 15. Oktober 2026; Änderungsverzeichnis S. 37 und 41): es gilt nur der Grundabstand.",
@@ -240,6 +266,12 @@
         "klein": 5,
         "laenge": 70
       }
+    },
+    "hang": {
+      "abgraben": 1.5,
+      "umfang": 0.5,
+      "fundstelle": "Art. 54, Art. 69, Art. 70",
+      "wortlaut": "Abgrabungen dürfen nicht mehr als 1,5 m betragen und nicht mehr als die Hälfte der projizierten Fassadenlinie betreffen."
     }
   },
   "kernzonen": {

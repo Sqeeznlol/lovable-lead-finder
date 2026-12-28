@@ -149,11 +149,13 @@ it('B3: die Loggia im Giebel hat in der Axonometrie Tiefe, Geländer und Glas, u
 it('B2: ein tiefes Haus von 18.55 × 15 m hat auch im Erdgeschoss eine Wohnung; ein leeres Geschoss sperrt', () => {
   const f = JSON.parse(readFileSync(join(__dirname, '../../../lib/architekt/__tests__/faelle/horgen-rainweg-3.json'), 'utf8')) as { zone: Record<string, unknown>; lage: Lage };
   const e = auftragRechnen({ lage: f.lage, zone: regelnAusZh(f.zone), dazu: [] }) as Extract<Ergebnis, { fehler: null }>;
-  const v = e.studie.varianten.find(x => !('grund' in x))!;
+  // «Maximal» hat wie damals zwei Vollgeschosse; «Realistisch» steht seit dem 27. Dezember schmaler mit dreien.
+  const v = e.studie.varianten.find(x => x.art === 'maximal')!;
   if ('grund' in v) throw new Error(v.grund);
   const k0 = v.koerper[0], c = Math.cos(k0.richtung), s = Math.sin(k0.richtung), l = 18.55, t = 15;
   const umriss = ([[-l / 2, -t / 2], [l / 2, -t / 2], [l / 2, t / 2], [-l / 2, t / 2]] as Punkt[]).map(([a, b]): Punkt => [k0.mitte[0] + a * c - b * s, k0.mitte[1] + a * s + b * c]);
-  const k: Baukoerper = { ...k0, sockel: null, hang: null, grundriss: 'sonne', laenge: l, tiefe: t, geschosse: k0.geschosse.map(g => ({ ...g, umriss })) } as Baukoerper;
+  // Das gerechnete Haus ist seit dem 27. Dezember kürzer (§ 293 PBG): die Abgrabung am Haus gilt hier für das grosse, sonst stünde Erde vor seinem Glas.
+  const k: Baukoerper = { ...k0, graben: k0.graben?.map(g => ({ ...g, laenge: l, tiefe: t })), sockel: null, hang: null, grundriss: 'sonne', laenge: l, tiefe: t, geschosse: k0.geschosse.map(g => ({ ...g, umriss })) } as Baukoerper;
   const p = bauprojekt({ ...v, koerper: [k] }, { ...e.studie.recht, kanton: 'ZH', hausform: { dach: 'sattel', neigung: 25, satz: '', quelle: '' } } as never, {});
   if ('grund' in p) throw new Error(p.grund);
   // Am Stand 7026a4d: Erdgeschoss 0 Wohnungen, 212 m² «nicht geplant», empfohlen.

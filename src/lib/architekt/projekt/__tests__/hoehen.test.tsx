@@ -139,8 +139,9 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
         expect(Math.max(...z) - Math.min(...z), `${n} Feld ${i} zu steil`).toBeLessThanOrEqual(2);
         const mf: Punkt = [f.reduce((s, q) => s + q[0], 0) / f.length, f.reduce((s, q) => s + q[1], 0) / f.length];
         const eben = park.gelaende!.find(w => Math.hypot(w.mitte[0] - mf[0], w.mitte[1] - mf[1]) < 0.05)!;
-        expect(eben.za).toBeCloseTo(eben.zb, 6);
-        for (const q of z) expect(Math.abs(q - eben.za), `${n} Feld ${i} Erdarbeit`).toBeLessThanOrEqual(1.05);
+        // Mit der Strasse, längs höchstens 10 %, quer höchstens 5 % (siebte Abnahme, 26. Dezember: ebene Felder nebeneinander ergaben Absätze mit Mauern darin).
+        expect(Math.abs(eben.zb - eben.za), `${n} Feld ${i} Gefälle`).toBeLessThanOrEqual((Math.abs(lang - 6) < 1e-3 ? 0.1 : 0.05) * eben.laenge + 1e-6);
+        f.forEach(q => { const t = 0.5 + ((q[0] - eben.mitte[0]) * Math.cos(eben.richtung) + (q[1] - eben.mitte[1]) * Math.sin(eben.richtung)) / eben.laenge, soll = eben.za + (eben.zb - eben.za) * t; expect(gelaendeHoehe(v.ort!.gelaende, q)! - soll, `${n} Feld ${i} Erdarbeit`).toBeLessThanOrEqual(1.05); expect(soll - gelaendeHoehe(v.ort!.gelaende, q)!, `${n} Feld ${i} Auftrag`).toBeLessThanOrEqual(1.55); });
         expect(flaecheMass(ohne([[f]], v.baufeld.grundstueck)), `${n} Feld ${i}`).toBeLessThan(0.3);
         expect(flaecheMass(gemeinsam([[f]], haeuser)) + flaecheMass(gemeinsam([[f]], wege)) + flaecheMass(gemeinsam([[f]], p.aussen!.gaerten.flatMap(x => x.garten)))).toBeLessThan(0.3);
         if (v.baufeld.gesperrt) expect(flaecheMass(gemeinsam([[f]], v.baufeld.gesperrt)), `${n} Feld im Gewässerraum`).toBeLessThan(0.3);

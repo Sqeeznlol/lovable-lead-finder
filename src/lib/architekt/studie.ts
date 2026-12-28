@@ -7,6 +7,7 @@
  * Baugesuch, und auf welchen Grundlagen sie steht.
  */
 import type { ZonenRegeln } from '@/lib/machbarkeit';
+import type { Hausform } from '@/lib/architekt/projekt/hausform';
 import { baurecht, baurechtZeilen } from '@/lib/architekt/baurecht';
 import { baufeld, seiten } from '@/lib/architekt/baufeld';
 import { VARIANTE_TITEL, variante, type VolumenAnnahmen } from '@/lib/architekt/volumen';
@@ -47,6 +48,8 @@ export interface StudieWahl {
   annahmen?: Partial<VolumenAnnahmen>;
   /** Ob das Projekt nach den Nachbarn ein Schrägdach bekommt (hausform.ts): sein Kniestock zählt an die Höhe. */
   schraegdach?: boolean;
+  /** Dach und Neigung aus den Nachbarn: der Raum unter dem Dach zählt zur Baumasse (baumasse.ts). */
+  hausform?: Hausform | null;
   /** Nur diese Variante rechnen; die übrigen stehen als «rechnet noch» da (je Variante ein Programmteil, rechnen.ts). */
   nur?: Variante['art'];
   /** Quartiererhaltungszonen: das so vielte Haus mit einer anderen Form (huelle-q.ts). */
@@ -57,6 +60,8 @@ export interface StudieWahl {
 
 /** Ab diesem Anteil an der Parzelle rechnet die Studie eine weitere Bauzone mit eigenem Baufeld (Schwyz). */
 const ZONE_AB = 0.05;
+/** Ab dieser Nutzung der Ziffer ohne Bonus rechnet die Studie das Haus mit Familienbonus. */
+const FAMILIE_AB = 0.97;
 /** Zonengrenzabstand für Hauptbauten (§ 67a Abs. 1 PBG Schwyz); das PBR Lachen weicht nicht ab (§ 68 Abs. 1 PBG). */
 export const ZONENGRENZE_SZ = 1.5;
 const RESERVE = 0.1;
@@ -118,7 +123,7 @@ function jeZoneSzReihe(lage: Lage, teile: SzTeil[], art: Variante['art'], o: Stu
       quelle: '§ 63 Abs. 1 und 3 PBG Schwyz: Summe der Grenzabstände, wie wenn eine Grenze dazwischen läge (grosser Abstand angenommen)',
     }));
     const lageT: Lage = { ...lage, sperrflaechen: [...lage.sperrflaechen, ...andere, ...haeuser] };
-    const wahl = { dazu: [], annahmen: o.annahmen, schraegdach: o.schraegdach, anteilInZone: t.anteil, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) };
+    const wahl = { dazu: [], annahmen: o.annahmen, schraegdach: o.schraegdach, hausform: o.hausform, anteilInZone: t.anteil, ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) };
     // Eine Parzelle, eine Ordnung (Jury zu c50fbe6, Befund 3: «die WG3-Zeile steht auf 21°, die W2-Häuser auf 12°»): die
     // Häuser der weiteren Zonen stehen parallel oder rechtwinklig zu denen der ersten. Frei gedreht nur, wenn die Ordnung
     // mehr als 5 % der Ziffer dieser Zone kostet; das steht dann mit dem Verlust als Satz da.
@@ -187,7 +192,7 @@ export function hausNamenVerschieben(saetze: string[], versatz: number, gesamt: 
 }
 
 export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | null | undefined, gemeinde?: string | null, o: StudieWahl = {}): Volumenstudie {
-  const recht = baurecht(zone, kanton, gemeinde);
+  const recht = baurecht(zone, kanton, gemeinde, lage.festlegungen);
   const allein = baufeld(lage, recht);
   // Dazu kommt nur, was ans Grundstück grenzt (auch über einen schon dazugenommenen Nachbarn), und jede Parzelle
   // einmal: die Nummern stehen in der Adresse der Seite, dort kann jede stehen.
@@ -242,7 +247,7 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
     if (o.nur && o.nur !== art) return { art, titel: titel(art), grund: RECHNET_NOCH, laeuft: true };
     if (ausfall) return { art, titel: titel(art), grund: (ohneBoden ?? ohneNachbarn ?? ohneLinien)!, ausfall };
     const v: Variante | OhneHaus = jeZone ? jeZoneSz(lage, szTeile, art, o)
-      : variante(lage, recht, art, { dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, anteilInZone, figuren: true, ...(o.form ? { form: o.form } : {}), ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
+      : variante(lage, recht, art, { dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, hausform: o.hausform, anteilInZone, figuren: true, ...(o.form ? { form: o.form } : {}), ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
     if ('grund' in v) return { ...v, art, titel: titel(art) };
     v.titel = titel(art);
     // Die Sätze der Rechnung nennen Zürcher Paragraphen; in Schwyz gilt für Häuser auf demselben Grundstück § 63 Abs. 3 PBG.
@@ -255,6 +260,18 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
     v.bewertung = bewerten(v);
     return v;
   });
+
+  // Der Familienbonus lohnt sich nur, wo die Ziffer ohne ihn ausgeschöpft ist: dann steht das grössere Haus als eigene Variante da, und der
+  // gezeichnete Wohnungsmix muss den Bonus verdienen (Kloten Art. 23; rechtspruefung.ts).
+  if (recht.familieRegel && !ausfall && !jeZone && (!o.nur || o.nur === 'familien')) {
+    const best = varianten.flatMap(v => ('grund' in v ? [] : [v.ziffer.erreicht / v.ziffer.zulaessig]));
+    if (o.nur === 'familien' || best.some(x => x >= FAMILIE_AB)) {
+      const v = variante(lage, recht, 'familien', { dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, hausform: o.hausform, anteilInZone, figuren: true });
+      if (!('grund' in v) && v.ziffer.bonus > 0 && v.ziffer.erreicht > 1.02 * Math.max(0, ...varianten.map(x => ('grund' in x || x.art === 'maximal' ? 0 : x.ziffer.erreicht)))) {
+        v.bewertung = bewerten(v); varianten.push(v);
+      }
+    }
+  }
 
   const grundlagen = kanton === 'SZ' ? [
     `Amtliche Vermessung (geodienste.ch) und Zonenplan des Kantons Schwyz, Stand ${lage.stand.split('-').reverse().join('.')}`,
@@ -279,6 +296,20 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
     ...(dazu.length ? [`Die Zone der dazugenommenen ${dazu.length === 1 ? 'Parzelle' : 'Parzellen'} ist nicht geprüft: gerechnet ist die Ziffer der Hauptparzelle auf der ganzen Fläche.`] : []),
   ];
   return { lage, recht, zeilen: baurechtZeilen(recht), feld: feldGezeigt, grenze: seiten(feld.grenze), varianten, nachbarn, dazu, grundlagen, offen: [...new Set([...recht.offen, ...feld.offen, ...zonen])] };
+}
+
+/**
+ * Dieselbe Variante mit weniger von der Ziffer: für Zonen mit Baumassenziffer, wenn das gezeichnete Haus mehr Baumasse hat als die Schätzung der
+ * Suche (Dach, Lukarnen, Treppenhaus im Attika; plan.ts, `nachRecht`), und mit weniger Geschossen, wo mit allen kein Plan aufgeht. Null, wo sich
+ * keine rechnen lässt.
+ */
+export function varianteMitZiffer(s: Volumenstudie, v: Variante, o: StudieWahl, zifferHoechstens: number, hoechstensGeschosse?: number): Variante | null {
+  const g = o.zonen?.find(z => z.gerechnet) ?? null;
+  const x = variante(s.lage, s.recht, v.art, { dazu: s.dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, hausform: o.hausform, anteilInZone: g && g.anteil < 0.995 ? g.anteil : 1, figuren: true, zifferHoechstens, ...(hoechstensGeschosse != null ? { hoechstensGeschosse } : {}), ...(o.form ? { form: o.form } : {}) });
+  if ('grund' in x) return null;
+  x.titel = v.titel;
+  x.bewertung = bewerten(x);
+  return x;
 }
 
 /** Die Variante, die zählt: die realistische, wenn sie sich rechnen lässt. */

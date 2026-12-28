@@ -10,13 +10,14 @@
  */
 import type { Baurecht, Festlegung, Herkunft, Variante } from './typen';
 import type { Bauprojekt, Befund } from './projekt/typen';
+import type { RechtMass, RechtRegel } from './rechtspruefung';
 import { pfeileFuer } from './zuerich-q';
 import { hoechstesHaus, hoeheText, hoeheWoher, messweise } from './projekt/hoehe';
 import { DENKMAL_UMKREIS, ISOS_RAHMEN, type Kernzone, type SchutzDaten } from './schutz';
 
 export type PruefStand = 'erfuellt' | 'verletzt' | 'offen';
 export interface PruefPunkt {
-  titel: 'Zone' | 'Ortsbild und Schutz' | 'Grenzabstand' | 'Höhe' | 'Ziffer' | 'Parkplätze' | 'Zugang' | 'Lift';
+  titel: 'Zone' | 'Ortsbild und Schutz' | 'Grenzabstand' | 'Gebäudeabstand' | 'Höhe' | 'Untergeschoss' | 'Ziffer' | 'Wohnanteil' | 'Parkplätze' | 'Zugang' | 'Lift';
   stand: PruefStand;
   /** Offen, weil nur eine Annahme dahinter steht (grau); sonst offen, weil etwas fehlt. */
   annahme: boolean;
@@ -25,9 +26,11 @@ export interface PruefPunkt {
 }
 
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
+/** Was neben jeder Zahl steht, die nur die Volumenstudie kennt. */
+export const NICHT_GEMESSEN = 'gerechnet in der Volumenstudie, am gezeichneten Haus nicht nachgemessen';
 const q = (h: Herkunft) => (h.art === 'annahme' && /^Annahme\b/.test(h.quelle) ? h.quelle : h.quelle);
 
-export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante: Variante | null; /** Das gezeichnete Projekt der Variante: seine Häuser, Dächer und Befunde. */ projekt: Pick<Bauprojekt, 'haeuser' | 'befunde'> | null; kernzone?: Kernzone | null; schutz?: SchutzDaten | null; festlegungen?: Festlegung[] }): PruefPunkt[] {
+export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante: Variante | null; /** Das gezeichnete Projekt der Variante: seine Häuser, Dächer und Befunde. */ projekt: Pick<Bauprojekt, 'haeuser' | 'befunde' | 'recht'> | null; kernzone?: Kernzone | null; schutz?: SchutzDaten | null; festlegungen?: Festlegung[] }): PruefPunkt[] {
   const { recht: r, variante: v, kernzone: k } = a, befunde = a.projekt?.befunde ?? null;
   // Ein im Kernzonenplan bezeichnetes Gebäude: Höhe und Ziffer gelten nur für Neubauten, der Neubau ist hier nicht
   // zugelassen (Bergstrasse 12, Stäfa: vorher «erfüllt» an einem Neubau, den die Bauordnung ausschliesst).
@@ -42,6 +45,11 @@ export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante:
   const ohneBzo = (titel: PruefPunkt['titel'], wert: string, quelle: string): PruefPunkt =>
     ({ titel, stand: 'offen', annahme: true, wert, quelle: `Annahme · Bauordnung nicht eingelesen; ${quelle}` });
   const out: PruefPunkt[] = [];
+  // Am gezeichneten Haus nachgemessen (rechtspruefung.ts): diese Zahl gilt vor der Rechnung der Studie.
+  const mass = (regel: RechtRegel): RechtMass | null => a.projekt?.recht?.find(x => x.regel === regel) ?? null;
+  const gemessen = (titel: PruefPunkt['titel'], m: RechtMass): PruefPunkt => ({ titel, stand: m.ok ? 'erfuellt' : 'verletzt', annahme: false, wert: m.satz, quelle: m.quelle });
+  // Wo sie nicht misst (Schwyz, Quartiererhaltungszonen), steht es bei der Fundstelle: die Zahl kommt dann nur aus der Volumenstudie.
+  const ungemessen = v && !a.projekt?.recht?.length ? `; ${NICHT_GEMESSEN}` : '';
 
   const zone = `${r.zone || r.kuerzel}${r.kuerzel && r.zone ? ` (${r.kuerzel})` : ''}`;
   const inAenderung = [...new Set((a.festlegungen ?? []).filter(f => /^laufendeAenderung/.test(f.rechtsstatus ?? '') && (f.anteil ?? 1) >= 0.005).map(f => f.text))];
@@ -66,28 +74,37 @@ export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante:
   const ga = `${de(r.grundabstand.wert, 1)} m${r.grundabstandGross ? `, gross ${de(r.grundabstandGross.wert, 1)} m` : ''}`;
   if (gelesen && v?.nachbarhaeuser) out.push(grenzabstandQ(r, v));
   else if (!gelesen) out.push(ohneBzo('Grenzabstand', ga, q(r.grundabstand.herkunft)));
-  else out.push({ titel: 'Grenzabstand', stand: v ? 'erfuellt' : 'offen', annahme: false, wert: v ? `Häuser im Baufeld, ${ga}` : ga, quelle: q(r.grundabstand.herkunft) });
+  else if (mass('Grenzabstand')) out.push(gemessen('Grenzabstand', mass('Grenzabstand')!));
+  else out.push({ titel: 'Grenzabstand', stand: v ? 'erfuellt' : 'offen', annahme: false, wert: v ? `Häuser im Baufeld, ${ga}` : ga, quelle: `${q(r.grundabstand.herkunft)}${ungemessen}` });
+  if (mass('Gebäudeabstand')) out.push(gemessen('Gebäudeabstand', mass('Gebäudeabstand')!));
 
   // Das gerechnete Mass bis Traufe oder Dachfläche ab dem gewachsenen Gelände (hoehe.ts), dieselbe Zahl wie im Schnitt A–A;
   // bis zum 25. Dezember stand hier Geschosse mal 3 m.
-  const mass = v ? hoechstesHaus(v.koerper, a.projekt, v.ort?.gelaende, r) : null;
+  const hoehe = v ? hoechstesHaus(v.koerper, a.projekt, v.ort?.gelaende, r) : null;
   const hoch = v && v.koerper.length ? Math.max(...v.koerper.map(k => k.hoehe + (k.unterBoden ?? 0))) : null;
   if (!r.hoehe) out.push({ titel: 'Höhe', stand: 'offen', annahme: !gelesen, wert: hoch != null ? `${de(hoch, 1)} m, kein Höchstmass gelesen` : 'kein Höchstmass gelesen', quelle: 'Bauordnung' });
   else {
-    const wert = mass ? `${hoeheText(mass)}, ${hoeheWoher(mass)}${mass.haus === 'Hofgebäude' && v!.koerper.length > 1 ? ' (Hofgebäude)' : ''}` : `höchstens ${de(r.hoehe.wert, 1)} m ${r.hoehe.name}`;
+    const wert = hoehe ? `${hoeheText(hoehe)}, ${hoeheWoher(hoehe)}${hoehe.haus === 'Hofgebäude' && v!.koerper.length > 1 ? ' (Hofgebäude)' : ''}` : `höchstens ${de(r.hoehe.wert, 1)} m ${r.hoehe.name}`;
     // Die Höhe aus den Baulinien oder des Hofgebäudes hat ihre eigene Fundstelle (huelle-q.ts).
-    const eigen = mass && mass.hoechstens !== r.hoehe.wert ? v!.koerper.find(x => x.hoeheMax && x.hoeheMax.wert === mass.hoechstens)?.hoeheMax ?? null : null, woher = eigen?.herkunft ?? r.hoehe.herkunft;
+    const eigen = hoehe && hoehe.hoechstens !== r.hoehe.wert ? v!.koerper.find(x => x.hoeheMax && x.hoeheMax.wert === hoehe.hoechstens)?.hoeheMax ?? null : null, woher = eigen?.herkunft ?? r.hoehe.herkunft;
     if (!gelesen || woher.art === 'annahme') out.push(ohneBzo('Höhe', wert, q(woher)));
-    else out.push({ titel: 'Höhe', stand: !mass ? 'offen' : mass.ok ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: `${q(woher)}; ${mass?.abStrasse ? 'Messweise PBG ZH § 280 Abs. 2 (Fassung bis 2017)' : messweise(r.hoehe.name, r)}` });
+    else out.push({ titel: 'Höhe', stand: !hoehe ? 'offen' : hoehe.ok && mass('Höhe über Boden')?.ok !== false ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: `${q(woher)}; ${hoehe?.abStrasse ? 'Messweise PBG ZH § 280 Abs. 2 (Fassung bis 2017)' : messweise(r.hoehe.name, r)}` });
   }
+  for (const m of a.projekt?.recht ?? []) if (m.regel === 'Untergeschoss' && !m.ok) { out.push(gemessen('Untergeschoss', m)); break; }
 
   if (!r.ziffer || !v || v.ziffer.huelle) {
     out.push({ titel: 'Ziffer', stand: 'offen', annahme: !gelesen, wert: !r.ziffer ? 'die Zone hat keine Ziffer' : 'keine Variante gerechnet', quelle: r.ziffer ? q(r.ziffer.herkunft) : 'Zonenplan des Kantons' });
   } else {
     const e = v.ziffer.art === 'AZ' ? 'm²' : 'm³';
-    const wert = `${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${e}`;
+    // Womit gerechnet ist, gehört zur Zahl: 2'036 m² mit einem Bonus, den der Plan nicht verdiente, standen hier als «erfüllt».
+    const am = mass(v.ziffer.art === 'AZ' ? 'Ausnützung' : 'Baumasse'), bonus = mass('Familienbonus');
+    const wert = am && gelesen ? `${am.satz}${bonus ? `; ${bonus.satz}` : ''}` : `${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${e}${v.ziffer.bonus > 0 ? `, mit Zuschlag: ${v.ziffer.bonusText ?? `${de(v.ziffer.bonus * 100)} %`}` : r.familieRegel ? ', ohne Familienbonus' : ''}`;
     if (!gelesen) out.push(ohneBzo('Ziffer', wert, q(r.ziffer.herkunft)));
-    else out.push({ titel: 'Ziffer', stand: v.ziffer.erreicht <= v.ziffer.zulaessig + 0.5 ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: q(r.ziffer.herkunft) });
+    else out.push({ titel: 'Ziffer', stand: (am ? am.ok : v.ziffer.erreicht <= v.ziffer.zulaessig + 0.5) && bonus?.ok !== false ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: am?.quelle ?? `${q(r.ziffer.herkunft)}${ungemessen}` });
+  }
+  if (r.wohnanteil?.max != null && v && !v.ziffer.huelle) {
+    const m = mass('Wohnanteil');
+    out.push(m ? gemessen('Wohnanteil', m) : { titel: 'Wohnanteil', stand: 'offen', annahme: false, wert: `höchstens ${de(r.wohnanteil.max * 100)} % der möglichen Ausnützung`, quelle: r.wohnanteil.herkunft.quelle });
   }
 
   out.push(ausBefund('Parkplätze', befunde?.find(b => /^Parkplätze/.test(b.regel)) ?? null, v?.planKoerper ? 'in den Quartiererhaltungszonen nicht geplant' : 'kein Projekt gezeichnet'));

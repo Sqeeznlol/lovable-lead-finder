@@ -13,13 +13,14 @@ import { bauprojekt } from '@/lib/architekt/projekt';
 import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { ansichten, bodenBei } from '@/lib/architekt/projekt/ansicht';
 import { gruppenVon } from '@/lib/architekt/projekt/sprache';
-import { fall } from './faelle';
+import { fall, ohneHauptseite } from './faelle';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { AnsichtBild } from '@/components/architekt/Varianten';
 
 describe('Figur auf einer Höhe', () => {
-  const f = fall('maurHang');
+  // Ohne die Regel zur Hauptwohnseite: mit ihr hat am Tägernhügel kein Winkel mehr Platz (faelle.ts).
+  const f = ohneHauptseite('maurHang');
   const v = variante(f.lage, f.recht, 'realistisch', { figuren: true });
   if ('grund' in v) throw new Error(v.grund);
   it('Maur, Winkel: so hoch, wie die Fassadenhöhe es talseitig zulässt, der Flügel ein Geschoss tiefer', () => {
@@ -81,8 +82,9 @@ describe('Figur auf einer Höhe', () => {
     // Im Keller keine Wohnung, nur Keller und Technik des Hauses.
     expect(ug.wohnungen).toHaveLength(0);
     const an = ansichten(p.haeuser[0], s0.fassaden[0].dicke, v.ort!.gelaende, p.haeuser);
-    // 24 % über 16 m: an den Fassaden quer zum Hang mehrere Meter Unterschied (bis zum Boden des Kellers gezeichnet).
-    expect(Math.max(...an.map(a => Math.abs(a.gelaende[1] - a.gelaende[0])))).toBeGreaterThan(2.5);
+    // 24 % über 16 m: an den Fassaden quer zum Hang mehrere Meter Unterschied; talseitig ist seit dem 27. Dezember so weit aufgeschüttet, dass
+    // höchstens 1.5 m Keller zu sehen sind (§ 293 PBG; vorher 2.6 m Unterschied).
+    expect(Math.max(...an.map(a => Math.abs(a.gelaende[1] - a.gelaende[0])))).toBeGreaterThan(2.2);
     // Vorher lag das Gelände bergseitig bis 2.6 m über dem Erdgeschossboden, über den Brüstungen. Jetzt nach der
     // Abgrabung höchstens die Brüstung, und kein Fenster des Erdgeschosses reicht unter das Gelände.
     for (const a of an) {

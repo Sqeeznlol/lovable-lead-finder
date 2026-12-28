@@ -11,6 +11,7 @@ import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
 import { HINWEIS, OHNE_NACHBARN, hnfFuerSeite, type Volumenstudie } from '@/lib/architekt/studie';
 import { gehtNichtAuf, standVon, wahlText } from '@/lib/architekt/projekt/stand';
+import { rechtTitel } from '@/lib/architekt/recht-satz';
 import { bewertungsBefund, blockrandAngabe } from '@/lib/architekt/bewertung';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import { wohnHnf, type ZeilenErgebnis } from '@/lib/architekt/projekt/zeile';
@@ -108,8 +109,8 @@ function Aufklappbar({ titel, zahl, children }: { titel: string; zahl?: number; 
 export const NAME = 'Auitekt';
 const Name = () => (<><span className="print:hidden">{NAME}</span><span className="hidden print:inline">Volumenstudie</span></>);
 
-/** Steht nach fünf Sekunden neben «Rechnet …»: bei einem grossen Grundstück ist die Seite nicht hängen geblieben. */
-const DAUERT = 'Ein grosses Grundstück braucht länger, bis eine halbe Minute.';
+/** Steht nach fünf Sekunden neben «Rechnet …»: bei einem grossen Grundstück ist die Seite nicht hängen geblieben. Gemessen am 27. Dezember an 164 Parzellen: die Hälfte unter 20 Sekunden, eine von zehn über hundert, die längste zehn Minuten (versprochen war «bis eine halbe Minute»). */
+const DAUERT = 'Meist unter einer Minute; ein grosses Grundstück mit mehreren Häusern braucht mehrere Minuten, auf einem langsamen Gerät bis zehn.';
 
 /** Der Grund ohne die Fragen ans Bauamt, wenn sie daneben als Liste stehen. */
 const kurzGrund = (grund: string, liste: boolean) => (liste ? grund.replace(/ ?Mit dem Bauamt klären \([\s\S]*$/, '') : grund);
@@ -369,6 +370,8 @@ export function Studie({ wert, onZurueck }: {
     // Ohne eigene Strassenfront steht das Haus nur, wenn jemand den Zugang sichert: das zuerst, die Fläche danach.
     : v?.zugangOffen ? `Erschliessung nicht geklärt: höchstens ${satzVon(v)}`
     : 'grund' in gewaehlt && gewaehlt.ausfall ? gewaehlt.ausfall
+    // Hält das gezeichnete Haus ein Mass nicht, ist das der Titel und nicht seine Fläche.
+    : v && rechtTitel(fertigesProjekt, !!nichtAuf) ? rechtTitel(fertigesProjekt, !!nichtAuf)!
     : v ? `${v.art === 'zustimmung' ? 'Nur mit Zustimmung der Nachbarn: ' : ''}${satzVon(v)}`
     : gewaehlt.art === 'zustimmung' && haupt ? 'Eine Zustimmung bringt hier nicht mehr Fläche'
     : 'grund' in gewaehlt && gewaehlt.offen ? 'Offen: auf welcher Seite der Baulinie die Strasse liegt, ist nicht belegt'
@@ -507,7 +510,7 @@ export function Studie({ wert, onZurueck }: {
               {'grund' in gewaehlt && gewaehlt.bestand && gewaehlt.bestand.length > 0 && (
                 <div className={`${TAFEL} space-y-2 p-4 text-sm`} data-teil="bestand-moeglich">
                   <p className={ETIKETT}>Was mit dem bestehenden Haus möglich ist</p>
-                  {gewaehlt.bestand.map(s => <p key={s}>{s}</p>)}
+                  {[...new Set(gewaehlt.bestand)].map(s => <p key={s}>{s}</p>)}
                 </div>
               )}
               {v && (
@@ -548,7 +551,7 @@ export function Studie({ wert, onZurueck }: {
                       {!v.ziffer.huelle && <Zeile titel={`${az ? 'Ausnützung' : 'Baumasse'} genutzt`} wert=""
                         herkunft={`berechnet · ${fnz ? `Flächennutzungsziffer ${(recht.ziffer?.wert ?? 0).toFixed(2)} auf die projizierte Innengrundfläche aller oberirdischen Baukörper (Art. 11 Abs. 1 PBR)` : az ? `Ausnützungsziffer ${de((recht.ziffer?.wert ?? 0) * 100)} %` : `Baumassenziffer ${de(recht.ziffer?.wert ?? 0, 2)} m³/m²`} mal ${m2(v.ziffer.flaeche)} Grundstück${v.ziffer.flaeche < v.grundstueckM2 - 0.5 ? ' in dieser Zone' : ''}${v.ziffer.bonusText ? `, ${v.ziffer.bonusText}` : ''}`} />}
                       <Zeile titel={v.koerper.length === 1 ? 'Haus' : `${v.koerper.length} Häuser`} wert={aufzaehlen(v.koerper.map(k => (v.planKoerper ? `${m2(k.geschosse.find(g => g.art === 'voll')?.gf ?? 0)} Grundfläche${k.hofgebaeude ? ' (Hofgebäude)' : ''}` : `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`)))}
-                        herkunft={v.planKoerper ? 'berechnet · das ganze Baufeld, je Geschoss mit dem Abstand für seine Höhe' : `berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${v.koerper.length > 1 ? ', je Haus' : ''}` : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
+                        herkunft={v.planKoerper ? 'berechnet · das ganze Baufeld, je Geschoss mit dem Abstand für seine Höhe' : `berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${v.koerper.length > 1 ? ', je Haus' : ''}` : v.begrenzt === 'wohnanteil' ? 'so gross, wie der Wohnanteil es zulässt' : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
                       <Zeile titel="Überbaute Fläche" wert={m2(v.grundflaeche)}
                         herkunft={`berechnet · Grundfläche ${v.koerper.length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
                       <Zeile titel="Geschossfläche über Boden nach SIA 416" wert={m2(v.gf)} herkunft={`berechnet · Vollgeschosse${dachText(v) ? ' und Dachgeschosse ab 1.50 m Höhe' : mitAttika ? ' und Attika' : v.koerper.some(k => k.schraegdach) ? ' und ein Geschoss unter dem Dach, geschätzt wie ein Attika,' : ''} mit Aussenwand`} />
@@ -612,7 +615,7 @@ export function Studie({ wert, onZurueck }: {
                 <div key={gr} className="space-y-1.5">
                   <p className={ETIKETT}>{gr}</p>
                   <dl className={`divide-y ${TAFEL}`}>
-                    {studie.zeilen.filter(z => z.gruppe === gr).map(z => <Zeile key={z.titel} titel={z.titel} wert={z.wert} herkunft={herkunftText(z.herkunft)} />)}
+                    {studie.zeilen.filter(z => z.gruppe === gr).map((z, i) => <Zeile key={`${i} ${z.titel}`} titel={z.titel} wert={z.wert} herkunft={herkunftText(z.herkunft)} />)}
                   </dl>
                 </div>
               ))}
@@ -633,7 +636,7 @@ export function Studie({ wert, onZurueck }: {
               <div className="space-y-1.5">
                 <p className={ETIKETT}>Was vom Grundstück abgeht</p>
                 <dl className={`divide-y ${TAFEL}`}>
-                  {feld.abzuege.map(a => <Zeile key={a.titel} titel={a.titel} wert={`− ${m2(a.m2)}`} herkunft={herkunftText(a.herkunft)} />)}
+                  {feld.abzuege.map((a, i) => <Zeile key={`${i} ${a.titel}`} titel={a.titel} wert={`− ${m2(a.m2)}`} herkunft={herkunftText(a.herkunft)} />)}
                   <Zeile titel={<span className="font-medium">Bleibt als Baufeld</span>} wert={m2(feld.m2)} />
                 </dl>
               </div>
@@ -672,7 +675,7 @@ export function Studie({ wert, onZurueck }: {
                     <div className="space-y-1.5">
                       <p className={ETIKETT}>Volumen</p>
                       <dl className="divide-y rounded-[3px] border">
-                        {v.annahmen.map(a => <Zeile key={a.titel} titel={a.titel} wert={a.wert} herkunft={herkunftText(a.herkunft)} />)}
+                        {v.annahmen.map((a, i) => <Zeile key={`${i} ${a.titel}`} titel={a.titel} wert={a.wert} herkunft={herkunftText(a.herkunft)} />)}
                       </dl>
                     </div>
                   )}
@@ -687,7 +690,7 @@ export function Studie({ wert, onZurueck }: {
                   {pruefen.length > 0 && (
                     <div className="space-y-1.5">
                       <p className={ETIKETT}>Noch zu prüfen</p>
-                      <ul className="list-disc space-y-1.5 pl-5 text-sm">{pruefen.map(s => <li key={s}>{s}</li>)}</ul>
+                      <ul className="list-disc space-y-1.5 pl-5 text-sm">{[...new Set(pruefen)].map(s => <li key={s}>{s}</li>)}</ul>
                     </div>
                   )}
                   {lage.festlegungen.length > 0 && (

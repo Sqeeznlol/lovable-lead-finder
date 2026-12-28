@@ -13,6 +13,8 @@ import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import type { KostenTafel } from './kostentafel';
 import type { Bauzeit } from './bauzeit';
+import { befundSatz } from './befund-stand';
+import { zugangOrt } from './zugang';
 
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: s, minimumFractionDigits: s });
 const mio = (n: number) => `${de(n / 1e6, 2)} Mio.`;
@@ -140,8 +142,7 @@ export function zusammenfassung(a: {
     ziele.push({ titel: 'Ziffer ausschöpfen', erfuellt: q >= 0.97, satz: `${de(q * 100)} % der zulässigen ${v.ziffer.art === 'BMZ' ? 'Baumasse' : 'Ausnützung'}${q < 0.97 && v.begrenzt === 'baufeld' ? '; mehr bringt die Studie mit rechteckigen Häusern nicht unter' : ''}` });
   }
   if (p) {
-    const rot = p.befunde.filter(b => b.hart && !b.ok).length;
-    ziele.push({ titel: 'Grundrisse ohne verletzte Regel', erfuellt: rot === 0, satz: rot ? `${rot} Regel${rot === 1 ? '' : 'n'} verletzt` : `alle ${p.befunde.length} Befunde eingehalten` });
+    ziele.push({ titel: 'Regeln der Studie', erfuellt: p.befunde.every(b => b.ok), satz: befundSatz(p.befunde) });
   }
   if (s) ziele.push({ titel: 'Ruhige Zimmer', erfuellt: s.zimmerStrasse === 0, satz: s.zimmerStrasse ? `${s.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse' });
   if (p) {
@@ -185,16 +186,17 @@ export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean): Wuerdig
   const ob = ueberBoden(p);
   const q = ob.gf > 0 ? ob.hnf / ob.gf : null;
   const rot = s.rot.length;
+  const zugang = zugangOrt(v), zimmer = s.zimmerStrasse ? `${s.zimmerStrasse} Zimmer an der Strasse` : 'alle Zimmer ruhig';
   const punkte: Wuerdigung['punkte'] = [
-    { titel: 'Setzung', text: `${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häuser'}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : 'das Baufeld begrenzt'}`, schwach: false },
-    { titel: 'Zugang', text: s.zimmerStrasse ? `${s.zimmerStrasse} Zimmer an der Strasse` : 'alle Zimmer ruhig', schwach: s.zimmerStrasse > 0 },
+    { titel: 'Setzung', text: `${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häuser'}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : v.begrenzt === 'wohnanteil' ? 'der Wohnanteil begrenzt' : 'das Baufeld begrenzt'}`, schwach: false },
+    { titel: 'Zugang', text: `${zugang ? `${zugang}; ` : ''}${zimmer}`, schwach: s.zimmerStrasse > 0 },
     { titel: 'Nutzungen', text: `${s.wohnungen} Wohnungen, ${s.mixText}`, schwach: false },
     { titel: 'Fassade', text: `${s.wand.name}, U ${de(s.u, 2)}${s.sonne != null ? `; Sonne ${de(s.sonne * 100)} % am 20. März` : ''}`, schwach: s.sonne != null && s.sonne < 0.5 },
     { titel: 'Effizienz', text: q != null ? `HNF zu GF ${de(q * 100)} %${q > HNF_GF.guenstig ? ', zu gut: prüfen' : q < HNF_GF.gaengig ? ', viel Geschossfläche' : ''}` : '–', schwach: q != null && (q > HNF_GF.guenstig || q < HNF_GF.gaengig) },
     { titel: 'Tragwerk', text: 'nicht bemessen; tragende Wände übereinander gezeichnet', schwach: true },
   ];
   const schwach = punkte.filter(x => x.schwach && x.titel !== 'Tragwerk');
-  const haupt = rot ? `${rot} verletzte Regel${rot === 1 ? '' : 'n'}` : schwach[0] ? `${schwach[0].titel}, ${schwach[0].text}` : 'Tragwerk und Energie nicht bemessen';
+  const haupt = rot ? `${rot} verletzte Regel${rot === 1 ? '' : 'n'}` : schwach[0] ? (schwach[0].titel === 'Zugang' ? zimmer : `${schwach[0].titel}, ${schwach[0].text}`) : 'Tragwerk und Energie nicht bemessen';
   punkte.push({ titel: 'Gesamturteil', text: `${empfohlen ? 'Empfohlen' : 'Nicht empfohlen'}; Schwachpunkt: ${haupt}`, schwach: !!rot });
   return { id: s.id, name: s.name, leitidee: leitidee(s, v)!, empfohlen, punkte };
 }
@@ -203,11 +205,12 @@ export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean): Wuerdig
  * Genau eine Empfehlung mit 3 bis 5 Punkten «in der Weiterbearbeitung prüfen» (Regel 34): zuerst was der Plan selbst
  * verletzt oder offen lässt, dann was der Auitekt nicht prüft. Die Folge ist fest, damit der Druck nachzählbar ist.
  */
-export function weiterbearbeitung(a: { variante: Variante | null; projekt: Bauprojekt | null; szenario: Szenario | null; kennwerte: Kennwert[] }): string[] {
+export function weiterbearbeitung(a: { variante: Variante | null; projekt: Bauprojekt | null; szenario: Szenario | null; kennwerte: Kennwert[]; /** Gestaltungs- und Quartierpläne im Verfahren (sondernutzung.ts). */ verfahren?: string[] }): string[] {
   const { variante: v, projekt: p, szenario: s } = a;
   const aus: string[] = [];
   const rot = p ? [...new Map(p.befunde.filter(b => b.hart && !b.ok).map(b => [b.regel, b])).values()] : [];
   if (rot.length) aus.push(`Verletzte Regel${rot.length > 1 ? 'n' : ''} beheben: ${rot.slice(0, 2).map(b => b.regel).join('; ')}`);
+  if (a.verfahren?.length) aus.push(`${a.verfahren.join(', ')}: beim Bauamt klären, ob das Projekt schon jetzt eingeschränkt ist`);
   for (const k of a.kennwerte) if (k.rot) aus.push(k.rot);
   if (p?.garage && p.garage.plaetze < p.garage.noetig) aus.push(`Parkierung: ${p.garage.noetig - p.garage.plaetze} Plätze fehlen, Ersatzabgabe oder Mobilitätskonzept klären`);
   if (p && !p.garage) aus.push('Parkierung: Pflichtplätze nach Reglement der Gemeinde klären');

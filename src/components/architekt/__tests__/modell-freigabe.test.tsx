@@ -39,13 +39,14 @@ function ohne(b: ArrayBuffer, art: string): ArrayBuffer {
 }
 
 const merken = (f: () => Pruefling[]) => { let r: Pruefling[] | undefined; return () => (r ??= f().filter(x => x.recht)); };
-const kehlhof = merken(zuerich('maur', 'maur', 'kehlhof', true)), neubrunnen = merken(zuerich('neubrunnen', 'kloten', undefined, true)), maurHang = merken(zuerich('maurHang', 'maur'));
+const kehlhof = merken(zuerich('maur', 'maur', 'kehlhof', true)), neubrunnen = merken(zuerich('neubrunnen', 'kloten', undefined, true)), maurHang = merken(zuerich('maurHang', 'maur')), hangFlach = merken(zuerich('maurHang', null, 'maurHang flach'));
 const gelVon = (x: Pruefling) => x.v.ort?.gelaende ?? null, datei = (x: Pruefling) => glb(x.p, { gel: gelVon(x), grundstueck: x.v.baufeld.grundstueck });
 const frei = (l: Pruefling[]) => l.filter(x => x.p.freigabe!.frei);
 
 describe('Stützmauern', () => {
   it.each([['Kehlhofstrasse 22, Maur', kehlhof], ['Tägernhügel 7, Maur', maurHang]] as const)('%s: jede Mauer steht im 3D-Modell, mit ihrer Höhe; fehlt eine, ist es ein Widerspruch', (_, f) => {
-    const x = frei(f()).find(y => mauernVon(y.p.haeuser[0].koerper).length)!, k = x.p.haeuser[0].koerper, b = datei(x), oben = glbLesen(b).filter(d => d.art === 'stuetzmauer').flatMap(d => d.p.map(q => q[1]));
+    // Am Tägernhügel stand in der freien Variante nur die Mauer 0.3 m vor der Hauswand; seit dort aufgefüllt wird (mauer-haus.ts), hat nur noch eine gesperrte eine Mauer.
+    const x = [...frei(f()), ...f()].find(y => mauernVon(y.p.haeuser[0].koerper).length)!, k = x.p.haeuser[0].koerper, b = datei(x), oben = glbLesen(b).filter(d => d.art === 'stuetzmauer').flatMap(d => d.p.map(q => q[1]));
     expect(Math.max(...oben)).toBeCloseTo(Math.max(...mauernVon(k).flatMap(w => w.punkte.map(q => q.o))) - k.kote!, 2);
     expect(modellWidersprueche(b, x.p, gelVon(x))).toEqual([]);
     expect(modellWidersprueche(ohne(b, 'stuetzmauer'), x.p, gelVon(x)).join()).toMatch(/fehlt eine Stützmauer/);
@@ -53,7 +54,8 @@ describe('Stützmauern', () => {
 
   it('neben dem Haus steht die Mauer in der Ansicht, das Gelände läuft nicht als Steilböschung daran vorbei', () => {
     let n = 0;
-    for (const x of [...frei(maurHang()), ...frei(kehlhof())]) {
+    // Mit Dach steht am Tägernhügel seit dem 27. Dezember ein kleineres Haus, vor dem keine Mauer mehr zu sehen ist; mit Flachdach ist eine da.
+    for (const x of [...frei(maurHang()), ...frei(kehlhof()), ...frei(hangFlach())]) {
       expect(mauernInAnsicht(x.p, gelVon(x)), x.name).toEqual([]);
       for (const a of ansichtenVon(x.p, x.p.haeuser[0], gelVon(x))) {
         // Kein Stück der Geländelinie steiler als 1.6 auf mehr als 0.40 m, ausser an einer Mauer.

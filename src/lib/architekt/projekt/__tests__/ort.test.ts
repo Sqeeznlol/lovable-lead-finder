@@ -119,17 +119,20 @@ describe('Ort an den Prüffällen', () => {
     expect(p.befunde.find(b => b.regel === 'Lärmseite')).toMatchObject({ ok: true });
     // Der Eingang liegt am Treppenhaus an der Strasse: kein Weg um das Haus.
     expect(p.aussen!.eingaenge[0].umDasHaus).toBe(false);
-    // Gleich viel Volumen wie vor dem Ort: 61.9 % der Ausnützung, 5 Wohnungen (über Eck je 3.5 statt 4.5 Zimmer).
-    expect(v.ziffer.erreicht / v.ziffer.zulaessig).toBeCloseTo(0.619, 3);
+    // Gleich viel Volumen wie vor dem Ort, 590 m² und 5 Wohnungen (über Eck je 3.5 statt 4.5 Zimmer); zulässig sind seit dem 27. Dezember 866
+    // statt 953 m²: den Familienbonus verdient dieser Mix nicht.
+    expect(v.ziffer.erreicht).toBeCloseTo(0.619 * 952.6, 0);
+    expect(v.ziffer.zulaessig).toBeCloseTo(866, 0);
     expect(p.wohnungen).toHaveLength(5);
   });
 
-  it('Neubrunnenstrasse 15: die Strasse im Osten, darum Wohnseite nach Nordwesten (nicht innerhalb ±60° von Norden, mehr als halb so viel Sonne); Ausnützung unverändert', () => {
+  it('Neubrunnenstrasse 15: die Strasse im Osten, darum Wohnseite nach Nordwesten (nicht innerhalb ±60° von Norden, mehr als halb so viel Sonne); Ausnützung ausgeschöpft', () => {
     const { v, p } = real('neubrunnen');
     expect(himmelsrichtung(v.ort!.laerm!)).toBe('Osten');
     expect(himmelsrichtung(v.koerper[0].vorn!)).toBe('Nordwesten');
-    expect(v.ziffer.erreicht).toBeCloseTo(2076.8, 0);
-    expect(Math.round(v.hnf)).toBe(1830);
+    // Ohne den Familienbonus, den kein Wohnungsmix verdiente (bis zum 27. Dezember 2'076.8 und 1'830).
+    expect(v.ziffer.erreicht).toBeCloseTo(1888, 0);
+    expect(Math.round(v.hnf)).toBe(1652);
     // Kloten Art. 24: ab acht Wohnungen 20 % der Wohnfläche für Spiel und Erholung.
     const spiel = p.befunde.find(b => b.regel === 'Spiel- und Erholungsflächen')!;
     expect(spiel).toMatchObject({ hart: true, ok: true });

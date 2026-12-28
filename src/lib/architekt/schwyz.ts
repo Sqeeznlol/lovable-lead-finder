@@ -285,5 +285,7 @@ export function szProjektBefunde(recht: Baurecht, v: Variante, p: Bauprojekt): B
   b.push({ regel: 'Erholungsfläche 12 % der anrechenbaren Landfläche', hart: false, ok: true, ist: 'nicht gezeichnet', soll: `≥ ${Math.ceil(land * 0.12).toLocaleString('de-CH')} m², besonnt, abseits des Verkehrs`, quelle: pbr('Art. 39 Abs. 2') });
   if (v.grundstueckM2 > 3000) b.push({ regel: 'Arealüberbauung möglich', hart: false, ok: true, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²`, soll: "> 3'000 m² anrechenbare Landfläche", quelle: pbr('Art. 14 Abs. 1') });
   if (v.grundstueckM2 > 4000) b.push({ regel: 'Gestaltungsplanpflicht für eine Arealüberbauung', hart: false, ok: !v.vorbehalt, ist: `${Math.round(v.grundstueckM2).toLocaleString('de-CH')} m²${v.vorbehalt ? '; ob die Gemeinde die Gebäudegruppe als zusammenhängende Überbauung beurteilt, ist offen' : '; diese Variante braucht keine Arealüberbauung'}`, soll: "über 4'000 m² nur mit Gestaltungsplan (Art. 4 Abs. 2)", quelle: pbr('Art. 4 Abs. 2 und Art. 14 Abs. 1') });
+  // Die Rechnung am gezeichneten Haus (rechtspruefung.ts) kennt nur Zürcher Recht: das steht da, statt dass sie stillschweigend fehlt.
+  b.push({ regel: 'Recht am gezeichneten Haus', hart: false, ok: false, ist: 'nicht nachgemessen: Ziffer, Abstände und Höhe stehen, wie die Volumenstudie sie gerechnet hat', soll: 'am fertigen Plan nachmessen', quelle: pbr('Art. 7, 9 und 11') });
   return b;
 }

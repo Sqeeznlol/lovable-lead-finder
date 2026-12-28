@@ -184,7 +184,8 @@ describe('Lücke 7: Raumstempel', () => {
       const s = raumstempel(r, wohnungKurz(w.nr), i + 1, g.geschoss.bis - g.geschoss.von);
       expect(s.nr).toBe(`${wohnungKurz(w.nr)}.${String(i + 1).padStart(2, '0')}`);
       expect(s.flaeche).toMatch(/^\d+\.\d\d m²$/);
-      expect(s.rh).toBeCloseTo(g.geschoss.bis - g.geschoss.von - 0.3, 6);
+      // Der Stempel nennt Zentimeter; am Hang ist ein Geschoss keine runden 3.00 m hoch.
+      expect(s.rh).toBeCloseTo(Math.round((g.geschoss.bis - g.geschoss.von - 0.3) * 100) / 100, 6);
       if (r.art === 'zimmer' || r.art === 'wohnen') {
         expect(s.ok).toBe(true);
         expect(stempelText(s).at(-1)).toMatch(/FF\/BF \d+ % ≥ 10 %/);

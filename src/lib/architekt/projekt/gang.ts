@@ -114,6 +114,33 @@ export function begehen(n: Netz, ziele: Ziel[], genau = false): Gegangen {
   return { stuecke: [m2[haupt] ?? 0, ...m2.filter((m, k) => k && k !== haupt && m >= STUECK_AB).sort((p, q) => q - p)], verstellt };
 }
 
+/**
+ * Wie tief der längste Streifen eines Raums läuft, der schmaler als ein Durchgang ist, Meter: was ein Quadrat von 0.80 m nicht bestreicht, und
+ * wie weit es von dem Teil entfernt ist, den es bestreicht. Eine Nische zählt mit ihrer Tiefe, ein Spalt zwischen zwei Zimmern mit seiner Länge.
+ */
+export function sackstreifen(teile: Rechteck[], ab = 0): number {
+  // Ein Streifen liegt nur in schmalen Teilen und ist nie länger als sie zusammen; was `ab` nicht erreicht, zählt als keiner. Die meisten Räume sind damit schon gefragt.
+  if (teile.reduce((s, t) => s + (Math.min(t.x1 - t.x0, t.y1 - t.y0) < GANG.breit ? t.x1 - t.x0 + t.y1 - t.y0 : 0), 0) <= ab) return 0;
+  // Der Planer fragt dieselben Räume in vielen Lagen wieder: je Form einmal gerechnet.
+  const form = teile.map(t => `${t.x0.toFixed(3)} ${t.y0.toFixed(3)} ${t.x1.toFixed(3)} ${t.y1.toFixed(3)}`).join('|'), da = STREIFEN.get(form);
+  if (da != null) return da;
+  if (STREIFEN.size > 20000) STREIFEN.clear();
+  const tief = streifenRechnen(teile);
+  STREIFEN.set(form, tief);
+  return tief;
+}
+const STREIFEN = new Map<string, number>();
+function streifenRechnen(teile: Rechteck[]): number {
+  const n = netzAusTeilen(teile, []), { nx, ny } = n, B = Math.round(GANG.breit / GANG.feld) - 1, voll = Uint8Array.from(n.boden.subarray(0, nx * ny)), sum = new Int32Array((nx + 1) * (ny + 1));
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) sum[(j + 1) * (nx + 1) + i + 1] = voll[j * nx + i] + sum[j * (nx + 1) + i + 1] + sum[(j + 1) * (nx + 1) + i] - sum[j * (nx + 1) + i];
+  // Wo das Quadrat Platz hat, ist alles darunter breit genug.
+  const weit = new Int32Array(nx * ny).fill(-1), q: number[] = [];
+  for (let j = 0; j + B <= ny; j++) for (let i = 0; i + B <= nx; i++) if (sum[(j + B) * (nx + 1) + i + B] - sum[j * (nx + 1) + i + B] - sum[(j + B) * (nx + 1) + i] + sum[j * (nx + 1) + i] === B * B) for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) { const k = (j + y) * nx + i + x; if (weit[k] < 0) { weit[k] = 0; q.push(k); } }
+  if (!q.length) return 0;
+  let best = 0;
+  for (let a = 0; a < q.length; a++) { const k = q[a]; for (const o of [k - 1, k + 1, k - nx, k + nx]) if (voll[o] && weit[o] < 0) { weit[o] = weit[k] + 1; best = Math.max(best, weit[o]); q.push(o); } }
+  return best * GANG.feld;
+}
 const drin = (teile: Rechteck[], [x, y]: [number, number]) => teile.some(t => x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1);
 /** Stellen, auf denen man vor einer Öffnung oder Zeile steht: die Mitte des Menschen 0.38 bis 0.60 m davor. */
 const TIEFEN = [0.38, 0.43, 0.48, 0.53, 0.6];

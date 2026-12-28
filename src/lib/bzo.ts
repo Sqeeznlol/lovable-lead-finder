@@ -76,6 +76,17 @@ export interface BzoMehrlaenge {
   abHoehe?: number; hoeher?: boolean;
 }
 
+/**
+ * Wohnen im Untergeschoss und Abgrabungen. `abgraben`: höchstens so tief, um ein Geschoss freizulegen, Meter; 0: nur untergeordnet, ohne Mass.
+ * `umfang`: höchstens dieser Teil des Gebäudeumfangs. `sichtbarHoehe`: die zulässige Höhe gilt auch ab dem abgegrabenen Boden.
+ * `nutzungFrei`: die Bauordnung zählt die Geschosse nicht. `lage`: Wohnen nur, wo das Untergeschoss mehrheitlich unter oder über dem
+ * gewachsenen Boden liegt (`lageZonen`: nur in Zonen, deren Kürzel so beginnt). `anteil`: höchstens dieser Teil des Vollgeschosses darüber,
+ * solange es mehrheitlich im Boden liegt.
+ */
+export interface BzoHang { abgraben: number; umfang?: number | null; sichtbarHoehe?: boolean; nutzungFrei?: boolean; lage?: 'unter' | 'ueber'; lageZonen?: Record<string, 'unter' | 'ueber'>; anteil?: number; fundstelle: string; wortlaut: string }
+
+export type HauptseiteRegel = { art: 'sektor'; von: number; bis: number } | { art: 'laengsSued' };
+
 export interface BzoHuelle {
   /**
    * Welche Fassung des kantonalen Rechts für diese Gemeinde gilt: «alt», solange ihre Bauordnung nicht an die
@@ -91,6 +102,21 @@ export interface BzoHuelle {
   mehrlaenge: BzoMehrlaenge[];
   /** Vor welcher Seite der grosse Grundabstand gilt, im Wortlaut. */
   hauptseite?: string;
+  /**
+   * Dieselbe Regel zum Rechnen: `sektor`, die Hauptwohnseite liegt in diesem Sektor (Azimut in Grad, 180 = Süd; Maur Art. 29);
+   * `laengsSued`, die am meisten nach Süden gerichtete Längsseite (Stäfa Art. 14, Bülach Ziff. 11.2); ohne: die Studie wählt.
+   */
+  hauptseiteRegel?: HauptseiteRegel;
+  /**
+   * Darf ein Neubau ohne Zustimmung an ein bestehendes Haus auf der Grenze anschliessen? `zonen` null: in allen der Tafel. `tiefe`: bis so
+   * weit hinter der Bauflucht (§ 287 lit. b PBG: 14 m, wo die Bauordnung nichts sagt). `gesamtlaenge`: beide Häuser zusammen höchstens so
+   * lang wie die Gebäudelänge der Zone. `laengenZaehlen`: ihre Fassaden zählen für den Mehrlängenzuschlag zusammen.
+   */
+  grenzbau?: { zonen: string[] | null; tiefe: number; gesamtlaenge: boolean; laengenZaehlen: boolean; fundstelle: string; wortlaut: string };
+  /** Unter diesem Gebäudeabstand zählen die Fassadenlängen benachbarter Gebäude für den Mehrlängenzuschlag zusammen (Stäfa Art. 14a Abs. 2). */
+  laengenZusammen?: { unter: number; unterZonen?: Record<string, number>; zonen: string[]; fundstelle: string };
+  /** Was die Bauordnung zu Untergeschossen am Hang sagt (architekt/hanggeschoss.ts); fehlt: nicht gelesen. */
+  hang?: BzoHang;
   /** Kleinerer Grundabstand für Hauptgebäude entlang der Strasse, bis zu dieser Bautiefe. */
   anStrasse?: { abstand: number; tiefe: number };
   /** Abstand zu Strassen bzw. zu Wegen und Plätzen ohne Baulinie, wo die Bauordnung ihn selbst nennt; sonst § 265 PBG. */
@@ -120,6 +146,10 @@ export interface Bzo {
    * diese machen mehr als diesen Anteil der Fläche aus.
    */
   familieRegel?: { zimmerAb: number; anteilWohnungen: number; anteilFlaeche: number };
+  /** Der Zonenplan legt für Teile der Gemeinde einen höchsten Wohnanteil fest (Fluglärm, Kloten): worauf er sich bezieht. */
+  wohnanteil?: { fundstelle: string; wortlaut: string };
+  /** Zuschlag auf die Baumassenziffer für Häuser unter einem Schrägdach: ab einer Neigung (Stäfa) oder mit begehbaren Räumen darunter (Winterthur). */
+  bmzSchraegdach?: { plus: number; abNeigung?: number; begehbar?: boolean; zonen: string[]; fundstelle: string; wortlaut: string };
   /** Ab dieser Arealfläche (m²) ist eine Arealüberbauung zulässig; eine Zone kann ihre eigene nennen. */
   arealMin?: number;
   gewerbeBedingung?: string;

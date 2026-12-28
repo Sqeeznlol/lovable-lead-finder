@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { abstandPunktStrecke } from '@/lib/architekt/geometrie';
 import { volumenstudie } from '@/lib/architekt/studie';
+import { variante } from '@/lib/architekt/volumen';
 import { bauprojekt, achsen } from '@/lib/architekt/projekt';
 import { grundrissAmOrt, himmelsrichtung, nachNorden, sonnenAnteil, sonnentag, winkelZwischen, zurStrasse } from '@/lib/architekt/projekt/ort';
 import { EBEN } from '../aussenplatz';
@@ -16,7 +17,7 @@ import { gelaendeAmHaus } from '../ort';
 import type { Bauprojekt, Haus, Raum, Seite } from '@/lib/architekt/projekt/typen';
 import type { Variante } from '@/lib/architekt/typen';
 import { MASSE } from '@/lib/architekt/projekt/katalog';
-import { fall, FAELLE, steiler } from '../../__tests__/faelle';
+import { fall, FAELLE, ohneHauptseite, steiler } from '../../__tests__/faelle';
 import { testVariante } from './hilfe';
 
 const NORD = Math.PI / 2, SUED = -Math.PI / 2, OST = 0;
@@ -27,6 +28,13 @@ const studie = (name: keyof typeof FAELLE, i = 0) => {
   const v = s.varianten[i]; if ('grund' in v) throw new Error(v.grund);
   return { v, p: bauprojekt(v, s.recht) as Bauprojekt };
 };
+/**
+ * Seit dem 27. Dezember 2026 halten die Häuser der Studie Ziffer, Gebäudeabstand und Hauptwohnseite: am Tägernhügel 7 ist es kleiner und hat weniger
+ * Gefälle darunter. Was die Muster am Hang tun, prüfen diese Tests weiter an einem Haus, an dem sie gelten: `amHang` ohne die Regel zur
+ * Hauptwohnseite (faelle.ts).
+ */
+const plan = (v: Variante | { grund: string }, recht: Parameters<typeof bauprojekt>[1]) => { if ('grund' in v) throw new Error(v.grund); return { v, p: bauprojekt(v, recht) as Bauprojekt }; };
+const amHang = (art: 'realistisch' | 'maximal') => { const f = ohneHauptseite('maurHang'); return plan(variante(f.lage, f.recht, art), f.recht); };
 const alle = (Object.keys(FAELLE) as (keyof typeof FAELLE)[]).flatMap(n => [0, 1].map(i => ({ n, i, ...studie(n, i) })));
 
 describe('1. Hauseingang an der Zugangsseite, Treppenhaus an dieser Fassade', () => {
@@ -192,9 +200,8 @@ describe('4. Gärten an den EG-Wohnungen auf der Sonnenseite', () => {
 describe('5. Hang: Sockel nur, wo er talseitig frei liegt (Tägernhügel 7, Forch; Jury 19. Dezember)', () => {
   // Der echte Hang (24 %) und dasselbe Grundstück mit nachgestelltem Gelände (Abweichung vom Mittel × 2.5, rund 60 %).
   const steil = () => {
-    const f = steiler('maurHang', 2.5); const s = volumenstudie(f.lage, f.zone, 'ZH', f.zone.gemeinde);
-    const v = s.varianten[1]; if ('grund' in v) throw new Error(v.grund);
-    return { v, p: bauprojekt(v, s.recht) as Bauprojekt };
+    const f = steiler('maurHang', 2.5), recht = { ...f.recht, hauptseiteRegel: null };
+    return plan(variante(f.lage, recht, 'maximal'), recht);
   };
 
   it('der Fall ist ein echter Hang in Maur, W1/25, und nennt keine Eigentümer', () => {
@@ -208,7 +215,7 @@ describe('5. Hang: Sockel nur, wo er talseitig frei liegt (Tägernhügel 7, Forc
   });
 
   it('1. echter Hang (24 %): das Gelände an der Talfassade liegt über dem Boden des Untergeschosses, also kein Sockel, keine Wohnung im Untergeschoss', () => {
-    const { v, p } = studie('maurHang', 1);
+    const { v, p } = amHang('maximal');
     const k = v.koerper[0];
     expect(k.grundriss).toBe('hang');
     // Der Keller steht, wie das Recht das Haus talseitig zulässt (`bodenAmHang`): auch dort im Erdreich.
@@ -271,7 +278,7 @@ describe('5. Hang: Sockel nur, wo er talseitig frei liegt (Tägernhügel 7, Forc
   });
 
   it('ohne Untergeschoss: das Haus schaut trotzdem ins Tal, und kein Garten liegt bergseitig', () => {
-    const { v, p } = studie('maurHang', 0);
+    const { v, p } = amHang('realistisch');
     expect(v.koerper[0].grundriss).toBe('hang');
     for (const g of p.aussen!.gaerten) expect(g.seite).not.toBe('hinten');
   });

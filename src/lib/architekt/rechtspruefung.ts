@@ -1,0 +1,389 @@
+/**
+ * Hält das gezeichnete Haus das Recht? (26. Dezember 2026, Abnahme des Zweigs «formen»: die Freigabe stand auf «frei» bei einem Haus mit
+ * 2'036 m² auf 1'888 zulässigen, bei 3.5 m Gebäudeabstand statt 7 m und bei 98 m³ Baumasse zu viel. Sie prüfte nur die Zeichnungen.)
+ *
+ * Gemessen wird am fertigen Grundriss und am gezeichneten Dach, mit eigener Rechnung: diese Datei ruft weder das Baufeld (baufeld.ts)
+ * noch die Suche (volumen.ts, form-suche.ts) noch deren Schätzung der Baumasse (baumasse.ts). Jede Regel nennt ihre Fundstelle:
+ *
+ *   Ausnützung       § 255 PBG: Fläche innerhalb der Aussenwand in den Vollgeschossen; Dach-, Attika- und Untergeschosse mit Räumen nur
+ *                    über dem Freibetrag. Der Familienbonus zählt nur, wenn die gezeichneten Wohnungen ihn verdienen.
+ *   Baumasse         § 258 PBG: vom gewachsenen Boden bis zur Oberkante des Dachs, über dem ganzen Umriss
+ *   Wohnanteil       ÖREB-Festlegung und Bauordnung: Wohnen höchstens der Anteil an der möglichen Ausnützung
+ *   Grenzabstand     Grundabstand mit Mehrlängenzuschlag, rechtwinklig vor jeder Fassade (§§ 21 bis 24 ABV); der grosse vor der
+ *                    Hauptwohnseite der Bauordnung
+ *   Gebäudeabstand   §§ 271 und 274 PBG: eigener Grenzabstand und 3.5 m zu jedem Haus nebenan, nicht über gesicherte Strassen (§ 272)
+ *   Höhe, First      §§ 278 bis 281 PBG: vom tiefsten gewachsenen Boden bis zur Traufe oder zur Dachfläche; First darüber
+ *
+ * `hart`: ist eine Regel verletzt, wird das Haus nie empfohlen. Quartiererhaltungszonen haben kein Bauprojekt, Schwyz ein anderes Recht.
+ */
+import type { Punkt } from './geometrie';
+import type { Baurecht, Graben, Lage, Variante } from './typen';
+import { KELLER_QUELLE, KELLER_SICHTBAR } from './hanggeschoss';
+import { achsen } from './projekt';
+import { kellerOben } from './projekt/gelaende-neu';
+import { gelaendeAmHaus } from './projekt/ort';
+import { HANG } from './volumen';
+import { dachaufsicht } from './projekt/dach';
+import type { Bauprojekt, Befund, Haus } from './projekt/typen';
+
+export type RechtRegel = 'Ausnützung' | 'Baumasse' | 'Familienbonus' | 'Wohnanteil' | 'Grenzabstand' | 'Gebäudeabstand' | 'Höhe über Boden' | 'Firsthöhe' | 'Baubereich' | 'Untergeschoss';
+export interface RechtMass {
+  regel: RechtRegel;
+  ist: number;
+  soll: number;
+  einheit: 'm²' | 'm³' | 'm' | '%';
+  /** Muss das Mass mindestens oder darf es höchstens so gross sein. */
+  art: 'mindestens' | 'hoechstens';
+  ok: boolean;
+  /** «845 von 866 m²», mit dem, womit gerechnet ist. */
+  satz: string;
+  quelle: string;
+  /** Parzelle des Hauses nebenan und die kürzeste Strecke dorthin, wo ein Abstand gemessen ist. */
+  nachbar?: string | null;
+  strecke?: [Punkt, Punkt];
+  /** Bei der Ausnützung: was jedes Geschoss dazu beiträgt, m²; zusammen `ist` (Nachweis im Bericht). */
+  jeGeschoss?: { haus: number; geschoss: string; m2: number }[];
+}
+
+/** Zeichnungen und Umrisse sind auf wenige Zentimeter genau: so viel darf ein Abstand oder eine Höhe daneben liegen, Meter; Flächen und Volumen 0.5 %. */
+export const RECHT_GENAU = { abstand: 0.08, hoehe: 0.05, anteil: 0.005 } as const;
+/** Ebener Streifen der Aufschüttung vor der Fassade, Meter (gelaende-neu.ts). */
+const GRUBE_RAND = 0.3;
+/** So weit neben der Haustür im Untergeschoss gilt die Wand als Zugang, Meter: der Vorplatz mit seinen Flanken (Annahme). */
+const ZUGANG_FREI = 2.5;
+/** So nahe an der Fassade läuft ein Weg, der zum Zugang gehört, Meter: seine Böschung reicht bis an die Wand (Annahme). */
+const WEG_FREI = 1.5;
+const KANTON = 3.5, FLACHDACH = 0.2, SCHRITT = 0.5;
+const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
+const hypot = Math.hypot, GRAD = 180 / Math.PI;
+
+// ---- eigene Geometrie: nur Ringe und Strecken
+const mass = (r: Punkt[]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+const links = (r: Punkt[]) => (r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) > 0 ? r : [...r].reverse());
+/** Ecken eines Rings gegen den Uhrzeigersinn, ohne Doppelpunkte und Punkte auf der Geraden. */
+function ecken(r0: Punkt[]): Punkt[] {
+  const r = links(r0).filter((p, i, a) => { const q = a[(i + a.length - 1) % a.length]; return hypot(p[0] - q[0], p[1] - q[1]) > 0.02; });
+  return r.filter((p, i) => { const a = r[(i + r.length - 1) % r.length], b = r[(i + 1) % r.length], l = hypot(b[0] - a[0], b[1] - a[1]); return Math.abs((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / (l || 1) > 0.02; });
+}
+const drin = (r: Punkt[], p: Punkt) => { let d = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [a, b] = r[i], [c, e] = r[j]; if (b > p[1] !== e > p[1] && p[0] < ((c - a) * (p[1] - b)) / (e - b) + a) d = !d; } return d; };
+/** Fläche innerhalb einer Wand der Dicke w, aus Fläche, Umfang und Ecken: je ausspringende Ecke einmal w² zu viel abgezogen, je einspringende einmal zu wenig. */
+function innenflaeche(r0: Punkt[], w: number): number {
+  const r = ecken(r0); let umfang = 0, eck = 0;
+  r.forEach((p, i) => {
+    const a = r[(i + r.length - 1) % r.length], b = r[(i + 1) % r.length], u = [p[0] - a[0], p[1] - a[1]], v = [b[0] - p[0], b[1] - p[1]];
+    umfang += hypot(v[0], v[1]); eck += Math.tan(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) / 2);
+  });
+  return Math.max(0, mass(r) - umfang * w + w * w * eck);
+}
+interface Naechste { d: number; p: Punkt; q: Punkt }
+const fuss = (p: Punkt, a: Punkt, b: Punkt): Punkt => { const x = b[0] - a[0], y = b[1] - a[1], l = x * x + y * y, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / l)) : 0; return [a[0] + t * x, a[1] + t * y]; };
+/** Kürzeste Strecke zwischen zwei Ringen, die sich nicht schneiden. */
+function naechste(r: Punkt[], s: Punkt[]): Naechste {
+  let best: Naechste = { d: Infinity, p: r[0], q: s[0] };
+  const pruefe = (p: Punkt, q: Punkt) => { const d = hypot(p[0] - q[0], p[1] - q[1]); if (d < best.d) best = { d, p, q }; };
+  r.forEach((p, i) => s.forEach((q, j) => { pruefe(p, fuss(p, q, s[(j + 1) % s.length])); pruefe(fuss(q, p, r[(i + 1) % r.length]), q); }));
+  return best;
+}
+/** Kürzester Abstand rechtwinklig vor einer Fassade [a, b] mit Normale n bis zu einer Strecke [c, d]; unendlich, wo sie nicht davor liegt. */
+function davor(a: Punkt, b: Punkt, n: Punkt, c: Punkt, d: Punkt): number {
+  const L = hypot(b[0] - a[0], b[1] - a[1]), t: Punkt = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  const uv = (p: Punkt): Punkt => [(p[0] - a[0]) * t[0] + (p[1] - a[1]) * t[1], (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]];
+  const [p, q] = [uv(c), uv(d)], lo = Math.max(0, Math.min(p[0], q[0])), hi = Math.min(L, Math.max(p[0], q[0]));
+  if (hi - lo < 0.02) return Infinity;
+  const v = (u: number) => (Math.abs(q[0] - p[0]) < 1e-9 ? Math.min(p[1], q[1]) : p[1] + ((q[1] - p[1]) * (u - p[0])) / (q[0] - p[0]));
+  const w = [v(lo), v(hi)].filter(x => x > -0.05);
+  return w.length ? Math.min(...w) : Infinity;
+}
+
+type RechtHier = Baurecht & { kanton?: string };
+interface Fassade { a: Punkt; b: Punkt; n: Punkt; front: number; t: Punkt }
+interface Gebaeude { namen: string[]; haeuser: Haus[]; ringe: Punkt[][]; fassaden: Fassade[] }
+
+/** Der äussere Umriss jedes Hauses, wie der Grundriss ihn zeichnet, im Landesnetz. */
+const umrisse = (h: Haus, art: 'voll' | 'attika' | 'unter'): { ring: Punkt[]; von: number; bis: number; neben: boolean; g: Haus['grundrisse'][number] }[] => {
+  const { inLandesnetz } = achsen(h.koerper);
+  return h.grundrisse.filter(g => g.geschoss.art === art).flatMap(g => g.aussen.map(v => ({ ring: v[0].map(inLandesnetz), von: g.geschoss.von, bis: g.geschoss.bis, neben: !!g.geschoss.nurNebenraeume, g })));
+};
+
+/** Häuser, die sich berühren, sind ein Gebäude: ihre Fassaden zählen zusammen, zwischen ihnen gilt kein Abstand. */
+function gebaeudeAus(p: Bauprojekt): Gebaeude[] {
+  const einzeln = p.haeuser.map(h => { const v = umrisse(h, 'voll'); return { h, ring: ecken((v.find(x => x.g.geschoss.name === 'Erdgeschoss') ?? v[0]).ring) }; });
+  const gruppen: (typeof einzeln)[] = [];
+  for (const e of einzeln) {
+    const zu = gruppen.filter(g => g.some(x => naechste(x.ring, e.ring).d < 0.1));
+    const neu = [e, ...zu.flat()];
+    for (const z of zu) gruppen.splice(gruppen.indexOf(z), 1);
+    gruppen.push(neu);
+  }
+  return gruppen.map(g => {
+    const ringe = g.map(x => x.ring), fassaden = ringe.flatMap((r, ri) => r.flatMap((a, i): Fassade[] => {
+      const b = r[(i + 1) % r.length], L = hypot(b[0] - a[0], b[1] - a[1]), t: Punkt = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: Punkt = [t[1], -t[0]], m: Punkt = [(a[0] + b[0]) / 2 + n[0] * 0.05, (a[1] + b[1]) / 2 + n[1] * 0.05];
+      // An der Brandmauer zwischen zwei Teilen liegt keine Fassade.
+      return L < 0.3 || ringe.some((q, qi) => qi !== ri && drin(q, m)) ? [] : [{ a, b, n, t, front: a[0] * n[0] + a[1] * n[1] }];
+    }));
+    return { namen: g.map(x => x.h.name), haeuser: g.map(x => x.h), ringe, fassaden };
+  });
+}
+
+/** Gewachsener Boden an einem Punkt, m ü. M.: das Raster des Bundes, sonst die Ebene durch die gemessenen Höhen; null ohne beides. */
+function bodenHier(lage: Pick<Lage, 'gelaendeRaster' | 'gelaende'>, v: Variante): (p: Punkt) => number | null {
+  const r = lage.gelaendeRaster ?? v.ort?.gelaende?.raster;
+  if (r) return p => {
+    const x = Math.min(r.nx - 1.0001, Math.max(0, (p[0] - r.x0) / r.schritt)), y = Math.min(r.ny - 1.0001, Math.max(0, (p[1] - r.y0) / r.schritt)), i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
+    return (r.z[j * r.nx + i] * (1 - a) + r.z[j * r.nx + i + 1] * a) * (1 - b) + (r.z[(j + 1) * r.nx + i] * (1 - a) + r.z[(j + 1) * r.nx + i + 1] * a) * b;
+  };
+  const e = v.ort?.gelaende?.ebene;
+  return e ? p => e.hoehe + e.steigung[0] * (p[0] - e.mitte[0]) + e.steigung[1] * (p[1] - e.mitte[1]) : () => null;
+}
+
+/** Oberkante des gezeichneten Dachs über dem Boden des Erdgeschosses, an jedem Punkt eines Hauses; Lukarnen als eigene Flächen. */
+function dachUeber(p: Bauprojekt, h: Haus): { hoehe: (q: Punkt) => number; geneigt: boolean; ohneAufbau: (q: Punkt) => number } {
+  const oben = Math.max(...h.grundrisse.filter(g => g.geschoss.art === 'voll').map(g => g.geschoss.bis)), auf = dachaufsicht(p, h), i = auf.gruppe.indexOf(h), um = (h.koerper.kote ?? 0) - (auf.gruppe[0].koerper.kote ?? 0);
+  const attika = umrisse(h, 'attika').filter(a => !a.g.dachraum);
+  if (!auf.modell || !h.gestalt || h.gestalt.dach === 'flach') { const f = (q: Punkt) => (attika.find(a => drin(a.ring, q))?.bis ?? oben) + FLACHDACH; return { hoehe: f, ohneAufbau: () => oben + FLACHDACH, geneigt: false }; }
+  const m = auf.modell, lukarnen = m.lukarnen.filter(l => l.haus === i).flatMap(l => l.dach.map(f => f.map(q => [q[0], q[1], q[2]] as [number, number, number])));
+  const ebene = (f: [number, number, number][], q: Punkt): number | null => {
+    if (f.length < 3 || !drin(f.map(x => [x[0], x[1]] as Punkt), q)) return null;
+    const [a, b, c] = f, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    return Math.abs(n[2]) < 1e-9 ? null : a[2] - (n[0] * (q[0] - a[0]) + n[1] * (q[1] - a[1])) / n[2];
+  };
+  const dach = (q: Punkt) => (m.hoehe(q, i) ?? oben + um) - um;
+  return { ohneAufbau: dach, hoehe: q => Math.max(dach(q), ...lukarnen.map(f => (ebene(f, q) ?? -Infinity) - um)), geneigt: true };
+}
+
+/** Punkte am Umriss alle 0.5 m. */
+const rand = (r: Punkt[]) => r.flatMap((a, i) => { const b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / SCHRITT)); return Array.from({ length: n }, (_, k): Punkt => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); });
+
+/** Verdient der gezeichnete Wohnungsmix den Familienbonus? Anteile der Wohnungen und ihrer Fläche; null, wo es keine Regel gibt. */
+export function familienMix(p: Pick<Bauprojekt, 'haeuser' | 'wohnungen'>, regel: Baurecht['familieRegel']): { wohnungen: number; flaeche: number; ok: boolean; gross: number; alle: number } | null {
+  if (!regel) return null;
+  const gross = p.wohnungen.filter(w => w.zimmer >= regel.zimmerAb), gewerbe = p.haeuser.flatMap(h => h.grundrisse.flatMap(g => g.gewerbe ?? [])).reduce((s, r) => s + r.m2, 0);
+  const alle = p.wohnungen.length, m2 = p.wohnungen.reduce((s, w) => s + w.hnf, 0) + gewerbe, a = alle ? gross.length / alle : 0, f = m2 ? gross.reduce((s, w) => s + w.hnf, 0) / m2 : 0;
+  return { wohnungen: a, flaeche: f, ok: a > regel.anteilWohnungen + 1e-9 && f > regel.anteilFlaeche + 1e-9, gross: gross.length, alle };
+}
+
+/** Der Mehrlängenzuschlag der Bauordnung für diese Fassadenlänge und Höhe, Meter; dazu das Höchstmass des Abstands. */
+function zuschlag(r: Baurecht, laenge: number, hoehe: number): { plus: number; hoechstens: number } {
+  const gilt = r.mehrlaenge.filter(m => m.abHoehe == null || (m.hoeher ? hoehe > m.abHoehe : hoehe >= m.abHoehe)).sort((a, b) => (b.abHoehe ?? 0) - (a.abHoehe ?? 0))[0];
+  return gilt ? { plus: Math.min(Math.max(0, laenge - gilt.ab) * gilt.anteil, gilt.zuschlagHoechstens ?? Infinity), hoechstens: gilt.hoechstens ?? Infinity } : { plus: 0, hoechstens: Infinity };
+}
+
+/** Alle Masse eines Projekts gegen das Recht der Zone; `lage` für Nachbarhäuser, Baulinien und Gelände. */
+export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: Pick<Lage, 'boden' | 'nachbarn' | 'baulinien' | 'gelaende' | 'gelaendeRaster' | 'register' | 'parzelle'>): RechtMass[] {
+  if (recht.kanton === 'SZ' || !recht.ziffer || !p.haeuser.length || v.planKoerper) return [];
+  const aus: RechtMass[] = [], wand = p.wand ?? 0.4, z = recht.ziffer, F = v.ziffer.flaeche, boden = bodenHier(lage, v), haeuser = p.haeuser;
+  const hoechstens = (regel: RechtRegel, ist: number, soll: number, einheit: RechtMass['einheit'], satz: string, quelle: string, spiel: number) => aus.push({ regel, ist, soll, einheit, art: 'hoechstens', ok: ist <= soll + spiel, satz, quelle });
+
+  // ---- Ziffer
+  const mix = familienMix(p, recht.familieRegel ?? null), familie = v.ziffer.bonus > 0 && v.art === 'familien';
+  if (familie && recht.familieRegel && mix) aus.push({ regel: 'Familienbonus', ist: mix.wohnungen * 100, soll: recht.familieRegel.anteilWohnungen * 100, einheit: '%', art: 'mindestens', ok: mix.ok,
+    satz: `${mix.gross} von ${mix.alle} Wohnungen haben mindestens ${de(recht.familieRegel.zimmerAb)} Zimmer (verlangt mehr als ${de(recht.familieRegel.anteilWohnungen * 100)} %), sie machen ${de(mix.flaeche * 100)} % der Nutzfläche aus (mehr als ${de(recht.familieRegel.anteilFlaeche * 100)} %)`, quelle: recht.familieRegel.herkunft.quelle });
+  const bonus = familie && !mix?.ok ? 0 : v.ziffer.bonus, womit = bonus ? `mit ${de(bonus * 100)} % ${familie ? 'Familienbonus' : 'Zuschlag für die Arealüberbauung'}` : recht.familieRegel ? 'ohne Familienbonus' : 'Grundziffer';
+  if (z.art === 'AZ' && !z.grundflaeche) {
+    const ugRaum = haeuser.some(h => umrisse(h, 'unter').some(u => !u.neben)), moeglich = (ugRaum ? z.wert : z.ohneUntergeschoss?.wert ?? z.wert) * F * (1 + bonus);
+    const voll = haeuser.flatMap((h, haus) => umrisse(h, 'voll').map(u => ({ m2: innenflaeche(u.ring, wand), g: u.g, haus }))), summe = voll.reduce((s, x) => s + x.m2, 0);
+    // Dach-, Attika- und Untergeschosse mit Räumen: je Geschoss frei bis zur Fläche, die sich aus der gleichmässig verteilten Ausnützung ergibt.
+    const frei = moeglich / Math.max(1, recht.vollgeschosse?.wert ?? Math.max(...haeuser.map(h => umrisse(h, 'voll').length)));
+    const andere = (['attika', 'unter'] as const).flatMap(art => {
+      const teile = haeuser.flatMap((h, haus) => umrisse(h, art).filter(u => !u.neben).map(u => ({ haus, g: u.g, m2: u.g.dachraum || u.g.geschoss.hang ? u.g.wohnungen.reduce((q, w) => q + w.hnf + w.nnf + w.vf, 0) : innenflaeche(u.ring, wand) })));
+      const alle = teile.reduce((t, x) => t + x.m2, 0), darueber = Math.max(0, alle - frei);
+      return teile.map(x => ({ ...x, m2: alle > 0 ? (x.m2 * darueber) / alle : 0 }));
+    }), ueber = andere.reduce((s, x) => s + x.m2, 0);
+    const ist = summe + ueber;
+    hoechstens('Ausnützung', ist, moeglich, 'm²', `${de(ist)} von ${de(moeglich)} m² anrechenbar (${de(z.wert * 100)} % von ${de(F)} m², ${womit})`, `§ 255 PBG; ${z.herkunft.quelle}`, RECHT_GENAU.anteil * moeglich);
+    aus[aus.length - 1].jeGeschoss = [...voll, ...andere].map(x => ({ haus: x.haus, geschoss: x.g.geschoss.name, m2: x.m2 }));
+    if (recht.wohnanteil?.max != null) {
+      // Gewerbe eines Geschosses mit seinem Teil von Treppenhaus und Gängen (§ 20 Abs. 2 ABV: nach dem Verhältnis der Nutzungen).
+      const gewerbe = voll.reduce((s, x) => { const g = (x.g.gewerbe ?? []).reduce((t, r) => t + r.m2, 0), w = x.g.wohnungen.reduce((t, r) => t + r.hnf + r.nnf + r.vf, 0); return s + (g > 0 ? (x.m2 * g) / (g + w) : 0); }, 0);
+      const wohnen = ist - gewerbe, darf = recht.wohnanteil.max * moeglich;
+      hoechstens('Wohnanteil', wohnen, darf, 'm²', `${de(wohnen)} m² Wohnen, zulässig ${de(darf)} m² (${de(recht.wohnanteil.max * 100)} % von ${de(moeglich)} m² möglicher Ausnützung)${gewerbe > 0.5 ? `; ${de(gewerbe)} m² Gewerbe` : ''}`, recht.wohnanteil.herkunft.quelle, RECHT_GENAU.anteil * darf);
+    }
+  } else if (z.art === 'BMZ') {
+    const geneigt = haeuser.every(h => h.gestalt && h.gestalt.dach !== 'flach'), s = recht.bmzSchraegdach, begehbar = haeuser.every(h => h.grundrisse.some(g => g.dachraum));
+    const plus = s && geneigt && Math.min(...haeuser.map(h => h.gestalt?.neigung ?? 0)) >= (s.abNeigung ?? 0) && (!s.begehbar || begehbar) ? s.plus : 0, moeglich = (z.wert * (1 + bonus) + plus) * F;
+    let ist = 0;
+    for (const h of haeuser) {
+      const r = umrisse(h, 'voll').reduce((a, b) => (mass(b.ring) > mass(a.ring) ? b : a)).ring, dach = dachUeber(p, h), xs = r.map(q => q[0]), ys = r.map(q => q[1]), kote = h.koerper.kote;
+      let n = 0, summe = 0;
+      for (let x = Math.min(...xs) + SCHRITT / 2; x < Math.max(...xs); x += SCHRITT) for (let y = Math.min(...ys) + SCHRITT / 2; y < Math.max(...ys); y += SCHRITT) if (drin(r, [x, y])) {
+        const g = boden([x, y]); n++; summe += Math.max(0, dach.hoehe([x, y]) - (g != null && kote != null ? g - kote : 0));
+      }
+      ist += (summe / Math.max(1, n)) * mass(r);
+    }
+    hoechstens('Baumasse', ist, moeglich, 'm³', `${de(ist)} von ${de(moeglich)} m³ vom gewachsenen Boden bis zur Oberkante des Dachs (${de(z.wert + plus, 2)} m³/m² auf ${de(F)} m², ${plus ? 'mit dem Zuschlag für das Schrägdach' : womit})`, `§ 258 PBG; ${z.herkunft.quelle}${plus ? `; ${s!.herkunft.quelle}` : ''}`, RECHT_GENAU.anteil * moeglich);
+  }
+
+  // ---- Höhe und First je Haus, ab dem tiefsten gewachsenen Boden am Umriss
+  let hoechste: { ist: number; h: Haus } | null = null, first: { ist: number; h: Haus } | null = null;
+  for (const h of haeuser) {
+    const r = umrisse(h, 'voll')[0].ring, dach = dachUeber(p, h), kote = h.koerper.kote ?? 0, rs = rand(r), tief = Math.min(...rs.map(q => { const g = boden(q); return g == null || h.koerper.kote == null ? 0 : g - kote; }));
+    const innen: Punkt = [r.reduce((s, q) => s + q[0], 0) / r.length, r.reduce((s, q) => s + q[1], 0) / r.length];
+    const zumInnern = (q: Punkt): Punkt => { const l = hypot(innen[0] - q[0], innen[1] - q[1]) || 1; return [q[0] + ((innen[0] - q[0]) / l) * 0.02, q[1] + ((innen[1] - q[1]) / l) * 0.02]; };
+    // Die Traufe ist die tiefste Stelle des Dachs über der Fassade; unter mehreren Dächern zählt die höchste Traufe der Flügel.
+    const flaechen = h.koerper.fluegel?.length ? h.koerper.fluegel.map(f => f.ring) : [r];
+    const traufen = flaechen.map(f => Math.min(...rand(f).map(q => dach.ohneAufbau(zumInnern(q)))));
+    const oben = dach.geneigt ? Math.max(...traufen) : Math.max(...h.grundrisse.filter(g => g.geschoss.art === 'voll').map(g => g.geschoss.bis)) + FLACHDACH;
+    let hoch = oben;
+    if (dach.geneigt) { const xs = r.map(q => q[0]), ys = r.map(q => q[1]); for (let x = Math.min(...xs); x < Math.max(...xs); x += SCHRITT / 2) for (let y = Math.min(...ys); y < Math.max(...ys); y += SCHRITT / 2) if (drin(r, [x, y])) hoch = Math.max(hoch, dach.ohneAufbau([x, y])); }
+    const gesamt = recht.hoehe?.name === 'Gesamthöhe', ist = (gesamt ? Math.max(hoch, ...h.koerper.geschosse.map(g => g.bis + FLACHDACH)) : oben) - tief;
+    if (!hoechste || ist > hoechste.ist) hoechste = { ist, h };
+    if (dach.geneigt && (!first || hoch - Math.min(...traufen) > first.ist)) first = { ist: hoch - Math.min(...traufen), h };
+  }
+  if (recht.hoehe && hoechste) hoechstens('Höhe über Boden', hoechste.ist, recht.hoehe.wert, 'm', `${hoechste.h.name}: ${de(hoechste.ist, 2)} von ${de(recht.hoehe.wert, 2)} m ${recht.hoehe.name} ab dem tiefsten gewachsenen Boden`, recht.hoehe.herkunft.quelle, RECHT_GENAU.hoehe);
+  if (recht.dachhoehe?.name === 'Firsthöhe' && first) hoechstens('Firsthöhe', first.ist, recht.dachhoehe.wert, 'm', `${first.h.name}: First ${de(first.ist, 2)} m über der Traufe, zulässig ${de(recht.dachhoehe.wert, 2)} m`, recht.dachhoehe.herkunft.quelle, RECHT_GENAU.hoehe);
+
+  // ---- Keller ohne Wohnräume: wie viel von ihm über dem gestalteten Boden steht, rund um das Haus (nicht, wo ein Teil derselben Figur anstösst)
+  // Haustüren, die tiefer liegen (im Untergeschoss, oder die des angebauten, tieferen Teils), und Wege, die der Fassade entlang
+  // führen: Hauszugänge und Garagenzufahrten sind ausgenommen (§ 293 Abs. 2 PBG).
+  const unten = (h: Haus, g: Graben, x: { boden?: number }) => (x.boden ?? g.boden) < h.koerper.kote! - KELLER_SICHTBAR;
+  const amWeg = (h: Haus, q: Punkt) => (h.koerper.graben ?? []).some(g => (g.wege ?? []).some(w => {
+    const dx = q[0] - w.mitte[0], dy = q[1] - w.mitte[1], c = Math.cos(w.richtung), s = Math.sin(w.richtung), u = dx * c + dy * s;
+    return hypot(Math.max(0, Math.abs(u) - w.laenge / 2), Math.max(0, Math.abs(dy * c - dx * s) - w.tiefe / 2)) < WEG_FREI && w.za + (w.zb - w.za) * Math.min(1, Math.max(0, 0.5 + u / w.laenge)) < h.koerper.kote! - KELLER_SICHTBAR;
+  }));
+  let keller: { ist: number; auf: number; h: Haus } | null = null;
+  for (const h of haeuser) {
+    const nur = umrisse(h, 'unter').filter(u => u.neben && !u.g.geschoss.hang);
+    if (h.koerper.kote == null || !nur.length) continue;
+    const u = nur.reduce((a, b) => (b.bis > a.bis ? b : a)), kote = h.koerper.kote, neu = gelaendeAmHaus(h.koerper, v.ort?.gelaende), andere = haeuser.filter(x => x !== h).flatMap(x => umrisse(x, 'voll').map(q => q.ring));
+    for (const q of rand(u.ring)) {
+      const z = boden(q);
+      // Ausgenommen sind Haus- und Kellerzugänge (§ 293 Abs. 2 PBG): vor der Tür liegt das Gelände auf ihrer Schwelle.
+      if (z == null || andere.some(r => naechste([q, q], r).d < 0.6) || (h.koerper.graben ?? []).some(g => (g.zugaenge ?? []).some(x => unten(h, g, x) && hypot(q[0] - x.o[0], q[1] - x.o[1]) < ZUGANG_FREI)) || amWeg(h, q)) continue;
+      const ist = u.bis - neu(q), auf = neu(q) + kote - z;
+      if (!keller || ist > keller.ist + 0.005 || (ist > keller.ist - 0.005 && auf > keller.auf)) keller = { ist, auf: Math.max(auf, keller?.auf ?? 0), h };
+    }
+  }
+  if (keller) {
+    // Die Böschung der Aufschüttung endet auf dem eigenen Land: 0.3 m eben vor der Fassade, dann 60 % Gefälle.
+    const k = keller.h, ring = umrisse(k, 'voll')[0].ring, hoch = k.koerper.kote! + kellerOben(k)! - KELLER_SICHTBAR;
+    const druebenAuf = keller.auf <= 0.05 ? 0 : Math.max(0, ...v.baufeld.grundstueck.flatMap(x => rand(x[0])).map(q => { const z = boden(q), d = naechste([q, q], ring).d; return z == null ? 0 : hoch - Math.max(0, d - GRUBE_RAND) * 0.6 - z; }));
+    hoechstens('Untergeschoss', keller.ist, KELLER_SICHTBAR, 'm', `${keller.h.name}: der Keller ohne Wohnräume steht ${de(Math.max(0, keller.ist), 2)} m über dem gestalteten Boden, zulässig ${de(KELLER_SICHTBAR, 2)} m${keller.auf > 0.05 ? `, dafür ${de(keller.auf, 2)} m aufgeschüttet` : ''}`, KELLER_QUELLE, RECHT_GENAU.hoehe);
+    if (keller.auf > HANG.aufschuetten + RECHT_GENAU.hoehe) hoechstens('Untergeschoss', keller.auf, HANG.aufschuetten, 'm', `${keller.h.name}: am Keller ${de(keller.auf, 2)} m aufgeschüttet, höchstens ${de(HANG.aufschuetten, 2)} m`, KELLER_QUELLE, RECHT_GENAU.hoehe);
+    if (druebenAuf > 0.1) hoechstens('Untergeschoss', druebenAuf, 0, 'm', `${k.name}: die Aufschüttung am Keller reichte an der Grenze noch ${de(druebenAuf, 2)} m hoch auf fremdes Land`, KELLER_QUELLE, 0.1);
+  }
+
+  // ---- Baubereich eines gelesenen Gestaltungsplans: jede Ecke jedes Geschosses liegt darin
+  if (recht.baubereich) {
+    const feld = recht.baubereich.umriss.map(x => ecken(x[0])), randFeld = (q: Punkt) => Math.min(...feld.flatMap(r => r.map((a, i) => { const f = fuss(q, a, r[(i + 1) % r.length]); return hypot(q[0] - f[0], q[1] - f[1]); })));
+    const ueber = Math.max(0, ...haeuser.flatMap(h => umrisse(h, 'voll').flatMap(u => u.ring)).map(q => (feld.some(r => drin(r, q)) ? 0 : randFeld(q))));
+    hoechstens('Baubereich', ueber, 0, 'm', ueber > RECHT_GENAU.abstand ? `${de(ueber, 2)} m über den ${recht.baubereich.name} hinaus` : `im ${recht.baubereich.name}`, recht.baubereich.herkunft.quelle, RECHT_GENAU.abstand);
+  }
+
+  // ---- Abstände
+  if (recht.abstaendeGelesen) {
+    const hoehe = hoechste?.ist ?? 0, grenze = v.baufeld.grenze, nachbarn = grenze.filter(g => g.art === 'nachbar'), eigene = v.baufeld.grundstueck.map(x => x[0]);
+    const linien = lage.baulinien.filter(b => b.verkehr).map(b => b.linie), strassen = grenze.filter(g => g.art !== 'nachbar');
+    // Wie weit ein Punkt hinter der Bauflucht liegt: hinter der Baulinie, sonst hinter dem Strassenabstand.
+    const hinter = (q: Punkt) => Math.min(...(strassen.some(g => g.baulinie) ? linien.flatMap(l => l.slice(1).map((b, i) => { const f = fuss(q, l[i], b); return hypot(q[0] - f[0], q[1] - f[1]); })) : []), ...strassen.filter(g => !g.baulinie).map(g => { const f = fuss(q, g.a, g.b); return hypot(q[0] - f[0], q[1] - f[1]) - g.abstand; }), Infinity);
+    const zumNachbarn: { ist: number; soll: number; rand: number; satz: string }[] = [], haeuserNebenan: (RechtMass & { rand: number })[] = [];
+    // Die Häuser nebenan: was mehrheitlich ausserhalb des Grundstücks steht.
+    const fremd = lage.boden.filter(b => b.art === 'gebaeude').map(b => ({ b, r: ecken(b.umriss[0][0]) })).filter(x => x.r.length >= 3 && x.r.filter(q => eigene.some(e => drin(e, q))).length <= x.r.length / 2 && !eigene.some(e => drin(e, [x.r.reduce((s, q) => s + q[0], 0) / x.r.length, x.r.reduce((s, q) => s + q[1], 0) / x.r.length])));
+    for (const g of gebaeudeAus(p)) {
+      const jeFassade = g.fassaden.map(f => {
+        // § 24 ABV: ein zurückliegender Teil wird durch die vorspringenden hindurch gemessen, ein vorspringender für sich.
+        const teile = g.fassaden.filter(x => x.n[0] * f.n[0] + x.n[1] * f.n[1] > 0.996 && x.front >= f.front - 0.1), us = teile.flatMap(x => [x.a, x.b]).map(q => q[0] * f.t[0] + q[1] * f.t[1]);
+        return { f, laenge: Math.max(...us) - Math.min(...us), az: (((90 - Math.atan2(f.n[1], f.n[0]) * GRAD) % 360) + 360) % 360 };
+      });
+      // Die Fassade mit dem grossen Grundabstand: im Sektor der Bauordnung oder die am meisten nach Süden gerichtete der langen Seite.
+      const regel = recht.hauptseiteRegel, sued = (x: (typeof jeFassade)[number]) => Math.abs(x.az - 180), lang = Math.max(...jeFassade.map(x => x.laenge));
+      const auswahl = !regel ? [] : regel.art === 'sektor' ? jeFassade.filter(x => x.az >= regel.von - 0.6 && x.az <= regel.bis + 0.6) : jeFassade.filter(x => x.laenge > lang - 0.3);
+      let haupt = auswahl.length ? auswahl.reduce((a, b) => (sued(b) < sued(a) - 1 ? b : a)).f.n : null;
+      // Sind beide Seiten gleich lang, ist jede die Längsseite: es zählt die, vor der der Abstand liegt.
+      const quer = haupt && regel?.art === 'laengsSued' ? auswahl.filter(x => Math.abs(x.f.n[0] * haupt![0] + x.f.n[1] * haupt![1]) < 0.1).sort((a, b) => sued(a) - sued(b))[0] : undefined;
+      // Angebaut an ein bestehendes Haus auf der Grenze, wo die Bauordnung es ohne Zustimmung zulässt: dort gilt kein Abstand (§ 270 Abs. 1 PBG).
+      const wand = (f: Fassade) => fremd.find(({ r }) => r.some((q, i) => { const s = r[(i + 1) % r.length], u = (p: Punkt) => (p[0] - f.a[0]) * f.t[0] + (p[1] - f.a[1]) * f.t[1], w = (p: Punkt) => (p[0] - f.a[0]) * f.n[0] + (p[1] - f.a[1]) * f.n[1], L = hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]); return Math.abs(w(q)) < 0.35 && Math.abs(w(s)) < 0.35 && Math.min(L, Math.max(u(q), u(s))) - Math.max(0, Math.min(u(q), u(s))) >= 3; }));
+      const anbau = recht.grenzbau ? jeFassade.map(x => ({ x, haus: wand(x.f) })).find(y => y.haus) : undefined;
+      let zeile = 0;
+      // Die ganze Zeile, zu der das Haus auf der Grenze gehört: was sich berührt, ist ein Gebäude.
+      const reihe = new Set(anbau ? [anbau.haus!.r] : []);
+      for (let neu = reihe.size > 0; neu;) { neu = false; for (const x of fremd) if (!reihe.has(x.r) && !/nebengeb/i.test(x.b.text) && [...reihe].some(r => naechste(r, x.r).d < 0.1)) { reihe.add(x.r); neu = true; } }
+      // Die Grenze, auf der die Brandmauer steht, läuft neben den übrigen Fassaden weiter: vor ihnen liegt sie nicht. Ein Absatz quer dazu liegt davor und zählt.
+      const amAnbau = anbau ? nachbarn.reduce((a, b) => { const m = (s: { a: Punkt; b: Punkt }) => { const f = fuss([(anbau.x.f.a[0] + anbau.x.f.b[0]) / 2, (anbau.x.f.a[1] + anbau.x.f.b[1]) / 2], s.a, s.b); return hypot(f[0] - (anbau.x.f.a[0] + anbau.x.f.b[0]) / 2, f[1] - (anbau.x.f.a[1] + anbau.x.f.b[1]) / 2); }; return m(b) < m(a) ? b : a; }).nachbar : undefined;
+      if (anbau) {
+        const f = anbau.x.f, weit = (r: Punkt[]) => Math.max(...r.map(q => (q[0] - f.a[0]) * f.n[0] + (q[1] - f.a[1]) * f.n[1])), eigen = Math.max(...g.ringe.flat().map(q => -((q[0] - f.a[0]) * f.n[0] + (q[1] - f.a[1]) * f.n[1])));
+        zeile = Math.max(...[...reihe].map(weit));
+        // § 287 lit. b PBG: ohne Zustimmung nur bis zu dieser Tiefe hinter der Bauflucht.
+        const tief = Math.max(hinter(f.a), hinter(f.b));
+        if (Number.isFinite(tief) && tief > recht.grenzbau!.tiefe + 0.3) zumNachbarn.push({ rand: recht.grenzbau!.tiefe - tief, ist: tief, soll: recht.grenzbau!.tiefe, satz: `${g.namen.join(' und ')}: Grenzbau bis ${de(tief, 2)} m hinter der Bauflucht, ohne Zustimmung zulässig ${de(recht.grenzbau!.tiefe)} m` });
+        if (recht.grenzbau!.gesamtlaenge && recht.gebaeudelaenge && eigen + zeile > recht.gebaeudelaenge.wert + 0.1) zumNachbarn.push({ rand: recht.gebaeudelaenge.wert - eigen - zeile, ist: eigen + zeile, soll: recht.gebaeudelaenge.wert, satz: `${g.namen.join(' und ')} mit dem Haus nebenan ${de(eigen + zeile, 1)} m lang, zulässig ${de(recht.gebaeudelaenge.wert)} m` });
+        if (recht.grenzbau!.laengenZaehlen) for (const x of jeFassade) if (Math.abs(x.f.n[0] * f.n[0] + x.f.n[1] * f.n[1]) < 0.1) x.laenge += zeile;
+      }
+      const abstandFuer = (x: (typeof jeFassade)[number], gross: boolean, q: Punkt) => {
+        const k = zuschlag(recht, x.laenge, hoehe), streifen = recht.anStrasse && hinter(q) <= recht.anStrasse.tiefe + 0.3 ? recht.anStrasse.abstand : Infinity, grund = Math.min(gross && recht.grundabstandGross ? recht.grundabstandGross.wert : recht.grundabstand.wert, streifen);
+        return Math.max(KANTON, Math.min(grund + k.plus, Math.max(k.hoechstens, grund)));
+      };
+      if (quer) {
+        const luft = (n: Punkt) => Math.min(Infinity, ...jeFassade.filter(x => x.f.n[0] * n[0] + x.f.n[1] * n[1] > 0.99).flatMap(x => nachbarn.map(q => davor(x.f.a, x.f.b, x.f.n, q.a, q.b) - abstandFuer(x, true, [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2]))));
+        if (luft(haupt!) < -RECHT_GENAU.abstand && luft(quer.f.n) > luft(haupt!)) haupt = quer.f.n;
+      }
+      const mitte = (a: Punkt, b: Punkt): Punkt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const grossOk: boolean[] = [];
+      for (const x of jeFassade) {
+        if (x === anbau?.x) continue;
+        const gross = !!haupt && x.f.n[0] * haupt[0] + x.f.n[1] * haupt[1] > 0.99;
+        let schlecht = { rand: Infinity, ist: 0, soll: 0 }, grossHier = true;
+        for (const s of nachbarn) {
+          if (anbau && s.nachbar === amAnbau && Math.abs((s.b[0] - s.a[0]) * anbau.x.f.t[0] + (s.b[1] - s.a[1]) * anbau.x.f.t[1]) > 0.9 * hypot(s.b[0] - s.a[0], s.b[1] - s.a[1])) continue;
+          const ist = davor(x.f.a, x.f.b, x.f.n, s.a, s.b);
+          if (!Number.isFinite(ist)) continue;
+          const soll = abstandFuer(x, gross, mitte(s.a, s.b)), g1 = abstandFuer(x, true, mitte(s.a, s.b));
+          if (ist - soll < schlecht.rand) schlecht = { rand: ist - soll, ist, soll };
+          if (ist < g1 - RECHT_GENAU.abstand) grossHier = false;
+        }
+        grossOk.push(grossHier);
+        if (Number.isFinite(schlecht.rand)) zumNachbarn.push({ ...schlecht, satz: `${g.namen.join(' und ')}, Fassade ${de(x.az)}° von ${de(x.laenge, 1)} m: ${de(schlecht.ist, 2)} m zur Nachbargrenze, verlangt ${de(schlecht.soll, 2)} m${gross ? ' (grosser Grundabstand, Hauptwohnseite)' : ''}` });
+      }
+      // Über die Ecken gilt der kleine Grundabstand (§ 22 Abs. 2, § 23 Abs. 2 ABV): die Messung rechtwinklig vor den Fassaden sieht dort nichts.
+      for (const s of nachbarn) {
+        if (anbau && s.nachbar === amAnbau) continue;
+        const e = g.ringe.map(r => naechste(r, [s.a, s.b])).reduce((a, c) => (c.d < a.d ? c : a)), soll = Math.max(KANTON, Math.min(recht.grundabstand.wert, recht.anStrasse && hinter(e.q) <= recht.anStrasse.tiefe + 0.3 ? recht.anStrasse.abstand : Infinity));
+        if (e.d < soll - RECHT_GENAU.abstand) zumNachbarn.push({ rand: e.d - soll, ist: e.d, soll, satz: `${g.namen.join(' und ')}: ${de(e.d, 2)} m über Eck zur Nachbargrenze, verlangt ${de(soll, 2)} m` });
+      }
+      // Lässt die Bauordnung die Wahl, muss der grosse Grundabstand wenigstens vor einer Fassade liegen (Horgen Ziff. 5.2.1).
+      if (recht.grundabstandGross && !regel && !grossOk.some(Boolean)) zumNachbarn.push({ rand: -1, ist: 0, soll: recht.grundabstandGross.wert, satz: `${g.namen.join(' und ')}: vor keiner Fassade liegt der grosse Grundabstand von ${de(recht.grundabstandGross.wert, 1)} m` });
+      for (const { b, r } of fremd) {
+        if (reihe.has(r)) continue;
+        const n = g.ringe.map(q => naechste(q, r)).reduce((a, c) => (c.d < a.d ? c : a));
+        if (n.d > 25) continue;
+        // Liegt eine Strasse dazwischen, wird über den Raum zwischen den Baulinien kein Gebäudeabstand gemessen (§ 272 PBG).
+        const quert = (s: { a: Punkt; b: Punkt }) => { const [p1, p2] = [n.p, n.q], d1 = (q: Punkt) => (p2[0] - p1[0]) * (q[1] - p1[1]) - (p2[1] - p1[1]) * (q[0] - p1[0]), d2 = (q: Punkt) => (s.b[0] - s.a[0]) * (q[1] - s.a[1]) - (s.b[1] - s.a[1]) * (q[0] - s.a[0]); return d1(s.a) * d1(s.b) <= 0 && d2(p1) * d2(p2) <= 0; };
+        if (strassen.some(quert)) continue;
+        const neben = /nebengeb/i.test(b.text) && (lage.register?.find(x => x.egid === b.egid)?.geschosse ?? 1) <= 1;
+        const kl = Math.max(KANTON, Math.min(recht.grundabstand.wert, recht.anStrasse && hinter(n.q) <= recht.anStrasse.tiefe + 0.3 ? recht.anStrasse.abstand : Infinity));
+        let ist = n.d, soll = neben ? KANTON : kl + KANTON;
+        if (!neben) for (const x of jeFassade) {
+          const d = Math.min(...r.map((q, i) => davor(x.f.a, x.f.b, x.f.n, q, r[(i + 1) % r.length])));
+          if (!Number.isFinite(d)) continue;
+          const s = abstandFuer(x, !!haupt && x.f.n[0] * haupt[0] + x.f.n[1] * haupt[1] > 0.99, n.q) + KANTON;
+          if (d - s < ist - soll) { ist = d; soll = s; }
+        }
+        const nr = lage.nachbarn.find(x => x.umriss.some(q => drin(q[0], [r.reduce((s, c) => s + c[0], 0) / r.length, r.reduce((s, c) => s + c[1], 0) / r.length])))?.nummer ?? null;
+        haeuserNebenan.push({ regel: 'Gebäudeabstand', ist, soll, einheit: 'm', art: 'mindestens', ok: ist >= soll - RECHT_GENAU.abstand, rand: ist - soll, nachbar: nr, strecke: [n.p, n.q],
+          satz: `${de(ist, 2)} m zum ${neben ? 'Nebengebäude' : 'Haus'}${nr ? ` auf ${nr}` : ' nebenan'}, verlangt ${de(soll, 2)} m (${neben ? '§ 273 PBG' : 'eigener Grenzabstand und kantonaler Mindestabstand von 3.5 m'})`, quelle: neben ? '§ 273 PBG' : '§§ 271 und 274 PBG; Häuser aus der Bodenbedeckung der Amtlichen Vermessung' });
+      }
+    }
+    const eng = zumNachbarn.sort((a, b) => a.rand - b.rand)[0];
+    if (eng) aus.push({ regel: 'Grenzabstand', ist: eng.ist, soll: eng.soll, einheit: 'm', art: 'mindestens', ok: eng.rand >= -RECHT_GENAU.abstand, satz: eng.satz, quelle: `${recht.grundabstand.herkunft.quelle}; §§ 21 bis 24 ABV` });
+    const nah = haeuserNebenan.sort((a, b) => a.rand - b.rand)[0];
+    if (nah) { const { rand: _, ...rest } = nah; aus.push(rest); }
+  }
+  return aus;
+}
+
+/** Was die Variante oben nennt, ist das gemessene Haus: «765 von 866 m²» im Titel und 743 am Grundriss waren zwei Zahlen für dasselbe Haus. */
+export function zifferAmHaus(v: Variante, ms: RechtMass[]): void {
+  const m = ms.find(x => x.regel === 'Ausnützung' || x.regel === 'Baumasse');
+  if (!m) return;
+  const alt = v.ziffer.erreicht;
+  v.ziffer = { ...v.ziffer, erreicht: m.ist, zulaessig: m.soll, ...(m.jeGeschoss ? { jeGeschoss: m.jeGeschoss } : {}) };
+  if (m.regel === 'Baumasse') v.volumen = m.ist;
+  if (v.begrenzt !== 'wohnanteil') v.begrenzt = m.ist >= m.soll * 0.985 ? 'ziffer' : 'baufeld';
+  const de0 = (n: number) => Math.round(n).toLocaleString('de-CH');
+  v.satz = v.satz.replace(/\(([\d’']+) von ([\d’']+) (m²|m³), /, `(${de0(m.ist)} von ${de0(m.soll)} $3, `).replace(/(\d+) % der (Ausnützung|Baumasse) sind genutzt/, `${Math.round((m.ist / Math.max(1, m.soll)) * 100)} % der $2 sind genutzt`);
+  if (m.ist < alt * 0.98 || !m.ok) v.satz = v.satz.replace(/die (Ausnützung|Baumasse) ist ausgeschöpft/, `${Math.round((m.ist / Math.max(1, m.soll)) * 100)} % der $1 sind genutzt`);
+}
+
+/** Die Masse als harte Befunde des Projekts: verletzt, wird die Variante nie empfohlen. Die Höhe steht schon als eigener Befund da (projekt/index.ts). */
+export const rechtBefunde = (ms: RechtMass[]): Befund[] => ms.filter(m => m.regel !== 'Höhe über Boden').map(m => ({
+  regel: m.regel, hart: true, ok: m.ok, ist: m.satz, soll: `${m.art === 'mindestens' ? 'mindestens' : 'höchstens'} ${de(m.soll, m.einheit === 'm' ? 2 : 0)} ${m.einheit}`, quelle: { art: 'Gesetz', text: m.quelle },
+}));

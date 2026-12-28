@@ -35,14 +35,14 @@ import type { Annahme, Baukoerper, Baurecht, Geschoss, Variante } from '@/lib/ar
 import { belegen } from './belegung';
 import { abgrabungAmZugang, boeschungTief, gelaendeGestalten, grubeAmHaus } from './gelaende-neu';
 import { bruestungAmHang, ganzImErdreich, glasBefund, glasUnterErde, loggienFrei, offenVor } from './glas-gelaende';
-import { schnittAStelle } from './schnitt-b';
+import { schnittAStelle, schnittBStelle } from './schnitt-b';
 import { aussenraum } from './aussen';
 import { RAMPE } from './garage';
 import { gelaendeAmHaus, GRUBE, hangUnterHaus, himmelsrichtung, nachNorden, sonnenAnteil, winkelZwischen, zurStrasse } from './ort';
 import { KERN_BREITE, KERN_BREITE_OHNE_LIFT, LIFT_AB_WOHNUNGEN, MASSE, MASSE_QUELLE, MIX_QUELLE, Q, WEK_MIN, WEK_QUELLE, kantonsRecht } from './katalog';
 import { kern, kernRaeume, steigungenFuer } from './kern';
 import { musterFuer, planeWohnung, type Lage, type WohnungsPlan } from './raeume';
-import { ring, ringe, raum, rechteckM2, umrisseSetzen } from './raum';
+import { nischenTrennen, ring, ringe, raum, rechteckM2, umrisseSetzen } from './raum';
 import { befundeWohnung, SAAL_REGEL, FENSTER_QUELLE, fensterSetzen, himmel, loggiaOffen, nordwaerts } from './regeln';
 import type { Bauprojekt, Befund, Flaechen, Grundriss, Haus, Hauseingang, Kern, ProjektErgebnis, Quelle, Raum, Rechteck, Seite, Tuer, Wohnung, Dachraum } from './typen';
 
@@ -373,8 +373,11 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             if (geteilt && !mitEntree) return null;
             if (p.muster === 'dach' && !mitEntree) { grund ||= 'kein Platz für ein Entrée'; return null; }
             if (!imSockel && p.zimmer >= 3) wcSetzen(p.raeume, p.tueren, wekMin, band, hoch);
+            // Was nur über den Korridor am Wohnen hängt, zählt nicht dazu (raum.ts).
+            if (!imSockel && !dg) p.raeume = nischenTrennen(p.raeume, t => t.x0 < band.x0 + 0.01 || t.x1 > band.x1 - 0.01 || t.y0 < band.y0 + 0.01 || t.y1 > band.y1 - 0.01);
             const loggien = p.raeume.filter(x => x.art === 'loggia' && !x.einschnitt).flatMap(x => x.teile);
-            for (const x of p.raeume) fensterSetzen(x, band, loggien, sd => nordwaerts(winkel(sd)), lochfenster);
+            // Die Nische hat Fenster wie ein Zimmer; im Plan ist sie offen zum Korridor.
+            for (const x of p.raeume) { const n = x.name === 'Arbeiten' ? { ...x, art: 'zimmer' as const } : x; fensterSetzen(n, band, loggien, sd => nordwaerts(winkel(sd)), lochfenster); if (n !== x) { x.fenster = n.fenster; x.fassaden = n.fassaden; } }
             for (const x of p.raeume) if (x.art === 'loggia' && !x.einschnitt) x.offen = loggiaOffen(x.teile[0], band);
             if (!attika && !loggienFrei(p.raeume, hier)) { erdreich = true; grund ||= 'die Loggia läge im Erdreich'; return null; }
             if (traufe) p.raeume.find(x => x.art === 'wohnen')!.fenster.push(...glasEinschnitt);
@@ -806,11 +809,14 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   // Winterthur: 1.88 m gezeichnet, im Text 1.0 m).
   if (garage && haeuser[0]) { const t = boeschungTief(haeuser[0].koerper, v.ort?.gelaende, garage.gelaende ?? [], v.baufeld.grundstueck); if (t > GRUBE.tief + 0.05) garage.satz += ` In der Böschung daneben bis ${t.toFixed(1)} m abgegraben, gehalten von Stützmauern.`; }
   { const m = mauernVon(haeuser[0]?.koerper); if (m.length) offen.push(`Stützmauern im Gelände: ${m.length === 1 ? 'eine' : m.length}, zusammen ${de(m.reduce((t, q) => t + q.laenge, 0))} m lang, höchstens ${de(Math.max(...m.map(q => q.hoehe)), 2)} m hoch (Lageplan). Böschungen sind höchstens 1:1; Statik, Absturzsicherung und Abstand zur Grenze der Mauern sind zu planen.`); }
+  // Wo eine Mauer der Fassade zu nahe käme, hält die Hauswand die Erde (mauer-haus.ts).
+  if (haeuser[0]?.koerper.graben?.[0]?.anWand?.length) offen.push('Neben Weg oder Parkfeld ist das Gelände bis an die Hauswand aufgefüllt, statt einen Spalt hinter einer Stützmauer zu lassen: Abdichtung und Erddruck der Wand sind zu planen.');
   // Haustyp, Dach und Fassade je Haus (Julian 19. Dezember: «die Häuser sehen immer gleich aus»). Vor den Befunden:
   // die Höhe nach Recht misst bis zur Traufe dieses Dachs.
   const sprache = architektursprache(haeuser, recht ?? null, v.ort ?? null, recht?.hausform ?? null, dachJeHaus);
   haeuser.forEach((h, i) => { h.gestalt = sprache.haeuser[i]; });
-  for (const h of haeuser) { hausFensterSetzen(h, w, v.ort?.gelaende); h.koerper = { ...h.koerper, schnittA: schnittAStelle(h) }; }
+  for (const h of haeuser) hausFensterSetzen(h, w, v.ort?.gelaende);
+  for (const h of haeuser) { const b = schnittBStelle(h, haeuser); h.koerper = { ...h.koerper, schnittA: schnittAStelle(h, haeuser), ...(b != null ? { schnittB: b } : {}) }; }
   erdeAmEingang(haeuser, aussen, w, v.ort?.gelaende);
   dachplaeneSetzen(haeuser);
   const befunde = befundeBuendeln([...befundeHaus, ...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage, kr), ...aussen.befunde, ...ortBefunde(v, haeuser), moebelBefund(wohnungen), begehbarBefund(haeuser.flatMap(h => wegeImHaus(h, w, v, achsen(h.koerper).inLandesnetz))), ...kuechenBefunde(haeuser), ...grenzfassaden(v, haeuser), ...glasBefund(haeuser, h => achsen(h.koerper).inLandesnetz, v.ort?.gelaende), ...dachBefunde(v, haeuser, recht ?? null), ...hoeheBefunde(v, haeuser, recht ?? null)]);

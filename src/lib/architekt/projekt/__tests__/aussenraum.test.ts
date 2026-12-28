@@ -4,7 +4,7 @@
  * Gemessen wird an den gezeichneten Flächen, nicht an dem, was die Rechnung sich vornahm.
  */
 import { describe, expect, it } from 'vitest';
-import { baurecht } from '@/lib/architekt/baurecht';
+import { auftragRechnen, type Ergebnis } from '@/components/architekt/plan';
 import { baufeld } from '@/lib/architekt/baufeld';
 import { enthaelt, flaecheMass, gemeinsam, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { regelnAusZh } from '@/lib/machbarkeit-daten';
@@ -217,8 +217,9 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
 });
 
 it('Horgen, Rainweg 3: 1.80 m breit, stufenweise begehbar, vom Rainweg her (vorher 40 m mit 29 %, stellenweise 0.90 m)', () => {
-  const f = JSON.parse(readFileSync(join(__dirname, '..', '..', '__tests__', 'faelle', 'horgen-rainweg-3.json'), 'utf8')), r = baurecht(regelnAusZh(f.zone), 'ZH');
-  const sz = szenarien(variante(f.lage, r, 'realistisch') as Variante, r)!, { variante: v, projekt: p } = sz.szenarien.find(x => x.id === sz.empfohlen)!.fassaden[0];
+  const f = JSON.parse(readFileSync(join(__dirname, '..', '..', '__tests__', 'faelle', 'horgen-rainweg-3.json'), 'utf8'));
+  // Das empfohlene Haus der Seite: seit dem 27. Dezember sucht sie ein kleineres, wo der Keller zu weit aus dem Boden steht (plan.ts, `nachRecht`).
+  const e0 = auftragRechnen({ lage: f.lage, zone: regelnAusZh(f.zone), dazu: [] }) as Extract<Ergebnis, { fehler: null }>, sz = e0.szenarien.find(x => x?.empfohlen)!, { variante: v, projekt: p } = sz.szenarien.find(x => x.id === sz.empfohlen)!.fassaden[0];
   for (const e of p.aussen!.eingaenge) {
     expect(e.weg).not.toBeNull(); expect(e.profil).not.toBeNull(); expect(e.breite).toBe(1.8); expect(daneben(v, e.weg!, 1.8)).toBeLessThan(0.1);
     expect(e.laenge).toBeLessThan(35);

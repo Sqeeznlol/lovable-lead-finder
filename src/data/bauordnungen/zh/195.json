@@ -128,7 +128,20 @@
         "zuschlagHoechstens": 6
       }
     ],
+    "grenzbau": {
+      "zonen": null,
+      "tiefe": 14,
+      "gesamtlaenge": true,
+      "laengenZaehlen": true,
+      "fundstelle": "Art. 35 (S. 12) und Art. 32 Abs. 2 (S. 12)",
+      "wortlaut": "Die geschlossene Überbauung ist im Rahmen der zonengemässen Gebäudelänge gestattet. Mit Zustimmung des Nachbarn oder bei Anbau an bestehende Hauptgebäude ist der Grenzbau zulässig."
+    },
     "hauptseite": "für die Hauptwohnseite im Sektor Südost bis Südwest",
+    "hauptseiteRegel": {
+      "art": "sektor",
+      "von": 135,
+      "bis": 225
+    },
     "strasse": 6,
     "weg": 3.5,
     "plaetzeWieWege": true,
@@ -176,6 +189,13 @@
         "gross": 10,
         "laenge": 45
       }
+    },
+    "hang": {
+      "abgraben": 1.0,
+      "umfang": 0.5,
+      "sichtbarHoehe": true,
+      "fundstelle": "Art. 36 Abs. 1 und 2 (S. 12)",
+      "wortlaut": "Abgrabungen gegenüber dem massgebenden Terrain sind bis maximal 0.50 m Höhe und bis maximal zur Hälfte der Gebäudeabwicklung erlaubt. Ab einer Hangneigung von mindestens 10 % im Gebäudebereich dürfen die Abgrabungen 1.00 m betragen."
     }
   },
   "anmerkungen": [

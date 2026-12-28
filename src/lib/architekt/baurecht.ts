@@ -23,7 +23,8 @@
  */
 import { bzoFuer, bzoZone, type Bzo } from '@/lib/bzo';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
-import type { Baurecht, Fassung, Herkunft, Mass, Mehrlaenge } from '@/lib/architekt/typen';
+import { wohnanteilLesen } from '@/lib/architekt/wohnanteil';
+import type { Baurecht, Fassung, Festlegung, Herkunft, Mass, Mehrlaenge } from '@/lib/architekt/typen';
 import { baurechtSz } from '@/lib/architekt/schwyz';
 import { BZO_ZUERICH, KERNZONE_BEFUND, bauweiseZuerich, istKernzoneZuerich } from '@/lib/architekt/zuerich-q';
 
@@ -43,7 +44,7 @@ function fassungAusZone(z: ZonenRegeln): { wert: Fassung; herkunft: Herkunft } {
   };
 }
 
-export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, gemeinde?: string | null): Baurecht {
+export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, gemeinde?: string | null, /** Überlagernde Festlegungen der Parzelle (ÖREB): daraus der abweichende Wohnanteil. */ festlegungen?: Festlegung[]): Baurecht {
   // Schwyz rechnet mit Baugeschosszahl und Flächennutzungsziffer, nicht mit dem Zürcher Recht (schwyz.ts).
   if (kanton === 'SZ') return baurechtSz(zone, gemeinde);
   const ort = gemeinde ?? zone.gemeinde ?? '';
@@ -102,10 +103,17 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
   const gesamt = (bz ? bz.hoeheArt : zone.hoeheArt) === 'Gesamthöhe';
   const hoeheName = gesamt ? 'Gesamthöhe' as const : neu ? 'Fassadenhöhe' as const : 'Gebäudehöhe' as const;
   const hoeheWert = bz ? bz.gebaeudehoehe : zone.hoehe;
-  const hoehe = hoeheWert != null && hoeheWert > 0 ? { wert: hoeheWert, herkunft: grund, name: hoeheName } : null;
+  // Schweigt eine gelesene Bauordnung nach altem Recht (Uster Art. 29), rechnet das Gesetz: «aufgrund der erlaubten Vollgeschosszahl mit einer
+  // Bruttogeschosshöhe von 3,3 m, in Zentrums- und Industriezonen von 4 m, und zusätzlich mit 1,5 m für die Erhebung des Erdgeschosses» (§ 279
+  // Abs. 1 PBG alt). Bis zum 26. Dezember 2026 hatte ein Haus dort keine Höhengrenze.
+  const jeGeschoss = /zentrum|industrie/i.test(zone.bezeichnung ?? '') || /^[ZI]/.test(zone.abkuerzung ?? '') ? 4 : 3.3;
+  const nachGesetz = !neu && !!bz && !gesamt && (hoeheWert == null || hoeheWert <= 0) && (bz.vollgeschosse ?? 0) > 0;
+  const hoehe = hoeheWert != null && hoeheWert > 0 ? { wert: hoeheWert, herkunft: grund, name: hoeheName }
+    : nachGesetz ? { wert: Math.round((bz!.vollgeschosse! * jeGeschoss + 1.5) * 10) / 10, name: hoeheName, herkunft: { art: 'amtlich' as const, quelle: `§ 279 Abs. 1 PBG (Fassung bis 28. Februar 2017): ${bz!.vollgeschosse} Vollgeschosse zu ${jeGeschoss.toFixed(1)} m und 1.5 m; die Bauordnung ${b!.gemeinde} nennt keine Höhe` } } : null;
   if (!hoehe) offen.push(neu ? 'Die Fassadenhöhe der Zone ist nicht bekannt: nach neuem Recht legt sie allein die Bauordnung fest.' : 'Die Gebäudehöhe der Zone ist nicht bekannt.');
   const first = bz?.firsthoehe ?? zone.firsthoehe ?? null;
-  const dachhoehe = first != null && first > 0 ? { wert: first, herkunft: bz?.firsthoehe ? grund : plan, name: 'Firsthöhe' as const } : null;
+  const dachhoehe = first != null && first > 0 ? { wert: first, herkunft: bz?.firsthoehe ? grund : plan, name: 'Firsthöhe' as const }
+    : nachGesetz ? { wert: 7, name: 'Firsthöhe' as const, herkunft: { art: 'amtlich' as const, quelle: '§ 281 Abs. 1 lit. b PBG (Fassung bis 28. Februar 2017)' } } : null;
   // Wo die Bauordnung keine Vollgeschosse festlegt (Bülach: «Aufteilung frei»), nennt sie auch keine Zahl der Dach-
   // und Untergeschosse: die 0 in bzo.ts heisst dort «keine Angabe», nicht «keines erlaubt».
   const frei_geschosse = !!bz && bz.vollgeschosse == null;
@@ -145,6 +153,13 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
       herkunft: erlass([b!.artikel.familie, b!.artikel.areal].filter(Boolean).join(' und ')),
     } : null,
     hauptseite: gross ? h?.hauptseite ?? null : null,
+    hauptseiteRegel: gross ? h?.hauptseiteRegel ?? null : null,
+    familieRegel: bz && bz.familie > 0 && b!.familieRegel ? { ...b!.familieRegel, herkunft: erlass(b!.artikel.familie) } : null,
+    wohnanteil: wohnanteilLesen(festlegungen ?? [], b),
+    bmzSchraegdach: bz && !az && bmz && b!.bmzSchraegdach?.zonen.includes(zone.abkuerzung?.trim() ?? '') ? { plus: b!.bmzSchraegdach.plus, abNeigung: b!.bmzSchraegdach.abNeigung, begehbar: b!.bmzSchraegdach.begehbar, herkunft: erlass(b!.bmzSchraegdach.fundstelle) } : null,
+    grenzbau: ha && h?.grenzbau && (!h.grenzbau.zonen || h.grenzbau.zonen.includes(zone.abkuerzung?.trim() ?? '')) ? { tiefe: h.grenzbau.tiefe, gesamtlaenge: h.grenzbau.gesamtlaenge, laengenZaehlen: h.grenzbau.laengenZaehlen, herkunft: erlass(h.grenzbau.fundstelle) } : null,
+    hang: h?.hang ? { darf: { abgraben: h.hang.abgraben, umfang: h.hang.umfang, nutzungFrei: h.hang.nutzungFrei, lage: h.hang.lage ?? Object.entries(h.hang.lageZonen ?? {}).find(([z]) => (zone.abkuerzung?.trim() ?? '').startsWith(z))?.[1], anteil: h.hang.anteil }, herkunft: erlass(h.hang.fundstelle) } : null,
+    laengenZusammen: ha && h?.laengenZusammen?.zonen.includes(zone.abkuerzung?.trim() ?? '') ? { wert: h.laengenZusammen.unterZonen?.[zone.abkuerzung!.trim()] ?? h.laengenZusammen.unter, herkunft: erlass(h.laengenZusammen.fundstelle) } : null,
     hinweise: bauweise ? [...hinweise, ...bauweise.hinweise] : hinweise, offen,
     ...(bauweise ? { bauweise } : {}), ...(kernzone ? { kernzone: true } : {}),
   };
@@ -166,6 +181,9 @@ export function baurechtZeilen(r: Baurecht): { gruppe: string; titel: string; we
     zeile('Abstände', 'Zur Strasse', 'auf die vorherrschende Bauflucht', r.bauweise.aufFlucht);
   }
   if (r.ueberbauung) zeile('Dichte', 'Überbauungsziffer', `${de(r.ueberbauung.wert * 100, 0)} %`, r.ueberbauung.herkunft);
+  if (r.bmzSchraegdach) zeile('Dichte', 'Zuschlag zur Baumassenziffer unter dem Schrägdach', `+${de(r.bmzSchraegdach.plus)} m³/m²${r.bmzSchraegdach.abNeigung ? ` ab ${de(r.bmzSchraegdach.abNeigung)}° Neigung` : ', wo darunter begehbare Räume liegen'}`, r.bmzSchraegdach.herkunft);
+  if (r.wohnanteil?.max != null) zeile('Dichte', 'Wohnanteil', `höchstens ${de(r.wohnanteil.max * 100, 0)} % der höchstens möglichen Ausnützung`, r.wohnanteil.herkunft);
+  if (r.wohnanteil?.min) zeile('Dichte', 'Wohnanteil', `mindestens ${de(r.wohnanteil.min * 100, 0)} %`, r.wohnanteil.herkunft);
   if (r.freiflaeche) zeile('Dichte', `${r.freiflaeche.name}, mindestens`, `${de(r.freiflaeche.wert * 100, 0)} %`, r.freiflaeche.herkunft);
   if (r.vollgeschosse) zeile('Geschosse und Höhe', 'Vollgeschosse', `höchstens ${de(r.vollgeschosse.wert)}`, r.vollgeschosse.herkunft);
   if (r.dachgeschosse) zeile('Geschosse und Höhe', 'Dachgeschosse', `höchstens ${de(r.dachgeschosse.wert)}`, r.dachgeschosse.herkunft);

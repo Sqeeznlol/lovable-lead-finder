@@ -114,7 +114,7 @@ export function Bauprojekt({ projekt, variante, name, kanton, wandArt }: { proje
       {rot.length > 0 && (
         <div className={`${TAFEL} border-destructive/50`}>
           <p className="px-3 pt-2 text-sm font-medium text-destructive">{rot.length === 1 ? 'Eine Regel ist verletzt' : `${rot.length} Regeln sind verletzt`}</p>
-          <ul className="divide-y">{rot.map(b => <BefundZeile key={b.regel} b={b} />)}</ul>
+          <ul className="divide-y">{rot.map((b, i) => <BefundZeile key={`${i} ${b.regel}`} b={b} />)}</ul>
         </div>
       )}
       <div className="flex flex-wrap gap-2 print:hidden">
@@ -141,7 +141,7 @@ export function Bauprojekt({ projekt, variante, name, kanton, wandArt }: { proje
         </div>
         <Grundriss haus={haus} geschoss={geschoss} marken={schnittmarken(haus, hausNr === 0)} sitzplaetze={!!geschoss.garten?.length} titel={`Grundriss ${geschoss.geschoss.name}, ${haus.name}: ${geschoss.wohnungen.length} ${geschoss.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'}`} kanton={kanton} />
         {(() => { const b = schnittB(haus, variante.ort?.gelaende, undefined, p.haeuser); return b ? <SchnittTreppe s={b} titel={`Schnitt B–B durch das Treppenhaus, ${haus.name}`} /> : null; })()}
-        {geschoss.hinweise.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{geschoss.hinweise.map(h => <li key={h}>{h}</li>)}</ul>}
+        {geschoss.hinweise.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{[...new Set(geschoss.hinweise)].map(h => <li key={h}>{h}</li>)}</ul>}
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
@@ -181,7 +181,7 @@ export function ProjektAnnahmen({ projekt: p }: { projekt: Projekt }) {
   return (
     <div className="space-y-1.5">
       <p className={ETIKETT}>Projekt</p>
-      <ul className="space-y-2 text-sm">{p.annahmen.map(a => <li key={a.titel}><span className="font-medium">{a.titel}:</span> {a.wert}<span className="block text-xs text-muted-foreground">{a.herkunft.quelle}</span></li>)}</ul>
+      <ul className="space-y-2 text-sm">{p.annahmen.map((a, i) => <li key={`${i} ${a.titel}`}><span className="font-medium">{a.titel}:</span> {a.wert}<span className="block text-xs text-muted-foreground">{a.herkunft.quelle}</span></li>)}</ul>
     </div>
   );
 }
@@ -195,13 +195,13 @@ export function ProjektOffen({ projekt: p }: { projekt: Projekt }) {
       {p.offen.length > 0 && (
         <div className="space-y-1.5">
           <p className={ETIKETT}>Was das Projekt offen lässt</p>
-          <ul className="list-disc space-y-1 pl-5 text-sm">{p.offen.map(s => <li key={s}>{s}</li>)}</ul>
+          <ul className="list-disc space-y-1 pl-5 text-sm">{[...new Set(p.offen)].map(s => <li key={s}>{s}</li>)}</ul>
         </div>
       )}
       <div className="space-y-1.5">
         <p className={ETIKETT}>Befunde mit Quelle · {p.befunde.length}</p>
         {hinweise.length > 0 && <p className="text-sm text-muted-foreground">{hinweise.length} {hinweise.length === 1 ? 'Hinweis' : 'Hinweise'}: Empfehlungen und Annahmen, die der Plan nicht ganz hält.</p>}
-        <ul className="divide-y rounded-[3px] border">{[...rot, ...hinweise, ...p.befunde.filter(b => b.ok)].map(b => <BefundZeile key={b.regel} b={b} />)}</ul>
+        <ul className="divide-y rounded-[3px] border">{[...rot, ...hinweise, ...p.befunde.filter(b => b.ok)].map((b, i) => <BefundZeile key={`${i} ${b.regel}`} b={b} />)}</ul>
       </div>
     </>
   );

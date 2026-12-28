@@ -7,6 +7,7 @@ import type { Baufeld, Baukoerper, Lage } from '@/lib/architekt/typen';
 import type { Ort } from '@/lib/architekt/projekt/ort';
 import { type Aussenraum, wegBreiten } from '@/lib/architekt/projekt/aussen';
 import { band } from '@/lib/architekt/projekt/garage';
+import { aussentreppen } from '@/lib/architekt/projekt/weg';
 import { lageplanAusschnitt } from '@/components/architekt/plan';
 import { namenSetzen, strassenLaden, STRASSEN_QUELLE, type Strasse } from '@/lib/architekt/strassennamen';
 
@@ -153,11 +154,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
       // Befestigt und in ihrer Breite (Hauptweg 1.80 m), nicht als Strich.
       wege: (aussen?.eingaenge ?? []).filter(e => e.weg).flatMap(e => band(e.weg!, e.breite).flatMap(v => gemeinsam([v], feld.grundstueck))).map(v => ring(v[0])).join(''),
       // Aussentreppen (weg.ts): Stufen quer zum Weg, in ihrer Breite, mit der Zahl der Stufen.
-      aussentreppen: (aussen?.eingaenge ?? []).flatMap(e => (e.profil?.treppen ?? []).map(t => {
-        const pk = e.profil!.punkte.filter(q => q.s >= t.von - 1e-6 && q.s <= t.bis + 1e-6), h = e.breite / 2, m = pk[Math.floor(pk.length / 2)] ?? { p: t.a };
-        const quer = pk.map((q, i) => { const r = pk[Math.min(pk.length - 1, i + 1)], o = pk[Math.max(0, i - 1)], l = Math.hypot(r.p[0] - o.p[0], r.p[1] - o.p[1]) || 1, n: Punkt = [(-(r.p[1] - o.p[1]) / l) * h, ((r.p[0] - o.p[0]) / l) * h]; return `M${P([q.p[0] + n[0], q.p[1] + n[1]])}L${P([q.p[0] - n[0], q.p[1] - n[1]])}`; }).join('');
-        return { d: quer, x: m.p[0] - x0, y: y1 - m.p[1], text: `${t.stufen} Stufen` };
-      })),
+      aussentreppen: (aussen?.eingaenge ?? []).flatMap(e => aussentreppen(e).map(t => ({ d: t.striche.map(([a, b]) => `M${P(a)}L${P(b)}`).join(''), x: t.mitte[0] - x0, y: y1 - t.mitte[1], text: `${t.stufen} Stufen` }))),
       // Stützmauern im neuen Gelände (stuetzmauer.ts), mit ihrer grössten Höhe auf der Seite des höheren Bodens.
       mauern: mauernVon(koerper[0]).map(w => {
         const q = w.punkte, i = Math.max(1, Math.min(q.length - 1, Math.round(q.length / 2))), l = Math.hypot(q[i].p[0] - q[i - 1].p[0], q[i].p[1] - q[i - 1].p[1]) || 1;
@@ -295,11 +292,13 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
         {teile.garage?.rampeMitte && <text data-teil="rampentext" x={teile.garage.rampeMitte[0]} y={teile.garage.rampeMitte[1]} fontSize={px(10)} textAnchor="middle" dominantBaseline="central" className="fill-foreground stroke-card" {...saum}>Rampe</text>}
         {teile.aussentreppen.map((t, i) => <text key={i} x={t.x + px(12)} y={t.y} fontSize={px(10)} dominantBaseline="central" className="fill-foreground stroke-card" {...saum}>{t.text}</text>)}
         {(() => {
-          // Die höchste zuerst; ein Mass, das auf einem anderen oder auf der Zahl der Stufen läge, fällt weg (die Legende nennt das grösste).
-          const da: [number, number, number][] = teile.aussentreppen.map(t => [t.x + px(12 + t.text.length * 2.8), t.y, t.text.length]);
+          // Die höchste zuerst, auf der Seite des höheren Bodens, sonst gegenüber; nie auf dem Pfeil eines Eingangs, auf einem anderen Mass oder der
+          // Zahl der Stufen: dann fällt es weg (die Legende nennt das grösste).
+          const da: [number, number, number][] = [...teile.aussentreppen.map((t): [number, number, number] => [t.x + px(12 + t.text.length * 2.8), t.y, t.text.length]), ...teile.tueren.map((t): [number, number, number] => [t.x, t.y, 3])];
           return teile.mauern.filter(w => w.text).sort((a, b) => b.hoehe - a.hoehe).map((w, i) => {
-            const x = w.x + w.n[0] * px(8 + 22 * Math.abs(w.n[0])), y = w.y + w.n[1] * px(9);
-            if (da.some(q => Math.abs(q[0] - x) < px((q[2] + w.text.length) * 2.8 + 4) && Math.abs(q[1] - y) < px(12))) return null;
+            const ort = [1, -1].map(s => [w.x + s * w.n[0] * px(8 + 22 * Math.abs(w.n[0])), w.y + s * w.n[1] * px(9)]).find(([x, y]) => !da.some(q => Math.abs(q[0] - x) < px((q[2] + w.text.length) * 2.8 + 4) && Math.abs(q[1] - y) < px(14)));
+            if (!ort) return null;
+            const [x, y] = ort;
             da.push([x, y, w.text.length]);
             return <text key={i} data-teil="mauertext" x={x} y={y} fontSize={px(10)} textAnchor="middle" dominantBaseline="central" className="fill-foreground stroke-card" {...saum}>{w.text}</text>;
           });

@@ -8,14 +8,17 @@
  *   Axonometrie  jedes Teil auf einer sichtbaren Dachfläche steht im Bild, an der Stelle, die eine eigene Projektion hier ergibt.
  *   Plan         jedes Fenster, jede Lukarne, jeder Einschnitt und jedes Dachfenster steht im Plan und in der Ansicht am selben Ort.
  *   Dachgeschoss der GEMALTE Plan (`Grundriss.dachplan`): jede Lukarne, jedes Dachfenster und jeder Einschnitt an der Stelle, die das Dach zeigt.
+ *   Fundament    zwischen Bodenplatte und Gelände bleibt nirgends mehr als 5 cm Luft: sonst steht dort die Fundamentmauer, in der Liste der
+ *                Bauteile rund um das Haus und in jedem Schnitt.
  *   Garage       wo die Schnittlinie die Rampe quert, ist der Boden offen; in der Axonometrie steht sie als Einschnitt.
  *
  * freigabe.ts fragt das Schnittbild selbst (`bildAusTeilen`), der Test `schnitt-bauteile.test.tsx` das gemalte SVG. Je Widerspruch ein Satz.
  */
-import type { Punkt } from './geometrie';
+import { enthaelt, type Punkt } from './geometrie';
 import { achsen } from './projekt';
 import { ansicht, ansichtenVon, fassadeLage, type Ansicht } from './projekt/ansicht';
 import type { AxoFlaeche, Blick } from './projekt/axonometrie';
+import type { Bauteil, Bauteilliste } from './projekt/bauteile';
 import { dachmodell, type Dachmodell } from './projekt/dach';
 import { gelaendeAmHaus, type Ort } from './projekt/ort';
 import { ecken, strichVon, type Schnittbild } from './projekt/schnittbild';
@@ -29,6 +32,30 @@ export interface Bild { bei: (t: number, z: number) => Farbe; linie: (t: number,
 type Gel = Ort['gelaende'] | null;
 const SEITEN: Seite[] = ['vorn', 'hinten', 'anfang', 'ende'];
 const strecke = (p: Punkt, a: Punkt, b: Punkt) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l ** 2)); return Math.hypot(a[0] + (b[0] - a[0]) * s - p[0], a[1] + (b[1] - a[1]) * s - p[1]); };
+
+/** Dicke der Bodenplatte und so viel Luft darf unter ihr bleiben, Meter: hier von Hand geschrieben, damit eine geänderte Zahl dort auffällt. */
+const PLATTE = 0.3, SPALT = 0.05;
+/** Rund um das Haus: wo die Bodenplatte mehr als 5 cm über dem neuen Gelände liegt, steht in der Liste der Bauteile eine Mauer bis hinein (siebte Abnahme: bis 1.78 m Luft in den Schnitten). */
+export function fundamentWidersprueche(p: Bauprojekt, gel: Gel, listen: Map<Haus, Pick<Bauteilliste, 'teile'>>): string[] {
+  const aus: string[] = [];
+  if (gel) for (const h of p.haeuser) {
+    const { inLandesnetz } = achsen(h.koerper), g0 = [...h.grundrisse].sort((a, b) => a.geschoss.von - b.geschoss.von)[0], uk = g0.geschoss.von - (h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0) - PLATTE, boden = gelaendeAmHaus(h.koerper, gel);
+    const voll = (listen.get(h)?.teile ?? []).filter(t => t.art !== 'raum' && strichVon(t.art) !== 'duenn'), wert = (x: Bauteil['unten'], q: Punkt) => (typeof x === 'number' ? x : x(q));
+    let luft = 0;
+    for (const v of g0.aussen) v[0].forEach((a, i) => {
+      const b = v[0][(i + 1) % v[0].length], l = Math.hypot(b[0] - a[0], b[1] - a[1]), m: Punkt = [(b[1] - a[1]) / (l || 1), -(b[0] - a[0]) / (l || 1)];
+      for (let s = 0.12; s < l - 0.1; s += 0.25) {
+        const q: Punkt = [a[0] + ((b[0] - a[0]) * s) / l, a[1] + ((b[1] - a[1]) * s) / l], z = boden(inLandesnetz(q));
+        if (uk - z <= SPALT) continue;
+        // 10 cm im Haus, auf der Seite, die innen liegt.
+        const rein = [0.1, -0.1].map((d): Punkt => [q[0] + m[0] * d, q[1] + m[1] * d]).find(r => enthaelt(g0.aussen, r));
+        if (rein && !voll.some(t => enthaelt(t.flaeche, rein) && wert(t.unten, rein) < z && wert(t.oben, rein) > uk - 0.01)) luft = Math.max(luft, uk - z);
+      }
+    });
+    if (luft) aus.push(`${h.name}: unter der Bodenplatte liegen bis zum Gelände ${luft.toFixed(2)} m Luft ohne Fundamentmauer`);
+  }
+  return aus;
+}
 
 /** Das Schnittbild, wie es gemalt wird: Räume weiss, darauf Belag, Ausbau und Geschnittenes, Glas und Geländer als Linien in der Mitte ihres Stücks. */
 export function bildAusTeilen(b: Pick<Schnittbild, 'teile'>): Bild {
@@ -82,6 +109,11 @@ export function schnittWidersprueche(m0: Messstand, hs: Haus, X: number, bild: B
       if (!dunkel(aussen - vz * e, b.z1 - e) || !dunkel(aussen - vz * e, b.z0 + e) || !hell(aussen + vz * e, (b.z0 + b.z1) / 2)) nein(`der Balkon ${p.nr} fehlt`);
       else if (!linie(aussen - vz * 0.03, b.gelaender - 0.3, 0.06)) nein(`dem Balkon ${p.nr} fehlt das Geländer`);
     }
+  }
+  // ---- Fundament: an beiden Fassaden reicht die Mauer von der Bodenplatte bis ins Gelände.
+  if (gel) {
+    const boden = gelaendeAmHaus(hs.koerper, gel), { inLandesnetz } = achsen(hs.koerper), uk = folge[0].geschoss.von - eg - PLATTE, [v0, v1] = [Math.min(...folge[0].aussen.flatMap(v => v[0].map(q => q[1]))), Math.max(...folge[0].aussen.flatMap(v => v[0].map(q => q[1])))];
+    for (const [y, rein] of [[v0, 1], [v1, -1]] as const) { const z = boden(inLandesnetz([X, y])); if (uk - z > SPALT && [0.05, 0.5, 0.95].some(s => !dunkel(y + rein * 0.1, z + (uk - z) * s))) nein(`zwischen Bodenplatte und Gelände liegen ${(uk - z).toFixed(2)} m Luft`); }
   }
   folge.forEach((g, i) => {
     const von = g.geschoss.von - eg, bis = g.geschoss.bis - eg, unter = folge[i - 1];
@@ -211,22 +243,35 @@ export function axoWidersprueche(p: Bauprojekt, gel: Gel, bild: { flaechen: AxoF
 /**
  * Quert eine Stützmauer die Ebene einer Fassade, zeichnet die Ansicht sie dort geschnitten; und wo die Geländelinie springt, steht eine Mauer
  * (bis zum 26. Dezember lief sie in Winterthur 1.17 m als steile Böschung neben dem Haus). Gerechnet aus der Liste der Mauern, die der Lageplan
- * zeichnet, nicht aus der Geländelinie.
+ * zeichnet, nicht aus der Geländelinie. Umgekehrt steht jede Mauer der Ansicht auch im Lageplan, und kein Gelände deckt eine Haustür (achte Abnahme: ein
+ * Graben von 1.36 m vor einer Tür, die 22 m weiter hinten liegt). Läuft die Linie an einer zurückliegenden Fassade (`ebenen`), wird dort gefragt.
  */
 export function mauernInAnsicht(p: Bauprojekt, gel: Ort['gelaende'] | null): string[] {
   const aus: string[] = [], liste = mauernVon(p.haeuser[0]?.koerper);
-  if (!liste.length || !gel) return aus;
+  if (!gel) return aus;
   for (const [i, h] of p.haeuser.entries()) if (gruppenVon(p.haeuser)[i][0] === i) for (const a of ansichtenVon(p, h, gel)) {
-    const gruppe = gruppenVon(p.haeuser)[i].map(n => p.haeuser[n]), l = fassadeLage(gruppe[a.haus ?? 0], a.seite), pr = a.profil ?? [], von = pr[0]?.[0] ?? 0, bis = pr[pr.length - 1]?.[0] ?? 0;
-    for (const w of liste) w.punkte.slice(1).forEach((b, n) => {
-      const c = w.punkte[n], v = (q: Punkt) => (q[0] - l.o[0]) * l.n[0] + (q[1] - l.o[1]) * l.n[1], u = (q: Punkt) => (q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1], [vc, vb] = [v(c.p), v(b.p)];
+    const gruppe = gruppenVon(p.haeuser)[i].map(n => p.haeuser[n]), l = fassadeLage(gruppe[a.haus ?? 0], a.seite), pr = a.profil ?? [], von = pr[0]?.[0] ?? 0, bis = pr[pr.length - 1]?.[0] ?? 0, tief = (t: number) => a.ebenen?.find(e => t >= e.von && t <= e.bis)?.tiefe ?? 0, ecke = (t: number) => (a.ebenen ?? []).some(e => Math.abs(e.von - t) < 0.05 || Math.abs(e.bis - t) < 0.05) && [a, ...(a.nebenan ?? []).map(n => n.a)].some((x, k) => { const du = k ? a.nebenan![k - 1].du : 0; return Math.abs(du - t) < 0.05 || Math.abs(du + x.breite - t) < 0.05; });
+    for (const ebene of [0, ...new Set((a.ebenen ?? []).map(e => e.tiefe))]) for (const w of liste) w.punkte.slice(1).forEach((b, n) => {
+      const c = w.punkte[n], v = (q: Punkt) => (q[0] - l.o[0]) * l.n[0] + (q[1] - l.o[1]) * l.n[1] + ebene, u = (q: Punkt) => (q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1], [vc, vb] = [v(c.p), v(b.p)];
       // Schleifend zur Ebene oder an ihrem Ende ist nicht zu sagen, ob die Mauer davor oder dahinter liegt.
       if ((vc > 0) === (vb > 0) || Math.abs(vb - vc) < 0.7 * Math.hypot(b.p[0] - c.p[0], b.p[1] - c.p[1]) || w.punkte.slice(1).slice(-1)[0] === b || !n) return;
       const s = vc / (vc - vb), t = u(c.p) + (u(b.p) - u(c.p)) * s, hoch = Math.min(c.o - c.u, b.o - b.u);
-      if (hoch < 0.4 || t < von + 0.5 || t > bis - 0.5) return;
+      if (hoch < 0.4 || t < von + 0.5 || t > bis - 0.5 || Math.abs(tief(t) - ebene) > 0.01) return;
       if (!(a.mauern ?? []).some(m => Math.abs(m.t - t) < 0.5)) aus.push(`${h.name}: in der Ansicht ${a.richtung} fehlt die Stützmauer bei ${t.toFixed(1)} m (${hoch.toFixed(2)} m hoch)`);
     });
-    pr.slice(1).forEach((q, n) => { const d = Math.abs(q[1] - pr[n][1]), b = q[0] - pr[n][0]; if (d > 0.4 && b < 0.3 && d / b > 1.6 && !(a.mauern ?? []).some(m => m.t > pr[n][0] - 0.05 && m.t < q[0] + 0.05)) aus.push(`${h.name}: in der Ansicht ${a.richtung} springt das Gelände bei ${q[0].toFixed(1)} m ohne Stützmauer`); });
+    pr.slice(1).forEach((q, n) => { const d = Math.abs(q[1] - pr[n][1]), b = q[0] - pr[n][0]; if (d > 0.4 && b < 0.3 && d / b > 1.6 && !ecke((pr[n][0] + q[0]) / 2) && !(a.mauern ?? []).some(m => m.t > pr[n][0] - 0.05 && m.t < q[0] + 0.05)) aus.push(`${h.name}: in der Ansicht ${a.richtung} springt das Gelände bei ${q[0].toFixed(1)} m ohne Stützmauer`); });
+    for (const m of a.mauern ?? []) if (m.o - m.u >= 0.4) {
+      const q: Punkt = [l.o[0] + m.t * l.d[0] - tief(m.t) * l.n[0], l.o[1] + m.t * l.d[1] - tief(m.t) * l.n[1]];
+      if (!liste.some(w => w.punkte.slice(1).some((b, n) => strecke(q, w.punkte[n].p, b.p) < 0.6))) aus.push(`${h.name}: die Ansicht ${a.richtung} zeigt bei ${m.t.toFixed(1)} m einen Absatz von ${(m.o - m.u).toFixed(2)} m, den der Lageplan nicht hat`);
+    }
+    // Eine Mauer dicht vor der Ebene steht gestrichelt da: der Betrachter hat sie im Rücken, der Lageplan zeigt sie.
+    for (const w of liste) w.punkte.slice(1).forEach((b, n) => {
+      const c = w.punkte[n], m: Punkt = [(c.p[0] + b.p[0]) / 2, (c.p[1] + b.p[1]) / 2], t = (m[0] - l.o[0]) * l.d[0] + (m[1] - l.o[1]) * l.d[1], davor = (m[0] - l.o[0]) * l.n[0] + (m[1] - l.o[1]) * l.n[1] + tief(t), quer = Math.abs((b.p[0] - c.p[0]) * l.d[0] + (b.p[1] - c.p[1]) * l.d[1]);
+      if (davor < 0.3 || davor > 2.5 || quer < 0.4 || Math.min(c.o - c.u, b.o - b.u) < 0.4 || t < von + 0.5 || t > bis - 0.5) return;
+      const z = (c.o + b.o) / 2 - (gruppe[a.haus ?? 0].koerper.kote ?? 0);
+      if (!(a.mauernDavor ?? []).some(x => x.oben.slice(1).some((q, i) => { const p = x.oben[i]; return Math.min(p[0], q[0]) - 0.05 <= t && Math.max(p[0], q[0]) + 0.05 >= t && Math.abs((p[1] + q[1]) / 2 - z) < 0.6 + Math.abs((versatzVon(gruppe)[a.haus ?? 0])); }))) aus.push(`${h.name}: in der Ansicht ${a.richtung} fehlt die Stützmauer ${davor.toFixed(2)} m davor bei ${t.toFixed(1)} m`);
+    });
+    for (const n of [{ a, du: 0 }, ...(a.nebenan ?? [])]) for (const e of n.a.eingaenge) { const z = Math.max(-Infinity, ...pr.filter(q => q[0] > n.du + e.u0 && q[0] < n.du + e.u1).map(q => q[1])); if (z > e.z0 + 0.15) aus.push(`${h.name}: in der Ansicht ${a.richtung} liegt das Gelände ${(z - e.z0).toFixed(2)} m über der Schwelle einer Haustür`); }
   }
   return [...new Set(aus)];
 }

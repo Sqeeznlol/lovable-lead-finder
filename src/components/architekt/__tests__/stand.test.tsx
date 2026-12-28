@@ -172,4 +172,4 @@ it('Lachen (SZ): unter keinem Grundriss steht ein Zürcher Paragraf', () => {
   expect(plan.textContent).not.toMatch(/PBG ZH|§ 304/);
   expect(container.textContent).not.toMatch(/PBG ZH § 304/);
   vi.restoreAllMocks();
-}, 120000);
+}, 600_000);

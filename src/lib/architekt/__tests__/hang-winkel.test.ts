@@ -18,13 +18,13 @@ import { gelaendeAmHaus } from '@/lib/architekt/projekt/ort';
 import { versatzVon } from '@/lib/architekt/projekt/sprache';
 import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import type { Haus, Seite } from '@/lib/architekt/projekt/typen';
-import { fall } from './faelle';
+import { fall, ohneHauptseite } from './faelle';
 
 const SEITEN: Seite[] = ['vorn', 'hinten', 'anfang', 'ende'];
 
 // Mit den gemessenen Höhen (Raster aus swissALTI3D, wie die Seite lädt) und ohne: dann gilt die Ebene durch die Ecken der Parzelle.
 describe.each([['gemessenes Gelände', true], ['Ebene', false]] as const)('Maur, Winkel am Hang (%s)', (_name, gemessen) => {
-const roh = fall('maurHang');
+const roh = ohneHauptseite('maurHang');
 // Auf der Ebene stünde das Haus über den 5.40 m Fassadenhöhe: seit dem 25. Dezember (zufall.test.ts) setzt die Studie dort ein
 // kleineres ohne Winkel. Geprüft ist hier die Zeichnung: darum für diesen Fall 7.50 m, die der Winkel hält; so liegt der
 // Flügel nur ein halbes statt ein ganzes Geschoss tiefer.
@@ -241,15 +241,15 @@ describe('Dach und Axonometrie', () => {
 
 describe('Maur: gemessenes Gelände statt der Ebene', () => {
   it('die Hausecken lesen die Höhe des Bundes (am 24. Dezember 2026 beim Höhendienst abgefragt)', () => {
-    const lage = fall('maurHang').lage;
-    const w = variante(lage, fall('maurHang').recht, 'realistisch', { figuren: true });
+    const lage = ohneHauptseite('maurHang').lage;
+    const w = variante(lage, ohneHauptseite('maurHang').recht, 'realistisch', { figuren: true });
     if ('grund' in w) throw new Error(w.grund);
     const k = w.figuren!.find(x => x.art === 'winkel')!.koerper[0], g = gelaendeAmHaus(k, w.ort!.gelaende, true);
     for (const [e, n, soll] of [[2692395.3, 1242418.6, 650.5], [2692400.3, 1242403.0, 649.4], [2692409.8, 1242406.0, 648.3], [2692416.3, 1242418.6, 645.4]])
       expect(Math.abs(k.kote! + g([e, n]) - soll), `${e}/${n}`).toBeLessThan(0.4);
     // Die Ebene durch die acht Punkte der Parzelle setzt den Boden über einen halben Meter daneben (als gemittelte Höhen
     // 0.7 m zu hoch, seit dem 24. Dezember als eine Ebene für alle Zeichnungen 1.3 m zu tief).
-    const eben = variante({ ...lage, gelaendeRaster: undefined }, { ...fall('maurHang').recht, hoehe: { ...fall('maurHang').recht.hoehe!, wert: 7.5 } }, 'realistisch', { figuren: true });
+    const eben = variante({ ...lage, gelaendeRaster: undefined }, { ...ohneHauptseite('maurHang').recht, hoehe: { ...ohneHauptseite('maurHang').recht.hoehe!, wert: 7.5 } }, 'realistisch', { figuren: true });
     if ('grund' in eben) throw new Error(eben.grund);
     expect(Math.abs(eben.figuren!.find(x => x.art === 'winkel')!.koerper[0].kote! - k.kote!)).toBeGreaterThan(0.5);
   });

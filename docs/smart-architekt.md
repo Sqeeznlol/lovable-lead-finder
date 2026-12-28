@@ -1977,9 +1977,165 @@ der Rampe (3), Böschung, Gelände vor Fenstern und leeren Feldern (je 2), Dach 
     Geländer (auch raumhohes Glas im Giebel trug dort keines). Beide lesen jetzt das Glas des Grundrisses (`DachTeil.glas`).
   * **Zwei Fehlalarme** der Messung, an den Zufallsparzellen gefunden (16 von 106 Varianten): ein Strahl knapp unter dem Anschluss der Wand an das Dach
     traf die Unterseite des Dachs, einer genau auf der Kante eines Dachfensters fiel zwischen Ziegel und Glas hindurch.
-  * Offen: im Winkel liegt über der Kehle das Dach des anderen Flügels; Schnitt B–B und Modell zeigen dort nur das eigene. Die Freigabe sperrt eine
-    solche Variante (gefunden an einer frischen Parzelle, nicht empfohlen), gelöst ist es nicht. Eine Rampe, die nicht auf dem Boden der Garage endet
+  * Offen: im Winkel lag über der Kehle das Dach des anderen Flügels (gelöst, siehe siebte Abnahme). Eine Rampe, die nicht auf dem Boden der Garage endet
     (3 frische Varianten), wird ebenso nur gesperrt. Kleine Mauern neben Weg und Parkfeld laufen in Haken; bemessen ist keine.
+
+### Siebte Abnahme: Fundament, freie Wege, Loggien, Lukarnen, Kehle (26. Dezember)
+
+Gezählt mit den neuen Regeln, je Variante die erste Aussenwand, vorher → nachher; «vorher» ist der Stand 26baf14 mit seiner eigenen Freigabe:
+
+| Gemessen (Parzellen mit einem Haus) | Varianten | frei | empfohlen, alle frei | HNF der Empfehlungen, m² |
+|---|---|---|---|---|
+| Prüffälle (12) | 38 → 38 | 28 → 27 | 11 → 11 | 7'670 → 7'670 |
+| Zufallsparzellen früherer Abnahmen (60) | 175 → 173 | 153 → 152 | 54 → 55 | 24'107 → 24'833 |
+| 24 frische Zufallsparzellen aus acht Gemeinden (19) | 50 → 51 | 41 → 43 | 17 → 17 | 6'352 → 6'349 |
+| zusammen, alle Aussenwände (91) | 788 → 785 | 645 → 649 | 82 → 83 | 38'130 → 38'853 |
+| zuerich-q01 bis q24, Häuser mit Grundriss (`freigabe-stadt.ts`) | 47 | 47 → 47 | | unverändert |
+
+Misst man den alten Stand mit den neuen Regeln, fallen 127 seiner 222 freien Varianten durch, darunter 50 der 82 empfohlenen: meist stand eine
+Stützmauer im Weg, auf dem Vorplatz oder in einem Parkfeld. Gesperrt sind nachher (alle Aussenwände, zum Teil mehrfach): Weg 64, leere Geschosse 24, Wohnen 21,
+Rampe 19, Böschung 13, Schutz 12, Bild 11, Erde 8, Dach 2. Der Preis: sieben Empfehlungen verlieren einen oder zwei Parkplätze. Die Stützmauern
+der Empfehlungen sind 101 statt 183, davon kürzer als 1.60 m 22 statt 77. Lachen auf dem gemessenen Gelände (`freigabe.test.ts`): Empfehlung frei.
+
+  * **Fundamentmauer** (`projekt/fundament.ts`, Art «fundament» in `bauteile.ts`): liegt das neue Gelände nicht über der Unterkante der Bodenplatte des untersten
+    Geschosses, steht darunter eine Mauer bis 0.30 m unter den Boden davor, je Meter Fassade abgetreppt (Annahme, nicht bemessen; die Frosttiefe
+    rechnet der Ingenieur). Vorher hingen fünf von 116 freigegebenen Varianten im Schnitt bis 1.78 m in der Luft, während Ansicht, Axonometrie und
+    .glb je eine eigene Mauer zogen; diese eigenen gibt es nicht mehr. Der Schnitt füllt das Erdreich bis an die Platte. Die Freigabe misst an
+    jedem Haus Platte gegen Gelände (höchstens 0.05 m Luft, sonst Mauer) in der Liste und im gemalten Schnitt.
+  * **Gelände neben Wegen** (`abgegraben` in `ort.ts`): bis dahin galt an jedem Punkt nur der nächste Belag, quer im Garten entstand ein Absatz
+    mit Mauer bis in den Weg. Jetzt gelten die Böschungen aller nahen Beläge zugleich; nur wo der Platz dafür fehlt, bleibt eine Mauer. Nie mehr
+    als 1.50 m Auftrag, auch nicht neben dem Eingang.
+  * **Stützmauern** (`stuetzmauer.ts`) rücken neben den Belag oder enden davor (`neben`), Enden bis 1.50 m auseinander sind eine Mauer, Stücke bis
+    1.60 m Länge und 0.60 m Höhe werden geböscht (Annahme), Stummel, die am Ende abbiegen, fallen weg. Die Freigabe misst die freie Breite des
+    Wegs, den Vorplatz und jedes Parkfeld mit den Mauern (`freieBreite`). Im Lageplan verdeckt kein Mass den Pfeil am Eingang.
+  * **Wege**: auf dem Vorplatz beginnt keine Stufe, er ist eben (geht es so nicht auf, steigt der Weg dort höchstens 6 %), an einer Ecke liegt ein Podest statt schräger Stufen (`eckpodeste`), und zwei Wege auf verschiedener Höhe liegen
+    nie übereinander: der eine sucht sich einen Weg um den anderen herum, sonst ist die Variante gesperrt (`uebereinander`). Mündet ein Weg in einen anderen, liegt er schon daneben auf dessen Höhe, nicht erst an der Mündung (`anschluss`; in Lachen auf dem gemessenen Gelände waren es im spitzen Winkel 0.32 m Absatz, und keine Variante ging auf). Kein Parkfeld liegt unter 0.35 m neben einem
+    Weg auf anderer Höhe. **Parkfelder** an der Strasse folgen ihr (längs bis 10 %, quer bis 5 %, Annahme), statt mit einem Absatz von Feld zu
+    Feld zu springen.
+    Mit Stufen lohnt sich keine Spitzkehre, und ein Weg, der höher als das Erdgeschoss dicht an der Fassade entlangläuft, zählt je Meter vierfach
+    (Annahme): sonst stand dort eine Mauer 0.30 m vor den Fenstern.
+  * **Loggia und Streifen** (`begehbar.ts`, `gang.ts`): Loggia, Balkon und Terrasse sind kein Durchgang; ein Zimmer, das man nur über eine Loggia
+    erreicht, verwirft den Grundriss. Ebenso ein Streifen eines Zimmers oder Wohnraums unter 0.80 m, der länger als 1.00 m ist (`sackstreifen`).
+  * **Lukarnen im .glb**: der First jeder Giebellukarne fehlte als Ecke im Netz, über dem Fenster stand ein Dreieck offen (an acht von acht
+    Varianten mit Giebellukarnen). `modellpruefung.ts` tastet jetzt Stirn, Giebel und beide Wangen jeder Lukarne ab.
+  * **Kehle im Winkel** (`ueber` in `dach.ts`): über der Kehle gilt in Schnitten, Axonometrie und Modell das höhere der beiden Dächer; die Traufkote
+    in A–A bleibt die des geschnittenen Hauses.
+  * **Bericht**: das Blatt «Varianten» nennt die Hauptnutzfläche der gezeichneten Variante wie alle Blätter (515 gegen 440 m²), und der Satz zum
+    Szenario «Familien» sagt, was wirklich fehlt, statt «nur 100 % der Wohnungen».
+  * Offen: keine Mauer ist bemessen (die Mauer 0.30 m vor den Fenstern ist seit der achten Abnahme gelöst). Die ausgeschaltete Visualisierung zieht ihren Sockel noch selbst
+    (`visualisierung/plan.ts`). An 64 von 785 Varianten geht der Weg nicht
+    auf, keine davon ist empfohlen. An zwei Aussenwänden einer Variante liegt der First im Schnitt 6 cm neben dem der Ansicht: gesperrt, nicht gelöst.
+
+### Achte Abnahme: Geländelinie, Schlitze, Schnittlinie, Planset (27. Dezember)
+
+Gezählt an 140 Parzellen, erste Aussenwand, vor und nach der Änderung (HNF der Empfehlungen):
+
+| | Varianten | frei | empfohlen, alle frei | HNF der Empfehlungen |
+|---|---|---|---|---|
+| Prüffälle (12) | 38 | 27 → 27 | 11 → 11 | 7'670 → 7'653 m² |
+| Zufallsparzellen bis zur sechsten Abnahme (88) | 173 | 152 → 152 | 55 → 55 | 24'833 → 24'833 m² |
+| siebte Abnahme (24) | 48 | 44 → 44 | 18 → 18 | 7'952 → 7'952 m² |
+| achte Abnahme (16) | 29 | 23 → 23 | 9 → 9 | 3'622 → 3'622 m² |
+| zusammen (140) | 288 | 246 → 246 | 93 → 93 | 44'077 → 44'060 m² |
+| alle Aussenwände | 863 | 717 → 717 | 93 → 93 | |
+
+Weniger Fläche gibt es nur in Uster (1'261 → 1'249) und Lachen (2'284 → 2'278 m²): dort zählt eine Diele jenseits des Korridors nicht mehr mit. Die
+Freigabe misst seither mehr: am alten Stand fallen damit 14 der 246 freien Varianten durch, 6 davon empfohlen (Fenster 6, Schnittlinie 4, Schlitz 2, Absatz in
+der Ansicht ohne Mauer 2), dazu der Graben an einem Winkel. Alle sind jetzt frei, weil das Haus anders liegt oder gezeichnet ist, nicht weil die Regel nachgibt.
+Parkplätze der Empfehlungen unverändert 473 von 632.
+
+  * **Ansicht am Fuss der sichtbaren Fassade** (`ansichten` in `ansicht.ts`): vor jeder Haustür wurde das Gelände bis zur Schwelle ausgeschnitten, auch wenn die Tür 22 m
+    hinter der vordersten Fassade liegt; an einem Winkel stand darum ein Graben von 1.36 m mit Mass da, wo der Boden in Wirklichkeit 0.15 m unter der Schwelle liegt.
+    Ausgeschnitten und gemessen wird nur noch in der Ebene der Tür. Läge das Gelände der vordersten Ebene höher als am Fuss eines zurückliegenden Flügels, deckte es
+    dessen Haustür und Fenster: die Linie springt darum an der Hausecke zurück und läuft an seinem Fuss (`Ansicht.ebenen`), wie ein versetzter Schnitt. Die Freigabe prüft zusätzlich,
+    dass jeder Absatz der Ansicht eine Mauer im Lageplan hat und kein Gelände eine Haustür deckt (`mauernInAnsicht`; am alten Stand schlägt sie an).
+  * **Schlitze zwischen Stützmauern** (`schlitze` in `stuetzmauer.ts`): ob neben einem Belag geböscht oder gemauert wird, entschied jeder Punkt für sich; ein Streifen dazwischen blieb
+    ungeböscht, und zwei Mauern fassten ihn ein (licht 0.20 m, bis 1.31 m tief). Stehen sich zwei Mauern über dem tieferen Boden näher als licht 1.30 m gegenüber, wird der Streifen aufgefüllt; das U
+    in Winterthur ist damit weg. Was unter 0.80 m bliebe, sperrt die Freigabe (Annahme). Ein Absatz ab 0.40 m, der für eine Mauer zu kurz ist, wird ausgezogen
+    statt stehen gelassen (`STUMMEL`; Stäfa, 0.51 m an der Hausecke).
+  * **Schnittlinien** (`schnittAStelle`, `schnittBStelle`): A–A und B–B fragten nur ihr eigenes Haus. Jetzt läuft die Linie in keinem Haus, das sie quert, mehr als 1 m in einer Wand; sonst sperrt die
+    Freigabe (`wandLaengs`). Neben dem gemeldeten Winkel (13.50 m) traf es drei weitere freie Varianten, zwei davon empfohlen: 3.75 und 9.00 m in der Wand eines
+    zweiten Hauses auf derselben Parzelle.
+  * **Planset**: Situation und Umgebung zeichnen die Aussentreppen aus derselben Funktion wie der Lageplan der Seite (`aussentreppen` in `weg.ts`), mit Stufenzahl; der Pfeil steht auf dem Vorplatz, und das Blatt
+    schreibt «Zugang nicht stufenlos: …» (`zugangSatz`). Auf dem Blatt der Befunde steht zuerst, was offen oder verletzt ist; vorher fiel es unten weg.
+  * **Mauer und Parkfeld vor Fenstern** (`vor-glas.ts`, Annahmen): licht mindestens 0.80 m davor und nie höher über der Unterkante des Glases, als sie davor stehen (45°). Ein Parkfeld sucht sonst eine andere Stelle
+    (Stäfa: es stand 2.30 m über dem Boden, einen Meter vor dem Wohnen; jetzt liegt es längs an der Strasse), eine Mauer rückt hinaus (Horgen). Mauern bis 3 m vor der Ebene einer
+    Ansicht stehen dort gestrichelt (`mauernDavor`): der Betrachter hat sie im Rücken, bis dahin fehlten sie.
+  * **Lachen**: was nur über den Korridor am Wohnen hängt und unter 10 m² gross ist, heisst «Arbeiten» (HNF mit Fenster ab 1.80 m Breite, sonst Diele, VF) und trägt weder Küche noch
+    Balkon (`nischenTrennen` in `raum.ts`, Annahme). Der Balkon von Haus A hängt jetzt vor dem Wohnen (12.3 statt 5.2 m²), Haus G hat eine Loggia; das Obergeschoss von Haus B hat 4.5 statt 5.5 Zimmer. Zwei grosse Teile, die sich über den Korridor gegenüberliegen, bleiben ein Wohnen.
+  * **Bericht und Texte**: das Blatt «Varianten» schreibt bei einer gesperrten Variante «gesperrt» und den Grund; der Satz zum Zugang nennt die Seite, an der der gezeichnete Weg beginnt
+    (`zugangGezeichnet`), nicht das längste Stück Strasse.
+  * Offen: keine Mauer ist bemessen, und 0.80 m, 45° vor dem Fenster und 10 m² jenseits des Korridors sind Annahmen. Mauern weiter als 3 m vor der Fassade stehen nicht in
+    der Ansicht. Beim gestaffelten Doppelhaus springt der First um 0.05 bis 0.31 m. Lachen bringt 16 von 41 Plätzen unter. In 25 von 288 Varianten findet die Studie keinen
+    baubaren Weg: gesperrt, keine davon empfohlen.
+
+### Neunte Abnahme: Mauern um die Ecke, kein Spalt am Haus, ein Bericht, der richtig zählt (27. Dezember)
+
+Gezählt an 164 Parzellen, erste Aussenwand, vor und nach der Änderung (HNF der Empfehlungen):
+
+| | Varianten | frei | empfohlen | HNF der Empfehlungen |
+|---|---|---|---|---|
+| Prüffälle (12) | 38 | 27 → 27 | 11 → 11 | 7'653 → 7'653 m² |
+| Zufallsparzellen (152) | 305 | 267 → 265 | 96 → 96 | 45'382 → 45'382 m² |
+| zusammen (164) | 343 | 294 → 292 | 107 → 107 | 53'034 → 53'034 m² |
+
+| freie Varianten, davon empfohlen | vorher | nachher |
+|---|---|---|
+| Mauer mit Lücke, gemessen wie in der Abnahme | 33, 15 | 2, 1 (0.15 m breit) |
+| Mauer mit Lücke, gemessen wie in der Freigabe | 56, 21 | 0, 0 |
+| Spalt zur Hauswand, gemessen wie in der Abnahme | 23, 8 | 0, 0 |
+| Spalt zur Hauswand, gemessen wie in der Freigabe | 30, 11 | 0, 0 |
+| Schlitz zwischen zwei Mauern | 0, 0 | 0, 0 |
+
+Mit allen Aussenwänden: 850 → 846 frei, keine mit Lücke oder Spalt. Neben dem Haus aufgefüllt ist an 39 freien Varianten, kein Glas liegt dadurch im Erdreich. Es sind weniger und
+längere Mauern (392 → 318). Zwei Varianten, beide nicht empfohlen, sind neu gesperrt: zwischen Weg und Parkfeld liegen 1.12 m Unterschied, und für eine Mauer dazwischen fehlt der Platz.
+
+  * **M1, Mauer mit Loch** (`projekt/mauer-ecken.ts`, `umDieEcken`): die Linie einer Mauer rückt neben dem Belag um ihre halbe Dicke hinaus. Der gerade Strich zurück auf den Absatz
+    streifte die Ecke des Parkfelds, und die Mauer endete davor und begann dahinter neu. Enden bis 1.60 m auseinander werden jetzt verbunden, gerade oder um eine oder zwei Ecken des Belags, auch
+    zum Ring um ein Parkfeld, aber nur, wo der Boden dazwischen wirklich springt. Ein kurzes Stück am Ende, das abbiegt, bleibt, wenn dort ein Absatz ist. An 1'500 gestellten Lagen eines
+    Parkfelds am Hang: 301 → 1 Lücken.
+  * **M2, Spalt am Haus** (`projekt/mauer-haus.ts`): 0.30 m vor der Fassade hob ein Weg das Gelände nur bis unter den Boden des Hauses; dort entstand die Mauer. Wo der tiefere Boden licht
+    schmaler als 0.80 m zwischen Mauer und Hauswand läge, wird bis ans Haus aufgefüllt (`graben.anWand`), rundum und um die Hausecke, bis das Gelände ohnehin gleich hoch liegt. Vor einem Fenster
+    bleibt der Boden 0.15 m unter der Unterkante, und die Mauer für den Rest rückt hinaus. Alle Zeichnungen lesen es aus `gelaendeAmHaus`. Die Hauswand hält dann Erde: Abdichtung und
+    Erddruck stehen unter «Noch offen».
+  * **Freigabe** (`aussenpruefung.ts`): `mauerLuecke` fragt um jedes Mauerende alle 0.10 m, ob ein Absatz über 0.40 m gehalten ist, längs auf 5 cm statt 0.60 m Umkreis; `spaltAmHaus` misst Mauer gegen Hauswand.
+  * **Bericht**: `befundSatz` zählt eingehaltene, nicht eingehaltene und offene Befunde und nennt die wichtigsten («41 von 54 Befunden eingehalten; 13 nicht: Parkplätze, …»). Der Zugang kommt auf
+    jedem Blatt und bei der Baustellenzufahrt aus `bericht/zugang.ts`, also vom gezeichneten Weg. «Nachweise» baut dieselben Blätter wie «Investoren» (es fehlten die Termine), darum stimmen die
+    Nummern der Fussnoten. Gestaltungs- und Quartierpläne stehen auf «Baurecht», im Verfahren auch bei den Risiken und den Punkten für die Weiterbearbeitung (`bericht/sondernutzung.ts`).
+  * **Seite**: keine Pfade und Dateinamen in Sätzen, eindeutige Schlüssel, Massstab und Masse der Erdarbeit auf dem Handy so gross wie die Koten (rund 11 px statt 3 bis 8), «Aufnahme ansehen» mit 44 px. Zur
+    Rechenzeit steht, was gemessen ist: an 164 Parzellen die Hälfte unter 20 Sekunden, eine von zehn über hundert, die längste zehn Minuten.
+  * Offen: keine Mauer ist bemessen; 0.80 m, der Absatz von 0.40 m und die Auffüllung bis ans Haus sind Annahmen. An einem Hang mit 54 % bleibt in einer empfohlenen Variante auf 0.15 m ein Absatz
+    von 0.54 m ohne Mauer, unter dem Mass der Freigabe. Im Kanton Schwyz lädt der Bericht den ÖREB-Auszug nicht und sagt das. Im Grundriss liegt die Kote am Eingang auf dem Handy über der Nummer der Achse.
+
+### Das Recht am gezeichneten Haus (27. Dezember)
+
+Die Messung kommt aus dem Zweig «formen» (`rechtspruefung.ts`, `rechtMessen`) und liest nur, was gezeichnet ist: Grundriss, Dach, Vermessung und Gelände. Sie ruft weder
+Baufeld noch Suche. Am Stand 7a7fc7c hatten 100 von 156 empfohlenen Häusern ein verletztes Mass, das im Kataster oder in der Bauordnung steht, und die Prüfliste hakte es ab.
+
+| Prüffälle und Zufallsparzellen (232 Fälle, 228 Parzellen) | vorher | nachher |
+|---|---|---|
+| empfohlen | 156 | 155 |
+| davon mit einem verletzten Mass | 100 | 0 |
+| Hauptnutzfläche der Empfehlungen | 76'613 m² | 70'223 m² |
+| an den 147 Fällen, die vorher und nachher eine haben | 72'656 m² | 66'223 m² |
+
+Vorher verletzt (ein Haus kann mehrere haben): Untergeschoss 37, Gebäudeabstand 36, Baumasse 34, Grenzabstand 12, Ausnützung 11, Wohnanteil 4, Höhe 4. 9 Parzellen verlieren ihre Empfehlung, alle waren vorher unzulässig; 8 gewinnen eine. Ein zweites Programm
+(Python, aus den Umrissen, ohne eine Zeile der Studie) rechnete nach: vorher 71 von 141 mit Verstoss, nachher keine von 139.
+
+  * **Was gemessen wird:** Ausnützung oder Baumasse (bis Oberkante Dach, mit dem Untergeschoss über Boden, § 258 PBG), Familienbonus, Wohnanteil, Höhe und First, Grenzabstand rechtwinklig vor jeder
+    Fassade und über Eck, Gebäudeabstand (§§ 271 und 274: eigener Abstand und 3.5 m), Untergeschoss (§ 293: höchstens 1.5 m sichtbar, dafür höchstens 1.50 m aufgeschüttet, die Böschung vor der
+    Grenze aus). Jede Verletzung ist ein harter Befund mit Zahl und Fundstelle, sperrt die Variante (Regel «recht» in `freigabe.ts`) und steht im Titel (`recht-satz.ts`), in der Prüfliste und im Bericht.
+  * **Was die Suche ändert** (`volumen.ts`, `plan.ts`): der Gebäudeabstand begrenzt das Baufeld (`baufeld.ts`); der Familienbonus zählt nur in der eigenen Variante «Mit Familienbonus», deren
+    Wohnungen ihn verdienen müssen; Dach und Untergeschoss zählen zur Baumasse; ein Haus ragt höchstens 25 cm² über das Baufeld (vorher 500); am Hang wird es kleiner, bis der Keller tief genug sitzt. Danach
+    misst `nachRecht` das gezeichnete Haus und sucht es, wo ein Mass oder der Plan nicht aufgeht, wenige Prozent kleiner. Reicht das nicht, steht «Kein zulässiger Vorschlag» mit dem Grund.
+  * **Prüffälle** (Hauptnutzfläche der Empfehlung, mit gemessenen Nachbarn): Neubrunnenstrasse 15 1'511 → 1'328 m² (Ausnützung 2'048 → 1'861 von 1'888 m²), Dietlikerstrasse 50 297 → 220 m² (4.92 → 7.00 m zum
+    Haus nebenan), Rainweg 3 344 → 161 m² und Tägernhügel 7 287 → 177 m² (Keller), Lindengartenstrasse 6 bleibt bei 423 m². An der Stationsstrasse 32 in Stäfa lässt der Gebäudeabstand kein Haus zu.
+  * **Nicht gemessen:** der Kanton Schwyz und die Quartiererhaltungszonen (eigenes Recht, `schwyz.ts` und `huelle-q.ts`); die Prüfliste sagt es. In der Kernzone zeichnet die Studie ohnehin keinen Neubau
+    über einem bezeichneten Gebäude.
+  * **Offen:** Gewerbe wird nicht gezeichnet; wo der Zonenplan den Wohnanteil begrenzt, wird das Haus darum kleiner (Kloten, 50 %). Anbau an ein Haus auf der Grenze, Baubereiche von Gestaltungsplänen und
+    Wohnräume im Hanggeschoss kommen mit «formen». «Maximal» wird nur um das Mass der Ziffer verkleinert, nicht gesucht, bis der Plan aufgeht. Am Hang sperrt die Freigabe mehr Nebenvarianten als vorher, weil
+    Stützmauern vor der Auffüllung am Keller stehen. Gesperrte Fälle rechnen länger: bis sieben Verkleinerungen je Haus.
+    Neben einer Aussentreppe findet die Freigabe ein Loch in der Stützmauer nicht (`mauerLuecke` nimmt den Bereich der Stufen aus; beim Nachstellen gesehen, älter als diese Arbeit).
 
 ## Bestand mit Anbau als Projekt (24. Dezember, nach der Abnahme zu Stäfa)
 

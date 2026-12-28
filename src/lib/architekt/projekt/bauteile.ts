@@ -17,11 +17,12 @@ import { terrassenGelaender, vorFassade } from './aussenplatz';
 import { dachmodell, type DachTeil } from './dach';
 import { SCHACHTKOPF } from './dachgeschoss';
 import { HAUSTUER } from './eingang';
+import { fundament, fundamentUm } from './fundament';
 import { DACHRAND } from './hoehe';
 import { achsen } from './index';
 import { MASSE } from './katalog';
 import { kernRaeume, letztesGeschoss, treppenloch, treppenZug } from './kern';
-import type { Gelaende } from './ort';
+import { gelaendeAmHaus, mitGelaende, type Gelaende } from './ort';
 import { ring } from './raum';
 import { gruppenVon, versatzVon } from './sprache';
 import { DECKE_DICKE } from './wand';
@@ -32,7 +33,7 @@ export type Hoehe = number | ((p: Punkt) => number);
  * `raum`: die Luft im Haus (weiss, deckt was dahinter liegt). `glas`, `tuerblatt`, `gelaender`: dünn gezeichnet. `wand`, `abseite` und
  * `lukarneWand`: leichter Ausbau, grau wie im Grundriss. Alles andere ist geschnitten schwarz.
  */
-export type BauteilArt = 'raum' | 'aussenwand' | 'tragwand' | 'wand' | 'abseite' | 'decke' | 'dachplatte' | 'treppe' | 'podest' | 'balkon' | 'sitzplatz' | 'vordach' | 'dachrand'
+export type BauteilArt = 'raum' | 'aussenwand' | 'tragwand' | 'wand' | 'abseite' | 'decke' | 'dachplatte' | 'treppe' | 'podest' | 'balkon' | 'sitzplatz' | 'vordach' | 'dachrand' | 'fundament'
   | 'dach' | 'lukarneWand' | 'lukarneDach' | 'aufbau' | 'kamin' | 'glas' | 'tuerblatt' | 'gelaender';
 export interface Bauteil {
   art: BauteilArt;
@@ -154,10 +155,15 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
   const lokal = (p: readonly number[]): Punkt => { const { ex, ey } = achsen(h.koerper), dx = p[0] - h.koerper.mitte[0], dy = p[1] - h.koerper.mitte[1]; return [dx * ex[0] + dy * ex[1] + L / 2, dx * ey[0] + dy * ey[1] + T / 2]; };
   const ebeneVon = (t: DachTeil) => (p: Punkt) => { const w = inLandesnetz(p), [a, n] = [t.punkte[0], t.normale]; return zuHaus(a[2] - (n[0] * (w[0] - a[0]) + n[1] * (w[1] - a[1])) / n[2]); };
   const eigene = modell ? modell.m.teile.filter(t => t.haus === modell.hi) : [], ziegel = eigene.filter(t => t.art === 'ziegel');
-  const dach = modell ? (p: Punkt) => { const z = modell.m.hoehe(inLandesnetz(p), modell.hi); return z == null ? null : zuHaus(z); } : null;
+  // Läuft das Dach eines Flügels bis zur Kehle über dieses Haus, reichen Wände und Luft bis unter dieses (siebte Abnahme, Winkel: darunter stand das eigene, das es dort nicht gibt).
+  const dach = modell ? (p: Punkt) => { const z = modell.m.ueber(inLandesnetz(p), modell.hi); return z == null ? null : zuHaus(z); } : null;
   const unterDach = (p: Punkt) => { const z = dach!(p); return z == null ? -Infinity : z - DACH_AUFBAU; };
-  const knicke = ziegel.flatMap(t => t.punkte.map((q, i): [Punkt, Punkt] => [lokal(q), lokal(t.punkte[(i + 1) % t.punkte.length])]));
+  const drueber = modell ? modell.m.teile.filter(t => t.art === 'ziegel' && t.haus !== modell.hi && t.punkte.map(lokal).some(q => q[0] > -1 && q[0] < L + 1 && q[1] > -1 && q[1] < T + 1)) : [];
+  const knicke = [...ziegel, ...drueber].flatMap(t => t.punkte.map((q, i): [Punkt, Punkt] => [lokal(q), lokal(t.punkte[(i + 1) % t.punkte.length])]));
   const lukarnen = modell ? modell.m.lukarnen.filter(l => l.haus === modell.hi) : [];
+  // Auch der First einer Giebellukarne ist ein Knick: ohne ihn las das 3D-Modell die Höhe ihrer Stirnwand nur an den Ecken und liess den Giebel über
+  // dem Fenster offen (siebte Abnahme: 187 von 198 Lukarnen).
+  for (const { dach: [a, b] } of lukarnen) if (a && b) { const f = a.filter(p => b.some(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-3)); if (f.length === 2) knicke.push([lokal(f[0]), lokal(f[1])]); }
 
   const bilder = Object.fromEntries(SEITEN.map(s => [s, ansicht(h, s, wand, gel)])) as Record<Seite, ReturnType<typeof ansicht>>;
   /** Lage entlang der Fassade in der Ansicht (ansicht.ts, `u`). */
@@ -271,6 +277,9 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
     if (!dg) setzen('raum', g.aussen, von, bis, { geschoss: k });
   });
 
+  // ---- Unter der Bodenplatte, wo sie über dem Gelände liegt.
+  for (const f of fundament(h, gel)) setzen('fundament', f.flaeche, f.unten, f.oben, { geschoss: f.geschoss, seite: f.seite });
+
   // ---- Schrägdach: jede Dachfläche mit ihrer Dicke, offen, wo eine Lukarne, ein Einschnitt, ein Fenster oder der Schacht durchgeht.
   if (modell && dach) {
     const oben = folge.filter(g => !g.dachraum).at(-1)!, boden = oben.geschoss.bis - eg, k = folge.at(-1)!.dachraum ? folge.at(-1)!.kurz : undefined, ringVon = (t: { punkte: readonly (readonly number[])[] }): Ring => t.punkte.map(lokal);
@@ -365,8 +374,8 @@ function normal(p: readonly (readonly number[])[]): [number, number, number] {
  * Dasselbe für ein Haus, von dem es nur den Baukörper gibt (die Volumenstudie ohne Grundriss): Aussenwände, Decken, Dachrand. Der Schnitt
  * A–A zeichnet damit auch ohne Bauprojekt.
  */
-export function bauteileAusKoerper(k: Haus['koerper'], wand: number): Bauteilliste {
-  const { ex, ey } = achsen(k), eg = k.geschosse.find(g => g.name === 'Erdgeschoss')?.von ?? 0, lok = (p: Punkt): Punkt => { const dx = p[0] - k.mitte[0], dy = p[1] - k.mitte[1]; return [dx * ex[0] + dy * ex[1] + k.laenge / 2, dx * ey[0] + dy * ey[1] + k.tiefe / 2]; };
+export function bauteileAusKoerper(k: Haus['koerper'], wand: number, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'raster' | 'ebene'> | null): Bauteilliste {
+  const { ex, ey, inLandesnetz } = achsen(k), eg = k.geschosse.find(g => g.name === 'Erdgeschoss')?.von ?? 0, lok = (p: Punkt): Punkt => { const dx = p[0] - k.mitte[0], dy = p[1] - k.mitte[1]; return [dx * ex[0] + dy * ex[1] + k.laenge / 2, dx * ey[0] + dy * ey[1] + k.tiefe / 2]; };
   const gs = k.geschosse.filter(g => g.art !== 'attika' || !k.schraegdach).map(g => ({ g, f: [[g.umriss.map(lok)]] as Flaeche })).sort((a, b) => a.g.von - b.g.von), teile: Bauteil[] = [];
   gs.forEach(({ g, f }, i) => {
     const von = g.von - eg, bis = g.bis - eg, r = f[0][0], drauf = gs[i + 1]?.f;
@@ -376,5 +385,6 @@ export function bauteileAusKoerper(k: Haus['koerper'], wand: number): Bauteillis
     const frei = drauf ? ohne(f, drauf) : f;
     if (g.art !== 'unter' && !k.schraegdach && flaecheMass(frei) > 0.05) for (const b of randStreifen(r, RAND_BREIT)) teile.push({ art: 'dachrand', flaeche: gemeinsam([[b]], frei), unten: bis, oben: bis + DACHRAND, geschoss: g.name });
   });
+  if (gs.length && mitGelaende(gel)) { const z = gelaendeAmHaus(k, gel); for (const f of fundamentUm(gs[0].f.map(v => v[0]), wand, gs[0].g.von - eg - DECKE_DICKE, p => z(inLandesnetz(p)), gs[0].g.name)) teile.push({ art: 'fundament', flaeche: f.flaeche, unten: f.unten, oben: f.oben, geschoss: f.geschoss, seite: f.seite }); }
   return { teile, oeffnungen: [], laeufe: [], podeste: [], augen: [], knicke: [], dach: null, dachTeile: [] };
 }

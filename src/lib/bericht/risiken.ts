@@ -9,6 +9,8 @@
 import type { Variante } from '@/lib/architekt/typen';
 import type { Volumenstudie } from '@/lib/architekt/studie';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
+import type { Sondernutzung } from './sondernutzung';
+import { zugangGrenze } from './zugang';
 
 export type Stufe = 'gering' | 'mittel' | 'hoch';
 export interface Risiko {
@@ -30,7 +32,7 @@ export const ZUFAHRT_MIN = 3.5;
 /** Hangschnitt über 3 m ist ein eigener Kostenposten (Regel 107, Erläuterungsbericht S. 8–9). */
 export const HANGSCHNITT = 3;
 
-export function risiken(a: { studie: Volumenstudie; variante: Variante | null; projekt: Bauprojekt | null }): Risiko[] {
+export function risiken(a: { studie: Volumenstudie; variante: Variante | null; projekt: Bauprojekt | null; /** Gestaltungs- und Quartierpläne (sondernutzung.ts). */ sondernutzung?: Sondernutzung | null }): Risiko[] {
   const { studie: s, variante: v, projekt: p } = a;
   const ort = v?.ort ?? null;
   const g = ort?.gelaende ?? null;
@@ -44,7 +46,7 @@ export function risiken(a: { studie: Volumenstudie; variante: Variante | null; p
     umfang: hangschnitt || sockel ? 'hoch' : ug ? 'mittel' : 'gering', wahrscheinlichkeit: 'offen',
     grund: g ? `Gelände ${de(g.neigung * 100, 1)} % Gefälle, ${de(g.spanne, 1)} m Höhenunterschied auf dem Grundstück${hangschnitt ? ': Hangschnitt über 3 m, Baugrube mit Sicherung (Nagelwand)' : ''}${ug ? '; mit Untergeschoss' : ''}. Keine Sondierung.` : `Gelände nicht geladen${ug ? '; mit Untergeschoss' : ''}. Keine Sondierung.`,
     massnahme: 'Baugrunduntersuchung durch den Geologen: Tragfähigkeit, Grundwasser, Altlasten',
-    quelle: 'Regel 107 (Erläuterungsbericht S. 8–9: Baugrube am Hang, Hangschnitt über 3 m als Kostenposten); Baugrund ohne Sondierung nur Annahme (docs/architekt-wissen-machbarkeit.md, MW S. 7)',
+    quelle: 'Regel 107 (Erläuterungsbericht S. 8–9: Baugrube am Hang, Hangschnitt über 3 m als Kostenposten); Baugrund ohne Sondierung nur Annahme (Machbarkeitsstudie S. 7)',
   });
   aus.push({
     gruppe: 'Bestand', titel: 'Radon',
@@ -54,7 +56,7 @@ export function risiken(a: { studie: Volumenstudie; variante: Variante | null; p
     quelle: 'Regel 107 (Erläuterungsbericht S. 8–9: Abdichtung gegen Wasser und Radon); Regel 9 (Radon als «offen»)',
   });
 
-  const z = ort?.zugang ?? null;
+  const z = zugangGrenze(v, p);
   aus.push(!z
     ? { gruppe: 'Abstimmung', titel: 'Baustellenzufahrt', umfang: 'hoch', wahrscheinlichkeit: 'hoch', grund: 'Keine Strasse und kein Weg am Grundstück gefunden: Hinterlieger.', massnahme: 'Zufahrt über fremden Grund nur mit Zustimmung; Wegrecht im Grundbuch prüfen', quelle: 'Regel 89 (Sporthalle S. 14–15: Privatgrund nur mit Zustimmung)' }
     : z.art === 'weg' || z.laenge < ZUFAHRT_MIN
@@ -64,7 +66,9 @@ export function risiken(a: { studie: Volumenstudie; variante: Variante | null; p
   // Die Studie hält jeden Grenzabstand ein; ein Näherbaurecht brauchte erst eine Variante näher an der Grenze.
   aus.push(s.dazu.length
     ? { gruppe: 'Baurecht', titel: 'Nachbarparzellen', umfang: 'hoch', wahrscheinlichkeit: 'offen', grund: `Gerechnet mit ${s.dazu.length === 1 ? 'der Parzelle' : 'den Parzellen'} ${s.dazu.join(', ')} dazu.`, massnahme: 'Erwerb oder Vertrag mit den Eigentümern; ohne Unterschrift gilt die Parzelle allein', quelle: 'Regel 87 (Erläuterungsbericht S. 20: Risiko gering erst nach Unterschrift)' }
-    : { gruppe: 'Baurecht', titel: 'Näherbaurecht', umfang: 'gering', wahrscheinlichkeit: 'gering', grund: 'Alle Grenzabstände sind eingehalten; die Studie braucht kein Näherbaurecht.', massnahme: 'Wer näher an die Grenze will: nur mit schriftlicher Vereinbarung', quelle: 'Regel 87 (Erläuterungsbericht S. 20); docs/architekt-wissen-machbarkeit.md: Näherbaurecht nur als Variante «mit Nachbarn verhandeln»' });
+    : { gruppe: 'Baurecht', titel: 'Näherbaurecht', umfang: 'gering', wahrscheinlichkeit: 'gering', grund: 'Alle Grenzabstände sind eingehalten; die Studie braucht kein Näherbaurecht.', massnahme: 'Wer näher an die Grenze will: nur mit schriftlicher Vereinbarung', quelle: 'Regel 87 (Erläuterungsbericht S. 20); Näherbaurecht nur als Variante «mit Nachbarn verhandeln»' });
+
+  if (a.sondernutzung?.verfahren.length) aus.push({ gruppe: 'Baurecht', titel: 'Plan im Verfahren', umfang: 'hoch', wahrscheinlichkeit: 'offen', grund: a.sondernutzung.satz, massnahme: 'Beim Bauamt klären, was er vorsieht und ob er das Projekt schon jetzt einschränkt', quelle: a.sondernutzung.quelle });
 
   const gewaesser = (v?.baufeld ?? s.feld).abzuege.find(x => /gewässer/i.test(x.titel));
   if (gewaesser) aus.push({ gruppe: 'Baurecht', titel: 'Gewässerraum', umfang: 'mittel', wahrscheinlichkeit: 'gering', grund: `${de(gewaesser.m2)} m² des Grundstücks im Gewässerraum, vom Baufeld abgezogen.`, massnahme: 'Eingedolte Gewässer: Offenlegung mit dem Kanton klären', quelle: `Regel 88 (Sporthalle S. 12–13); ${gewaesser.herkunft.quelle}` });

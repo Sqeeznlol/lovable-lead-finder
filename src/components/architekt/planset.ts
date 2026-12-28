@@ -20,10 +20,11 @@ import { DACHRAND } from '@/lib/architekt/projekt/hoehe';
 import { achsen } from '@/lib/architekt/projekt';
 import { gruppenVon } from '@/lib/architekt/projekt/sprache';
 import { band } from '@/lib/architekt/projekt/garage';
-import { wegBreiten } from '@/lib/architekt/projekt/aussen';
+import { aussentreppen } from '@/lib/architekt/projekt/weg';
+import { wegBreiten, zugangSatz } from '@/lib/architekt/projekt/aussen';
 import { SCHNITT_B_RAND, schnittA, schnittB, schnittmarken, type SchnittB } from '@/lib/architekt/projekt/schnitt-b';
 import { garageFelder } from '@/lib/architekt/projekt/garage-teile';
-import { bodenOffen, ecken, ohneStrecken, strichVon, type Schnittbild, type Strich, type Umrissteil } from '@/lib/architekt/projekt/schnittbild';
+import { bisBodenplatte, bodenOffen, ecken, ohneStrecken, strichVon, type Schnittbild, type Strich, type Umrissteil } from '@/lib/architekt/projekt/schnittbild';
 import { raumstempel, textPlatz, wohnungKurz } from '@/lib/architekt/projekt/stempel';
 import { DECKE_DICKE, SCHRAFFUR, WANDAUFBAUTEN, wandDicke, type WandArt } from '@/lib/architekt/projekt/wand';
 
@@ -367,6 +368,10 @@ function lageplan(doc: jsPDF, { p, v }: Kontext, umgebung: boolean) {
   const g = p.garage;
   doc.setFillColor(205, 205, 205);
   for (const e of p.aussen?.eingaenge ?? []) for (const vv of [...(e.weg ? band(e.weg, e.breite) : []), ...e.vorplatz]) vieleck(doc, vv[0].map(Q), 'F');
+  // Aussentreppen wie im Lageplan der Seite: Stufen quer zum Weg; ihre Zahl steht nach den Häusern.
+  const treppen = (p.aussen?.eingaenge ?? []).flatMap(aussentreppen);
+  doc.setDrawColor(60); doc.setLineWidth(0.12);
+  for (const t of treppen) for (const [a, b] of t.striche) doc.line(...Q(a), ...Q(b));
   doc.setFillColor(222, 222, 222);
   for (const f of g?.zufahrt ?? []) vieleck(doc, f.map(Q), 'F');
   doc.setDrawColor(20); doc.setLineWidth(0.2); doc.setFillColor(255, 255, 255);
@@ -384,11 +389,14 @@ function lageplan(doc: jsPDF, { p, v }: Kontext, umgebung: boolean) {
     for (const g of p.aussen.gaerten) for (const vv of g.garten) vieleck(doc, vv[0].map(Q), 'F');
     doc.setFillColor(235, 235, 235);
     for (const g of p.aussen.gaerten) for (const vv of g.sitzplatz) vieleck(doc, vv[0].map(Q), 'F');
-    doc.setDrawColor(20); doc.setLineWidth(0.3);
-    for (const e of p.aussen.eingaenge) { const t = Q(e.tuer); doc.setFillColor(20, 20, 20); vieleck(doc, [[t[0], t[1] - 1.6], [t[0] + 1.4, t[1] + 1], [t[0] - 1.4, t[1] + 1]], 'F'); }
   }
   doc.setFillColor(30, 30, 30);
   for (const k of v.koerper) vieleck(doc, k.geschosse.find(g => g.art === 'voll')!.umriss.map(Q), 'F');
+  // Der Pfeil steht vor der Haustür auf dem Vorplatz und zeigt hinein, neben dem Haus statt halb darunter (achte Abnahme).
+  const pfeile = (p.aussen?.eingaenge ?? []).map(e => { const v0 = e.vorplatz[0][0], m: Punkt = [(v0[0][0] + v0[2][0]) / 2, (v0[0][1] + v0[2][1]) / 2], [tx, ty] = Q(e.tuer), [mx, my] = Q(m), l = Math.hypot(tx - mx, ty - my) || 1, d: Punkt = [(tx - mx) / l, (ty - my) / l], spitze: Punkt = [tx - d[0] * 0.35, ty - d[1] * 0.35]; return { spitze, d, m: [spitze[0] - d[0] * 1.4, spitze[1] - d[1] * 1.4] as Punkt }; });
+  doc.setDrawColor(255); doc.setLineWidth(0.25); doc.setFillColor(20, 20, 20);
+  for (const { spitze: s0, d } of pfeile) vieleck(doc, [s0, [s0[0] - d[0] * 2.7 - d[1] * 1.45, s0[1] - d[1] * 2.7 + d[0] * 1.45], [s0[0] - d[0] * 2.7 + d[1] * 1.45, s0[1] - d[1] * 2.7 - d[0] * 1.45]], 'FD');
+  doc.setDrawColor(20); doc.setLineWidth(0.2);
   if (g?.umriss.length) {
     // Nach den Häusern geschrieben, weiss unterlegt: neben einem langen Haus lag die Schrift darunter (Bülach, 26. Dezember).
     const m = Q([g.umriss.reduce((x, q) => x + q[0], 0) / g.umriss.length, g.umriss.reduce((x, q) => x + q[1], 0) / g.umriss.length]), text = sauber(`Tiefgarage, ${g.unterirdisch} Plätze`);
@@ -396,11 +404,18 @@ function lageplan(doc: jsPDF, { p, v }: Kontext, umgebung: boolean) {
     weissUnter(doc, [text], m[0] - doc.getTextWidth(text) / 2, m[1], 3);
   }
   doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(20);
-  for (const { q, hoehe } of mauern) if (hoehe >= MAUER.schrift) { const m = q[Math.floor(q.length / 2)]; weissUnter(doc, [mauerText(hoehe)], m[0] + 1.6, m[1] + 0.8, 2.7); }
+  const stufen = treppen.map(t => { const [x, y] = Q(t.mitte), text = `${t.stufen} Stufen`; return { x: x + 0.9 * s + 1, y: y + 0.8, text }; });
+  for (const t of stufen) weissUnter(doc, [t.text], t.x, t.y, 2.7);
+  for (const { q, hoehe } of mauern) if (hoehe >= MAUER.schrift) {
+    // Nicht auf dem Pfeil eines Eingangs: dann an einem anderen Punkt der Mauer oder links davon; geht beides nicht, nennt die Legende das grösste.
+    const b = doc.getTextWidth(mauerText(hoehe)), tueren = pfeile.map(q => q.m), frei = (x: number, y: number) => tueren.every(t => t[0] < x - 3 || t[0] > x + b + 3 || Math.abs(t[1] - y) > 4) && stufen.every(t => t.x > x + b + 1 || t.x + doc.getTextWidth(t.text) < x - 1 || Math.abs(t.y - y) > 3);
+    const ort = [q[Math.floor(q.length / 2)], ...q].flatMap(m => [[m[0] + 1.6, m[1] + 0.8], [m[0] - 1.6 - b, m[1] + 0.8]]).find(([x, y]) => frei(x, y));
+    if (ort) weissUnter(doc, [mauerText(hoehe)], ort[0], ort[1], 2.7);
+  }
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(60);
   const text = `${umgebung
-    ? `Umgebung: Gärten grün, Sitzplätze grau, Hauseingang mit Dreieck. Frei für Spiel und Erholung ${de(p.aussen?.frei.m2 ?? 0)} m².`
-    : `Situation: Grundstück ${de(v.grundstueckM2)} m² (Kat.-Nr. ${v.parzellen.join(', ')}), Parzellengrenze strichpunktiert, Baufeld grau, Häuser schwarz${linien.map(q => `, ${q.name} grün gestrichelt`).join('')}.`} ${wegBreiten(p.aussen?.eingaenge ?? [])}${mauern.length ? '; Stützmauern als kräftige Linie, mit der grössten Höhe ab 0.50 m' : ''}; ${g ? `Parkierung: ${g.satz}` : ''} Norden oben.`;
+    ? `Umgebung: Gärten grün, Sitzplätze grau. Frei für Spiel und Erholung ${de(p.aussen?.frei.m2 ?? 0)} m².`
+    : `Situation: Grundstück ${de(v.grundstueckM2)} m² (Kat.-Nr. ${v.parzellen.join(', ')}), Parzellengrenze strichpunktiert, Baufeld grau, Häuser schwarz${linien.map(q => `, ${q.name} grün gestrichelt`).join('')}.`} Hauseingang mit Dreieck, ${wegBreiten(p.aussen?.eingaenge ?? [])}${treppen.length ? ', Aussentreppen als Stufen' : ''}${mauern.length ? '; Stützmauern als kräftige Linie, mit der grössten Höhe ab 0.50 m' : ''}; ${g ? `Parkierung: ${g.satz}` : ''} ${zugangSatz(p.aussen?.eingaenge ?? [])} Norden oben.`;
   (doc.splitTextToSize(sauber(text), LAGE_FELD.b) as string[]).forEach((z, i) => doc.text(z, RAND, H - RAND - 16 + i * 3.6));
   massstab(doc, B - RAND - 122, OBEN + 4);
 }
@@ -512,10 +527,11 @@ function schnittSeite(doc: jsPDF, { p, bl, haus, v }: Kontext) {
   const X = (t: number) => x0 + t * MM, Z = (z: number) => yo + (top - z) * MM;
   const mauern = (s.gelaende?.mauern ?? []).filter(m => !bodenOffen(s.bild.offen, m.t));
   schnittMalen(doc, s.bild, X, Z, () => {
-    doc.setFillColor(255, 255, 255); vieleck(doc, [...neu, [rechts, tief] as Punkt, [links, tief] as Punkt].map(([t, z]): Punkt => [X(t), Z(z)]), 'F');
-    erdreich(doc, X, Z, neu, tief);
+    const erde = bisBodenplatte(neu, s.bild.teile);
+    doc.setFillColor(255, 255, 255); vieleck(doc, [...erde, [rechts, tief] as Punkt, [links, tief] as Punkt].map(([t, z]): Punkt => [X(t), Z(z)]), 'F');
+    erdreich(doc, X, Z, erde, tief);
     doc.setDrawColor(20); doc.setLineWidth(0.45);
-    for (const l of ohneStrecken(neu, s.bild.offen)) l.slice(1).forEach((q, i) => doc.line(X(l[i][0]), Z(l[i][1]), X(q[0]), Z(q[1])));
+    for (const l of ohneStrecken(erde, s.bild.offen)) l.slice(1).forEach((q, i) => doc.line(X(l[i][0]), Z(l[i][1]), X(q[0]), Z(q[1])));
     doc.setFillColor(20, 20, 20); for (const m of mauern) { const k = mauerKoerper(m); doc.rect(X(k.t0), Z(k.z1), (k.t1 - k.t0) * MM, (k.z1 - k.z0) * MM, 'F'); }
   });
   // Gewachsenes Gelände gestrichelt, mit Mass, wo es vom neuen abweicht.
@@ -636,6 +652,8 @@ function ansichtZeichnen(doc: jsPDF, a: Ansicht, [von, bis, tiefst]: [number, nu
   }
   doc.setLineDashPattern([], 0); doc.setLineWidth(0.4); zug(profil);
   doc.setFillColor(20, 20, 20); for (const m of a.mauern ?? []) if (m.t > von && m.t < bis) { const q = mauerKoerper(m); doc.rect(X(q.t0), Z(q.z1), (q.t1 - q.t0) * s, (q.z1 - q.z0) * s, 'F'); }
+  // Was vor der Ebene steht, gestrichelt wie auf der Seite.
+  if (a.mauernDavor?.length) { doc.setLineWidth(0.25); doc.setLineDashPattern([1.6, 0.8], 0); for (const m of a.mauernDavor) { zug([...m.oben].sort((p, q) => p[0] - q[0])); zug([...m.unten].sort((p, q) => p[0] - q[0])); } doc.setLineDashPattern([], 0); }
   doc.setFont('helvetica', 'normal'); doc.setTextColor(20);
   if (a.erdarbeit?.length) {
     doc.setLineWidth(0.15); doc.setLineDashPattern([1.6, 1], 0); zug(a.gewachsen!); doc.setLineDashPattern([], 0); doc.setFontSize(6.5);
@@ -650,7 +668,7 @@ function ansichtZeichnen(doc: jsPDF, a: Ansicht, [von, bis, tiefst]: [number, nu
   let frueher = Infinity;
   for (const k of [...a.koten].sort((p, q) => p.z - q.z)) { const y = Math.min(Z(k.z) + 0.8, frueher - 2.7); frueher = y; doc.setLineWidth(0.1); doc.line(X(bis) - 1, Z(k.z), X(bis) + 1.5, y - 0.8); doc.text(sauber(k.text), X(bis) + 2, y); }
   doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.text(sauber(`ANSICHT ${a.richtung.toUpperCase()}`), X(von), Z(tiefst) + 5);
-  doc.setFont('helvetica', 'normal');
+  doc.setFont('helvetica', 'normal'); if (a.mauernDavor?.length) { doc.setFontSize(6.5); doc.text(sauber('Stützmauer davor gestrichelt'), X(von) + 38, Z(tiefst) + 5); }
 }
 /** Textzeilen auf weissem Grund, damit keine Linie durch sie läuft. */
 function weissUnter(doc: jsPDF, zeilen: string[], x: number, y: number, zeile: number) {
@@ -774,10 +792,12 @@ function kennzahlenSeite(doc: jsPDF, { p }: Kontext) {
   const x3 = RAND + 220;
   doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Befunde', x3, y); y += 5.5;
   doc.setFontSize(7.5);
-  for (const b of p.befunde) {
+  // Was offen oder verletzt ist, zuerst: sonst fiel der Zugang über Stufen unten weg.
+  const liste = [...p.befunde].sort((a, b) => Number(a.ok) - Number(b.ok) || Number(b.hart) - Number(a.hart));
+  for (const [i, b] of liste.entries()) {
     doc.setFont('helvetica', b.ok ? 'normal' : 'bold');
     const zeilen = doc.splitTextToSize(sauber(`${b.ok ? 'eingehalten' : b.hart ? 'VERLETZT' : 'Hinweis'}: ${b.regel}. ${b.ist}; verlangt ${b.soll}. ${b.quelle.art}: ${b.quelle.text}`), 170) as string[];
-    if (y + zeilen.length * 3.4 > H - 60) break;
+    if (y + zeilen.length * 3.4 > H - 60) { doc.setFont('helvetica', 'normal'); doc.text(sauber(`… und ${liste.length - i} weitere, alle in der Studie.`), x3, y); break; }
     zeilen.forEach(z => { doc.text(z, x3, y); y += 3.4; });
     y += 0.8;
   }

@@ -39,6 +39,7 @@ import { achsen, fugenVon } from './index';
 import { gelaendeAmHaus, GRUBE, mitGelaende, type Gelaende } from './ort';
 import { versatzVon } from './sprache';
 import { MAUER, mauernVon } from './stuetzmauer';
+import { stueckHoehe } from './weg';
 import type { DachTeil, P3 } from './dach';
 import type { Bauprojekt, Haus, Seite } from './typen';
 
@@ -177,7 +178,9 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
         const bildSeite = bilder[seite], hangBild = hang && istEG ? bildSeite : null;
         const lage = fassadeLage(h, seite);
         const D3 = (u: number, z: number, vor = 0) => bild(lage.o[0] + u * lage.d[0] + vor * lage.n[0] - m[0], lage.o[1] + u * lage.d[1] + vor * lage.n[1] - m[1], z);
-        const unten = hangBild ? fuss(A, B) : ([[A, z0], [B, z0]] as [Punkt, number][]);
+        // Bis dorthin reicht die Wand: Bodenplatte oder Fundamentmauer aus der Liste der Bauteile. Fehlte die Mauer dort, stünde hier ein Spalt.
+        const unterkante = (q: Punkt) => { const u = (q[0] + m[0] - lage.o[0]) * lage.d[0] + (q[1] + m[1] - lage.o[1]) * lage.d[1]; return vs + Math.min(...liste.teile.flatMap(b => (b.art === 'decke' ? [b.unten as number] : b.art === 'fundament' && b.seite === seite && (([a, c]) => u > a - 0.01 && u < c + 0.01)(an(kasten(b.flaeche), seite)) ? [b.unten as number] : []))); };
+        const unten = hangBild ? fuss(A, B).map(([q, z]): [Punkt, number] => [q, Math.max(z, unterkante(q))]) : ([[A, z0], [B, z0]] as [Punkt, number][]);
         const P3 = ([q, z]: [Punkt, number]) => bild(q[0], q[1], z);
         f.push({ punkte: [...unten.map(([q, z]) => P3([q, Math.max(z, z0)])), bild(B[0], B[1], z1), bild(A[0], A[1], z1)], art: sonnig(nx, ny) ? 'wand' : 'wandSchatten' });
         if (hangBild) {
@@ -282,10 +285,10 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
   // Wege, Vorplätze, Zufahrt und Parkplätze liegen auf dem Gelände, wie im Lageplan (aussen.ts, garage.ts).
   const um = (r: Punkt[]) => r.map((q): Punkt => [q[0] - m[0], q[1] - m[1]]);
   const flach = (r: Punkt[], art: AxoFlaeche['art']): AxoFlaeche[] => (hang ? aufBoden(um(r)) : gemeinsam([[um(r)]], ausschnitt).map(v => v[0].map(q => bild(q[0], q[1], 0)))).map(punkte => ({ punkte, art }));
-  // Ein Parkfeld liegt eben auf seiner Höhe (garage.ts), nicht über der Böschung daneben.
+  // Ein Parkfeld liegt auf seiner Höhe, eben oder längs mit der Strasse (garage.ts), nicht über der Böschung daneben.
   const eben = (r: Punkt[]): AxoFlaeche[] => {
     const mf: Punkt = [r.reduce((s, q) => s + q[0], 0) / r.length, r.reduce((s, q) => s + q[1], 0) / r.length], w = hang && p.aussen?.park?.gelaende?.find(x => Math.hypot(x.mitte[0] - mf[0], x.mitte[1] - mf[1]) < 0.05);
-    return w ? gemeinsam([[um(r)]], ausschnitt).map(v => ({ punkte: v[0].map(q => bild(q[0], q[1], w.za - kote0)), art: 'parkfeld' as const })) : flach(r, 'parkfeld');
+    return w ? gemeinsam([[um(r)]], ausschnitt).map(v => ({ punkte: v[0].map(q => bild(q[0], q[1], stueckHoehe(w, [q[0] + m[0], q[1] + m[1]]) - kote0)), art: 'parkfeld' as const })) : flach(r, 'parkfeld');
   };
   const drin = (q: Punkt) => q[0] >= ax && q[0] <= bx && q[1] >= ay && q[1] <= by;
   const land = grundstueck ?? [], aufLand = (f: Flaeche) => (land.length ? f.flatMap(v => gemeinsam([v], land)) : f).map(v => v[0]);

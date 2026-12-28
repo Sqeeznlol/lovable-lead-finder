@@ -165,7 +165,8 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     // Ist der Bereich zu breit für ein Zimmer und zu wenig tief für einen zweiten Raum dahinter: das Zimmer an der Wand
     // gegenüber dem Wohnen, davor ein Vorraum und an der Fassade das zweite Bad. Vorher blieb hinter dem
     // Zimmer eine Nische von 5.40 × 1.07 m übrig (Lindengartenstrasse 6, 24. Dezember).
-    const NB = 1.8;
+    // Bliebe das Zimmer knapp über 16.5 m² (Lindengartenstrasse 6: 16.8), wird das Bad daneben um den Rest breiter, höchstens 0.30 m.
+    const ueber = zb - WL - 1.8 - 16.5 / tiefR, NB = 1.8 + (ueber > 0 && ueber <= 0.3 ? ueber : 0);
     if (zb * tiefR > 16.5 && zb >= MASSE.zimmerBreiteMin + WL + NB && tiefR >= 3.4 && tiefR - WL - 3.0 < 2.2) {
       const zu = (x: number) => (x - xE) * s, uz0 = Math.min(zu(r.x0), zu(r.x1)), vr = 1.3;
       if (hatDusche) {

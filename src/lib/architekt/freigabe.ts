@@ -15,11 +15,14 @@
  *   wege       Küche, Aussenraum und jeder Raum sind mit Möbeln erreichbar
  *   wohnen     Wohnen höchstens das Anderthalbfache seines Masses
  *   schnitt    unter und über jedem Geschoss liegt eine Decke oder das Dach, jede Wand steht auf und reicht bis hinauf
+ *              und keine Schnittlinie läuft mehr als 1 m in einer Wand entlang, in keinem Haus, das sie quert
  *   bild       jede Öffnung, jeder Balkon und jede Loggia auf einer Schnittlinie steht im Schnitt, jedes Dachteil in der Axonometrie,
- *              jedes Fenster und jede Lukarne des Plans in der Ansicht, die Rampe im Boden (bildpruefung.ts, eigene Rechnung)
+ *              jedes Fenster und jede Lukarne des Plans in der Ansicht, die Rampe im Boden, unter keinem Haus Luft (bildpruefung.ts, eigene Rechnung)
  *   weg        jeder Weg liegt in ganzer Breite auf dem eigenen Land, mit Höhenprofil und begrenzter Erdarbeit (aussenpruefung.ts)
  *   rampe      Zufahrt und Rampe sind befahrbar, die Garage liegt unter dem Boden (aussenpruefung.ts)
  *   boeschung  keine Böschung steiler als 1:1 ohne gezeichnete Stützmauer (aussenpruefung.ts)
+ *   recht      Ziffer, Wohnanteil, Familienbonus, Grenz- und Gebäudeabstand, Höhe und Baumasse des gezeichneten Hauses halten
+ *              (rechtspruefung.ts, eigene Rechnung)
  *   leer       in jedem Vollgeschoss eine Wohnung, zusammen höchstens 5 % der Hauptnutzfläche «nicht geplant»
  *   modell     das fertige 3D-Modell zeigt dasselbe Haus wie die Ansichten (modellpruefung.ts: Strahlen auf die Datei)
  *   schutz     auf der Parzelle steht kein im Kernzonenplan bezeichnetes Gebäude: dort wird kein Neubau gezeigt
@@ -32,7 +35,7 @@ import type { Punkt } from './geometrie';
 import { SCHUTZ_SATZ } from './schutz';
 import type { Baukoerper, Variante } from './typen';
 import { aussenPruefen } from './aussenpruefung';
-import { axoWidersprueche, bildAusTeilen, dachplanWidersprueche, garageImSchnitt, mauernInAnsicht, messstand, planGegenAnsicht, schnittWidersprueche } from './bildpruefung';
+import { axoWidersprueche, bildAusTeilen, dachplanWidersprueche, fundamentWidersprueche, garageImSchnitt, mauernInAnsicht, messstand, planGegenAnsicht, schnittWidersprueche } from './bildpruefung';
 import { DACH_AUFBAU } from './anbau-raeume';
 import { ansichtenVon, bodenBei, fassadeLage, type Ansicht } from './projekt/ansicht';
 import { axonometrie } from './projekt/axonometrie';
@@ -43,15 +46,16 @@ import { achsen } from './projekt';
 import { bauteillisten, deckenVon, SCHNITT_B_RAND, schnittA, schnittB, type SchnittB } from './projekt/schnitt-b';
 import { modellWidersprueche } from './modellpruefung';
 import { glb } from './projekt/gltf';
+import { schnittbild } from './projekt/schnittbild';
 import { gruppenVon, versatzVon } from './projekt/sprache';
 import { saalAb } from './projekt/teilen';
 import type { Bauprojekt, Haus } from './projekt/typen';
 
-export type FreigabeRegel = 'dach' | 'erde' | 'loggiatuer' | 'wege' | 'wohnen' | 'schnitt' | 'schutz' | 'bild' | 'weg' | 'rampe' | 'boeschung' | 'leer' | 'modell';
+export type FreigabeRegel = 'dach' | 'erde' | 'loggiatuer' | 'wege' | 'wohnen' | 'schnitt' | 'schutz' | 'bild' | 'weg' | 'rampe' | 'recht' | 'boeschung' | 'leer' | 'modell';
 export interface FreigabeGrund { regel: FreigabeRegel; satz: string }
 export interface Freigabe { frei: boolean; gruende: FreigabeGrund[] }
 
-export const FREIGABE = { hoehe: 0.05, neigung: 1, richtung: 3, erde: 0.15, tuer: 1.9 } as const;
+export const FREIGABE = { hoehe: 0.05, neigung: 1, richtung: 3, erde: 0.15, tuer: 1.9, wand: 1 } as const;
 const zahl = (n: number) => n.toFixed(2), rel = (z: number) => `${z < -0.005 ? '−' : '+'}${Math.abs(z).toFixed(2)}`;
 const GRAD = 180 / Math.PI;
 
@@ -101,14 +105,16 @@ function dachImSchnitt(h: Haus, s: SchnittB, bild: string): DachBild {
   return { bild, geneigt: true, oben: s.dach.first, traufe: s.dach.traufe, neigung: neigung > 0.1 ? neigung : null };
 }
 
-/** Wie weit das geschnittene Dach höchstens neben den Dachflächen der Aufsicht liegt, alle 0.25 m, Meter. */
+/** Wie weit das gemalte Dach im Schnitt höchstens neben den Dachflächen der Aufsicht liegt, alle 0.25 m, Meter: auch wo das Dach eines anderen Flügels darüberläuft. */
 function dachNeben(h: Haus, s: SchnittB, hoehe: (p: Punkt) => number | null, um: number): number {
-  if (!s.dach) return 0;
-  const { inLandesnetz } = achsen(h.koerper), oben = s.dach.band.slice(0, s.dach.band.length / 2), n = Math.ceil(s.tiefe / 0.25);
+  const stuecke = s.bild.teile.filter(t => t.art === 'dach');
+  if (!s.dach || !stuecke.length) return 0;
+  const { inLandesnetz } = achsen(h.koerper), T = h.koerper.tiefe, n = Math.ceil(s.tiefe / 0.25);
   let m = 0;
   for (let i = 0; i <= n; i++) {
-    const t = 0.05 + ((s.tiefe - 0.1) * i) / n, k = Math.max(1, oben.findIndex(q => q[0] >= t)), [p, q] = [oben[k - 1], oben[k]], z = hoehe(inLandesnetz([s.x, t]));
-    if (z != null) m = Math.max(m, Math.abs(p[1] + ((q[1] - p[1]) * (t - p[0])) / (q[0] - p[0] || 1) - (z - um)));
+    const t = 0.05 + ((s.tiefe - 0.1) * i) / n, da = stuecke.filter(q => q.t0 <= t && q.t1 >= t), z = hoehe(inLandesnetz([s.x, s.blick < 0 ? T - t : t]));
+    // Wo Lukarne, Einschnitt oder Fenster das Dach öffnet, ist keines gemalt: das misst die Regel «bild».
+    if (z != null && da.length) m = Math.max(m, Math.abs(Math.max(...da.map(q => q.o0 + ((q.o1 - q.o0) * (t - q.t0)) / (q.t1 - q.t0 || 1))) - (z - um)));
   }
   return m;
 }
@@ -199,6 +205,17 @@ export function schnittLuecken(s: SchnittB): string[] {
   return [...new Set(aus)];
 }
 
+/** Wie lang eine Schnittlinie höchstens in einer Wand läuft, Meter: an den gemalten Stücken, in halber Höhe und unter der Decke jedes Geschosses, in allen Häusern des Bilds. */
+export function wandLaengs(teile: SchnittB['bild']['teile']): number {
+  const wand = teile.filter(t => t.art === 'aussenwand' || t.art === 'tragwand' || t.art === 'wand');
+  let lang = 0;
+  for (const { haus, geschoss } of wand.filter((t, i) => wand.findIndex(q => q.haus === t.haus && q.geschoss === t.geschoss) === i)) {
+    const l = wand.filter(t => t.haus === haus && t.geschoss === geschoss), hoehen = [...new Set(l.flatMap(t => { const u = Math.min(t.u0, t.u1), o = Math.max(t.o0, t.o1); return [u + 0.05, (u + o) / 2, o - 0.05]; }).map(z => Math.round(z * 100) / 100))];
+    for (const z of hoehen) { let von = NaN, bis = -Infinity; for (const t of l.filter(q => Math.min(q.u0, q.u1) <= z && Math.max(q.o0, q.o1) >= z).sort((a, b) => a.t0 - b.t0)) { if (!(t.t0 <= bis + 0.02)) { von = t.t0; bis = t.t1; } else bis = Math.max(bis, t.t1); lang = Math.max(lang, bis - von); } }
+  }
+  return lang;
+}
+
 /** Was in den Ansichten vor den Öffnungen eines Gebäudes liegt und wie hoch seine Loggiatüren sind. */
 export function oeffnungen(bilder: Ansicht[]): { erde: { was: string; um: number }[]; tuer: number[] } {
   const erde: { was: string; um: number }[] = [], tuer: number[] = [];
@@ -217,6 +234,9 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
   if (o.bezeichnet) nein('schutz', SCHUTZ_SATZ);
   const gel = v.ort?.gelaende ?? null, hs = p.haeuser, gruppen = gruppenVon(hs), wand = p.wand ?? 0.4, listen = bauteillisten(hs, gel);
   if (hs.length < v.koerper.length) nein('schnitt', `Für ${v.koerper.length - hs.length === 1 ? 'ein Haus' : `${v.koerper.length - hs.length} Häuser`} der Variante ist kein Grundriss gezeichnet.`);
+
+  // ---- j) das Recht, am gezeichneten Haus gemessen
+  for (const m of p.recht ?? []) if (!m.ok) nein('recht', `${m.regel}: ${m.satz}.`);
 
   // ---- a) ein Dach je Haus in jeder Zeichnung
   const k0 = v.koerper[0], versatzA = (k: Baukoerper) => (k.kote != null && k0.kote != null ? k.kote - k0.kote : 0);
@@ -259,15 +279,18 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
   // ---- g) Zeichnung gegen Zeichnung, mit eigener Rechnung (bildpruefung.ts)
   const m = messstand(p, gel);
   for (const [i, h] of hs.entries()) for (const [s, name] of [[schnittB(h, gel, undefined, hs, listen), 'Schnitt B–B'], [i === 0 ? schnittA(h, gel, hs, listen) : null, 'Schnitt A–A']] as const) if (s) {
-    const bild = bildAusTeilen(s.bild), { ey, inLandesnetz } = achsen(h.koerper), T = h.koerper.tiefe;
+    const bild = bildAusTeilen(s.bild), { ey, inLandesnetz } = achsen(h.koerper), T = h.koerper.tiefe, laengs = wandLaengs(s.bild.teile);
+    if (laengs > FREIGABE.wand) nein('schnitt', `${h.name}, ${name}: die Linie läuft ${zahl(laengs)} m in einer Wand entlang.`);
     for (const x of schnittWidersprueche(m, h, s.x, bild, y => (s.blick < 0 ? T - y : y))) nein('bild', `${h.name}, ${name}: ${x}.`);
     // Ein Vordach ohne sein Fenster ist ein schwarzes Stück über dem geschlossenen Dach.
     const mein = s.bild.teile.filter(t => t.haus === s.haus), glas = mein.filter(t => t.art === 'glas' && t.von === 'lukarne');
     if (mein.some(t => t.art === 'lukarneDach' && !glas.some(q => Math.abs((q.t0 + q.t1) / 2 - (t.t0 + t.t1) / 2) < 2.5))) nein('bild', `${h.name}, ${name}: die Ebene läuft nur durch das Vordach einer Lukarne.`);
     for (const x of garageImSchnitt(p, bild, inLandesnetz([s.x, s.blick < 0 ? T : 0]), [ey[0] * s.blick, ey[1] * s.blick], (h.koerper.kote ?? 0) + s.eg, s.t0 - SCHNITT_B_RAND, s.t1 + SCHNITT_B_RAND)) nein('bild', `${h.name}, ${name}: ${x}.`);
   }
+  // Der Schnitt A–A der Seite zeigt alle Häuser, die seine Linie quert, nicht nur die angebauten.
+  if (k0 && hs.length > 1) { const a = achseDurch(k0), l = wandLaengs(schnittbild(hs.map((h, index) => ({ liste: listen.get(h)!, koerper: h.koerper, dz: 0, index })), { o: a.o, u: a.u, n: a.blick }).teile); if (l > FREIGABE.wand) nein('schnitt', `Schnitt A–A: die Linie läuft ${zahl(l)} m in der Wand eines anderen Hauses entlang.`); }
   for (const x of axoWidersprueche(p, gel, axoBild)) nein('bild', `Axonometrie: ${x}.`);
-  for (const x of [...planGegenAnsicht(m), ...dachplanWidersprueche(m), ...mauernInAnsicht(p, gel)]) nein('bild', `${x}.`);
+  for (const x of [...planGegenAnsicht(m), ...dachplanWidersprueche(m), ...mauernInAnsicht(p, gel), ...fundamentWidersprueche(p, gel, listen)]) nein('bild', `${x}.`);
 
   // ---- h) Wege, Zufahrt und Rampe
   for (const x of aussenPruefen(p, v)) nein(x.regel, x.satz);

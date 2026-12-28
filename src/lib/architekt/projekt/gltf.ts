@@ -12,8 +12,7 @@
  * Koordinaten: Meter, y nach oben (glTF), x und z im Landesnetz um die Mitte des ersten Hauses (Ost = x, Nord = −z), y = 0 sein
  * Erdgeschossboden. Wer das Modell auf die Karte setzt, verschiebt es dorthin und auf die Kote des Erdgeschosses.
  */
-import { dichterRing } from '@/lib/architekt/hang-q';
-import { gemeinsam, nachInnen, ohne, vereint, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { gemeinsam, ohne, vereint, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { ansicht, fassadeLage, VORDACH } from './ansicht';
 import { bauteile, kasten, type Bauteil, type BauteilArt, type Bauteilliste, type Hoehe } from './bauteile';
 import { band } from './garage';
@@ -22,7 +21,8 @@ import { achsen } from './index';
 import { flaecheInsNetz, koerperInsNetz, leeresNetz, rastern, type Netz, type V3 } from './netz';
 import { gelaendeAmHaus, mitGelaende, type Ort } from './ort';
 import { MAUER, mauernVon } from './stuetzmauer';
-import { DECKE_DICKE, type WandArt } from './wand';
+import { stueckHoehe } from './weg';
+import type { WandArt } from './wand';
 import type { Bauprojekt, Haus, Seite } from './typen';
 
 export type Stoff = 'fassade' | 'sockel' | 'innen' | 'boden' | 'beton' | 'flachdach' | 'ziegel' | 'blech' | 'glas' | 'tuer' | 'gelaender' | 'gelaende' | 'belag' | 'parkfeld';
@@ -42,7 +42,7 @@ const ALLE = ['fassade', ...Object.keys(STOFFE)] as Stoff[];
 function stoffe(b: Bauteil, keller: boolean): { seite: Stoff; oben: Stoff; unten: Stoff } {
   const g = (s: Stoff) => ({ seite: s, oben: s, unten: s });
   if (b.von === 'garage' || b.von === 'rampe') return g(b.art === 'gelaender' ? 'gelaender' : 'beton');
-  const je: Partial<Record<BauteilArt, Stoff>> = { aussenwand: keller ? 'sockel' : 'fassade', tragwand: 'innen', wand: 'innen', abseite: 'innen', treppe: 'beton', podest: 'beton', balkon: 'beton', sitzplatz: 'belag', vordach: 'blech', dachrand: 'blech', dach: 'ziegel', lukarneWand: 'blech', lukarneDach: 'blech', aufbau: 'blech', kamin: 'blech', glas: 'glas', tuerblatt: 'tuer', gelaender: 'gelaender' };
+  const je: Partial<Record<BauteilArt, Stoff>> = { aussenwand: keller ? 'sockel' : 'fassade', tragwand: 'innen', wand: 'innen', abseite: 'innen', fundament: 'sockel', treppe: 'beton', podest: 'beton', balkon: 'beton', sitzplatz: 'belag', vordach: 'blech', dachrand: 'blech', dach: 'ziegel', lukarneWand: 'blech', lukarneDach: 'blech', aufbau: 'blech', kamin: 'blech', glas: 'glas', tuerblatt: 'tuer', gelaender: 'gelaender' };
   if (b.art === 'decke' || b.art === 'dachplatte') return { seite: keller ? 'sockel' : 'fassade', oben: b.art === 'dachplatte' ? 'flachdach' : 'boden', unten: 'innen' };
   if (b.art === 'dach') return { seite: 'ziegel', oben: 'ziegel', unten: 'innen' };
   return g(je[b.art] ?? 'fassade');
@@ -83,10 +83,6 @@ export function modellTeile(p: Bauprojekt, u: ModellUmfeld = {}): ModellTeil[] {
   p.haeuser.forEach((h, i) => {
     const unter = new Set(h.grundrisse.filter(g => g.geschoss.art === 'unter').map(g => g.kurz));
     setzen(bauteile(h, gel, p.haeuser), h.koerper, versatz[i], h.name, i, g => !!g && unter.has(g));
-    // Liegt das Gelände tiefer als der Boden des untersten Geschosses, reicht die Mauer bis hinein wie in Ansicht und Axonometrie.
-    const u0 = h.grundrisse.reduce((x, g) => (g.geschoss.von < x.geschoss.von ? g : x)), { inLandesnetz } = achsen(h.koerper), eg = h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0;
-    const rundum = u0.aussen.flatMap(v => dichterRing(v[0], 1)).map(q => { const w = inLandesnetz(q); return zB([w[0] - m[0], w[1] - m[1]]); }), tief = Math.min(...rundum) - versatz[i], uk = u0.geschoss.von - eg - DECKE_DICKE;
-    if (hang && tief < uk + 0.05) koerperInsNetz(((n: Netz) => ({ oben: n, unten: n, seite: n }))(teil(`${h.name} · ${u0.kurz} · Fundamentmauer`, { haus: i, art: 'aussenwand', geschoss: u0.kurz })('sockel')), ohne(u0.aussen, nachInnen(u0.aussen, p.wand ?? 0.4)), tief - 0.3, uk, (q, z) => { const w = inLandesnetz(q); return [w[0] - m[0], z + versatz[i], m[1] - w[1]]; });
     // Die Aussentreppe vor einer höheren Schwelle, wie die Ansicht sie zeichnet.
     if (hang) for (const s of ['vorn', 'hinten', 'anfang', 'ende'] as Seite[]) for (const t of ansicht(h, s, p.wand ?? 0.4, gel, versatz[i]).treppen ?? []) {
       const l = fassadeLage(h, s), P = (x: number, vor: number): Punkt => [l.o[0] + x * l.d[0] + vor * l.n[0] - m[0], l.o[1] + x * l.d[1] + vor * l.n[1] - m[1]], T = VORDACH.tiefe, uk = Math.min(...[t.u0, t.u1].flatMap(x => [zB(P(x, 0)), zB(P(x, T))]));
@@ -142,7 +138,7 @@ export function modellTeile(p: Bauprojekt, u: ModellUmfeld = {}): ModellTeil[] {
 
   function hoeheFeld(r: Punkt[]): ((q: Punkt) => number) | null {
     const c = [0, 1].map(j => r.reduce((s, q) => s + q[j], 0) / r.length), w = hang && park?.gelaende?.find(x => Math.hypot(x.mitte[0] - c[0], x.mitte[1] - c[1]) < 0.05);
-    return w ? () => w.za - kote0 : null;
+    return w ? q => stueckHoehe(w, [q[0] + m[0], q[1] + m[1]]) - kote0 : null;
   }
 }
 /** Wo ein Haus im Boden steht: der Aussenrand seines untersten Geschosses und des Erdgeschosses, im Landesnetz. */

@@ -8,6 +8,7 @@
  *   empfehlung   welche Variante der Studie zählt: die ausgewogenste, ausser keines ihrer Projekte geht auf.
  *   standVon     was die Seite, der Bericht und das Planset zeigen: Variante, Projekt und Aussenwand zu einer Wahl.
  */
+import { ZUGANG_SATZ, zugangGezeichnet } from './ort';
 import { bewerten, ausgewogenste } from '@/lib/architekt/bewertung';
 import { hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Variante } from '@/lib/architekt/typen';
@@ -43,6 +44,8 @@ export function varianteZu(v: Variante, p: Bauprojekt, figur?: NonNullable<Varia
   ohneOberstes(basis, neu);
   dachEintragen(neu, p);
   if (figur) neu.bewertung = bewerten(neu);
+  const zugang = zugangGezeichnet((p.aussen?.eingaenge ?? []).filter(e => e.weg && !e.an).map(e => e.weg![e.weg!.length - 1]), v.baufeld.grenze, v.baufeld.grundstueck);
+  if (zugang && neu.setzung) neu.setzung = neu.setzung.map(x => (ZUGANG_SATZ.test(x) ? zugang : x));
   return neu;
 }
 

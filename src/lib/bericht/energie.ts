@@ -33,7 +33,7 @@ export const BELEGUNG = 0.7;
 /** Richtwerte ohne Quelle im Repository (siehe RICHT). */
 export const KWP_JE_M2 = 0.2;
 export const ERTRAG_KWH_KWP: [number, number] = [900, 1_000];
-const ZH = 'BBV I ZH (700.21) und WDV ZH (700.211), docs/architekt-wissen.md, Energie und Schall';
+const ZH = 'BBV I ZH (700.21) und WDV ZH (700.211)';
 
 /** Dachfläche: je Haus die Fläche des obersten Geschosses; was darunter vorsteht, ist Terrasse vor dem Attika. */
 export function dachflaechen(v: Variante): { dach: number; terrasse: number; ebf: number; /** Schrägdach: `dach` ist die Hälfte der Dachfläche, in der Schräge gemessen. */ schraeg: boolean } {
@@ -89,7 +89,7 @@ export function energie(a: { variante: Variante | null; projekt: Bauprojekt | nu
     {
       titel: 'Regenwasser', wert: schraeg ? 'Versickerung zuerst' : `${de(dach)} m² Retentionsdach`,
       text: schraeg ? 'Das Ziegeldach hält kein Wasser zurück: Versickerung oder Retention im Garten. Was die Gemeinde an Drosselung verlangt, ist nicht nachgesehen.' : `Dach extensiv begrünt mit Retentionsschicht unter der PV${terrasse > 0.5 ? `; ${de(terrasse)} m² Terrasse vor dem Attika mit durchlässigem Belag` : ''}. Versickerung zuerst; was die Gemeinde an Drosselung verlangt, ist nicht nachgesehen.`,
-      quelle: 'Regeln 109 und 113 (Wettbewerb 2 S. 60, 90; Sporthalle S. 10–12); docs/architekt-wissen.md: Versickerung zuerst (BP100 S. 34)',
+      quelle: 'Regeln 109 und 113 (Wettbewerb 2 S. 60, 90; Sporthalle S. 10–12); Versickerung zuerst (BP100 S. 34)',
     },
   ];
   return { kanton: a.kanton, ebf, dach, pvKwp, ertrag, pflichtKwp, zeilen };

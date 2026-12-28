@@ -46,7 +46,7 @@ export { LUKARNE };
 /** Kamin: 0.60 m im Quadrat, 0.50 m über dem First, auf zwei Dritteln der Länge (Annahme). */
 export const KAMIN = { seite: 0.6, ueberFirst: 0.5, bei: 0.66 };
 /** Was die Zeichnung des Dachs annimmt, in einem Satz (Fussnote der Ansichten). */
-export const DACH_QUELLE = 'Dach: Neigung aus den Nachbarn (hausform.ts), Kniestock 0.90 m, 0.40 m hinter der Fassade gemessen (§ 275 Abs. 2 PBG), Traufe und Ortgang 0.40 m vorstehend; Walm mit gleicher Neigung; Fenster des Dachgeschosses aus seinen Räumen: im Giebel und in Lukarnen von 1.40 m, mit den Dacheinschnitten zusammen höchstens so breit, wie die Bauordnung es sagt (sonst ein Drittel); Dacheinschnitt mit 1.00 m Brüstung im Dach; Schachtkopf des Lifts 3.40 m über dem obersten Boden; Kamin 0.50 m über dem First (Annahmen)';
+export const DACH_QUELLE = 'Dach: Neigung aus den Nachbarn, Kniestock 0.90 m, 0.40 m hinter der Fassade gemessen (§ 275 Abs. 2 PBG), Traufe und Ortgang 0.40 m vorstehend; Walm mit gleicher Neigung; Fenster des Dachgeschosses aus seinen Räumen: im Giebel und in Lukarnen von 1.40 m, mit den Dacheinschnitten zusammen höchstens so breit, wie die Bauordnung es sagt (sonst ein Drittel); Dacheinschnitt mit 1.00 m Brüstung im Dach; Schachtkopf des Lifts 3.40 m über dem obersten Boden; Kamin 0.50 m über dem First (Annahmen)';
 
 /** `knie`: die Aussenwand zwischen dem obersten Vollgeschoss und der Traufe (Kniestock); `giebelFenster`, `dachFenster`: Glas des Dachgeschosses. */
 /** `einschnitt`: die Öffnung eines Dacheinschnitts in der Dachfläche; `einschnittWand`, `einschnittBoden`, `einschnittGlas` liegen darin (`in`). `aufbau`, `aufbauDach`: Schachtkopf des Lifts. */
@@ -81,6 +81,8 @@ export interface Dachmodell {
   lukarnen: Lukarne[];
   /** Höhe des Dachs an einem Punkt (über dem EG-Boden), null ausserhalb; `haus`: nur das Dach dieses Hauses. */
   hoehe: (p: Punkt, haus?: number) => number | null;
+  /** Das Dach über einem Punkt dieses Hauses: sein eigenes oder das eines Flügels gleicher Höhe, wo es bis zur Kehle darüberläuft; null neben seinem eigenen. */
+  ueber: (p: Punkt, haus: number) => number | null;
   /** First je Flügel (Höhe) und Traufe (Höhe an der Aussenwand). */
   fluegel: { haeuser: number[]; first: number; traufe: number; art: 'sattel' | 'walm'; enden: Ende[]; laenge: number; tiefe: number }[];
 }
@@ -280,6 +282,11 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
     let z: number | null = null;
     for (const s of stuecke) if ((haus == null || s.haus === haus) && innen(s.poly, pt)) { const h = zVon(s.e, pt); if (z == null || h > z) z = h; }
     return z;
+  };
+  const ueber = (pt: Punkt, haus: number): number | null => {
+    const eigen = hoehe(pt, haus), top = fluegel.find(f => f.haeuser.some(q => q.i === haus))?.top;
+    if (eigen == null || top == null) return eigen;
+    return stuecke.reduce((z, s) => (Math.abs(s.f.top - top) < EPS && innen(s.poly, pt) ? Math.max(z, zVon(s.e, pt)) : z), eigen);
   };
   // ---- Giebel aus Mauerwerk an den Enden des Satteldachs.
   for (const f of fluegel) for (const e of [0, 1] as const) {
@@ -493,7 +500,7 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
     }
   }
   return {
-    teile, lukarnen, hoehe,
+    teile, lukarnen, hoehe, ueber,
     fluegel: fluegel.map(f => ({ haeuser: f.haeuser.map(q => q.i), first: f.top + f.t * f.T / 2, traufe: f.top, art: f.art, enden: [...f.enden], laenge: f.L, tiefe: f.T })),
   };
 }

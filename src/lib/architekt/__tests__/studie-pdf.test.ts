@@ -36,5 +36,6 @@ describe('Auitekt als PDF', () => {
     const alle = e.szenarien.flatMap(s => s?.szenarien ?? []);
     expect(alle.length).toBeGreaterThan(0);
     for (const a of alle) expect(a.sonne ?? 0).toBeGreaterThan(0.3);
-  }, 300000);
+    // Alle Szenarien von Lachen: rund vier Minuten Rechenzeit, neben anderen Läufen bis zwölf.
+  }, 1_200_000);
 });

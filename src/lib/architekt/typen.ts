@@ -20,7 +20,7 @@
 import type { GelaendeRaster } from './gelaende-raster';
 import type { SchutzDaten } from './schutz';
 import type { Art } from '@/lib/machbarkeit';
-import type { Flaeche, Punkt } from '@/lib/architekt/geometrie';
+import type { Flaeche, Punkt, Rechteck } from '@/lib/architekt/geometrie';
 import type { Ort } from '@/lib/architekt/projekt/ort';
 
 /** Woher eine Zahl stammt: so wie überall in Aurora, dazu die Fundstelle. */
@@ -171,6 +171,8 @@ export interface Mehrlaenge {
 
 /** Was die Zone für die Hülle eines Neubaus verlangt. Jedes Mass mit Fundstelle; null: die Zone kennt das Mass nicht. */
 export interface Baurecht {
+  /** Baubereich eines gelesenen Gestaltungsplans auf dieser Parzelle, auch in Auflage (sonderplaene.ts): das Haus steht ganz darin. */
+  baubereich?: { name: string; umriss: Flaeche; herkunft: Herkunft; inKraft: boolean } | null;
   gemeinde: string;
   kuerzel: string;
   zone: string;
@@ -224,6 +226,23 @@ export interface Baurecht {
    * ab der Arealfläche `arealAb`. Null: keiner, oder die Bauordnung ist nicht eingelesen.
    */
   bonus: { familie: number; areal: number; arealAb: number | null; herkunft: Herkunft } | null;
+  /**
+   * Was der Familienbonus an Wohnungen verlangt (Kloten Art. 23): mehr als dieser Anteil der Wohnungen hat mindestens `zimmerAb`
+   * Zimmer, und sie machen mehr als diesen Anteil der Fläche aus. Nur ein gezeichneter Wohnungsmix kann ihn verdienen.
+   */
+  familieRegel?: { zimmerAb: number; anteilWohnungen: number; anteilFlaeche: number; herkunft: Herkunft } | null;
+  /** Kleinster und grösster Wohnanteil dieser Parzelle, Anteil der höchstens möglichen Ausnützung (0 bis 1); null: nicht begrenzt. */
+  wohnanteil?: { min: number | null; max: number | null; herkunft: Herkunft } | null;
+  /** Zuschlag auf die Baumassenziffer unter einem Schrägdach (Stäfa, Winterthur). */
+  bmzSchraegdach?: { plus: number; abNeigung?: number; begehbar?: boolean; herkunft: Herkunft } | null;
+  /** Nach welcher Regel die Hauptwohnseite für den grossen Grundabstand liegt; null: die Studie wählt sie. */
+  hauptseiteRegel?: import('@/lib/bzo').HauptseiteRegel | null;
+  /** Anbau an ein bestehendes Haus auf der Grenze, ohne Zustimmung (Grenzbau); null: nicht gelesen oder nicht erlaubt. */
+  grenzbau?: { tiefe: number; gesamtlaenge: boolean; laengenZaehlen: boolean; herkunft: Herkunft } | null;
+  /** Wohnen im Untergeschoss am Hang (hanggeschoss.ts), nach der Bauordnung; null: nicht gelesen. */
+  hang?: { darf: Pick<import('@/lib/bzo').BzoHang, 'abgraben' | 'umfang' | 'nutzungFrei' | 'lage' | 'anteil'>; herkunft: Herkunft } | null;
+  /** Unter diesem Gebäudeabstand zählen die Fassadenlängen beider Gebäude zusammen, Meter. */
+  laengenZusammen?: Mass | null;
   /** Vor welcher Seite der grosse Grundabstand gilt, im Wortlaut der Bauordnung. */
   hauptseite: string | null;
   /** Was der Erlass sonst sagt und die Studie nennen muss. */
@@ -305,6 +324,8 @@ export interface Geschoss {
    * Untergeschoss plant (Jury 24. Dezember, Maur, Tägernhügel 7).
    */
   nurNebenraeume?: true;
+  /** Untergeschoss mit Wohnungen zur Talseite, bergseitig Keller (projekt/fluegelhaus.ts, `hanggeschoss`). */
+  hang?: true;
   /**
    * Dachgeschoss unter einem Schrägdach (`Baukoerper.dach`): `umriss` ist dann die Fläche ab 1.50 m lichter Höhe, nicht
    * eine Fassade.
@@ -334,7 +355,7 @@ export interface SchraegDach {
 }
 
 /** Ein Haus, um das bergseitig abgegraben wird. `zugaenge`: Haustüren (Mitte an der Fassade, Richtung nach aussen), dort bis zum Boden. */
-export interface Graben { mitte: Punkt; laenge: number; tiefe: number; richtung: number; boden: number; zugaenge?: { o: Punkt; n: Punkt }[]; /** Nur der Zugang zur Haustür ist eingeschnitten, um das Haus bleibt das Gelände. */ nurZugang?: true; /** Aufgeschüttet bis `hoehe` (m ü. M.) unter diesen Rechtecken, z. B. Sitzplätzen, die unter dem Boden lägen. */ auffuellung?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Abgegraben bis `hoehe` unter einem Sitzplatz, vor dem das Gelände über seinem Belag läge (aussenplatz.ts: höchstens 0.40 m). */ abtrag?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Wege, Vorplätze und Zufahrten auf der Höhe ihres Belags (projekt/weg.ts). */ wege?: Wegstueck[]; /** Das eigene Land, nur am ersten Eintrag: neben Weg und Zufahrt wird nur hier geböscht, beim Nachbarn bleibt das gewachsene Gelände. */ land?: Flaeche; /** Stützmauern im neuen Gelände, nur am ersten Eintrag (projekt/stuetzmauer.ts). */ mauern?: Stuetzmauer[] }
+export interface Graben { mitte: Punkt; laenge: number; tiefe: number; richtung: number; boden: number; zugaenge?: { o: Punkt; n: Punkt; /** Boden vor dieser Tür, m ü. M., wo sie nicht im Erdgeschoss liegt. */ boden?: number }[]; /** Nur der Zugang zur Haustür ist eingeschnitten, um das Haus bleibt das Gelände. */ nurZugang?: true; /** Aufgeschüttet bis `hoehe` (m ü. M.) unter diesen Rechtecken, z. B. Sitzplätzen, die unter dem Boden lägen. */ auffuellung?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Abgegraben bis `hoehe` unter einem Sitzplatz, vor dem das Gelände über seinem Belag läge (aussenplatz.ts: höchstens 0.40 m). */ abtrag?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Wege, Vorplätze und Zufahrten auf der Höhe ihres Belags (projekt/weg.ts). */ wege?: Wegstueck[]; /** Das eigene Land, nur am ersten Eintrag: neben Weg und Zufahrt wird nur hier geböscht, beim Nachbarn bleibt das gewachsene Gelände. */ land?: Flaeche; /** Stützmauern im neuen Gelände, nur am ersten Eintrag (projekt/stuetzmauer.ts). */ mauern?: Stuetzmauer[]; /** Kleine Absätze im Garten, ausgezogen statt gemauert: um `mitte`, `r` Meter weit; nur am ersten Eintrag. */ glatt?: { mitte: Punkt; r: number }[]; /** Schmale Streifen zwischen zwei Stützmauern, aufgefüllt mit der Böschung daneben; nur am ersten Eintrag (projekt/stuetzmauer.ts, `schlitze`). */ fuellen?: { mitte: Punkt; r: number }[]; /** Streifen vor einer Hauswand ohne Glas, in denen neben Weg und Parkfeld bis ans Haus aufgefüllt wird; nur am ersten Eintrag (projekt/mauer-haus.ts). */ anWand?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number }[]; /** Streifen vor Fenstern, in denen Weg und Parkfeld nichts aufschütten, höchstens bis `hoehe` (m ü. M.); nur am ersten Eintrag (projekt/gelaende-neu.ts, `glasFrei`). */ freiVor?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[] }
 /** Eine Stützmauer: ihre Linie von einem Ende zum anderen, der tiefere Boden links davon, mit Unter- und Oberkante, m ü. M.; `hoehe`: die grösste. */
 export interface Stuetzmauer { punkte: { p: Punkt; u: number; o: number }[]; laenge: number; hoehe: number }
 /** Ein Stück Weg: ein Rechteck um `mitte`, längs `richtung`, das von `za` nach `zb` läuft, m ü. M. */
@@ -348,6 +369,11 @@ export interface Baukoerper {
   mitte: Punkt;
   laenge: number;
   tiefe: number;
+  /**
+   * Die Flügel der Vollgeschosse, der Reihe nach entlang der Hausachse, zusammen genau der Umriss: Rechtecke, in denen der
+   * Grundriss plant. Zwischen zweien liegt die Fuge mit dem Treppenhaus. Fehlt: das Haus ist das Rechteck.
+   */
+  fluegel?: Rechteck[];
   /** Richtung der Längsseite, 0 = Ost, Bogenmass. */
   richtung: number;
   /** Höhe der Fassade über dem Erdgeschossboden, Meter. */
@@ -373,6 +399,8 @@ export interface Baukoerper {
   versatz?: number;
   /** Wo der Schnitt A–A dieses Haus quert, Meter entlang der Länge (Achssystem des Projekts, schnitt-b.ts); ohne: in der Mitte. */
   schnittA?: number;
+  /** Wo der Schnitt B–B durch das Treppenhaus liegt, ebenso; ohne: durch die Lauflinie des ersten Laufs. */
+  schnittB?: number;
   /** Quartiererhaltungszonen: die ganze Linie A–A, quer zur Strasse, auch wo das Haus tiefer ist als breit: ein Punkt im Haus und die Richtung der Strassenfassade, Bogenmass. */
   schnittLinie?: { o: Punkt; richtung: number };
   geschosse: Geschoss[];
@@ -426,14 +454,32 @@ export interface OhneHaus { grund: string; /** Ein Dienst antwortete nicht: das 
 /** Wessen Zustimmung die Variante «Mit Zustimmung» braucht: Parzelle, nie ein Name; was sie unterschreitet, in Metern. */
 export interface Zustimmung { parzelle: string | null; grenze: { ist: number; soll: number } | null; haus: { ist: number; soll: number } | null }
 
+/**
+ * Höchster Wohnanteil (wohnanteil.ts): Grenze in anrechenbaren m², was die Variante davon braucht, und das Gewerbe, das der
+ * Grundriss zeichnen muss. Schnittstelle für den Grundriss, beschrieben in docs/smart-architekt.md («Gewerbe im Erdgeschoss»).
+ */
+export interface Nutzung {
+  /** Höchstens so viel anrechenbare Fläche darf dem Wohnen dienen, m² (innerhalb der Aussenwand, Vollgeschosse). */
+  wohnenHoechstens: number;
+  /** So viel anrechenbare Fläche der Variante bleibt dem Wohnen, m². */
+  wohnen: number;
+  /** Mindestens so viel muss Gewerbe oder Büro sein, m². */
+  gewerbe: number;
+  /** Wo es liegt: zuerst das Erdgeschoss, dann das 1. Obergeschoss. `haus`: Nummer in `koerper`. `m2`: mindestens, mit seinem Teil des Treppenhauses. `ganz`: das ganze Geschoss. */
+  jeGeschoss: { haus: number; geschoss: string; m2: number; ganz: boolean }[];
+  satz: string;
+  herkunft: Herkunft;
+}
+
 export interface Variante {
   /**
    * `zustimmung`: nur in den Quartiererhaltungszonen der Stadt Zürich, was mit Näherbaurecht oder Zustimmung der Nachbarn
    * möglich wäre; immer mit `vorbehalt`, darum nie Empfehlung und nirgends als erlaubt gezählt.
+   * `familien`: mit dem Familienbonus der Bauordnung; der gezeichnete Wohnungsmix muss ihn verdienen (Kloten Art. 23).
    * `villen` und `verdichtet` nur in Schwyz: wenige grosse Häuser mit höchstens den Wohneinheiten der Zone, und die
    * verdichtete Bauweise nach Art. 13 PBR Lachen (immer unter Vorbehalt).
    */
-  art: 'realistisch' | 'maximal' | 'zustimmung' | 'villen' | 'verdichtet';
+  art: 'realistisch' | 'maximal' | 'familien' | 'zustimmung' | 'villen' | 'verdichtet';
   titel: string;
   /** Das Ergebnis in einem Satz. */
   satz: string;
@@ -455,9 +501,10 @@ export interface Variante {
    * `huelle`: die Zone hat keine Ziffer; `zulaessig` ist dann, was die Hülle (Geschosse, Bautiefe, Abstände) hergibt,
    * und die Ausnützung (`erreicht` ÷ `flaeche`) ist ein Ergebnis, keine Grenze.
    */
-  ziffer: { art: 'AZ' | 'BMZ'; flaeche: number; zulaessig: number; erreicht: number; bonus: number; bonusText: string | null; grundflaeche?: boolean; huelle?: boolean };
+  ziffer: { art: 'AZ' | 'BMZ'; flaeche: number; zulaessig: number; erreicht: number; bonus: number; bonusText: string | null; grundflaeche?: boolean; huelle?: boolean; /** Am gezeichneten Haus gemessen (rechtspruefung.ts), je Haus und Geschoss; zusammen `erreicht`. */ jeGeschoss?: { haus: number; geschoss: string; m2: number }[] };
   /** Was begrenzt: die Ziffer (sie ist ausgeschöpft) oder das Baufeld (mehr bringt die Studie mit ihren Rechtecken zwischen den Abständen nicht unter). */
-  begrenzt: 'ziffer' | 'baufeld';
+  /** `wohnanteil`: mehr Wohnfläche lässt der Zonenplan nicht zu, der Rest der Ziffer wäre Gewerbe (wohnanteil.ts). */
+  begrenzt: 'ziffer' | 'baufeld' | 'wohnanteil';
   /** Geschossfläche über Boden nach SIA 416, mit Aussenwand. */
   gf: number;
   /** Fläche innerhalb der Aussenwand über alle bewohnten Geschosse: vergleichbar mit der «maximalen Geschossfläche» im Modell des Kantons. */

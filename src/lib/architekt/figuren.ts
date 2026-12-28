@@ -107,9 +107,9 @@ function rechteck(richtung: number, u0: number, u1: number, v0: number, v1: numb
   return rechteckMit({ mitte, laenge: u1 - u0, tiefe: v1 - v0, richtung, ring: [] }, u1 - u0, v1 - v0, mitte);
 }
 
-/** Genau geprüft: liegt jedes Rechteck im Baufeld (wie die Studie prüft: höchstens 0.05 m² draussen)? */
+/** Genau geprüft: liegt jedes Rechteck im Baufeld (wie die Studie prüft: höchstens 25 cm² draussen, an einer Ecke 5 cm; 0.05 m² waren 22 cm)? */
 function genauDrin(rs: Rechteck[], feld: Flaeche): boolean {
-  return rs.every(r => flaecheMass(ohne([[r.ring]], feld)) <= 0.05);
+  return rs.every(r => flaecheMass(ohne([[r.ring]], feld)) <= 0.0025);
 }
 
 /** Das längste Stück [u0, u1] einer Zeile der Tiefe T ab v0, das im Raster liegt; null ohne. */

@@ -37,8 +37,10 @@ describe.each([LINDEN, NEU, 'Neubrunnenstrasse 15, Kloten', MAUR, KEHL, LACHEN])
 it('Hauptnutzfläche der Variante «realistisch», berechnet: vorher 1399 und 234 m²', () => {
   // 25. Dezember: 1590 → 1560; die dunkle Mitte der tiefen Wohnungen ist seither Reduit und Entrée (teilen.ts), also Neben- und Verkehrsfläche.
   // Vierte Abnahme: 1567 → 1552; im Erdgeschoss zwei Loggien am Wohnen statt Sitzplätze vor dem Schlafzimmer und an der Stirnseite.
-  expect(holen(NEU)[0].p.flaechen.HNF).toBeGreaterThan(1550);
-  expect(holen(MAUR)[0].p.flaechen.HNF).toBeGreaterThan(270);
+  // 27. Dezember, das Recht am gezeichneten Haus (recht-am-haus.test.ts): ohne den nicht verdienten Familienbonus 1552 → 1304 (1'888 statt 2'077 m²
+  // Ausnützung); am Tägernhügel 10 m vor der Hauptwohnseite (Art. 29) und der Keller höchstens 1.5 m sichtbar (§ 293 PBG): 276 → 190.
+  expect(holen(NEU)[0].p.flaechen.HNF).toBeGreaterThan(1300);
+  expect(holen(MAUR)[0].p.flaechen.HNF).toBeGreaterThan(188);
   // Über die Ziffer geht das Dachgeschoss nicht (§ 255 PBG).
   for (const n of [LINDEN, NEU, MAUR]) for (const { p } of holen(n)) for (const b of p.befunde.filter(q => q.regel === 'Dachgeschoss und Ausnützung')) expect(b.ok, b.ist).toBe(true);
 }, 900_000);

@@ -105,7 +105,7 @@ function umrissPfad(gs: { u0: number; u1: number; z0: number; z1: number }[], Y:
 function FassadeBild({ a, wand, id, schraeg }: { a: Ansicht; wand: Wandaufbau; id: string; schraeg: boolean }) {
   const Y = (z: number) => -z;
   // Die Wand des untersten Geschosses reicht mit ihrem Fundament unter das Gelände; das Erdreich deckt, was darin steckt.
-  const unterstes = Math.min(...a.geschosse.map(g => g.z0)), fuss = a.fuss - (a.fuss < unterstes - 0.01 ? 0.3 : 0);
+  const unterstes = Math.min(...a.geschosse.map(g => g.z0)), fuss = a.fuss;
   const geschosse = a.geschosse.map(g => (g.z0 <= unterstes + 0.01 ? { ...g, z0: fuss } : g));
   // Der Sockel reicht mit der Wand hinunter, seine Oberkante bleibt.
   const sockel = [[0, Math.min(fuss, a.sockel[0][1])], [a.breite, Math.min(fuss, a.sockel[1][1])], ...a.sockel.slice(2)] as [number, number][];
@@ -273,7 +273,7 @@ function OrtgangBild({ t }: { t: AnsichtDachTeil }) {
 const breitGenug = (t: AnsichtDachTeil) => Math.max(...t.punkte.map(q => q[0])) - Math.min(...t.punkte.map(q => q[0])) > 0.3;
 
 /** Koten der Ansicht je Bildbreite: auf dem Handy (unter 640 px) nur die Höhe über ±0.00 und grösser, sonst mit m ü. M. */
-export const KOTEN_BILD = [{ art: 'schmal', klasse: 'sm:hidden', anteil: 0.031, zeichen: 13 }, { art: 'breit', klasse: 'hidden sm:inline', anteil: 0.0185, zeichen: 23 }] as const;
+export const KOTEN_BILD = [{ art: 'schmal', klasse: 'sm:hidden', anteil: 0.031, zeichen: 13, /** Masse der Erdarbeit im Vergleich zu den Koten: auf dem Handy gleich gross, 0.8 wären dort 8 px (neunte Abnahme). */ erde: 1 }, { art: 'breit', klasse: 'hidden sm:inline', anteil: 0.0185, zeichen: 23, erde: 0.8 }] as const;
 
 /**
  * Wo die Koten stehen: jede auf ihrer Höhe, untereinander mindestens `h` auseinander und nie auf der Geländelinie (von
@@ -314,14 +314,14 @@ export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   const breite = x1 - x0, hinterText = profil.filter(q => q[0] >= kx).map(q => q[1]).concat(gU(kx));
   const koten = KOTEN_BILD.map(k => { const fs = (k.art === 'breit' ? Math.max(breite, hoch) : breite) * k.anteil; return { ...k, fs, z: kotenLage(a.koten.map(q => q.z), fs * 1.2, Math.min(...hinterText), Math.max(...hinterText)) }; });
   // Die Masse der Erdarbeit stehen links der Koten.
-  const erde = koten.map(k => erdBeschriftung(a.erdarbeit ?? [], [profil, a.gewachsen ?? profil], { von: x0 + 0.2, bis: kx - 0.2, zeichen: 0.8 * k.fs * 0.56, hoehe: 0.8 * k.fs }));
+  const erde = koten.map(k => erdBeschriftung(a.erdarbeit ?? [], [profil, a.gewachsen ?? profil], { von: x0 + 0.2, bis: kx - 0.2, zeichen: k.erde * k.fs * 0.56, hoehe: k.erde * k.fs }));
   // Oben Platz für First, Attika, Krone und Koten; unten für das tiefste Gelände und die tiefste Kote.
-  const yo = -(Math.max(dachOben, ...kronen, ...koten.flatMap(k => k.z)) + 1.2), yu = -(Math.min(a.unten, ...profil.map(q => q[1]), ...nebenan.flatMap(n => [n.a.unten, ...n.a.gelaende]), ...koten.flatMap(k => k.z.map(z => z + 0.6)), ...erde.flatMap((l, n) => l.map(t => t.z - (t.zeilen.length - 1) * 0.92 * koten[n].fs + 0.9))) - 1.5), yb = yu + 1.4;
+  const yo = -(Math.max(dachOben, ...kronen, ...koten.flatMap(k => k.z)) + 1.2), yu = -(Math.min(a.unten, ...profil.map(q => q[1]), ...nebenan.flatMap(n => [n.a.unten, ...n.a.gelaende]), ...koten.flatMap(k => k.z.map(z => z + 0.6)), ...erde.flatMap((l, n) => l.map(t => t.z - (t.zeilen.length - 1) * 1.15 * koten[n].erde * koten[n].fs + 0.9))) - 1.5), yb = yu + 1.4;
   const Y = (z: number) => -z;
   const zug = (ps: [number, number][]) => `M${ps.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}`;
   const linie = zug(profil);
   const boden = `${linie}L${x1},${yu}L${x0},${yu}Z`;
-  const rolle = [a.eingaenge.length || nebenan.some(n => n.a.eingaenge.length) ? 'Hauseingang' : '', a.sitzplaetze?.length ? (a.sitzplaetze.length > 1 ? 'Sitzplätze' : 'Sitzplatz') : '', a.loggien.length || a.dachTeile?.some(t => t.art === 'giebelLoggia' && breitGenug(t)) ? 'Loggien' : '', a.dachTeile?.some(t => t.art === 'einschnitt') ? 'Dacheinschnitte' : '', a.balkone?.some(b => !b.profil) ? 'Balkone' : '', a.terrasse ? `Attika ${de(a.terrasse.rueck, 1)} m zurück` : ''].filter(Boolean).join(' · ');
+  const rolle = [a.eingaenge.length || nebenan.some(n => n.a.eingaenge.length) ? 'Hauseingang' : '', a.sitzplaetze?.length ? (a.sitzplaetze.length > 1 ? 'Sitzplätze' : 'Sitzplatz') : '', a.loggien.length || a.dachTeile?.some(t => t.art === 'giebelLoggia' && breitGenug(t)) ? 'Loggien' : '', a.dachTeile?.some(t => t.art === 'einschnitt') ? 'Dacheinschnitte' : '', a.balkone?.some(b => !b.profil) ? 'Balkone' : '', a.terrasse ? `Attika ${de(a.terrasse.rueck, 1)} m zurück` : '', a.mauernDavor?.length ? 'Stützmauer davor gestrichelt' : ''].filter(Boolean).join(' · ');
   // Von hinten nach vorn: Fassaden der Figur und Dachflächen nach ihrer Tiefe hinter der vordersten Fassade.
   type Stueck = { tiefe: number; el: JSX.Element };
   const stuecke: Stueck[] = [
@@ -374,11 +374,13 @@ export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
           <g key={q.art} data-teil="erdarbeit">
             {/* Mit Saum: das Mass steht halb vor der Fassade, halb vor dem Hintergrund. */}
             {[['hsl(var(--background))', 0.16], ['hsl(var(--foreground))', 0.05]].map(([f, b]) => <path key={b} d={`M${r2(q.u)},${r2(Y(q.gewachsen))}V${r2(Y(q.neu))}M${r2(q.u - 0.15)},${r2(Y(q.gewachsen))}h0.3M${r2(q.u - 0.15)},${r2(Y(q.neu))}h0.3`} stroke={String(f)} strokeWidth={b} />)}
-            {zeilen.map((t, i) => <text key={i} x={r2(u)} y={r2(Y(z) + i * 0.92 * k.fs)} fontSize={r2(0.8 * k.fs)} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={r2(0.24 * k.fs)} strokeLinejoin="round" style={{ paintOrder: 'stroke' }}>{t}</text>)}
+            {zeilen.map((t, i) => <text key={i} x={r2(u)} y={r2(Y(z) + i * 1.15 * k.erde * k.fs)} fontSize={r2(k.erde * k.fs)} fill="hsl(var(--foreground))" stroke="hsl(var(--background))" strokeWidth={r2(0.24 * k.fs)} strokeLinejoin="round" style={{ paintOrder: 'stroke' }}>{t}</text>)}
           </g>
         ))}</g>)}
         {/* Stützmauern, die diese Ebene quert, geschnitten wie in den Schnitten (stuetzmauer.ts). */}
         {(a.mauern ?? []).map(m => ((q) => <rect key={`m${m.t}`} data-teil="stuetzmauer" x={r2(q.t0)} y={r2(Y(q.z1))} width={r2(q.t1 - q.t0)} height={r2(q.z1 - q.z0)} fill="hsl(var(--foreground))" />)(mauerKoerper(m)))}
+        {/* Was vor der Ebene steht, gestrichelt: Umriss von der Unter- zur Oberkante. */}
+        {(a.mauernDavor ?? []).map((m, i) => <path key={`md${i}`} data-teil="stuetzmauer-davor" d={`${zug([...m.oben, ...[...m.unten].reverse()])}Z`} fill="none" stroke="hsl(var(--foreground))" strokeWidth="0.06" strokeDasharray="0.4 0.18" />)}
         {/* Koten der Böden und des Dachrands rechts, mit Saum: auch über der Schraffur des Erdreichs lesbar. */}
         {koten.map(k => (
           <g key={k.art} data-teil="koten" data-breite={k.art} className={k.klasse}>
@@ -405,7 +407,8 @@ export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
         {/* Massstab 5 m, unter dem Erdreich, nicht darin (Jury 19. Dezember) */}
         <g transform={`translate(${x0 + 0.3},${yu + 0.4})`}>
           <rect width="5" height="0.15" fill="hsl(var(--foreground))" />
-          <text x="5.3" y="0.2" fontSize="0.55" fill="hsl(var(--muted-foreground))">5 m</text>
+          {/* So gross wie die Koten: 0.55 m waren auf dem Handy 3 bis 7 px (neunte Abnahme). */}
+          {koten.map(k => <text key={k.art} data-teil="massstab" className={k.klasse} x={r2(5 + 0.4 * k.fs)} y={r2(0.075 + 0.35 * k.fs)} fontSize={r2(k.fs)} fill="hsl(var(--muted-foreground))">5 m</text>)}
         </g>
       </svg>
     </figure>

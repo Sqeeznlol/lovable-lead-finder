@@ -27,6 +27,10 @@
     "anteilWohnungen": 0.5,
     "anteilFlaeche": 0.4
   },
+  "wohnanteil": {
+    "fundstelle": "Art. 16 Abs. 5 (S. 9) und Art. 18 Abs. 4 und 5 (S. 10)",
+    "wortlaut": "Der Zonenplan legt aufgrund der Fluglärmbelastung abweichende minimale und maximale Wohnanteile fest. Der maximale Wohnanteil bezieht sich auf die maximal mögliche Ausnützung. In diesen Gebieten entfällt der maximale Gewerbeanteil."
+  },
   "arealMin": 3000,
   "gewerbeBedingung": "ein bis zwei Drittel der Fläche für Wohnen und Arbeiten sind Gewerbe",
   "dachaufbau": {
@@ -205,6 +209,14 @@
       "anStrasse": "Art. 56 Abs. 1 (S. 17)",
       "nichtbauzone": "Art. 57 (S. 18)"
     },
+    "grenzbau": {
+      "zonen": null,
+      "tiefe": 14,
+      "gesamtlaenge": false,
+      "laengenZaehlen": true,
+      "fundstelle": "Art. 55 (S. 17) und Art. 54 Abs. 5 (S. 17)",
+      "wortlaut": "Der Grenzbau beziehungsweise die geschlossene Bauweise ist für Hauptbauten und besondere Gebäude in allen Bauzonen erlaubt. Wenn an ein bestehendes Gebäude an- oder gleichzeitig gebaut wird sowie innerhalb der Industrie- und der Zentrumszone, gilt der zustimmungsfreie Grenzbau."
+    },
     "mehrlaenge": [],
     "anStrasse": {
       "abstand": 3.5,
@@ -348,6 +360,13 @@
         ],
         "anStrasse": true
       }
+    },
+    "hang": {
+      "abgraben": 0,
+      "umfang": null,
+      "lage": "unter",
+      "fundstelle": "Art. 58 und 59",
+      "wortlaut": "Anrechenbare Untergeschosse sind erlaubt, sofern sie mehrheitlich unter dem gewachsenen Terrain liegen."
     }
   },
   "anmerkungen": [

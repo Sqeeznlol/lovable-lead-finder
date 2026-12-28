@@ -30,7 +30,7 @@ import type { Variante, Wegstueck } from '@/lib/architekt/typen';
 import { gelaendeHoehe } from './ort';
 import type { Haus, Rampenkoerper, Rechteck, Tiefgarage, Wohnung } from './typen';
 import { FAHRT, fahrspur, rampenLaenge, rampenTiefe } from './fahrt';
-import { wegGelaende, wegprofil, ZUFAHRT, type Wegprofil } from './weg';
+import { LAENGSFELD_NEIGUNG, QUERFELD_NEIGUNG, wegGelaende, wegprofil, ZUFAHRT, type Wegprofil } from './weg';
 
 export const FELD = { breite: 2.5, laenge: 5.0, gasse: 6.5 };
 /** Abstand der Tiefgarage zur Grenze, Meter (Annahme, bis die Bauordnung dazu gelesen ist). */
@@ -90,7 +90,7 @@ const passt = (r: Punkt[], frei: Flaeche, luft = 0.06) => flaecheMass(ohne([[r]]
 /** Wo die Plätze liegen: «oberirdisch», «in der Tiefgarage» oder beides. */
 export const parkText = (g: Pick<Tiefgarage, 'oberirdisch' | 'unterirdisch'>) => (g.oberirdisch && g.unterirdisch ? `${g.oberirdisch} oberirdisch, ${g.unterirdisch} in der Tiefgarage` : g.unterirdisch ? 'in der Tiefgarage' : 'oberirdisch');
 
-export interface Umfeld { gaerten: Flaeche; /** Sitzplätze: über sie fährt niemand. */ sitze?: Flaeche; vorplaetze: Flaeche; wege: Flaeche; /** Aussentreppen in den Wegen: darüber fährt niemand. */ treppen?: Flaeche; /** Höhe des Fusswegs, wo er näher liegt als die halbe Breite beider; dort gilt sie auch für die Zufahrt. */ wegHoehe?: (p: Punkt) => number | null; /** Höhe der Wege, die sich danach neu suchen: nahe daran liegt die Zufahrt gut. */ wunsch?: (p: Punkt) => number | null; /** So viel Boden dürfen Parkplätze höchstens nehmen, m² (Spielfläche bleibt frei). */ budget: number; /** Kürzeste Fahrwege von einem Punkt zu mehreren Stellen an der Strasse. */ fahren: (a: Punkt, ziele: Punkt[], luft: number) => (Punkt[] | null)[]; /** Wo eine Strasse oder ein Weg des Nachbarn bis an die Grenze einer hinterliegenden Parzelle reicht: Einfahrt mit Fahrrecht. */ tor?: Punkt | null; /** Kanton, für den Satz, was das Recht bei fehlenden Plätzen vorsieht. */ kanton?: string; /** Zweiter Durchgang: mehr Front, und die Tiefgarage unter den Häusern. */ mehr?: boolean; /** Ein Rechteck des Hauses ins Landesnetz. */ netz?: (h: Haus, r: Rechteck) => Punkt[]; proWohnung?: { zahl: number; quelle: string } | null }
+export interface Umfeld { gaerten: Flaeche; /** Sitzplätze: über sie fährt niemand. */ sitze?: Flaeche; vorplaetze: Flaeche; wege: Flaeche; /** Aussentreppen in den Wegen: darüber fährt niemand. */ treppen?: Flaeche; /** Höhe des Fusswegs, wo er näher liegt als die halbe Breite beider; dort gilt sie auch für die Zufahrt. */ wegHoehe?: (p: Punkt) => number | null; /** Ob ein Feld auf dieser Höhe hart neben einem Fussweg auf anderer Höhe läge: dazwischen fehlte der Platz für Böschung oder Mauer. */ amWeg?: (r: Punkt[], z: (p: Punkt) => number) => boolean; /** Ob ein Feld auf dieser Höhe den Fenstern einer Wohnung zu nahe stünde (vor-glas.ts). */ vorGlas?: (r: Punkt[], z: (p: Punkt) => number) => boolean; /** Höhe der Wege, die sich danach neu suchen: nahe daran liegt die Zufahrt gut. */ wunsch?: (p: Punkt) => number | null; /** So viel Boden dürfen Parkplätze höchstens nehmen, m² (Spielfläche bleibt frei). */ budget: number; /** Kürzeste Fahrwege von einem Punkt zu mehreren Stellen an der Strasse. */ fahren: (a: Punkt, ziele: Punkt[], luft: number) => (Punkt[] | null)[]; /** Wo eine Strasse oder ein Weg des Nachbarn bis an die Grenze einer hinterliegenden Parzelle reicht: Einfahrt mit Fahrrecht. */ tor?: Punkt | null; /** Kanton, für den Satz, was das Recht bei fehlenden Plätzen vorsieht. */ kanton?: string; /** Zweiter Durchgang: mehr Front, und die Tiefgarage unter den Häusern. */ mehr?: boolean; /** Ein Rechteck des Hauses ins Landesnetz. */ netz?: (h: Haus, r: Rechteck) => Punkt[]; proWohnung?: { zahl: number; quelle: string } | null }
 
 /** Wo ein Auto von der Grenze weg fährt: an einer Strasse, oder an einem Weg, der breit genug ist. */
 const befahrbar = (g: Variante['baufeld']['grenze'][number]) => g.art === 'strasse' || (g.art === 'weg' && (g.belag ?? 0) >= FAHRWEG_AB);
@@ -126,10 +126,12 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
   const erde: Wegstueck[] = [];
   let fahrland: { n: number; f: Flaeche } | null = null;
   let bewegt = 0;
-  const einebnen = (r: Punkt[], z: number | null) => {
-    if (z == null || !hoehen(r).length) return;
-    bewegt = Math.max(bewegt, ...hoehen(r).map(q => Math.abs(q - z)));
-    erde.push({ mitte: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], laenge: Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]), tiefe: Math.hypot(r[2][0] - r[1][0], r[2][1] - r[1][1]), richtung: Math.atan2(r[1][1] - r[0][1], r[1][0] - r[0][0]), za: z, zb: z });
+  /** Ob ein Feld mit der Strasse von `za` nach `zb` laufen kann, damit zwischen zwei Feldern kein Absatz steht (siebte Abnahme: Stützmauern quer durch die Felder); nicht, wo es zu steil ist oder zu viel Erde bewegt. */
+  const mitStrasse = (r: Punkt[], za: number, zb: number, hoechst: number): boolean => { const l = Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]); return Math.abs(zb - za) <= hoechst * l + 1e-9 && r.every((q, i) => { const z = zBei(q), s = i === 0 || i === 3 ? za : zb; return z == null || (z - s <= ZUFAHRT.ab + 1e-9 && s - z <= ZUFAHRT.auf + 1e-9); }); };
+  const einebnen = (r: Punkt[], z: number | null, zb = z) => {
+    if (z == null || zb == null || !hoehen(r).length) return;
+    bewegt = Math.max(bewegt, ...r.map((q, i) => Math.abs((zBei(q) ?? z) - (i === 0 || i === 3 ? z : zb))));
+    erde.push({ mitte: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], laenge: Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]), tiefe: Math.hypot(r[2][0] - r[1][0], r[2][1] - r[1][1]), richtung: Math.atan2(r[1][1] - r[0][1], r[1][0] - r[0][0]), za: z, zb });
   };
   /** Das tiefste Gelände über einer Garage, neben den Häusern alle rund 2 m gemessen; null ohne Gelände. */
   const tiefstesUeber = (r: Punkt[]): number | null => {
@@ -240,6 +242,8 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
   // längs, wo quer die Tiefe fehlt oder das Gelände zu steil ist: ein Längsfeld braucht nur 2.30 m Tiefe eben.
   const freiS = ohne(frei0, zufahrt.map(z => [z]), rampe.ring ? [[rampe.ring]] : []);
   let belegt = 0;
+  /** Die Felder an der Strasse mit ihrer Höhe an jedem Punkt. */
+  const felderZ: { r: Punkt[]; z: (q: Punkt) => number }[] = [];
   // Die Strassenfront als Linienzug: an einer Kurve liefert der Kanton viele kurze Sehnen, jedes Feld steht auf seiner eigenen.
   const zuege: { zug: Punkt[]; belag: number }[] = [];
   for (const g of strasse) { const b = g.belag || 9, z = zuege.find(x => Math.hypot(x.zug[x.zug.length - 1][0] - g.a[0], x.zug[x.zug.length - 1][1] - g.a[1]) < 0.05); if (z) { z.zug.push(g.b); z.belag = Math.min(z.belag, b); } else zuege.push({ zug: [g.a, g.b], belag: b }); }
@@ -253,9 +257,17 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
       let n: Punkt = [-e[1], e[0]];
       if ((schwer[0] - A[0]) * n[0] + (schwer[1] - A[1]) * n[1] < 0) n = [-n[0], -n[1]];
       const feld = (y0: number, y1: number) => [auf(A, e, 0, n, y0), auf(A, e, breit, n, y0), auf(A, e, breit, n, y1), auf(A, e, 0, n, y1)], r = feld(rueck, rueck + tief), vor = rueck > 0.1 ? feld(0, rueck) : null, flaeche = breit * (tief + (vor ? rueck : 0));
-      const zF = zBei(A) == null ? 0 : niveau(vor ? feld(0, rueck + tief) : r, (zBei(A)! + (zBei(E) ?? zBei(A)!)) / 2);
-      if (budget >= flaeche && s > breit - 0.05 && zF != null && passt(r, freiS, 0.25) && (!vor || passt(vor, freiS, 0.25)) && plaetzeF.every(p => flaecheMass(gemeinsam([[r]], [[p]])) < 0.05)) {
-        plaetzeF.push(r); einebnen(r, zF); if (vor) { zufahrt.push(vor); einebnen(vor, zF); }
+      const zA = zBei(A), zE = zBei(E), ganz = vor ? feld(0, rueck + tief) : r;
+      // Mit der Strasse, längs bis 10 %, quer bis 5 %; quer daneben eben, auf der Höhe des Felds nebenan, wo es an eines stösst.
+      let hoehe: [number, number] | null = zA == null ? [0, 0] : null;
+      if (zA != null && zE != null && mitStrasse(ganz, zA, zE, laengs ? LAENGSFELD_NEIGUNG : QUERFELD_NEIGUNG)) hoehe = [zA, zE];
+      else if (zA != null && !laengs) { const z = niveau(ganz, (zA + (zE ?? zA)) / 2); if (z != null) hoehe = [z, z]; }
+      const auf2 = (h: [number, number]) => (q: Punkt) => h[0] + (h[1] - h[0]) * Math.max(0, Math.min(1, ((q[0] - A[0]) * e[0] + (q[1] - A[1]) * e[1]) / breit));
+      /** Höhen der Felder daneben, an die es mit mehr als 0.25 m Absatz stiesse. */
+      const absatz = (h: [number, number]) => felderZ.flatMap(f => r.flatMap(q => (f.r.some((x, i) => abstandPunktStrecke(q, x, f.r[(i + 1) % 4]) < 0.4) && Math.abs(auf2(h)(q) - f.z(q)) > 0.25 ? [f.z(q)] : [])));
+      if (hoehe && zA != null) { const st = absatz(hoehe); if (st.length) { const z = laengs ? null : niveau(ganz, st[0]); hoehe = z != null && !absatz([z, z]).length ? [z, z] : null; } }
+      if (budget >= flaeche && s > breit - 0.05 && hoehe != null && !u.amWeg?.(r, auf2(hoehe)) && !u.vorGlas?.(r, auf2(hoehe)) && passt(r, freiS, 0.25) && (!vor || passt(vor, freiS, 0.25)) && plaetzeF.every(p => flaecheMass(gemeinsam([[r]], [[p]])) < 0.05)) {
+        plaetzeF.push(r); felderZ.push({ r, z: auf2(hoehe) }); einebnen(r, ...hoehe); if (vor) { zufahrt.push(vor); einebnen(vor, ...hoehe); }
         if (laengs) laengsN++;
         budget -= flaeche; belegt += breit; x += breit;
       } else x += 0.25;
@@ -285,7 +297,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
         const platte = [auf(ecke, e, x0, n, yG - F.gasse / 2), auf(ecke, e, x0 + L, n, yG - F.gasse / 2), auf(ecke, e, x0 + L, n, yG + F.gasse / 2), auf(ecke, e, x0, n, yG + F.gasse / 2)];
         // Hof und Felder liegen auf einer Ebene; an ihr endet die Zufahrt.
         const zH = niveau([...f.flat(), ...platte]);
-        if (zH == null) continue;
+        if (zH == null || [...f, platte].some(r => u.vorGlas?.(r, () => zH))) continue;
         const weg = zufahrtZu(tor, ende ? e : [-e[0], -e[1]], hoehen([tor]).length ? zH : null, undefined, platte);
         if (!weg) continue;
         const m2 = f.length * F.breite * F.laenge + L * F.gasse + flaecheMass(weg.flaeche.map((q): Flaeche[number] => [q]));

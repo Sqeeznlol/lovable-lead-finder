@@ -50,7 +50,9 @@ describe('Varianten je Parzelle', () => {
     }
   });
   it('genau eine Empfehlung mit Satz; die Regel: wenigste Verstösse, dann ruhige Zimmer, dann Fläche', () => {
-    const { e } = rechnen('neubrunnen');
+    // Kehlhofstrasse 22: hier wird ohne `nachRecht` (plan.ts) und ohne Nachbarn gerechnet, und so sperrt am Haus der Neubrunnenstrasse eine Böschung.
+    const { e } = rechnen('maur');
+    expect(e.szenarien.length).toBeGreaterThanOrEqual(2);
     const em = e.szenarien.find(s => s.id === e.empfohlen)!;
     expect(e.grund).toContain(`«${em.name}»`);
     for (const s of e.szenarien) expect(em.rot.length * 1e6 + em.zimmerStrasse * 1e3 - em.hnf / 1e3).toBeLessThanOrEqual(s.rot.length * 1e6 + s.zimmerStrasse * 1e3 - s.hnf / 1e3 + 1e-9);

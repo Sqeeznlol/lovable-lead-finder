@@ -216,7 +216,7 @@ export function entwurfsgrundlage(a: {
   // Die vier Sätze, je einer pro Schritt
   const s1 = [`${de(land.flaeche)} m²`,
     land.gefaelle === null ? 'Gelände nicht geladen' : land.falllinie ? `${de(land.gefaelle, 1)} % Gefälle nach ${land.falllinie}` : 'eben',
-    land.zugang ? `Zugang von der ${land.zugang}` : null,
+    land.zugang ? `${land.zugang} an der Grenze` : null,
     land.sonneMittag ? `Sonne mittags im ${land.sonneMittag}` : null,
     !lage.boden.length ? 'was heute darauf steht, ist nicht geladen' : land.boden.gebaeude > 0 ? `heute ${de(land.boden.gebaeude)} m² überbaut` : 'heute unbebaut',
     land.boden.wald > 0 ? `${de(land.boden.wald)} m² Wald` : null].filter(Boolean).join(', ') + '.';

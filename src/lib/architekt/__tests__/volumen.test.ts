@@ -22,18 +22,22 @@ describe('Volumen an den Prüffällen', () => {
     const real = rechne('neubrunnen', 'realistisch').v, max = rechne('neubrunnen', 'maximal').v;
     expect(real.grundstueckM2).toBe(1888);
     expect(real.vollgeschosse).toBe(4);
-    // Ausnützung 100 % mit Familienbonus 10 % (Art. 23): 1’888 × 1.1.
-    expect(real.ziffer.zulaessig).toBeCloseTo(2076.8, 1);
-    expect(real.ziffer.bonusText).toContain('Familienwohnungen +10 %');
+    // Ausnützung 100 % ohne Bonus; mit dem Familienbonus (Art. 23) sind es als eigene Variante 1’888 × 1.1. Bis zum 27. Dezember rechnete ihn
+    // jede Variante, und kein Wohnungsmix verdiente ihn.
+    expect(real.ziffer.zulaessig).toBeCloseTo(1888, 1);
+    expect(real.ziffer.bonusText).toBeNull();
+    const familien = rechne('neubrunnen', 'familien').v;
+    expect(familien.ziffer.zulaessig).toBeCloseTo(2076.8, 1);
+    expect(familien.ziffer.bonusText).toContain('Familienwohnungen +10 %');
     expect(real.begrenzt).toBe('ziffer');
-    expect(real.ziffer.erreicht).toBeCloseTo(2076.8, 0);
+    expect(real.ziffer.erreicht).toBeCloseTo(1888, 0);
     expect(real.koerper).toHaveLength(1);
     expect(real.koerper[0].tiefe).toBeLessThanOrEqual(15);
     // Attika und Untergeschoss zählen nicht an die Ausnützung (§ 255 PBG): darum mehr Fläche als Ausnützung mal Grundstück.
     expect(real.innen).toBeGreaterThan(real.ziffer.erreicht);
     expect(real.innenFrei).toBeCloseTo(real.innen - real.ziffer.erreicht, 6);
-    expect(real.hnf).toBeGreaterThan(1695);
-    expect(real.hnf).toBeLessThan(2100);
+    expect(real.hnf).toBeGreaterThan(1695 / 1.1);
+    expect(real.hnf).toBeLessThan(1888);
     // Bis zum 24. Dezember zählte «maximal» ein Untergeschoss als Wohnraum (2'230 m²), das niemand belichtet hatte: das
     // Gelände fällt unter dem Haus nicht um ein Geschoss. Jetzt ist es Keller.
     expect(max.hnf).toBeCloseTo(real.hnf, 0);
@@ -95,7 +99,7 @@ describe('Volumen an den Prüffällen', () => {
     expect(allein52.begrenzt).toBe('baufeld');
     expect(zusammen.parzellen).toEqual(['2055', '2056']);
     expect(zusammen.grundstueckM2).toBe(834 + 739);
-    expect(zusammen.ziffer.zulaessig).toBeCloseTo(1573 * 1.1, 6);
+    expect(zusammen.ziffer.zulaessig).toBeCloseTo(1573, 6);
     expect(zusammen.hnf).toBeGreaterThan((allein50.hnf + allein52.hnf) * 1.4);
     imFeld(zusammen);
   });
@@ -164,8 +168,10 @@ describe('mehrere Häuser', () => {
 describe('Helfer und die Studie als Ganzes', () => {
   it('von zwei Boni zählt der grössere; der Arealbonus erst ab der Arealfläche', () => {
     const r = fall('neubrunnen').recht;
-    expect(bonusFuer(r, 1888)).toMatchObject({ wert: 0.1 });
-    expect(bonusFuer(r, 1888).text).toContain('Familienwohnungen');
+    // Den Familienbonus gibt es nur für die Variante, deren Mix ihn verdienen muss (Art. 23, rechtspruefung.ts).
+    expect(bonusFuer(r, 1888)).toEqual({ wert: 0, text: null });
+    expect(bonusFuer(r, 1888, true)).toMatchObject({ wert: 0.1 });
+    expect(bonusFuer(r, 1888, true).text).toContain('Familienwohnungen');
     const maur = fall('maur').recht;
     expect(bonusFuer(maur, 1127)).toEqual({ wert: 0, text: null });
     expect(bonusFuer(maur, 4200).text).toMatch(/^Arealüberbauung \+10 % \(ab 4.000 m²; Bauordnung Maur/);

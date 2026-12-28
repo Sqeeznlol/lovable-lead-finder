@@ -62,14 +62,14 @@ export interface Architektursprache {
 export const FENSTER_ORDNUNG = { wohnen: 2.5, loch: 1.6, zimmer: 1.4, nass: 1.0 } as const;
 
 export const SPRACHE_QUELLEN = {
-  raumhoch: { art: 'Praxis', text: 'Bodentiefe Fenster mit Geländer ≥ 1.00 m im Wohnzimmer statt Brüstung (docs/architekt-wissen.md, Fassade und Ansicht 7; BFU 2.003 Kap. 5.1)' },
-  bruestung: { art: 'Praxis', text: 'Wohnbau: Brüstung roh ≈ 0.90 m, oder 0.00 raumhoch mit Geländer (docs/architekt-wissen-ablauf.md, Musterplan S. 1)' },
-  achsen: { art: 'Praxis', text: 'Fenster auf einem Achsraster, geschossweise übereinander; Achsen aus den Zimmerbreiten (docs/architekt-wissen.md, Fassade und Ansicht 2)' },
-  baender: { art: 'Praxis', text: 'Decken- und Brüstungsbänder je Geschoss, Sockel 30–50 cm in anderem Material (docs/architekt-wissen.md, Fassade und Ansicht 3 und 8)' },
-  punkthaus: { art: 'Praxis', text: 'Punkthaus: Wohnungen über Eck, drei Fassadenseiten (docs/aui-learnings.md, Regel 116)' },
-  balkone: { art: 'Praxis', text: 'Balkone und Erker als vorspringende Teile, Werte nur aus gelesener BZO (docs/architekt-wissen-wohnbau.md)' },
-  laubengang: { art: 'Praxis', text: 'Schmal: Laubengang für 3–4 Wohnungen, nie auf die Aussichtsseite (docs/architekt-wissen-wohnbau.md, Jurybericht B S. 21)' },
-  attika: { art: 'Praxis', text: 'Attika und Aufbauten zurückversetzt mit Rücksprungmass (docs/architekt-wissen.md, Fassade und Ansicht 4)' },
+  raumhoch: { art: 'Praxis', text: 'Bodentiefe Fenster mit Geländer ≥ 1.00 m im Wohnzimmer statt Brüstung (Wissenssammlung Architektur, Fassade und Ansicht 7; BFU 2.003 Kap. 5.1)' },
+  bruestung: { art: 'Praxis', text: 'Wohnbau: Brüstung roh ≈ 0.90 m, oder 0.00 raumhoch mit Geländer (Musterplan S. 1)' },
+  achsen: { art: 'Praxis', text: 'Fenster auf einem Achsraster, geschossweise übereinander; Achsen aus den Zimmerbreiten (Wissenssammlung Architektur, Fassade und Ansicht 2)' },
+  baender: { art: 'Praxis', text: 'Decken- und Brüstungsbänder je Geschoss, Sockel 30–50 cm in anderem Material (Wissenssammlung Architektur, Fassade und Ansicht 3 und 8)' },
+  punkthaus: { art: 'Praxis', text: 'Punkthaus: Wohnungen über Eck, drei Fassadenseiten (Auswertung von Wettbewerben, Regel 116)' },
+  balkone: { art: 'Praxis', text: 'Balkone und Erker als vorspringende Teile, Werte nur aus gelesener BZO (Wissenssammlung Wohnbau)' },
+  laubengang: { art: 'Praxis', text: 'Schmal: Laubengang für 3–4 Wohnungen, nie auf die Aussichtsseite (Jurybericht B S. 21)' },
+  attika: { art: 'Praxis', text: 'Attika und Aufbauten zurückversetzt mit Rücksprungmass (Wissenssammlung Architektur, Fassade und Ansicht 4)' },
   kernzone: { art: 'Annahme', text: 'Kernzone: Kernzonenvorschriften der Gemeinde verlangen in der Regel ein Schrägdach; nicht eingelesen, vor dem Entwurf lesen' },
 } satisfies Record<string, Quelle>;
 
@@ -135,7 +135,7 @@ export function architektursprache(haeuser: Haus[], recht?: Parameters<typeof fo
   if (gestalten.some(g => g.attika === 'ueberEck')) offen.push('Attika über Eck ist gewählt, die Volumenstudie setzt das Attika noch mittig zurück.');
   if (gestalten.some(g => g.typ === 'zeile')) offen.push('Laubengang als Erschliessung ist zulässig, aber im Grundriss noch nicht gezeichnet: die Zeile hat Treppenhäuser.');
   if (gestalten.some(g => !g.wohnenRaumhoch)) offen.push('Lochfenster der Kernzone: im Wohnen 1.60 m hoch mit Brüstung 0.90 m; Grösse und Teilung nach der Kernzonenvorschrift sind nicht gerechnet.');
-  if (gestalten.some(g => g.dach !== 'flach')) offen.push('Schrägdach mit Lukarnen und Kamin in Ansicht, Axonometrie, Visualisierung und 3D-Modell: ein Dachmodell (dach.ts).');
+  if (gestalten.some(g => g.dach !== 'flach')) offen.push('Schrägdach mit Lukarnen und Kamin in Ansicht, Axonometrie, Visualisierung und 3D-Modell: aus einem Dachmodell.');
   return { haeuser: gestalten, ausnahme, offen };
 }
 
