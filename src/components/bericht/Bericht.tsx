@@ -7,7 +7,7 @@ import { KNOPF, KNOPF_HAUPT, Leer } from '@/components/rahmen';
 import { studieRechnen } from '@/components/architekt/rechnen';
 import { DAECHER_LAEDT, useUmgebung } from '@/components/architekt/umgebung-am-ort';
 import type { Ergebnis } from '@/components/architekt/plan';
-import { grundlageLaden, zielAus } from '@/lib/architekt/studie-daten';
+import { grundlageLaden, umkreisFuer, zielAus } from '@/lib/architekt/studie-daten';
 import { standVon } from '@/lib/architekt/projekt/stand';
 import { baurecht } from '@/lib/architekt/baurecht';
 import { bauweiseZuerich } from '@/lib/architekt/zuerich-q';
@@ -42,6 +42,10 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   const [kalkulationId] = useUrlWert('kalkulation');
   // Die in der Studie gewählte Variante; ohne sie die empfohlene (stand.ts).
   const [wahl] = useUrlWert('variante');
+  // Das gemeinsame Projekt mit Nachbarn wie in der Studie: bis zum 28. Dezember 2026 druckte der Bericht dann die Hauptparzelle allein, ein
+  // anderes Haus als das auf dem Schirm.
+  const [dazuWert] = useUrlWert('dazu', '');
+  const dazu = useMemo(() => (dazuWert ?? '').split(',').map(x => x.trim()).filter(Boolean), [dazuWert]);
   const [fassungWert, setFassung] = useUrlWert('fassung');
   const fassung: Fassung = fassungWert === 'verkauf' || fassungWert === 'nachweise' ? fassungWert : 'investoren';
   // Projektname (Jury 19. Dezember: «Kloten» ist kein Name); ohne Namen Ort und Parzelle.
@@ -52,8 +56,11 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   const g = grundlage.data ?? null;
   const zone = g?.zone ?? null;
 
-  // Dieselben gemessenen Nachbarn wie die Studie: der Bericht zeigt dasselbe Dach.
-  const nachbarn = useUmgebung(g && zone && zone.bauzone !== false ? g.lage : null);
+  // Dieselbe Umgebung und dieselben gemessenen Nachbarn wie die Studie (Studie.tsx): derselbe Auftrag, also ihr Ergebnis ohne neue Rechnung.
+  const weit = useMemo(() => (g ? umkreisFuer(g.lage, dazu) : null), [g, dazu]);
+  const weiter = useQuery({ queryKey: ['studie-grundlage', wert, weit], queryFn: ({ signal }) => grundlageLaden(ziel!, signal, weit!), enabled: !!ziel && !!g && zone?.bauzone !== false && weit != null, staleTime: 10 * 60 * 1000, retry: false });
+  const lageFuer = weit == null || weiter.isError ? g?.lage ?? null : weiter.data?.lage ?? null;
+  const nachbarn = useUmgebung(g && zone && zone.bauzone !== false ? g.lage : null, dazu);
 
   // Bezeichnetes Gebäude (Bergstrasse 12 in Stäfa, 25. Dezember): der Bericht zeichnete den Neubau mit Attika, den die
   // Kernzone nicht zulässt. Ein Bericht über ein Haus, das niemand bauen darf, geht nie hinaus und wird nicht gerechnet: die
@@ -61,14 +68,14 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
   const kern = useMemo(() => (g && zone ? kernzoneLesen(baurecht(zone, g.lage.kanton ?? 'ZH', zone.gemeinde), g.lage) : null), [g, zone]), gesperrt = !!kern && neubauGesperrt(kern);
 
   const [stand, setStand] = useState<Stand | null>(null);
-  const schluessel = `${wert}|${grundlage.dataUpdatedAt}|${nachbarn.stand}`;
+  const schluessel = `${wert}|${dazu.join(',')}|${weit ?? ''}|${grundlage.dataUpdatedAt}|${nachbarn.stand}`;
   useEffect(() => {
-    if (!g || !zone || zone.bauzone === false || nachbarn.laedt || gesperrt || bauweiseZuerich(zone.abkuerzung, zone.gemeinde)) return;
+    if (!g || !zone || zone.bauzone === false || !lageFuer || nachbarn.laedt || gesperrt || bauweiseZuerich(zone.abkuerzung, zone.gemeinde)) return;
     const name = (z: NonNullable<typeof zone>) => z.abkuerzung ?? z.bezeichnung ?? 'ohne Namen';
     const zonen = g.zonen?.map(z => ({ name: name(z.regeln), anteil: z.anteil, gerechnet: z.regeln === zone, regeln: z.regeln, umriss: z.umriss }));
-    return studieRechnen({ lage: g.lage, zone, dazu: [], zonen, umgebung: nachbarn.umgebung }, e => setStand({ schluessel, ...e }));
+    return studieRechnen({ lage: lageFuer, zone, dazu, zonen, umgebung: nachbarn.umgebung }, e => setStand({ schluessel, ...e }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- der Schlüssel fasst Ziel und Stand der Daten zusammen
-  }, [schluessel, nachbarn.laedt, gesperrt]);
+  }, [schluessel, lageFuer, nachbarn.laedt, gesperrt]);
 
   const fertig = stand?.schluessel === schluessel ? stand : null;
   const wartetKalk = !!kalkulationId && kalkulation.isLoading;
@@ -81,7 +88,8 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
     return berichtModell({
       wahl,
       studie: fertig.studie, projekte: fertig.projekte, szenarien: fertig.szenarien, zeilen: fertig.zeilen,
-      eingabe: k ? k.eingaben.eingabe : ohne.eingabe, luecken: [...(fertig.hausform.gemessen ? [] : [fertig.hausform.satz]), ...(k ? [] : ohne.luecken)],
+      eingabe: k ? k.eingaben.eingabe : ohne.eingabe, luecken: [...(fertig.hausform.gemessen ? [] : [fertig.hausform.satz]), ...(k ? [] : ohne.luecken),
+        ...(k && fertig.studie.dazu.length ? [`Gezeichnet ist das gemeinsame Projekt mit ${fertig.studie.dazu.length > 1 ? 'den Parzellen' : 'Parzelle'} ${fertig.studie.dazu.join(', ')}; die Zahlen aus CALC sind die der gespeicherten Kalkulation.`] : [])],
       kalkulation: k ? { id: k.id, phase: phaseText(phase(k, [])), stand: new Date(k.geaendert_am).toLocaleDateString('de-CH'), preisFreigegeben: k.zustand === 'angebot' || k.zustand === 'gesendet' } : null,
       datum: new Date(),
     });

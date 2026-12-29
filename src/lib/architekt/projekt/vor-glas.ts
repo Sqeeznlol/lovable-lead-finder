@@ -37,3 +37,14 @@ export function davor(g: Glas, q: Punkt, L: number, T: number): number | null {
 }
 /** Ob etwas auf der Höhe `z` (m ü. M.) mit seiner Kante `v` Meter vor der Öffnung ihr zu nahe steht. */
 export const zuNah = (g: Glas, v: number, z: number) => z > g.unten + (v < VOR_GLAS.licht - 1e-6 ? VOR_GLAS.ueber : Math.max(VOR_GLAS.ueber, v));
+/**
+ * Ob ein Belag auf der Höhe `z` in `q` (im Achssystem) der Öffnung zu nahe stünde, auch daneben: dort zählt, was seine Böschung mit der Neigung
+ * `faellt` bis vor das Glas trägt. Je Parkfeld hunderttausendfach gefragt, darum ohne neue Gläser.
+ */
+export function belagVorGlas(g: Glas, q: Punkt, L: number, T: number, z: number, faellt: number): boolean {
+  const i = g.seite === 'vorn' || g.seite === 'hinten' ? 0 : 1, v = g.seite === 'vorn' ? q[1] - T : g.seite === 'hinten' ? -q[1] : g.seite === 'ende' ? q[0] - L : -q[0];
+  if (!(v > 0) || v >= 5) return false;
+  for (const neben of DANEBEN) if (q[i] > g.a - neben - RUECKT && q[i] < g.b + neben + RUECKT && zuNah(g, v - 0.25, z - neben * faellt)) return true;
+  return false;
+}
+const DANEBEN = [0, 0.75, 1.5];

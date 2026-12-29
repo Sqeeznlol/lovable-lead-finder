@@ -23,7 +23,7 @@
  * geographischem Norden liegt im Kanton Zürich unter 0.5° und bleibt weg.
  */
 import { hoeheIm, imRaster, type GelaendeRaster } from '@/lib/architekt/gelaende-raster';
-import { abstandPunktStrecke, enthaelt, rahmen, schwerpunkt, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { abstandPunktStrecke, enthaelt, rahmen, schwerpunkt, weite, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import type { Graben, Grenzstueck, Herkunft, Lage, Wegstueck } from '@/lib/architekt/typen';
 
 /** Höhe eines Geschosses der Nachbarhäuser: dieselbe Annahme wie die Studie (Modell des Kantons, 3.00 m). */
@@ -408,20 +408,52 @@ export const mitGelaende = (g: GelaendeHier | null | undefined): g is GelaendeHi
  */
 export const GRUBE = { ecke: 0.95, tief: 1, breit: 1.5, boeschung: 1.5, unterBoden: 0.15, zugang: 2.4, steigung: 0.6, steilst: 0.85, mauer: 0.3, /** Neben Weg und Vorplatz liegt nirgends mehr Auftrag als unter ihnen (weg.ts, WEG.auf). */ auf: 1.5 } as const;
 
+/** Ein Rechteck im Gelände, seine Richtung schon gerechnet: nach der Höhe wird je Haus millionenfach gefragt. */
+interface Liegt { x: number; y: number; c: number; s: number; l: number; t: number }
+const liegt = (r: { mitte: Punkt; laenge: number; tiefe: number; richtung: number }): Liegt => ({ x: r.mitte[0], y: r.mitte[1], c: Math.cos(r.richtung), s: Math.sin(r.richtung), l: r.laenge / 2, t: r.tiefe / 2 });
+/** So weit liegt ein Punkt neben dem Rechteck, und ob er höchstens `um` daneben liegt. */
+const danebenUm = (r: Liegt, p: Punkt) => { const dx = p[0] - r.x, dy = p[1] - r.y; return weite(Math.max(0, Math.abs(dx * r.c + dy * r.s) - r.l), Math.max(0, Math.abs(dy * r.c - dx * r.s) - r.t)); };
+const liegtAn = (r: Liegt, p: Punkt, um: number) => { const dx = p[0] - r.x, dy = p[1] - r.y; return Math.abs(dx * r.c + dy * r.s) <= r.l + um && Math.abs(dy * r.c - dx * r.s) <= r.t + um; };
+type WegLiegt = Liegt & { w: Wegstueck };
+/** Die Gruben mit allen ihren Rechtecken vorbereitet; die Wegstücke, die an einem Punkt etwas bewegen (Böschung bis 3.00 m daneben), in Feldern von `WEGFELD` Metern. */
+interface Gegraben { quelle: Graben[]; graben: { g: Graben; r: Liegt; abtrag: (Liegt & { hoehe: number })[]; auf: (Liegt & { hoehe: number })[] }[]; aufgefuellt: boolean; wege: Map<number, WegLiegt[]>; anWand: Liegt[]; freiVor: (Liegt & { hoehe: number })[] }
+const GEGRABEN = new WeakMap<Graben[], Gegraben>(), KEINE: WegLiegt[] = [];
+/** Kantenlänge dieser Felder, Meter, und die Nummer eines Felds, für Landeskoordinaten eindeutig. */
+const WEGFELD = 2, wegFeld = (i: number, j: number) => i * 4194304 + j;
+function gegraben(graben: Graben[]): Gegraben {
+  const da = GEGRABEN.get(graben);
+  // Dieselbe Liste kann inzwischen einen anderen Eintrag tragen (gelaende-neu.ts); ein Eintrag selbst ändert sich nie.
+  if (da && da.quelle.length === graben.length && da.quelle.every((g, i) => g === graben[i])) return da;
+  const wege = new Map<number, WegLiegt[]>(), mitHoehe = (r: NonNullable<Graben['abtrag']>[number]) => ({ ...liegt(r), hoehe: r.hoehe });
+  for (const w of graben.flatMap(g => g.wege ?? [])) {
+    // Ein Stück gehört in jedes Feld, das ihm irgendwo näher als 3.00 m kommt: gemessen von der Mitte des Felds, mit dessen halber Diagonale dazu.
+    const q = { ...liegt(w), w }, ganz = GRUBE.breit + GRUBE.boeschung + 0.01, r = Math.hypot(w.laenge, w.tiefe) / 2 + ganz, F = WEGFELD;
+    for (let i = Math.floor((w.mitte[0] - r) / F); i <= (w.mitte[0] + r) / F; i++) for (let j = Math.floor((w.mitte[1] - r) / F); j <= (w.mitte[1] + r) / F; j++) {
+      if (danebenUm(q, [(i + 0.5) * F, (j + 0.5) * F]) > ganz + F * 0.7072) continue;
+      const n = wegFeld(i, j), l = wege.get(n);
+      if (l) l.push(q); else wege.set(n, [q]);
+    }
+  }
+  const neu: Gegraben = {
+    quelle: [...graben], wege, graben: graben.map(g => ({ g, r: liegt(g), abtrag: (g.abtrag ?? []).map(mitHoehe), auf: (g.auffuellung ?? []).map(mitHoehe) })),
+    aufgefuellt: graben.some(g => g.auffuellung?.length), anWand: (graben[0].anWand ?? []).map(liegt), freiVor: (graben[0].freiVor ?? []).map(mitHoehe),
+  };
+  GEGRABEN.set(graben, neu);
+  return neu;
+}
+const wegeBei = (g: Gegraben, p: Punkt): WegLiegt[] => g.wege.get(wegFeld(Math.floor(p[0] / WEGFELD), Math.floor(p[1] / WEGFELD))) ?? KEINE;
+
 /** Das Gelände an den Häusern: das gewachsene (`roh`, m ü. M.), am Haus abgegraben und vor jeder Haustür bis zu ihrer Schwelle eingeschnitten. */
-function amHausGegraben(p: Punkt, roh: (p: Punkt) => number, graben: Graben[]): number {
-  const z = roh(p);
+function amHausGegraben(p: Punkt, roh: (p: Punkt) => number, gr: Gegraben, z = roh(p)): number {
   let aus = z;
-  for (const g of graben) {
-    const c = Math.cos(g.richtung), s = Math.sin(g.richtung), dx = p[0] - g.mitte[0], dy = p[1] - g.mitte[1];
-    const d = Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - g.laenge / 2), Math.max(0, Math.abs(dy * c - dx * s) - g.tiefe / 2));
+  for (const { g, r: R, abtrag } of gr.graben) {
+    const { c, s } = R, d = danebenUm(R, p);
     const t = g.nurZugang ? 0 : Math.min(GRUBE.tief, Math.max(0, z - (g.boden - GRUBE.unterBoden))) * Math.min(1, Math.max(0, 1 - (d - GRUBE.breit) / GRUBE.boeschung));
-    const neben = (r: { mitte: Punkt; laenge: number; tiefe: number; richtung: number }) => { const c2 = Math.cos(r.richtung), s2 = Math.sin(r.richtung), ax = p[0] - r.mitte[0], ay = p[1] - r.mitte[1]; return Math.hypot(Math.max(0, Math.abs(ax * c2 + ay * s2) - r.laenge / 2), Math.max(0, Math.abs(ay * c2 - ax * s2) - r.tiefe / 2)); };
-    for (const r of g.abtrag ?? []) aus = Math.min(aus, Math.max(z - GRUBE.tief, r.hoehe + neben(r) * GRUBE.steigung));
+    for (const r of abtrag) aus = Math.min(aus, Math.max(z - GRUBE.tief, r.hoehe + danebenUm(r, p) * GRUBE.steigung));
     if (t > 0) aus = Math.min(aus, z - t);
     // Wo der Hang selbst so steil ist, dass die Böschung darauf steiler als 1:1 würde: `steilst` ab dem Rand der Grube, der Rest ist Mauer.
     if (t > 0 && d > GRUBE.breit) {
-      const u = dx * c + dy * s, v = dy * c - dx * s, a = Math.max(0, Math.abs(u) - g.laenge / 2), b = Math.max(0, Math.abs(v) - g.tiefe / 2), f = GRUBE.breit / d;
+      const dx = p[0] - g.mitte[0], dy = p[1] - g.mitte[1], u = dx * c + dy * s, v = dy * c - dx * s, a = Math.max(0, Math.abs(u) - g.laenge / 2), b = Math.max(0, Math.abs(v) - g.tiefe / 2), f = GRUBE.breit / d;
       const uq = Math.sign(u) * (Math.abs(u) - a * (1 - f)), vq = Math.sign(v) * (Math.abs(v) - b * (1 - f)), zq = roh([g.mitte[0] + uq * c - vq * s, g.mitte[1] + uq * s + vq * c]);
       aus = Math.min(aus, zq - Math.min(GRUBE.tief, Math.max(0, zq - (g.boden - GRUBE.unterBoden))) + (d - GRUBE.breit) * GRUBE.steilst);
     }
@@ -429,80 +461,71 @@ function amHausGegraben(p: Punkt, roh: (p: Punkt) => number, graben: Graben[]): 
   // Aufgeschüttet wird unter Sitzplätzen bis zu ihrem Belag und am Keller (gelaende-neu.ts), rundum geböscht, nach allen Gruben: sonst grübe der
   // tiefere Teil einer Figur dem höheren die Wand frei. Vor dem tieferen Teil bleibt seine Grube: näher bei ihm als beim höheren steht zwischen
   // beiden eine Mauer statt der Böschung; im einspringenden Winkel bleibt der höhere Boden.
-  const zu = (g: { mitte: Punkt; laenge: number; tiefe: number; richtung: number }) => { const c = Math.cos(g.richtung), s = Math.sin(g.richtung), dx = p[0] - g.mitte[0], dy = p[1] - g.mitte[1]; return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - g.laenge / 2), Math.max(0, Math.abs(dy * c - dx * s) - g.tiefe / 2)); };
-  for (const g of graben) if (g.auffuellung?.length) {
-    const da = graben.length > 1 ? zu(g) : 0;
-    for (const r of g.auffuellung) { const h = r.hoehe - zu(r) * GRUBE.steigung; if (h > aus && !graben.some(o => o !== g && !o.nurZugang && o.boden < r.hoehe && da > GRUBE.ecke && zu(o) < da + 0.05)) aus = h; }
+  if (gr.aufgefuellt) for (const { g, r: R, auf } of gr.graben) if (auf.length) {
+    const da = gr.graben.length > 1 ? danebenUm(R, p) : 0;
+    for (const r of auf) { const h = r.hoehe - danebenUm(r, p) * GRUBE.steigung; if (h > aus && !gr.graben.some(o => o.g !== g && !o.g.nurZugang && o.g.boden < r.hoehe && da > GRUBE.ecke && danebenUm(o.r, p) < da + 0.05)) aus = h; }
   }
-  for (const g of graben) {
+  for (const { g } of gr.graben) if (g.zugaenge) {
     // Der Hauszugang: ein Podest vor der Tür, dann Stufen hinauf (Zugänge sind von der Grenze ausgenommen, BZO Maur Art. 36 Abs. 1).
-    for (const { o, n } of g.zugaenge ?? []) {
+    for (const { o, n } of g.zugaenge) {
       const a = (p[0] - o[0]) * n[0] + (p[1] - o[1]) * n[1], q = Math.abs((p[0] - o[0]) * n[1] - (p[1] - o[1]) * n[0]);
       if (a > -0.5 && q <= GRUBE.zugang / 2 + 1e-6) aus = Math.min(aus, g.boden - 0.02 + Math.max(0, a - 1.2) * GRUBE.steigung);
     }
   }
   return aus;
 }
-/** Die Wegstücke, die an einem Punkt etwas bewegen (Böschung bis 3.00 m daneben), in Feldern von 4 m vorsortiert: gefragt wird tausendfach. */
-const WEGFELDER = new WeakMap<Graben[], Map<string, Wegstueck[]>>(), KEINE: Wegstueck[] = [];
-function wegeBei(graben: Graben[], p: Punkt): Wegstueck[] {
-  let m = WEGFELDER.get(graben);
-  if (!m) {
-    m = new Map();
-    for (const w of graben.flatMap(g => g.wege ?? [])) {
-      const r = Math.hypot(w.laenge, w.tiefe) / 2 + GRUBE.breit + GRUBE.boeschung + 0.01;
-      for (let i = Math.floor((w.mitte[0] - r) / 4); i <= (w.mitte[0] + r) / 4; i++) for (let j = Math.floor((w.mitte[1] - r) / 4); j <= (w.mitte[1] + r) / 4; j++) { const n = `${i} ${j}`, l = m.get(n); if (l) l.push(w); else m.set(n, [w]); }
-    }
-    WEGFELDER.set(graben, m);
-  }
-  return m.get(`${Math.floor(p[0] / 4)} ${Math.floor(p[1] / 4)}`) ?? KEINE;
-}
+/** Nach 1.50 m steiler, höchstens 1:1. */
+const boeschung = (d: number) => Math.min(d, GRUBE.breit) * GRUBE.steigung + Math.max(0, d - GRUBE.breit) * GRUBE.steilst;
 /** Das gestaltete Gelände: dazu Wege und Zufahrten auf ihrem Belag, daneben geböscht; an einem Punkt gilt das nächste Stück (weg.ts). */
-function abgegraben(p: Punkt, roh: (p: Punkt) => number, graben: Graben[]): number {
-  let aus = amHausGegraben(p, roh, graben), nah = Infinity, soll = 0, am: Punkt = p, achse = Infinity;
-  const ganz = GRUBE.breit + GRUBE.boeschung, da: [number, number][] = [];
-  for (const w of wegeBei(graben, p)) {
-    const dx = p[0] - w.mitte[0], dy = p[1] - w.mitte[1];
-    const c = Math.cos(w.richtung), s = Math.sin(w.richtung), u = dx * c + dy * s, v = dy * c - dx * s;
-    const d = Math.hypot(Math.max(0, Math.abs(u) - w.laenge / 2), Math.max(0, Math.abs(v) - w.tiefe / 2)), z = w.za + (w.zb - w.za) * Math.min(1, Math.max(0, 0.5 + u / w.laenge));
-    if (d <= ganz) da.push([d, z]);
+function abgegraben(p: Punkt, roh: (p: Punkt) => number, graben: Graben[], gr: Gegraben): number {
+  const z0 = roh(p), hier = amHausGegraben(p, roh, gr, z0), wege = wegeBei(gr, p);
+  if (!wege.length) return hier;
+  let aus = hier, nah = Infinity, soll = 0, am: Punkt = p, achse = Infinity;
+  // Zwischen zwei Belägen auf verschiedener Höhe (die Läufe einer Treppe um eine Ecke, Weg und Parkfeld) gelten die Böschungen beider: wo sie sich
+  // treffen, ist es eine Fläche; nur wo der Platz dafür fehlt, steht in der Mitte eine Mauer, so hoch wie der Rest (siebte Abnahme: es galt nur das
+  // nächste Stück, und quer im Garten stand ein Absatz mit Mauer bis in den Weg).
+  let lo = -Infinity, hi = Infinity, dl = 0, dh = 0;
+  const ganz = GRUBE.breit + GRUBE.boeschung;
+  for (const { w, x, y, c, s, l, t } of wege) {
+    const dx = p[0] - x, dy = p[1] - y, u = dx * c + dy * s, v = dy * c - dx * s;
+    const d = weite(Math.max(0, Math.abs(u) - l), Math.max(0, Math.abs(v) - t));
+    // Weiter weg bewegt es nichts.
+    if (d > ganz) continue;
+    const z = w.za + (w.zb - w.za) * Math.min(1, Math.max(0, 0.5 + u / w.laenge));
+    const b = boeschung(d);
+    if (z - b > lo) { lo = z - b; dl = d; }
+    if (z + b < hi) { hi = z + b; dh = d; }
     // Wo sich zwei Stücke um eine Ecke überdecken, gilt das, dessen Mitte näher liegt.
     if (d < nah - 1e-9 || (d < 1e-9 && nah < 1e-9 && Math.abs(v) < achse)) {
       nah = d; soll = z; achse = Math.abs(v);
-      const cu = Math.max(-w.laenge / 2, Math.min(w.laenge / 2, u)), cv = Math.max(-w.tiefe / 2, Math.min(w.tiefe / 2, v)); am = [w.mitte[0] + cu * c - cv * s, w.mitte[1] + cu * s + cv * c];
+      const cu = Math.max(-l, Math.min(l, u)), cv = Math.max(-t, Math.min(t, v)); am = [x + cu * c - cv * s, y + cu * s + cv * c];
     }
   }
-  if (nah < Infinity) {
-    // An der Fassade steht eine Mauer statt der Böschung: dort hebt ein Weg das Gelände nur bis unter den Boden des Hauses.
-    const hier = aus, wand = graben.find(g => { const c = Math.cos(g.richtung), s = Math.sin(g.richtung), dx = p[0] - g.mitte[0], dy = p[1] - g.mitte[1]; return Math.abs(dx * c + dy * s) <= g.laenge / 2 + GRUBE.mauer && Math.abs(dy * c - dx * s) <= g.tiefe / 2 + GRUBE.mauer; });
-    // Ausser wo sie dem Haus so nahe käme, dass dazwischen nur ein Spalt bliebe: dort hält die Hauswand die Erde (mauer-haus.ts).
-    // Die Linie der Fassade selbst gehört dazu: Ansichten und Glas messen genau auf ihr.
-    const anWand = !!graben[0].anWand?.some(f => { const c = Math.cos(f.richtung), s = Math.sin(f.richtung), dx = p[0] - f.mitte[0], dy = p[1] - f.mitte[1]; return Math.abs(dx * c + dy * s) <= f.laenge / 2 + 1e-6 && Math.abs(dy * c - dx * s) <= f.tiefe / 2 + 1e-6; });
-    // Nach 1.50 m steiler, höchstens 1:1. Trifft die Böschung das Gelände daneben auf 3.00 m nicht, hält eine Mauer den Rest: am Rand des Belags,
-    // wenn sie dort niedriger ist als am Ende der Böschung (Winterthur, Parkfeld vor einem Bord mit 140 %: 0.7 statt 3.6 m).
-    const boeschung = (d: number) => Math.min(d, GRUBE.breit) * GRUBE.steigung + Math.max(0, d - GRUBE.breit) * GRUBE.steilst;
-    // Zwischen zwei Belägen auf verschiedener Höhe (die Läufe einer Treppe um eine Ecke, Weg und Parkfeld) gelten die Böschungen beider: wo sie sich
-    // treffen, ist es eine Fläche; nur wo der Platz dafür fehlt, steht in der Mitte eine Mauer, so hoch wie der Rest (siebte Abnahme: es galt nur das
-    // nächste Stück, und quer im Garten stand ein Absatz mit Mauer bis in den Weg).
-    let lo = -Infinity, hi = Infinity, dl = 0, dh = 0;
-    if (nah < 1e-6) lo = hi = soll; else for (const [d, z] of da) { const b = boeschung(d); if (z - b > lo) { lo = z - b; dl = d; } if (z + b < hi) { hi = z + b; dh = d; } }
-    if (nah <= ganz && (aus < lo || aus > hi)) {
-      let mauer = false;
-      if (nah > 1e-6 && Math.abs(aus - soll) > boeschung(nah)) {
-        const bei = (d: number) => amHausGegraben([am[0] + ((p[0] - am[0]) * d) / nah, am[1] + ((p[1] - am[1]) * d) / nah], roh, graben), rest = Math.abs(bei(ganz) - soll) - boeschung(ganz);
-        // Ob geböscht oder gemauert wird, entscheidet jeder Punkt für sich: ein schmaler Streifen dazwischen wird aufgefüllt (`schlitze`).
-        mauer = rest > 0.05 && Math.abs(bei(0.05) - soll) <= rest && !anWand && !graben[0].fuellen?.some(f => Math.hypot(p[0] - f.mitte[0], p[1] - f.mitte[1]) < f.r);
-      }
-      if (!mauer) aus = lo <= hi ? Math.min(hi, Math.max(lo, aus)) : dl < dh ? lo : hi;
+  if (nah > ganz) return hier;
+  // An der Fassade steht eine Mauer statt der Böschung: dort hebt ein Weg das Gelände nur bis unter den Boden des Hauses.
+  const wand = gr.graben.find(q => liegtAn(q.r, p, GRUBE.mauer))?.g;
+  // Ausser wo sie dem Haus so nahe käme, dass dazwischen nur ein Spalt bliebe: dort hält die Hauswand die Erde (mauer-haus.ts).
+  // Die Linie der Fassade selbst gehört dazu: Ansichten und Glas messen genau auf ihr.
+  const anWand = gr.anWand.some(f => liegtAn(f, p, 1e-6));
+  // Trifft die Böschung das Gelände daneben auf 3.00 m nicht, hält eine Mauer den Rest: am Rand des Belags,
+  // wenn sie dort niedriger ist als am Ende der Böschung (Winterthur, Parkfeld vor einem Bord mit 140 %: 0.7 statt 3.6 m).
+  if (nah < 1e-6) lo = hi = soll;
+  if (aus < lo || aus > hi) {
+    let mauer = false;
+    if (nah > 1e-6 && Math.abs(aus - soll) > boeschung(nah)) {
+      const bei = (d: number) => amHausGegraben([am[0] + ((p[0] - am[0]) * d) / nah, am[1] + ((p[1] - am[1]) * d) / nah], roh, gr), rest = Math.abs(bei(ganz) - soll) - boeschung(ganz);
+      // Ob geböscht oder gemauert wird, entscheidet jeder Punkt für sich: ein schmaler Streifen dazwischen wird aufgefüllt (`schlitze`).
+      mauer = rest > 0.05 && Math.abs(bei(0.05) - soll) <= rest && !anWand && !graben[0].fuellen?.some(f => Math.hypot(p[0] - f.mitte[0], p[1] - f.mitte[1]) < f.r);
     }
-    // Fällt der Hang steiler als die Böschung, wüchse der Auftrag mit dem Abstand (siebte Abnahme: 1.73 m neben einem Eingang mit 1.50 m).
-    if (nah > 1e-6 && aus > hier) aus = Math.max(hier, Math.min(aus, roh(p) + GRUBE.auf));
-    if (wand && !anWand && nah > 1e-6) aus = Math.min(aus, Math.max(hier, wand.boden - GRUBE.unterBoden));
-    // Vor raumhohem Glas und Loggien steht diese Mauer weiter weg (gelaende-neu.ts, `glasFrei`).
-    if (graben[0].freiVor && nah > 1e-6) for (const f of graben[0].freiVor) { const c = Math.cos(f.richtung), s = Math.sin(f.richtung), dx = p[0] - f.mitte[0], dy = p[1] - f.mitte[1]; if (Math.abs(dx * c + dy * s) <= f.laenge / 2 + 1e-6 && Math.abs(dy * c - dx * s) <= f.tiefe / 2 + 1e-6) aus = Math.min(aus, Math.max(hier, f.hoehe)); }
-    // Beim Nachbarn wird nicht geböscht: dort bleibt das gewachsene Gelände, an der Grenze steht wo nötig die Mauer.
-    if (nah > 1e-6 && nah <= ganz && graben[0].land && Math.abs(aus - roh(p)) > 0.005 && !enthaelt(graben[0].land, p)) return roh(p);
+    if (!mauer) aus = lo <= hi ? Math.min(hi, Math.max(lo, aus)) : dl < dh ? lo : hi;
   }
+  // Fällt der Hang steiler als die Böschung, wüchse der Auftrag mit dem Abstand (siebte Abnahme: 1.73 m neben einem Eingang mit 1.50 m).
+  if (nah > 1e-6 && aus > hier) aus = Math.max(hier, Math.min(aus, z0 + GRUBE.auf));
+  if (wand && !anWand && nah > 1e-6) aus = Math.min(aus, Math.max(hier, wand.boden - GRUBE.unterBoden));
+  // Vor raumhohem Glas und Loggien steht diese Mauer weiter weg (gelaende-neu.ts, `glasFrei`).
+  if (nah > 1e-6) for (const f of gr.freiVor) if (liegtAn(f, p, 1e-6)) aus = Math.min(aus, Math.max(hier, f.hoehe));
+  // Beim Nachbarn wird nicht geböscht: dort bleibt das gewachsene Gelände, an der Grenze steht wo nötig die Mauer.
+  if (nah > 1e-6 && graben[0].land && Math.abs(aus - z0) > 0.005 && !enthaelt(graben[0].land, p)) return z0;
   return aus;
 }
 
@@ -517,15 +540,19 @@ export function gelaendeAmHaus(k: { mitte: Punkt; gelaendeUeberEg?: number; kote
   const fx = g.fall == null ? 0 : Math.cos(g.fall) * g.neigung, fy = g.fall == null ? 0 : Math.sin(g.fall) * g.neigung, z0 = k.gelaendeUeberEg ?? 0;
   const roh = kote != null && gelaendeHoehe(g, k.mitte) != null ? (p: Punkt) => gelaendeHoehe(g, p)! - kote : (p: Punkt) => z0 - (p[0] - k.mitte[0]) * fx - (p[1] - k.mitte[1]) * fy;
   if (!graben) return roh;
-  const neu = (p: Punkt) => abgegraben(p, q => roh(q) + kote!, graben) - kote!, glatt = graben[0].glatt;
+  const rohMeer = (q: Punkt) => roh(q) + kote!, neu = (p: Punkt) => abgegraben(p, rohMeer, graben, gegraben(graben)) - kote!, glatt = graben[0].glatt;
   return glatt?.length ? p => geglaettet(p, neu, glatt, graben) : neu;
 }
 /** So weit neben einem kleinen Absatz mittelt die Böschung das Gelände, Meter. */
 const GLATT = 0.6, STERN: Punkt[] = [0.25, 0.5, 0.75, 1].flatMap((r, k) => Array.from({ length: 6 }, (_, i): Punkt => [r * GLATT * Math.cos((i + k / 2) * Math.PI / 3), r * GLATT * Math.sin((i + k / 2) * Math.PI / 3)]));
 /** Das Gelände um einen Absatz, der zu klein für eine Mauer ist, ausgezogen: das Mittel von 0.60 m ringsum, am Rand des Flecks wieder das Gelände selbst; der Belag bleibt. */
 function geglaettet(p: Punkt, neu: (p: Punkt) => number, glatt: NonNullable<Graben['glatt']>, graben: Graben[]): number {
-  const z = neu(p), w = Math.min(1, Math.max(0, ...glatt.map(g => (g.r - Math.hypot(p[0] - g.mitte[0], p[1] - g.mitte[1])) / GLATT)));
-  if (w <= 0 || wegeBei(graben, p).some(b => { const c = Math.cos(b.richtung), s = Math.sin(b.richtung), dx = p[0] - b.mitte[0], dy = p[1] - b.mitte[1]; return Math.abs(dx * c + dy * s) <= b.laenge / 2 + 1e-6 && Math.abs(dy * c - dx * s) <= b.tiefe / 2 + 1e-6; }) || (graben[0].land && !enthaelt(graben[0].land, p))) return z;
+  const z = neu(p);
+  let innen = 0;
+  for (const g of glatt) { const dx = p[0] - g.mitte[0], dy = p[1] - g.mitte[1]; if (Math.abs(dx) < g.r && Math.abs(dy) < g.r) innen = Math.max(innen, (g.r - weite(dx, dy)) / GLATT); }
+  if (innen <= 0) return z;
+  const w = Math.min(1, innen);
+  if (wegeBei(gegraben(graben), p).some(b => liegtAn(b, p, 1e-6)) || (graben[0].land && !enthaelt(graben[0].land, p))) return z;
   return z * (1 - w) + w * STERN.reduce((s, d) => s + neu([p[0] + d[0], p[1] + d[1]]), z) / (STERN.length + 1);
 }
 

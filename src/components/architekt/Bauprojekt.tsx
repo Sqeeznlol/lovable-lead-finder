@@ -4,6 +4,8 @@ import { Abschnitt, KNOPF, Reiter } from '@/components/rahmen';
 import { Grundriss } from '@/components/architekt/Grundriss';
 import { ModellKnopf } from '@/components/architekt/ModellKnopf';
 import { SchnittTreppe } from '@/components/architekt/SchnittTreppe';
+import { GRUNDRISSE_FOLGEN } from '@/components/architekt/plan';
+import { RECHNET_NOCH } from '@/lib/architekt/studie';
 import { wohnungPlatz } from '@/lib/architekt/projekt/aussenplatz';
 import { schnittB, schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
@@ -83,14 +85,14 @@ function FlaechenTafel({ f }: { f: Flaechen }) {
   );
 }
 
-export function Bauprojekt({ projekt, variante, name, kanton, wandArt }: { projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined; /** Die gewählte Aussenwand, für das 3D-Modell. */ wandArt?: WandArt }) {
+export function Bauprojekt({ projekt, variante, name, kanton, wandArt, folgt = false }: { /** Es rechnet noch etwas: Planset und 3D-Modell gibt es erst danach. */ folgt?: boolean; projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined; /** Die gewählte Aussenwand, für das 3D-Modell. */ wandArt?: WandArt }) {
   const [hausNr, setHausNr] = useState(0);
   const [geschossWahl, setGeschossWahl] = useState<string | null>(null);
   const [laedt, setLaedt] = useState<'pdf' | null>(null);
   if ('grund' in projekt) {
     return (
       <Abschnitt titel="Bauprojekt" unter={`Variante «${variante.titel}»`}>
-        <p className={`${TAFEL} p-4 text-sm text-muted-foreground`}>{/^Zu dieser/.test(projekt.grund) ? projekt.grund : `Kein Grundriss: ${projekt.grund}`}</p>
+        <p className={`${TAFEL} p-4 text-sm text-muted-foreground`}>{/^Zu dieser/.test(projekt.grund) || projekt.grund === GRUNDRISSE_FOLGEN || projekt.grund === RECHNET_NOCH ? projekt.grund : `Kein Grundriss: ${projekt.grund}`}</p>
       </Abschnitt>
     );
   }
@@ -118,8 +120,8 @@ export function Bauprojekt({ projekt, variante, name, kanton, wandArt }: { proje
         </div>
       )}
       <div className="flex flex-wrap gap-2 print:hidden">
-        <button type="button" className={KNOPF} onClick={pdf} disabled={laedt === 'pdf'}><FileDown className="h-4 w-4" aria-hidden /> {laedt === 'pdf' ? 'Wird erstellt …' : 'Planset als PDF'}</button>
-        <ModellKnopf projekt={p} variante={variante} wandArt={wandArt} name={name} />
+        <button type="button" className={KNOPF} onClick={pdf} disabled={folgt || laedt === 'pdf'}><FileDown className="h-4 w-4" aria-hidden /> {folgt ? 'Planset folgt' : laedt === 'pdf' ? 'Wird erstellt …' : 'Planset als PDF'}</button>
+        <ModellKnopf folgt={folgt} projekt={p} variante={variante} wandArt={wandArt} name={name} />
       </div>
 
       {/* 24. Dezember, Julian zu den Bildern «Vom Garten auf Augenhöhe»: dieselbe Kiste mit Flachdach wie in den

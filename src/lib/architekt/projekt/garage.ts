@@ -25,7 +25,7 @@
  *     (Annahme). Bis zum 26. Dezember lag sie am Hang bis 3.5 m aus dem Boden (Uster). Unter einem Haus liegt sie auf der Höhe seines
  *     Kellers; reicht der Boden daneben dafür nicht, geht diese Lage nicht.
  */
-import { abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, groesstesRechteck, nachInnen, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { abstandPunktStrecke, enthaelt, fastGanzIn, flaecheMass, gemeinsam, groesstesRechteck, kaumGemeinsam, nachInnen, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import type { Variante, Wegstueck } from '@/lib/architekt/typen';
 import { gelaendeHoehe } from './ort';
 import type { Haus, Rampenkoerper, Rechteck, Tiefgarage, Wohnung } from './typen';
@@ -85,7 +85,10 @@ const groesser = (r: Punkt[], d: number): Punkt[] => r.map((p, i) => {
   const a = e(r[(i + 1) % r.length]), b = e(r[(i + r.length - 1) % r.length]);
   return [p[0] + d * (a[0] + b[0]), p[1] + d * (a[1] + b[1])];
 });
-const passt = (r: Punkt[], frei: Flaeche, luft = 0.06) => flaecheMass(ohne([[r]], frei)) < luft;
+const passt = (r: Punkt[], frei: Flaeche, luft = 0.06) => fastGanzIn(r, frei, luft);
+/** Das Grundstück mit dem Abstand der Garage zur Grenze: für alle Projekte einer Variante dasselbe. */
+const HOF = new WeakMap<Flaeche, Flaeche>();
+const hofIn = (grund: Flaeche): Flaeche => { const da = HOF.get(grund) ?? nachInnen(grund, GRENZ); HOF.set(grund, da); return da; };
 
 /** Wo die Plätze liegen: «oberirdisch», «in der Tiefgarage» oder beides. */
 export const parkText = (g: Pick<Tiefgarage, 'oberirdisch' | 'unterirdisch'>) => (g.oberirdisch && g.unterirdisch ? `${g.oberirdisch} oberirdisch, ${g.unterirdisch} in der Tiefgarage` : g.unterirdisch ? 'in der Tiefgarage' : 'oberirdisch');
@@ -147,8 +150,8 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
   const mind = FELD.laenge + FELD.gasse;
   if (noetig >= TG_AB && einfahrten.length) {
     // Unter dem ganzen Hof, oder nur dort, wo keine Wege liegen (die Rampe ist offen): die mit den meisten Plätzen gilt.
-    const hofF = ohne(nachInnen(grund, GRENZ), haeuserF);
-    for (const [flaeche, w] of [[hofF, richtung], [hofF, richtung + Math.PI / 2], [ohne(hofF, u.wege, u.vorplaetze, u.gaerten), richtung], [ohne(hofF, u.wege, u.vorplaetze, u.gaerten), richtung + Math.PI / 2]] as [Flaeche, number][]) {
+    const hofF = ohne(hofIn(grund), haeuserF), hofFrei = ohne(hofF, u.wege, u.vorplaetze, u.gaerten);
+    for (const [flaeche, w] of [[hofF, richtung], [hofF, richtung + Math.PI / 2], [hofFrei, richtung], [hofFrei, richtung + Math.PI / 2]] as [Flaeche, number][]) {
     const r = mindestRechteck(flaeche, w, 200, 60, mind);
     if (!r) warum ||= `neben den Häusern hat keine Tiefgarage mit Fahrgasse Platz (mindestens ${mind.toFixed(1)} m breit)`;
     else {
@@ -195,7 +198,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
     const offen = new Set<Haus>();
     for (const x of jeHaus) if (Math.abs((x.h.koerper.kote ?? kote0) - kote0) < 0.02 && rest - x.platz >= kellerM2) { rest -= x.platz; offen.add(x.h); }
     const zu: Flaeche = haeuser.flatMap(h => (offen.has(h) ? (h.grundrisse[0].kerne.map(c => [u.netz!(h, { x0: c.rahmen.x0 - 0.45, y0: 0, x1: c.rahmen.x1 + 0.45, y1: c.rahmen.y1 + 0.45 })])) : [[h.koerper.geschosse[0].umriss]]));
-    const feld = offen.size ? ohne(nachInnen(grund, GRENZ), zu) : [], sohle = kote0 - RAMPE.hoehe, luft: Flaeche = v.koerper.map(k => [groesser(k.geschosse[0].umriss, 0.4)]);
+    const feld = offen.size ? ohne(hofIn(grund), zu) : [], sohle = kote0 - RAMPE.hoehe, luft: Flaeche = v.koerper.map(k => [groesser(k.geschosse[0].umriss, 0.4)]);
     const erlaubt = ohne(grund, luft, u.vorplaetze, u.gaerten);
     let best: { ring: Punkt[]; r: { laenge: number; tiefe: number }; rampe: Punkt[]; laenge: number; h: number; kopf: Punkt; fuss: Punkt; weg: Fahrt; n: number } | null = null;
     // Das grösste Rechteck, und kürzere daraus: oft braucht die Rampe das Ende des Hofs für sich.
@@ -266,7 +269,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
       /** Höhen der Felder daneben, an die es mit mehr als 0.25 m Absatz stiesse. */
       const absatz = (h: [number, number]) => felderZ.flatMap(f => r.flatMap(q => (f.r.some((x, i) => abstandPunktStrecke(q, x, f.r[(i + 1) % 4]) < 0.4) && Math.abs(auf2(h)(q) - f.z(q)) > 0.25 ? [f.z(q)] : [])));
       if (hoehe && zA != null) { const st = absatz(hoehe); if (st.length) { const z = laengs ? null : niveau(ganz, st[0]); hoehe = z != null && !absatz([z, z]).length ? [z, z] : null; } }
-      if (budget >= flaeche && s > breit - 0.05 && hoehe != null && !u.amWeg?.(r, auf2(hoehe)) && !u.vorGlas?.(r, auf2(hoehe)) && passt(r, freiS, 0.25) && (!vor || passt(vor, freiS, 0.25)) && plaetzeF.every(p => flaecheMass(gemeinsam([[r]], [[p]])) < 0.05)) {
+      if (budget >= flaeche && s > breit - 0.05 && hoehe != null && passt(r, freiS, 0.25) && (!vor || passt(vor, freiS, 0.25)) && plaetzeF.every(p => kaumGemeinsam(r, p, 0.05)) && !u.amWeg?.(r, auf2(hoehe)) && !u.vorGlas?.(r, auf2(hoehe))) {
         plaetzeF.push(r); felderZ.push({ r, z: auf2(hoehe) }); einebnen(r, ...hoehe); if (vor) { zufahrt.push(vor); einebnen(vor, ...hoehe); }
         if (laengs) laengsN++;
         budget -= flaeche; belegt += breit; x += breit;

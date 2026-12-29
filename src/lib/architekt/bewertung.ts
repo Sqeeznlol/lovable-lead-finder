@@ -184,11 +184,16 @@ export function blockrandAngabe(v: Variante | null): string | null {
   return `${b.saetze.freiraum.startsWith('Grösster Garten am Stück 0 m²') ? 'Auf dem Grundstück bleibt kein Garten, der 6 m breit ist.' : b.saetze.freiraum} Einen Mindestwert für den Freiraum gibt es im Blockrand in dieser Studie nicht; wie der Hof genutzt wird, ist offen.`;
 }
 /**
- * Hält die Empfehlung einen Mindestwert nicht, steht das oben als roter Befund (Jury zu c50fbe6, Befund 5): die Studie
- * empfiehlt dann nicht still, sondern sagt, woran es fehlt und mit welcher Zahl.
+ * Hält das Haus, das dasteht, einen Mindestwert nicht, steht das oben als roter Befund mit der Zahl (Jury zu c50fbe6, Befund 5), vom ersten Bild
+ * an. Bis zum 28. Dezember 2026 sprach der Satz für alle («Keine Variante ohne Vorbehalt hält …»): er musste auf den Vergleich warten, schob die
+ * Seite dann nach unten, und an der Kehlhofstrasse 22 stimmte er nicht, weil das Einzelhaus 100 von 63 im Freiraum hat und nur das empfohlene Doppelhaus 0.
  */
 export function bewertungsBefund(v: Variante | null): string | null {
+  const b = v?.bewertung, unter = unterMindestwert(v);
+  return unter && `Dieses Haus hält nicht alle Mindestwerte der Jury: ${b!.unter.map((k, i) => `${unter[i]} (${b!.saetze[k].replace(/\.$/, '')})`).join('; ')}.`;
+}
+/** Die Mindestwerte, die ein Haus nicht hält, je «Freiraum 0 statt mindestens 63»; null, wenn es alle hält oder sie dort nicht gelten. */
+export function unterMindestwert(v: Variante | null): string[] | null {
   const b = v?.bewertung;
-  if (!b || !b.unter.length || imBlockrand(v)) return null;
-  return `Keine Variante ohne Vorbehalt hält alle Mindestwerte der Jury; auch «${v!.titel}» nicht: ${b.unter.map(k => `${KRITERIUM_TITEL[k]} ${b.werte[k]} statt mindestens ${b.mindest[k]} (${b.saetze[k]})`).join('; ')}.`;
+  return !b || !b.unter.length || imBlockrand(v) ? null : b.unter.map(k => `${KRITERIUM_TITEL[k]} ${b.werte[k]} statt mindestens ${b.mindest[k]}`);
 }

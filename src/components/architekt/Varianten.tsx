@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Abschnitt } from '@/components/rahmen';
 import { Bauprojekt } from '@/components/architekt/Bauprojekt';
+import { WAND_KURZ } from '@/components/architekt/gezeigt';
 import { huelleFrei, huelleSatz } from '@/lib/architekt/huelle-frei';
 import { fassadenOptionen } from '@/lib/architekt/projekt/fassadenschnitt';
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
@@ -85,7 +86,6 @@ function Material({ id, art }: { id: string; art: WandArt }) {
     </pattern>
   );
 }
-const WAND_KURZ: Record<WandArt, string> = { putz: 'Putz', holz: 'Holz', klinker: 'Klinker' };
 export const TON: Record<WandArt, string> = { putz: 'hsl(40 20% 92%)', holz: 'hsl(30 35% 72%)', klinker: 'hsl(12 35% 52%)' };
 export const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', holz: 'hsl(30 25% 50%)', klinker: 'hsl(12 30% 40%)' };
 
@@ -479,7 +479,7 @@ export function WandDetail({ w, u }: { w: Wandaufbau; u: number }) {
  * und Prüfliste oben zeigen sonst ein anderes Haus als die Pläne hier (Abnahme 25. Dezember). `variante` ist die Variante
  * zum Projekt der gewählten Aussenwand.
  */
-export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variante, name, gelaende, kanton, calc = null }: { ergebnis: SzenarienErgebnis; szenario: Szenario; fassade: Fassade; setWahl: (id: SzenarioId, wand?: WandArt) => void; variante: Variante; name: string; gelaende: Gelaende | null; /** Kein Vorgabewert: ohne ihn stand unter jedem Schwyzer Grundriss «PBG ZH § 304». */ kanton: string | null | undefined; calc?: CalcWerte | null }) {
+export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variante, name, gelaende, kanton, calc = null, folgt = false }: { /** Es rechnet noch etwas: Planset und 3D-Modell gibt es erst danach. */ folgt?: boolean; ergebnis: SzenarienErgebnis; szenario: Szenario; fassade: Fassade; setWahl: (id: SzenarioId, wand?: WandArt) => void; variante: Variante; name: string; gelaende: Gelaende | null; /** Kein Vorgabewert: ohne ihn stand unter jedem Schwyzer Grundriss «PBG ZH § 304». */ kanton: string | null | undefined; calc?: CalcWerte | null }) {
   const [hausNr, setHausNr] = useState(0);
   const projekt = fa.projekt;
   // Zusammengebaute Häuser (Doppelhaus, Winkel) zeigen die Ansichten der ganzen Figur: eine Wahl je Gebäude.
@@ -490,7 +490,7 @@ export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variant
   const n = ergebnis.szenarien.length;
   return (
     <>
-      <Abschnitt titel="Projektvarianten" unter={`${n === 1 ? 'Eine Variante' : `${n} Varianten`} zur Volumenstudie «${variante.titel}» · ersetzt kein Baugesuch`}>
+      <Abschnitt titel="Projektvarianten" unter={`${ergebnis.laeuft === 'varianten' ? 'Die erste Variante' : n === 1 ? 'Eine Variante' : `${n} Varianten`} zur Volumenstudie «${variante.titel}» · ersetzt kein Baugesuch`}>
         <p className="text-[15px]">{ergebnis.grund}</p>
         <VariantenKarten e={ergebnis} wahl={s.id} setWahl={w => { setWahl(w); setHausNr(0); }} calc={calc}
           geschosse={`${variante.vollgeschosse}${variante.koerper.some(k => k.geschosse.some(g => g.art === 'attika')) ? (projekt.haeuser.some(h => h.gestalt && h.gestalt.dach !== 'flach') ? (projekt.haeuser.some(h => h.dachraum) ? ' + Dachgeschoss' : '') : ' + Attika') : ''}`} />
@@ -501,6 +501,8 @@ export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variant
           <p className={ETIKETT}>Aussehen · {fa.wand.ausdruck}</p>
           <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label="Aussenwand">
             {s.fassaden.map(f => <button key={f.art} type="button" aria-pressed={f.art === fa.art} onClick={() => setWahl(s.id, f.art)} className={`min-h-11 rounded-[3px] border px-3 text-left text-sm ${f.art === fa.art ? 'bg-foreground/[0.06] font-medium' : ''}`}>{WAND_KURZ[f.art]} <span className="font-normal text-muted-foreground tabular-nums">{de(f.hnf)} m²</span></button>)}
+            {/* Die übrigen Aussenwände kommen zuletzt (rechnen.ts): ihr Platz steht schon da. */}
+            {ergebnis.laeuft && (Object.keys(WAND_KURZ) as WandArt[]).filter(a => !s.fassaden.some(f => f.art === a)).map(a => <button key={a} type="button" disabled className="min-h-11 rounded-[3px] border px-3 text-left text-sm text-muted-foreground">{WAND_KURZ[a]} <span className="tabular-nums">folgt</span></button>)}
           </div>
           {haus.gestalt && <p className="text-sm" data-teil="haustyp"><span className="font-medium">{haus.gestalt.typName}{projekt.haeuser.length > 1 ? ` (${haus.name})` : ''}:</span> {haus.gestalt.grund}{projekt.sprache?.ausnahme ? ` ${projekt.sprache.ausnahme}` : ''} <span className="text-muted-foreground">Quellen: {haus.gestalt.quellen.map(q => q.text).join('; ')}.</span></p>}
           {/* 24. Dezember, Julian: «so baut kein Schwein ... Zeichnungen, die nicht der Realität entsprechen». Seither ein Dach
@@ -527,7 +529,7 @@ export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variant
           <p className="text-xs text-muted-foreground">Die Wand nimmt Fläche: {de(fa.projekt.flaechen.KF)} m² Konstruktionsfläche. Eine Holzrahmenwand (rund 35 bis 40 cm bei U 0.15, Annahme) gäbe etwas mehr Wohnfläche; über die Ziffer wird trotzdem nicht gebaut.</p>
         </div>
       </Abschnitt>
-      <Bauprojekt key={`${s.id}-${fa.art}`} projekt={projekt} variante={variante} name={`${name} ${s.name}`} kanton={kanton} wandArt={fa.art} />
+      <Bauprojekt key={`${s.id}-${fa.art}`} projekt={projekt} variante={variante} name={`${name} ${s.name}`} kanton={kanton} wandArt={fa.art} folgt={folgt} />
     </>
   );
 }

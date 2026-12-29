@@ -30,7 +30,7 @@ export class Raster {
     const a = (v: number, o: number) => Math.ceil((v - o) / this.f - 0.5 - 1e-6), b = (v: number, o: number) => Math.floor((v - o) / this.f - 0.5 - 1e-6);
     return [Math.max(0, a(r.x0, this.x0)), Math.max(0, a(r.y0, this.y0)), Math.min(this.nx - 1, b(r.x1, this.x0)), Math.min(this.ny - 1, b(r.y1, this.y0))];
   }
-  fuellen(r: Rechteck, wert: 0 | 1) { const [a, b, c, d] = this.felder(r); for (let j = b; j <= d; j++) for (let i = a; i <= c; i++) this.frei[j * this.nx + i] = wert; }
+  fuellen(r: Rechteck, wert: 0 | 1) { const [a, b, c, d] = this.felder(r); if (c >= a) for (let j = b; j <= d; j++) this.frei.fill(wert, j * this.nx + a, j * this.nx + c + 1); }
   /**
    * Wo ein Quadrat der Breite `b` Platz hat: das Feld ist seine linke untere Ecke. Ein Feld Toleranz für den Raster. In einem
    * Durchgang von oben rechts: wie viele freie Felder rechts folgen, und wie viele Zeilen darüber breit genug sind. `st`: nur
@@ -68,11 +68,12 @@ export class Raster {
     let e = 0;
     for (const [a0, b0, c0, d0] of start.map(r => this.felder(r))) for (let j = Math.ceil(b0 / st) * st; j + n - 1 <= d0; j += st) for (let i = Math.ceil(a0 / st) * st; i + n - 1 <= c0; i += st) { const k = j * nx + i; if (ok[k] && !da[k]) { da[k] = 1; q[e++] = k; } }
     for (let h = 0; h < e; h++) {
-      const k = q[h], i = k % nx;
+      const k = q[h];
+      // Der Rand der Zeile zuletzt: die Teilung kostet mehr als alles andere hier, und fast immer war das Feld schon da.
       let m = k - st;
-      if (i >= st && ok[m] && !da[m]) { da[m] = 1; q[e++] = m; }
+      if (ok[m] && !da[m] && k % nx >= st) { da[m] = 1; q[e++] = m; }
       m = k + st;
-      if (i + st < nx && ok[m] && !da[m]) { da[m] = 1; q[e++] = m; }
+      if (ok[m] && !da[m] && (k % nx) + st < nx) { da[m] = 1; q[e++] = m; }
       m = k - zeile;
       if (m >= 0 && ok[m] && !da[m]) { da[m] = 1; q[e++] = m; }
       m = k + zeile;
@@ -86,6 +87,15 @@ export class Raster {
   }
   /** Anteil der begehbaren Felder eines Rechtecks. */
   anteil(r: Rechteck): number { const [a, b, c, d] = this.felder(r); let s = 0; for (let j = b; j <= d; j++) for (let i = a; i <= c; i++) s += this.frei[j * this.nx + i]; return s / Math.max(1, (c - a + 1) * (d - b + 1)); }
+}
+
+/** Ein Raum aus Rechtecken im Raster, `rand` Meter frei darum herum. */
+export function rasterUm(teile: Rechteck[], f: number, rand = 0): Raster {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const t of teile) { if (t.x0 < x0) x0 = t.x0; if (t.y0 < y0) y0 = t.y0; if (t.x1 > x1) x1 = t.x1; if (t.y1 > y1) y1 = t.y1; }
+  const R = new Raster(x0 - rand, y0 - rand, x1 + rand, y1 + rand, f);
+  for (const t of teile) R.fuellen(t, 1);
+  return R;
 }
 
 export const tuerRechteck = (t: Tuer): Rechteck => (t.achse === 'x' ? { x0: t.bei - t.breite / 2, x1: t.bei + t.breite / 2, y0: t.wand[0], y1: t.wand[1] } : { x0: t.wand[0], x1: t.wand[1], y0: t.bei - t.breite / 2, y1: t.bei + t.breite / 2 });

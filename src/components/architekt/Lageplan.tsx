@@ -47,7 +47,7 @@ export function situationsMassstab(w: number, h: number, platz: { b: number; h: 
   return [500, 1000, 2000].find(m => (w * 1000) / m <= platz.b && (h * 1000) / m <= platz.h) ?? null;
 }
 
-export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, aussen, situation, bestandBezeichnet, abstaende, auflage, auflageLegende }: {
+export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, aussen, situation, bestandBezeichnet, ohneNeubau = 'Bestand, bleibt: ein Neubau hat hier keinen Platz', abstaende, auflage, auflageLegende }: {
   /** Gemessene Abstände vom Neubau zu bestehenden Häusern nebenan (Quartiererhaltungszonen, huelle-q.ts). */
   abstaende?: { text: string; strecke: [Punkt, Punkt] }[];
   /** Was über dem Baufeld liegt, in Metern des Bildes gezeichnet: das vorgeschlagene Projekt neben dem Bestand (AnbauProjekt.tsx). */
@@ -56,6 +56,8 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
   lage: Lage;
   /** Der Bestand ist im Kernzonenplan bezeichnet: er wird nicht abgebrochen, nur umgebaut oder ersetzt (schutz.ts). */
   bestandBezeichnet?: boolean;
+  /** Was beim Bestand steht, wenn kein Neubau gezeichnet ist: ob keiner Platz hat, weiss nur die Seite, nicht der leere Plan (gezeigt.ts, `ohneNeubau`). */
+  ohneNeubau?: string;
   /** Das Baufeld der gewählten Variante; ohne Variante das Feld mit den Grundabständen. */
   feld: Baufeld;
   koerper: Baukoerper[];
@@ -352,7 +354,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
             {mitAttika && <rect x={1} y={3.5} width={16} height={5} className="fill-foreground" />}
           </Zeichen>}
           {auflageLegende?.map(l => <Zeichen key={l.was} was={l.was}>{l.bild}</Zeichen>)}
-          {mitBestand && !auflage && <Zeichen was={bestandBezeichnet ? 'Bestand, im Kernzonenplan bezeichnet: Umbau oder Ersatz im Profil' : koerper.length ? 'Bestand, würde abgebrochen' : 'Bestand, bleibt: ein Neubau hat hier keinen Platz'}><rect x={1} y={1} width={16} height={10} className="fill-foreground/[0.12] stroke-foreground/60" strokeWidth={1} strokeDasharray="4 3" /></Zeichen>}
+          {mitBestand && !auflage && <Zeichen was={bestandBezeichnet ? 'Bestand, im Kernzonenplan bezeichnet: Umbau oder Ersatz im Profil' : koerper.length ? 'Bestand, würde abgebrochen' : ohneNeubau}><rect x={1} y={1} width={16} height={10} className="fill-foreground/[0.12] stroke-foreground/60" strokeWidth={1} strokeDasharray="4 3" /></Zeichen>}
           {teile.gaerten && <Zeichen was="Garten, Sitzplatz"><rect x={0} y={1} width={18} height={10} fill={GARTEN} /><rect x={0} y={1} width={18} height={4} className="fill-foreground/[0.14]" /></Zeichen>}
           {teile.tueren.length > 0 && <Zeichen was={`Hauseingang, Vorplatz, ${wegBreiten(aussen?.eingaenge ?? [])}`}><rect x={0} y={3} width={18} height={6} fill={BELAG} /><path d="M4,2L8,10H0Z" className="fill-foreground" /></Zeichen>}
           {teile.aussentreppen.length > 0 && <Zeichen was="Aussentreppe"><rect x={0} y={2} width={18} height={8} fill={BELAG} /><path d="M3,2V10M6,2V10M9,2V10M12,2V10M15,2V10" className="stroke-foreground/80" strokeWidth={0.8} /></Zeichen>}

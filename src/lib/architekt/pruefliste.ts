@@ -30,8 +30,8 @@ const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigi
 export const NICHT_GEMESSEN = 'gerechnet in der Volumenstudie, am gezeichneten Haus nicht nachgemessen';
 const q = (h: Herkunft) => (h.art === 'annahme' && /^Annahme\b/.test(h.quelle) ? h.quelle : h.quelle);
 
-export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante: Variante | null; /** Das gezeichnete Projekt der Variante: seine Häuser, Dächer und Befunde. */ projekt: Pick<Bauprojekt, 'haeuser' | 'befunde' | 'recht'> | null; kernzone?: Kernzone | null; schutz?: SchutzDaten | null; festlegungen?: Festlegung[] }): PruefPunkt[] {
-  const { recht: r, variante: v, kernzone: k } = a, befunde = a.projekt?.befunde ?? null;
+export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante: Variante | null; /** Das gezeichnete Projekt der Variante: seine Häuser, Dächer und Befunde. */ projekt: Pick<Bauprojekt, 'haeuser' | 'befunde' | 'recht'> | null; kernzone?: Kernzone | null; schutz?: SchutzDaten | null; festlegungen?: Festlegung[]; /** Die Studie rechnet noch: was fehlt, folgt. */ rechnet?: boolean }): PruefPunkt[] {
+  const { recht: r, variante: v, kernzone: k } = a, befunde = a.projekt?.befunde ?? null, ohneProjekt = a.rechnet ? 'der Grundriss rechnet noch' : 'kein Projekt gezeichnet';
   // Ein im Kernzonenplan bezeichnetes Gebäude: Höhe und Ziffer gelten nur für Neubauten, der Neubau ist hier nicht
   // zugelassen (Bergstrasse 12, Stäfa: vorher «erfüllt» an einem Neubau, den die Bauordnung ausschliesst).
   const nurBestand = !!k?.bezeichnet;
@@ -93,7 +93,7 @@ export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante:
   for (const m of a.projekt?.recht ?? []) if (m.regel === 'Untergeschoss' && !m.ok) { out.push(gemessen('Untergeschoss', m)); break; }
 
   if (!r.ziffer || !v || v.ziffer.huelle) {
-    out.push({ titel: 'Ziffer', stand: 'offen', annahme: !gelesen, wert: !r.ziffer ? 'die Zone hat keine Ziffer' : 'keine Variante gerechnet', quelle: r.ziffer ? q(r.ziffer.herkunft) : 'Zonenplan des Kantons' });
+    out.push({ titel: 'Ziffer', stand: 'offen', annahme: !gelesen, wert: !r.ziffer ? 'die Zone hat keine Ziffer' : a.rechnet ? 'das Haus rechnet noch' : 'keine Variante gerechnet', quelle: r.ziffer ? q(r.ziffer.herkunft) : 'Zonenplan des Kantons' });
   } else {
     const e = v.ziffer.art === 'AZ' ? 'm²' : 'm³';
     // Womit gerechnet ist, gehört zur Zahl: 2'036 m² mit einem Bonus, den der Plan nicht verdiente, standen hier als «erfüllt».
@@ -107,9 +107,9 @@ export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante:
     out.push(m ? gemessen('Wohnanteil', m) : { titel: 'Wohnanteil', stand: 'offen', annahme: false, wert: `höchstens ${de(r.wohnanteil.max * 100)} % der möglichen Ausnützung`, quelle: r.wohnanteil.herkunft.quelle });
   }
 
-  out.push(ausBefund('Parkplätze', befunde?.find(b => /^Parkplätze/.test(b.regel)) ?? null, v?.planKoerper ? 'in den Quartiererhaltungszonen nicht geplant' : 'kein Projekt gezeichnet'));
-  if (!v?.zugangOffen) out.push(v?.planKoerper ? { titel: 'Zugang', stand: 'offen', annahme: false, wert: 'ob der Weg zur Haustür stufenlos ist, ist in den Quartiererhaltungszonen nicht gerechnet', quelle: 'Grundriss der Studie' } : zugang(befunde));
-  out.push(ausBefund('Lift', befunde?.find(b => b.regel === 'Lift') ?? null, 'kein Projekt gezeichnet'));
+  out.push(ausBefund('Parkplätze', befunde?.find(b => /^Parkplätze/.test(b.regel)) ?? null, v?.planKoerper ? 'in den Quartiererhaltungszonen nicht geplant' : ohneProjekt));
+  if (!v?.zugangOffen) out.push(v?.planKoerper ? { titel: 'Zugang', stand: 'offen', annahme: false, wert: 'ob der Weg zur Haustür stufenlos ist, ist in den Quartiererhaltungszonen nicht gerechnet', quelle: 'Grundriss der Studie' } : zugang(befunde, ohneProjekt));
+  out.push(ausBefund('Lift', befunde?.find(b => b.regel === 'Lift') ?? null, ohneProjekt));
   // Alles ausser Zone und Ortsbild misst den gezeichneten Neubau; beim bezeichneten Gebäude ist er nicht zugelassen,
   // also darf auch kein Grenzabstand oder Lift an ihm einen Haken bekommen (Gegenprüfung 24. Dezember, Stäfa).
   for (let i = 0; i < out.length; i++) if (out[i].titel !== 'Zone' && out[i].titel !== 'Ortsbild und Schutz') out[i] = nurNeubau(out[i]);
@@ -159,9 +159,9 @@ function grenzabstandQ(r: Baurecht, v: Variante): PruefPunkt {
 }
 
 /** Von der Strasse zur Haustür: stufenlos oder über Stufen, das schlechteste Haus zählt. Ohne Gelände offen. */
-function zugang(befunde: Befund[] | null): PruefPunkt {
+function zugang(befunde: Befund[] | null, ohneProjekt: string): PruefPunkt {
   const alle = befunde?.filter(b => b.regel === 'Stufenloser Zugang') ?? [], b = alle.find(x => !x.ok) ?? alle.find(x => /Stufen,|offen/.test(x.ist)) ?? alle[0];
-  if (!b) return { titel: 'Zugang', stand: 'offen', annahme: false, wert: befunde ? 'Gelände oder Strasse nicht geladen' : 'kein Projekt gezeichnet', quelle: 'Bauprojekt' };
+  if (!b) return { titel: 'Zugang', stand: 'offen', annahme: false, wert: befunde ? 'Gelände oder Strasse nicht geladen' : ohneProjekt, quelle: 'Bauprojekt' };
   const wert = `${b.wo && alle.length > 1 ? `${b.wo}: ` : ''}${b.ist}; ${b.soll}`, stufen = /Stufen,|offen/.test(b.ist);
   // Über Stufen, wo es das Recht nicht verbietet: kein Haken, der «stufenlos» meinte.
   return { titel: 'Zugang', stand: !b.ok ? 'verletzt' : stufen ? 'offen' : 'erfuellt', annahme: false, wert, quelle: `${b.quelle.text}; Wege höchstens 6 % (HFA-Richtlinie WHA), Gelände swissALTI3D` };

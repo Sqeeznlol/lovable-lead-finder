@@ -13,16 +13,17 @@ import type { Lage } from '@/lib/architekt/typen';
 import { berichtAusfall, berichtLuecken } from '@/lib/bericht/ausfall';
 
 const f = fall('lindengarten'), laden = vi.fn();
+const auftraege: Parameters<typeof auftragRechnen>[0][] = [];
 let lage: Lage = f.lage, ergebnis: ((e: Ergebnis) => Ergebnis) | null = null;
 vi.mock('@/lib/architekt/studie-daten', async o => ({ ...(await o<object>()), grundlageLaden: async () => { laden(); return { lage, zone: f.zone, zonen: [] }; } }));
 vi.mock('@/lib/preis-herleitung', async o => ({ ...(await o<object>()), reihenLaden: async () => null }));
 vi.mock('@/components/architekt/umgebung-am-ort', async o => ({ ...(await o<object>()), useUmgebung: () => ({ umgebung: null, gebaeude: null, laedt: false, ausfall: null, stand: 'test', nochmals: () => undefined }) }));
-vi.mock('@/components/architekt/rechnen', () => ({ studieRechnen: (a: Parameters<typeof auftragRechnen>[0], fertig: (e: Ergebnis) => void) => { const e = auftragRechnen({ ...a, ohneSzenarien: true }); fertig(ergebnis ? ergebnis(e) : e); return () => undefined; } }));
+vi.mock('@/components/architekt/rechnen', () => ({ studieRechnen: (a: Parameters<typeof auftragRechnen>[0], fertig: (e: Ergebnis) => void) => { auftraege.push(a); const e = auftragRechnen({ ...a, ohneSzenarien: true }); fertig(ergebnis ? ergebnis(e) : e); return () => undefined; } }));
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 
-async function oeffnen() {
+async function oeffnen(suche = '') {
   const { Bericht } = await import('@/components/bericht/Bericht');
-  return render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><Bericht wert="CH123456789012" onZurueck={() => undefined} /></QueryClientProvider></MemoryRouter>);
+  return render(<MemoryRouter initialEntries={[`/${suche}`]}><QueryClientProvider client={new QueryClient()}><Bericht wert="CH123456789012" onZurueck={() => undefined} /></QueryClientProvider></MemoryRouter>);
 }
 const ohneBericht = () => { expect(document.querySelectorAll('.aui-blatt')).toHaveLength(0); expect(document.body.textContent).not.toMatch(/Kaufpreisempfehlung|CHF|Drucken|Entwurf drucken/); };
 beforeEach(() => { laden.mockClear(); lage = f.lage; ergebnis = null; });
@@ -49,6 +50,15 @@ describe('Bericht ohne Antwort des Kantons', () => {
     expect(await screen.findByText('Hier lässt die Studie kein Haus zu')).toBeTruthy();
     expect(screen.getByText('Das Baufeld ist zu schmal für ein Haus.')).toBeTruthy();
     ohneBericht();
+  }, 60_000);
+
+  it('mit dazugenommenem Nachbarn rechnet der Bericht das gemeinsame Projekt wie die Studie, nicht die Hauptparzelle allein (28. Dezember)', async () => {
+    const nr = f.lage.nachbarn[0].nummer;
+    ergebnis = e => { if (e.fehler === null) e.studie.varianten = e.studie.varianten.map(v => ({ art: v.art, titel: v.titel, grund: 'Probe.' })); return e; };
+    auftraege.length = 0;
+    await oeffnen(`?bericht=CH123456789012&dazu=${nr}`);
+    expect(await screen.findByText('Hier lässt die Studie kein Haus zu')).toBeTruthy();
+    expect(auftraege.at(-1)!.dazu).toEqual([nr]);
   }, 60_000);
 
   it('was das Haus nicht bestimmt, ist ein Hinweis mit Knopf, kein Ausfall', () => {

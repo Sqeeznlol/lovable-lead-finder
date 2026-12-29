@@ -1150,6 +1150,9 @@ seit dem 15. November der Typ der Machbarkeit.
     Wohnanteil, Familienbonus, Grenz- und Gebäudeabstand (§§ 271, 274: eigener Abstand und 3.5 m bis zum Haus nebenan), Höhe und Keller (§ 293: höchstens 1.5 m sichtbar) mit eigener Rechnung am
     fertigen Plan. Ein verletztes Mass ist ein harter Befund, nie empfohlen, und steht im Titel. Den Familienbonus gibt es nur als eigene Variante, deren Wohnungen ihn verdienen. Findet die Suche
     nichts Zulässiges, steht der Grund da. Schwyz und die Quartiererhaltungszonen misst sie nicht und sagt es. Wer Suche, Dach oder Gelände ändert, lässt `recht-am-haus.test.ts` laufen und zählt neu.
+  * Tempo (28. Dezember: die Neubrunnenstrasse brauchte über 60 Sekunden): die Studie kommt in Stufen (`rechnen.ts`), zuerst ein nachgemessenes, freigegebenes Haus ohne Empfehlung, dann alle
+    Varianten, zuletzt die übrigen Aussenwände. Nie ein ungeprüftes Haus zeigen, nie die Empfehlung ohne Satz wechseln. Wer die Rechnung schneller macht, vergleicht vorher und nachher mit
+    `tools/studie-summen.ts`: jede Abweichung ist ein Fehler oder wird begründet. «Reiter prüfen» ist rot ohne Studie und wenn das erste Haus über 30 Sekunden braucht.
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
     in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).

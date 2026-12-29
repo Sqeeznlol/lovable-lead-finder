@@ -9,7 +9,7 @@
 import type { Hoch } from './dachgeschoss';
 import { gangFuer } from './gang';
 import { rechteckM2 } from './raum';
-import { Raster, schneidet, tuerRechteck } from './raster';
+import { rasterUm, schneidet, tuerRechteck } from './raster';
 import type { Fenster, KuechenZeile, Quelle, Raum, Rechteck, Tuer } from './typen';
 
 /** Länge der Küchenzeile in Metern je Zimmerzahl: Spüle, Herd, Kühlschrank und je Person mehr Ablage, im Raster von 0.60 m. */
@@ -102,7 +102,7 @@ const zeile = (s: Stueck, a: number, b: number, t = ZEILE_TIEFE): Rechteck => (s
 export const vorZeile = (z: KuechenZeile, t: number): Rechteck => (z.front === 'y1' ? { ...z.r, y0: z.r.y1, y1: z.r.y1 + t } : z.front === 'y0' ? { ...z.r, y1: z.r.y0, y0: z.r.y0 - t } : z.front === 'x1' ? { ...z.r, x0: z.r.x1, x1: z.r.x1 + t } : { ...z.r, x1: z.r.x0, x0: z.r.x0 - t });
 const schnitt = (p: Rechteck, q: Rechteck): Rechteck => ({ x0: Math.max(p.x0, q.x0), y0: Math.max(p.y0, q.y0), x1: Math.max(p.x0, q.x0, Math.min(p.x1, q.x1)), y1: Math.max(p.y0, q.y0, Math.min(p.y1, q.y1)) });
 /** Fläche von `r` innerhalb der Teile (sie überlappen sich nicht). */
-export const drin = (r: Rechteck, teile: Rechteck[]) => teile.reduce((s, t) => s + rechteckM2(schnitt(r, t)), 0);
+export const drin = (r: Rechteck, teile: Rechteck[]) => { let s = 0; for (const t of teile) s += Math.max(0, Math.min(r.x1, t.x1) - Math.max(r.x0, t.x0)) * Math.max(0, Math.min(r.y1, t.y1) - Math.max(r.y0, t.y0)); return s; };
 const mitte = (r: Rechteck): [number, number] => [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
 
 /** Die Schwellen eines Raums: hinter jeder Tür und vor jedem Glas bis zum Boden ein Platz von `t` Tiefe, der frei bleibt. */
@@ -124,11 +124,7 @@ export function schwellen(r: Raum, tueren: Tuer[], t = 0.7): Rechteck[] {
 }
 
 /** Ein Raum im Raster von 10 cm. */
-function rasterAus(teile: Rechteck[]): Raster {
-  const R = new Raster(Math.min(...teile.map(t => t.x0)) - 0.2, Math.min(...teile.map(t => t.y0)) - 0.2, Math.max(...teile.map(t => t.x1)) + 0.2, Math.max(...teile.map(t => t.y1)) + 0.2, 0.1);
-  for (const t of teile) R.fuellen(t, 1);
-  return R;
-}
+const rasterAus = (teile: Rechteck[]) => rasterUm(teile, 0.1, 0.2);
 
 /** Ob man im Raum von jeder Schwelle zu jeder kommt, mit der Breite `b`, wenn `weg` verstellt ist. */
 export function durchgehend(teile: Rechteck[], sw: Rechteck[], weg: Rechteck[], b = 0.8): boolean {

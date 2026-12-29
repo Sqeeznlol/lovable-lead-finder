@@ -30,3 +30,13 @@ it('bestanden: Knopf; durchgefallen oder abgestürzt: keiner; ohne Freigabe wird
   expect(gemessen).not.toHaveBeenCalled();
   expect(screen.queryByRole('button')).toBeNull();
 }, 30_000);
+
+it('rechnet die Studie noch, steht «3D-Modell folgt» gesperrt da, und gemessen wird erst danach (28. Dezember)', async () => {
+  gemessen.mockReturnValue(new ArrayBuffer(8));
+  const projekt = p(true), a = render(<ModellKnopf folgt projekt={projekt} variante={v} name="Test" />);
+  expect((screen.getByRole('button', { name: '3D-Modell folgt' }) as HTMLButtonElement).disabled).toBe(true);
+  await new Promise(r => setTimeout(r, 600));
+  expect(gemessen).not.toHaveBeenCalled();
+  a.rerender(<ModellKnopf projekt={projekt} variante={v} name="Test" />);
+  expect(((await screen.findByRole('button', { name: /3D-Modell \(\.glb\)/ }, { timeout: 5000 })) as HTMLButtonElement).disabled).toBe(false);
+}, 30_000);

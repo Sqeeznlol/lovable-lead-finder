@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ChevronRight, ChevronDown, ExternalLink, FileText, Loader2 } from 'lucide-react';
 import { Abschnitt, KNOPF, Leer, Reiter, Seite } from '@/components/rahmen';
@@ -6,13 +6,15 @@ import { Lageplan } from '@/components/architekt/Lageplan';
 import { Schnitt } from '@/components/architekt/Schnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
-import { studieRechnen } from '@/components/architekt/rechnen';
+import { studieRechnen, type Ausfall } from '@/components/architekt/rechnen';
+import { andereEmpfehlung, andereFlaeche, hausText, naechstes, ohneNeubau, wahlName, warumNie, type Gezeigt } from '@/components/architekt/gezeigt';
+import { useLageHalten } from '@/components/architekt/lage-halten';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
 import { HINWEIS, OHNE_NACHBARN, hnfFuerSeite, type Volumenstudie } from '@/lib/architekt/studie';
 import { gehtNichtAuf, standVon, wahlText } from '@/lib/architekt/projekt/stand';
 import { rechtTitel } from '@/lib/architekt/recht-satz';
-import { bewertungsBefund, blockrandAngabe } from '@/lib/architekt/bewertung';
+import { bewertungsBefund, blockrandAngabe, unterMindestwert } from '@/lib/architekt/bewertung';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
 import { wohnHnf, type ZeilenErgebnis } from '@/lib/architekt/projekt/zeile';
 import type { SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
@@ -109,8 +111,25 @@ function Aufklappbar({ titel, zahl, children }: { titel: string; zahl?: number; 
 export const NAME = 'Auitekt';
 const Name = () => (<><span className="print:hidden">{NAME}</span><span className="hidden print:inline">Volumenstudie</span></>);
 
-/** Steht nach fünf Sekunden neben «Rechnet …»: bei einem grossen Grundstück ist die Seite nicht hängen geblieben. Gemessen am 27. Dezember an 164 Parzellen: die Hälfte unter 20 Sekunden, eine von zehn über hundert, die längste zehn Minuten (versprochen war «bis eine halbe Minute»). */
-const DAUERT = 'Meist unter einer Minute; ein grosses Grundstück mit mehreren Häusern braucht mehrere Minuten, auf einem langsamen Gerät bis zehn.';
+/** Was der Zwischenstand noch nicht hat (rechnen.ts). Vom ersten Haus steht nur etwas da, wenn eines gezeigt ist. */
+const FOLGT = {
+  varianten: 'Das erste Haus steht, nachgemessen und geprüft. Die übrigen Varianten rechnen noch; erst danach steht fest, welche empfohlen ist.',
+  waende: 'Alle Varianten stehen, die Empfehlung auch. Nur die anderen Aussenwände rechnen noch.',
+  ohneEmpfehlung: 'Alle Varianten stehen. Nur die anderen Aussenwände rechnen noch.',
+  grundrisse: 'Das Volumen steht. Grundrisse und übrige Varianten rechnen noch; mit dem Grundriss können sich Form und Fläche ändern.',
+} as const;
+/** Steht nach fünf Sekunden neben «Rechnet …»: bei einem grossen Grundstück ist die Seite nicht hängen geblieben. Gemessen am 28. Dezember im Browser neben fremder Last, bis zum ersten Haus: Kloten und Uster 13 bis 18 Sekunden, Lachen mit sieben Häusern 55. */
+const DAUERT = 'Bis zum ersten Haus dauert es meist weniger als eine Minute; ein grosses Grundstück mit mehreren Häusern oder ein langsames Gerät braucht mehrere Minuten.';
+
+/** Ein Programmteil ist ausgefallen (rechnen.ts): was darum noch einmal rechnet. Was schon dasteht, bleibt. */
+const ausfallSatz = (x: Ausfall, e: Pick<Stand, 'studie' | 'szenarien' | 'zeilen'> | null): string | null => {
+  const vs = e?.studie?.varianten ?? [];
+  // Was inzwischen nachgerechnet ist, nennt der Satz nicht mehr.
+  const offen = x.arten?.filter(a => { const i = vs.findIndex(v => v.art === a), v = vs[i]; return !v || ('grund' in v ? v.laeuft : e!.szenarien[i] ? e!.szenarien[i]!.laeuft === 'varianten' : !e!.zeilen[i]); });
+  if (offen && !offen.length) return null;
+  const namen = offen?.map(a => `«${vs.find(v => v.art === a)?.titel ?? a}»`) ?? [];
+  return `Ein Teil der Rechnung ist ausgefallen; ${namen.length ? `nur ${aufzaehlen(namen)} ${namen.length > 1 ? 'rechnen' : 'rechnet'} noch einmal, was dasteht, bleibt` : 'sie beginnt noch einmal'}.${x.hier ? ' Das rechnet zum Schluss die Seite selbst; so lange steht sie still.' : ''}`;
+};
 
 /** Der Grund ohne die Fragen ans Bauamt, wenn sie daneben als Liste stehen. */
 const kurzGrund = (grund: string, liste: boolean) => (liste ? grund.replace(/ ?Mit dem Bauamt klären \([\s\S]*$/, '') : grund);
@@ -147,7 +166,7 @@ const abstaendeImPlan = (v: Variante | null) => {
   const nah = (v?.nachbarhaeuser ?? []).filter(h => h.strecke && !h.angebaut && h.gemessen > 0.6 && h.gemessen < 12).sort((a, b) => a.gemessen - b.gemessen);
   return nah.filter((h, i) => nah.findIndex(x => x.nachbar === h.nachbar && x.neben === h.neben) === i);
 };
-type Stand = { schluessel: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; hausform: Hausform | null; fehler: string | null; vorlaeufig?: true };
+type Stand = { schluessel: string; /** Parzelle und Nachbarn, zu denen es gehört. */ frage: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; hausform: Hausform | null; fehler: string | null; vorlaeufig?: true; fehlt?: 'varianten' | 'waende' };
 
 export function Studie({ wert, onZurueck }: {
   /** Der Wert aus der Adresse: eine EGRID oder ein Punkt «E,N» im Landesnetz. */
@@ -160,7 +179,12 @@ export function Studie({ wert, onZurueck }: {
   // Welche Variante dasteht (stand.ts): Reiter, Karte und Aussenwand in einem Wert der Adresse, damit der Bericht dasselbe
   // Haus druckt und ein Link es wieder öffnet.
   const [wahl, setWahl] = useUrlWert('variante');
-  const [, setBericht] = useUrlWert('bericht'), ohneBericht = useRef(false);
+  const [, oeffneBericht] = useUrlWert('bericht');
+  // Steht ein anderes Haus da, als die Adresse nennt (das erste, obwohl ein anderes empfohlen ist), geht genau dieses in den Bericht.
+  const stehtNoch = useRef<string | null>(null);
+  const setBericht = useCallback((w: string | null) => { if (stehtNoch.current) setWahl(stehtNoch.current); oeffneBericht(w); }, [setWahl, oeffneBericht]);
+  // Warum es jetzt kein PDF gibt: gedruckt wird erst, wenn alles gerechnet ist, sonst rechnete der Bericht noch einmal und zeigte ein anderes Haus.
+  const keinPdf = useRef<string | null>(null), [druckHinweis, setDruckHinweis] = useState<string | null>(null);
   // Marge und Landpreis der Variantenkarten nur aus einer gespeicherten Kalkulation (aus CALC mit `&kalkulation=`):
   // die eine Zeile, sonst fragt die Studie die Datenbank nicht.
   const [kalkulationId] = useUrlWert('kalkulation');
@@ -172,7 +196,7 @@ export function Studie({ wert, onZurueck }: {
   // Auch der Druckbefehl des Browsers führt zum Aui-Bericht: die Bildschirmseite ist kein Dokument.
   useEffect(() => {
     const taste = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); if (!ohneBericht.current) setBericht(wert); }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'p') { e.preventDefault(); if (keinPdf.current) setDruckHinweis(keinPdf.current); else setBericht(wert); }
     };
     window.addEventListener('keydown', taste);
     return () => window.removeEventListener('keydown', taste);
@@ -203,21 +227,25 @@ export function Studie({ wert, onZurueck }: {
 
   // In den Quartiererhaltungszonen der Stadt Zürich legt die Hülle das Dach fest, nicht die Nachbarn: dort wartet nichts.
   const huelleQ = !!zone && !!bauweiseZuerich(zone.abkuerzung, zone.gemeinde), daecherFehlen = nachbarn.laedt && !huelleQ;
-  // Der Bericht zeichnet die Stadthäuser noch nicht: dort gibt es weder den Knopf noch den Druckbefehl dorthin.
-  ohneBericht.current = huelleQ;
+  stehtNoch.current = null;
 
   // Das Ergebnis liegt im Zustand, nicht in useMemo: so steht die Seite, bevor gerechnet wird. Gerechnet wird neben
   // der Seite (rechnen.ts); wer inzwischen einen anderen Nachbarn ankreuzt oder die Studie verlässt, bricht ab.
-  const schluessel = `${wert}|${dazu.join(',')}|${grundlage.dataUpdatedAt}|${weit ?? ''}|${huelleQ ? 0 : nachbarn.stand}`;
+  const frage = `${wert}|${dazu.join(',')}`, schluessel = `${frage}|${grundlage.dataUpdatedAt}|${weit ?? ''}|${huelleQ ? 0 : nachbarn.stand}`;
   const [stand, setStand] = useState<Stand | null>(null);
   const [lange, setLange] = useState(false);
+  const [ausfall, setAusfall] = useState<Ausfall | null>(null);
+  const lageMerken = useLageHalten(stand);
   useEffect(() => {
     if (!g || !zone || zone.bauzone === false || !lageFuer || daecherFehlen) return;
-    setLange(false);
+    setLange(false); setAusfall(null);
     const uhr = setTimeout(() => setLange(true), 5000);
     const name = (z: NonNullable<typeof zone>) => z.abkuerzung ?? z.bezeichnung ?? 'ohne Namen';
     const zonen = g.zonen?.map(z => ({ name: name(z.regeln), anteil: z.anteil, gerechnet: z.regeln === zone, regeln: z.regeln, umriss: z.umriss }));
-    const abbrechen = studieRechnen({ lage: lageFuer, zone, dazu, zonen, umgebung: huelleQ ? null : nachbarn.umgebung }, e => { clearTimeout(uhr); setStand({ schluessel, ...e }); }, e => setStand({ schluessel, ...e }));
+    const abbrechen = studieRechnen({ lage: lageFuer, zone, dazu, zonen, umgebung: huelleQ ? null : nachbarn.umgebung }, e => { clearTimeout(uhr); lageMerken(); setAusfall(null); setStand({ schluessel, frage, ...e }); }, e => {
+      // Dieselbe Frage wird neu gerechnet (Nachbarn neu gemessen) und alles stand schon da: ein halber Stand wäre ein Rückschritt.
+      lageMerken(); setStand(alt => (alt?.studie && alt.frage === frage && !alt.vorlaeufig ? alt : { schluessel, frage, ...e }));
+    }, setAusfall);
     return () => { clearTimeout(uhr); abbrechen(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- der Schlüssel fasst Ziel, Nachbarn und Stand der Daten zusammen
   }, [schluessel, rechenbar, lageFuer, daecherFehlen]);
@@ -230,6 +258,16 @@ export function Studie({ wert, onZurueck }: {
   // Volumen da, Grundrisse oder weitere Varianten noch nicht: die Seite zeigt, was steht (rechnen.ts).
   const vorlaeufig = !!meine?.vorlaeufig;
   const rechnet = rechenbar && (meine?.schluessel !== schluessel || vorlaeufig);
+  // Das Haus, das dasteht, merkt sich die Seite (gezeigt.ts): es wechselt nur durch einen Tipp oder mit einem Satz.
+  const [gezeigtVorher, setGezeigt] = useState<Gezeigt | null>(null);
+  const hier = naechstes(gezeigtVorher, { frage: meine?.frage ?? '', wahl: wahl || null, e: studie ? { ...meine!, studie } : null });
+  if (hier !== gezeigtVorher) setGezeigt(hier);
+  // Der Bericht zeichnet die Stadthäuser noch nicht: dort gibt es weder den Knopf noch den Druckbefehl dorthin.
+  keinPdf.current = huelleQ ? 'Für die Quartiererhaltungszonen der Stadt Zürich gibt es den Aui-Bericht noch nicht.'
+    : rechnet || (grundlage.isFetching && !studie) ? 'Das PDF gibt es, sobald alles gerechnet ist. Die Studie rechnet noch.' : null;
+  const druckbar = keinPdf.current == null;
+  useEffect(() => { if (druckbar) setDruckHinweis(null); }, [druckbar]);
+  useEffect(() => { if (!druckHinweis) return; const weg = setTimeout(() => setDruckHinweis(null), 8000); return () => clearTimeout(weg); }, [druckHinweis]);
 
   // Gedruckt wird alles (DESIGN.md): was zugeklappt ist, geht für den Druck auf und danach wieder zu.
   const blatt = useRef<HTMLDivElement>(null);
@@ -244,12 +282,16 @@ export function Studie({ wert, onZurueck }: {
   const zurueck = (
     <div className="mx-auto max-w-[1400px] print:hidden">
       <button type="button" className={KNOPF} onClick={onZurueck}><ArrowLeft className="h-4 w-4" aria-hidden /> Zurück</button>
+      {druckHinweis && <p role="status" data-teil="druck-hinweis" className="fixed inset-x-4 print:hidden bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-[3px] border bg-card px-4 py-3 text-[15px]">{druckHinweis}</p>}
     </div>
   );
+  // Druckt jemand über das Menü des Browsers, während gerechnet wird, sagt das Blatt selbst, was es ist.
+  const zwischenstand = rechnet && <p data-teil="druck-zwischenstand" className="hidden text-sm font-medium print:block">Zwischenstand, kein fertiges Dokument: Die Studie rechnete beim Drucken noch.</p>;
   const nochmals = () => { void grundlage.refetch(); };
   const rahmen = (ueber: ReactNode, titel: string, unter: ReactNode, inhalt: ReactNode) => (
     <div ref={blatt} className="bericht-druck studie-druck space-y-3">
       {zurueck}
+      {zwischenstand}
       <Seite bild={BILD.calc} ueber={ueber} titel={titel} unter={unter}>{inhalt}</Seite>
     </div>
   );
@@ -299,31 +341,42 @@ export function Studie({ wert, onZurueck }: {
   }
   if (!studie) {
     return rahmen(ort([parzelle.nummer]), `${NAME} rechnet`, undefined,
-      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> {daecherFehlen ? DAECHER_LAEDT : <>Rechnet …{lange ? ` ${DAUERT}` : ''}</>}</p>);
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> {daecherFehlen ? DAECHER_LAEDT : <>Rechnet …{ausfall ? ` ${ausfallSatz(ausfall, null)}` : ''}{lange ? ` ${DAUERT}` : ''}</>}</p>);
   }
 
   // ---- die Studie
   const { recht, lage } = studie;
-  const e = { studie, projekte: meine!.projekte, szenarien: meine!.szenarien, zeilen: meine!.zeilen };
+  const e = { studie, projekte: meine!.projekte, szenarien: meine!.szenarien, zeilen: meine!.zeilen, vorlaeufig: meine!.vorlaeufig, fehlt: meine!.fehlt };
   const haupt = standVon(e)?.variante ?? null;
   // Verletzt jede Variante eine harte Regel, steht das oben, und keine ist empfohlen.
   const nichtAuf = gehtNichtAuf(e);
   // Kernzone und Schutz (24. Dezember, Bergstrasse 12 in Stäfa): ein bezeichnetes Gebäude steht über allem rot.
   const kern = kernzoneLesen(recht, lage);
   const gesperrt = neubauGesperrt(kern);
-  // Hält die Empfehlung einen Mindestwert der Jury nicht, steht das oben rot (bewertung.ts); über einem bezeichneten
-  // Gebäude nicht: die Mindestwerte messen den Neubau, der hier nicht gilt.
-  const befund = gesperrt ? null : bewertungsBefund(haupt);
   // Nur Ortsbilder, die die Parzelle betreffen können (schutz.ts): das der Gemeinde und jedes unter 300 m.
   const schutz = lage.schutz ? { ...lage.schutz, ortsbilder: ortsbilderNah(lage.schutz.ortsbilder, recht.gemeinde) } : null;
   const kernWarnung = kernzoneWarnung(kern);
   const formGrundlage = entwurfsgrundlage({ lage, recht, ort: haupt?.ort ?? null, kern, umgebung: nachbarn.umgebung });
   // Eine Wahl, ein Haus: Titel, Prüfliste, Lageplan, Schnitt A–A, Kennzahlen und Pläne lesen nur `v` und sein Projekt.
-  const gezeigt = standVon(e, wahl)!;
+  const gezeigt = standVon(e, hier!.haus)!;
   const gewaehlt = gezeigt.basis;
+  // Ist nach allen Varianten eine andere empfohlen als das Haus, das zuerst dastand, nennt sie ein Satz, und ein Tipp zeigt sie.
+  const empfehlung = gesperrt ? null : andereEmpfehlung(e, hier!);
+  if (hier!.haus && hausText(standVon(e, wahl)!) !== hier!.haus) stehtNoch.current = hier!.haus;
+  // Was in der Adresse gewählt ist und noch rechnet, nachgekommen ist oder hier nicht zu haben ist.
+  const flaeche = andereFlaeche(e, hier!);
+  const wahlSatz = gesperrt ? null : [
+    wahl && hier!.wartet ? `Gewählt ist ${wahlName(e, wahl)}: das rechnet noch und steht hier, sobald es da ist.` : null,
+    wahl && hier!.satz === 'da' ? `Jetzt steht hier ${wahlName(e, wahl)}, wie gewählt. Vorher war es das Haus, das zuerst fertig war.` : null,
+    wahl && hier!.satz === 'nie' ? `${wahlName(e, wahl)}, wie in der Adresse gewählt, gibt es hier nicht${warumNie(e, wahl) ? `: ${warumNie(e, wahl)}` : ''}.` : null,
+    flaeche ? `Mit dem gezeichneten Grundriss sind es ${m2(flaeche.jetzt)} statt der geschätzten ${m2(flaeche.vorher)} Hauptnutzfläche.` : null,
+  ].filter(Boolean).join(' ') || null;
   // Was dort nicht gebaut werden darf, wird auch nicht gezeichnet, auch nicht «zum Vergleich» (25. Dezember, Julian mit
   // dem Schnitt A–A aus Stäfa: «immer dasselbe Haus»): keine Variante, kein Schnitt, kein Projekt, keine Kosten.
   const v = gesperrt ? null : gezeigt.variante;
+  // Hält das Haus, das dasteht, einen Mindestwert der Jury nicht, steht das oben rot (bewertung.ts), vom ersten Bild an; über einem bezeichneten
+  // Gebäude nicht: die Mindestwerte messen den Neubau, der hier nicht gilt.
+  const befund = bewertungsBefund(v);
   const klaeren = gesperrt ? [] : gewaehlt.klaeren ?? [];
   const nummern = [parzelle.nummer, ...studie.dazu];
   const grundstueckM2 = v?.grundstueckM2 ?? parzelle.flaeche + lage.nachbarn.filter(n => studie.dazu.includes(n.nummer)).reduce((s, n) => s + n.flaeche, 0);
@@ -373,9 +426,10 @@ export function Studie({ wert, onZurueck }: {
     // Hält das gezeichnete Haus ein Mass nicht, ist das der Titel und nicht seine Fläche.
     : v && rechtTitel(fertigesProjekt, !!nichtAuf) ? rechtTitel(fertigesProjekt, !!nichtAuf)!
     : v ? `${v.art === 'zustimmung' ? 'Nur mit Zustimmung der Nachbarn: ' : ''}${satzVon(v)}`
+    // «Noch kein Ergebnis» zuerst: sonst hiesse es während des Rechnens, eine Zustimmung bringe nichts.
+    : 'grund' in gewaehlt && gewaehlt.laeuft ? `${NAME} rechnet diese Variante noch`
     : gewaehlt.art === 'zustimmung' && haupt ? 'Eine Zustimmung bringt hier nicht mehr Fläche'
     : 'grund' in gewaehlt && gewaehlt.offen ? 'Offen: auf welcher Seite der Baulinie die Strasse liegt, ist nicht belegt'
-    : 'grund' in gewaehlt && gewaehlt.laeuft ? `${NAME} rechnet diese Variante noch`
     : studie.varianten.some(x => 'grund' in x && x.laeuft) ? `${NAME} rechnet noch`
     : haupt ? 'In dieser Variante lässt sich kein Haus rechnen'
     : studie.varianten.some(x => x.art === 'zustimmung' && !('grund' in x)) ? 'Ohne Zustimmung der Nachbarn kein Neubau' : 'Kein Haus lässt sich rechnen';
@@ -401,13 +455,17 @@ export function Studie({ wert, onZurueck }: {
     if (!g) return null;
     return { a: aufAchse(a, g[0] - 4), b: aufAchse(a, g[1] + 4), blick: a.blick };
   })();
-  const laeuft = <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden /> Rechnet …{lange ? ` ${DAUERT}` : ''}</p>;
+  const folgt = meine?.schluessel !== schluessel || !v ? null : meine.fehlt === 'waende' ? (nichtAuf ? FOLGT.ohneEmpfehlung : FOLGT.waende) : meine.fehlt ? FOLGT.varianten : vorlaeufig ? FOLGT.grundrisse : null;
+  const laeuft = <p role="status" data-teil="rechnet" className="flex items-start gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden /> <span>{[folgt ?? 'Rechnet …', ausfall && ausfallSatz(ausfall, e), !folgt && lange && (meine?.schluessel !== schluessel || !haupt) && DAUERT].filter(Boolean).join(' ')}</span></p>;
+  const zurWahl = (wo: string) => wahlSatz && <p role="status" data-teil={wo} className="text-sm print:hidden">{wahlSatz}</p>;
+
   const offenAnzahl = pruefen.length + lage.festlegungen.length + (fertigesProjekt ? fertigesProjekt.befunde.filter(b => !b.ok).length + fertigesProjekt.offen.length : 0);
   const umschalten = (nr: string, an: boolean) => setDazuWert((an ? [...dazu.filter(x => x !== nr), nr] : dazu.filter(x => x !== nr)).join(','));
 
   return (
-    <div ref={blatt} className="bericht-druck studie-druck space-y-3">
+    <div ref={blatt} className="bericht-druck studie-druck space-y-3 [overflow-anchor:none]">
       {zurueck}
+      {zwischenstand}
       {kernWarnung && <p role="alert" data-teil="kernzone-warnung" className="text-sm text-destructive print:text-black">{kernWarnung}</p>}
       {nichtAuf && !kern.bezeichnet && <p role="alert" data-teil="geht-nicht-auf" className="text-sm text-destructive print:text-black">{nichtAuf}</p>}
       {befund && <p role="alert" className="text-sm text-destructive print:text-black">{befund}</p>}
@@ -426,9 +484,18 @@ export function Studie({ wert, onZurueck }: {
         aktionen={gesperrt || huelleQ ? undefined : <div className="flex flex-wrap gap-2 print:hidden">
           {/* Ein Knopf: das PDF ist der Aui-Bericht dieser Parzelle (docs/aui-marke.md), nie der Ausdruck dieser Seite
               (19. Dezember, Julian zum gedruckten Auitekt aus Lachen: «richtig Horror, 0 Struktur»). */}
-          <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> PDF</button>
+          {rechnet
+            ? <button type="button" className={KNOPF} disabled><FileText className="h-4 w-4" aria-hidden /> PDF folgt</button>
+            : <button type="button" className={KNOPF} onClick={() => setBericht(wert)}><FileText className="h-4 w-4" aria-hidden /> PDF</button>}
         </div>}>
         {rechnet && laeuft}
+        {zurWahl('wahl-satz')}
+        {empfehlung && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm print:hidden" data-teil="andere-empfehlung">
+            <p>Empfohlen ist {empfehlung.szenario ? <>«{empfehlung.szenario.name}»{empfehlung.basis.art === gewaehlt.art ? '' : ` in der Variante «${empfehlung.basis.titel}»`}</> : <>die Variante «{empfehlung.basis.titel}»</>} mit {m2(empfehlung.szenario?.hnf ?? hnfSeite(empfehlung.variante!).wert)} Hauptnutzfläche. {unterMindestwert(empfehlung.variante) && `Es hält nicht alle Mindestwerte der Jury: ${unterMindestwert(empfehlung.variante)!.join(', ')}. `}Hier steht noch das Haus, das zuerst fertig war.</p>
+            <button type="button" className={KNOPF} onClick={() => { setGezeigt({ ...hier!, haus: hausText(empfehlung), erstes: false, wartet: false, satz: null, geschaetzt: null }); if (wahl) setWahl(null); }}>Empfehlung zeigen</button>
+          </div>
+        )}
         {ohneMessung && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground" data-teil="ohne-umgebung">
             <p>{ohneMessung}</p>
@@ -436,7 +503,7 @@ export function Studie({ wert, onZurueck }: {
           </div>
         )}
         <FormGrundlage grundlage={formGrundlage} />
-        <Pruefliste punkte={pruefliste({ recht: { ...recht, kanton: lage.kanton }, variante: v, projekt: fertigesProjekt ?? (zeichnung ? { haeuser: [], befunde: zeichnung.befunde } : null), kernzone: kern, schutz, festlegungen: lage.festlegungen })} />
+        <Pruefliste punkte={pruefliste({ recht: { ...recht, kanton: lage.kanton }, variante: v, projekt: fertigesProjekt ?? (zeichnung ? { haeuser: [], befunde: zeichnung.befunde } : null), kernzone: kern, schutz, festlegungen: lage.festlegungen, rechnet })} />
         {(kern.kernzone || (schutz?.ortsbilder?.length ?? 0) > 0 || (schutz?.denkmaeler?.length ?? 0) > 0) && (
           <KernzoneSchutz kern={kern} schutz={schutz} wege={[...zweiWege(kern), ...(anbau ? [{ titel: 'Bestand mit Anbau', satz: anbau.satz, quelle: `Annahmen: ${anbau.annahmen.join(' ')}` }] : [])]} offen={schutzOffen(kern, schutz)} />
         )}
@@ -460,7 +527,7 @@ export function Studie({ wert, onZurueck }: {
             <div className="min-w-0 xl:self-start print:static [@media(min-height:860px)]:xl:sticky [@media(min-height:860px)]:xl:top-24">
             <Abschnitt titel="Lageplan">
               <div className={`${TAFEL} p-3 sm:p-4`}>
-                <Lageplan abstaende={abstaendeImPlan(v).map(h => ({ text: `${h.gemessen.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`, strecke: h.strecke! }))} bestandBezeichnet={!!kern.bezeichnet} lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu} schnitt={schnittLinie} ort={v?.ort} aussen={fertigesProjekt?.aussen}
+                <Lageplan abstaende={abstaendeImPlan(v).map(h => ({ text: `${h.gemessen.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`, strecke: h.strecke! }))} bestandBezeichnet={!!kern.bezeichnet} ohneNeubau={ohneNeubau(e, gewaehlt, rechnet)} lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={studie.dazu} schnitt={schnittLinie} ort={v?.ort} aussen={fertigesProjekt?.aussen}
                   titel={`Lageplan der ${nummern.length > 1 ? 'Parzellen' : 'Parzelle'} ${aufzaehlen(nummern)} mit Baufeld${v ? ` und den Häusern der Variante «${v.titel}»` : ''}`} />
               </div>
               {v?.setzung && v.setzung.length > 0 && (
@@ -503,6 +570,8 @@ export function Studie({ wert, onZurueck }: {
             {!gesperrt && <div className="min-w-0">
             <Abschnitt titel="Varianten">
               <div className="print:hidden"><Reiter<Variante['art']> wahl={gewaehlt.art} setWahl={a => setWahl(a)} optionen={studie.varianten.map(x => ({ wert: x.art, titel: x.titel }))} /></div>
+              {/* Auch hier, wo man wählt: oben auf der Seite sieht es niemand, der hier unten tippt. */}
+              {zurWahl('wahl-satz-hier')}
               {/* Im Druck steht nur die gewählte Variante da: der dunkle Reiter druckt ohne Hintergrund als weisse Schrift. */}
               <p className={`hidden print:block ${ETIKETT}`}>Variante «{gewaehlt.titel}»</p>
               {/* Die Fragen ans Bauamt stehen in ihrer Liste, nicht noch einmal im Satz. */}
@@ -563,7 +632,7 @@ export function Studie({ wert, onZurueck }: {
                   </Aufklappbar>
                   <div className={`${TAFEL} p-3 sm:p-4`}>
                     <p className={ETIKETT}>Schnitt A–A</p>
-                    <div className="mt-2"><StadtSchnittRahmen plan={zeichnung} stadt={!!recht.bauweise} folgt={!!meine?.vorlaeufig}><Schnitt koerper={v.koerper} projekt={fertigesProjekt} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={fertigesProjekt?.wand ?? VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={studie.dazu} gelaende={v.ort?.gelaende} /></StadtSchnittRahmen></div>
+                    <div className="mt-2"><StadtSchnittRahmen plan={zeichnung} stadt={!!recht.bauweise} folgt={vorlaeufig && !zeile}><Schnitt koerper={v.koerper} projekt={fertigesProjekt} lage={lage} grundstueck={v.baufeld.grundstueck} recht={recht} wand={fertigesProjekt?.wand ?? VOLUMEN_ANNAHMEN.wand} grenze={v.baufeld.grenze} dazu={studie.dazu} gelaende={v.ort?.gelaende} /></StadtSchnittRahmen></div>
                   </div>
                 </>
               )}
@@ -604,8 +673,8 @@ export function Studie({ wert, onZurueck }: {
             </Abschnitt>
           )}
           {!kern.bezeichnet && v && (zeichnung ? <ZeilenHausAmOrt lage={lage} haus={v.koerper[0]} projekt={zeichnung} titel={v.titel} /> : szenarienHier && gezeigt.szenario && gezeigt.fassade
-            ? <Varianten ergebnis={szenarienHier} szenario={gezeigt.szenario} fassade={gezeigt.fassade} setWahl={(id, wand) => setWahl(wahlText(gewaehlt.art, id, wand))} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} gelaende={v.ort?.gelaende ?? null} kanton={lage.kanton} calc={calcWerte(kalk.data)} />
-            : <Bauprojekt projekt={fertigesProjekt ?? { variante: v.art, grund: gezeigt.grund ?? '' }} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} kanton={lage.kanton} />)}
+            ? <Varianten ergebnis={szenarienHier} szenario={gezeigt.szenario} fassade={gezeigt.fassade} setWahl={(id, wand) => setWahl(wahlText(gewaehlt.art, id, wand))} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} gelaende={v.ort?.gelaende ?? null} kanton={lage.kanton} calc={calcWerte(kalk.data)} folgt={rechnet} />
+            : <Bauprojekt projekt={fertigesProjekt ?? { variante: v.art, grund: gezeigt.grund ?? '' }} variante={v} name={name.replace('Volumenstudie', 'Projektstudie')} kanton={lage.kanton} folgt={rechnet} />)}
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <div className="min-w-0">
@@ -665,7 +734,7 @@ export function Studie({ wert, onZurueck }: {
           <div className="space-y-3">
             {!gesperrt && meine && zone && (
               <Aufklappbar titel="Grobkosten">
-                <Kosten studie={studie} projekte={meine.projekte} szenarien={meine.szenarien} zeilen={meine.zeilen} zone={zone} wahl={wahl} />
+                <Kosten studie={studie} projekte={meine.projekte} szenarien={meine.szenarien} zeilen={meine.zeilen} zone={zone} wahl={hier!.haus} />
               </Aufklappbar>
             )}
             {v && (v.annahmen.length > 0 || fertigesProjekt) && (

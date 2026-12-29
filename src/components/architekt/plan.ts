@@ -7,7 +7,7 @@ import { rahmen, type Flaeche } from '@/lib/architekt/geometrie';
 import { szProjektBefunde, szProjektUmschreiben } from '@/lib/architekt/schwyz';
 import { baurecht } from '@/lib/architekt/baurecht';
 import { lageKuerzen } from '@/lib/architekt/lage';
-import { varianteMitZiffer, volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/architekt/studie';
+import { RECHNET_NOCH, varianteMitZiffer, volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Geschoss, Lage, Variante } from '@/lib/architekt/typen';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import { bauprojekt, type Bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
@@ -16,13 +16,13 @@ import { schnittStelleStadt } from '@/components/architekt/schnitt-stadt';
 import type { Vorrat } from '@/lib/architekt/projekt/zeile-spaenner';
 import { hoeheIm } from '@/lib/architekt/gelaende-raster';
 import { gelaendeBei } from '@/lib/architekt/volumen';
-import { szenarien, SZENARIEN, type SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
+import { hausSchluessel, projektFuer, szenarien, SZENARIEN, type Geplant, type Gerechnet, type SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { hausformAusUmgebung, type Hausform } from '@/lib/architekt/projekt/hausform';
 import { varianteZu } from '@/lib/architekt/projekt/stand';
 import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { dachEintragen } from '@/lib/architekt/projekt/dach-eintragen';
 import { freigabe } from '@/lib/architekt/freigabe';
-import { rechtBefunde, rechtMessen, zifferAmHaus, type RechtRegel } from '@/lib/architekt/rechtspruefung';
+import { rechtBefunde, rechtMessen, zifferAmHaus, type RechtMass, type RechtRegel } from '@/lib/architekt/rechtspruefung';
 import { kernzoneLesen, neubauGesperrt } from '@/lib/architekt/schutz';
 import type { Umgebung } from '@/lib/architekt/umgebung';
 
@@ -67,15 +67,23 @@ export interface Auftrag { lage: Lage; zone: ZonenRegeln; dazu: string[]; zonen?
   /** Nur diese Variante. */
   nur?: StudieWahl['nur'];
   /** Die gemessenen Nachbarn (umgebung-am-ort.ts): daraus die Hausform. Null: nicht gemessen, dann sagt die Hausform es. */
-  umgebung?: Umgebung | null }
+  umgebung?: Umgebung | null;
+  /** Nur diese Variante planen, «erste» die erste rechenbare; die übrigen stehen als «rechnet noch» da (rechnen.ts gibt jeder einen eigenen Programmteil). */
+  planen?: Variante['art'] | 'erste';
+  /** Volumen aller Varianten und Hausform, schon gerechnet: der Programmteil der ersten Variante gibt sie weiter. */
+  volumen?: { studie: Volumenstudie; hausform: Hausform } }
 /** `projekte`: zu jeder rechenbaren Variante das Bauprojekt (Grundrisse, Wohnungen), in derselben Reihenfolge. */
 /** `zeilen`: das gezeichnete Haus der Quartiererhaltungszonen (projekt/zeile.ts), sonst null. */
 /** `szenarien`: zu jeder Variante drei bis vier ganze Projekte (projekt/szenarien.ts), in derselben Reihenfolge. */
-export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; /** Dach und Masse aus den Nachbarn, mit dem Satz, warum. */ hausform: Hausform; fehler: null; /** Zwischenstand: Volumen da, Grundrisse oder weitere Varianten noch nicht. */ vorlaeufig?: true } | { studie: null; projekte: []; szenarien: []; zeilen: []; hausform: null; fehler: string; vorlaeufig?: undefined };
+export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; /** Dach und Masse aus den Nachbarn, mit dem Satz, warum. */ hausform: Hausform; fehler: null; /** Zwischenstand: Volumen da, Grundrisse oder weitere Varianten noch nicht. */ vorlaeufig?: true; /** Was im Zwischenstand fehlt: «varianten», solange keine Empfehlung feststeht, sonst nur die übrigen Aussenwände (`SzenarienErgebnis.laeuft`). */ fehlt?: 'varianten' | 'waende' } | { studie: null; projekte: []; szenarien: []; zeilen: []; hausform: null; fehler: string; vorlaeufig?: undefined; fehlt?: undefined };
 
 /** Was der Programmteil neben der Seite meldet: zuerst das Volumen, dann das Ergebnis mit Grundrissen. */
-export interface Meldung { ergebnis: Ergebnis; letzte: boolean }
+export interface Meldung { ergebnis: Ergebnis; letzte: boolean; /** Die Variante, von der sie kommt, wo ein Programmteil zwei rechnet. */ art?: Variante['art']; /** Nach dieser Variante rechnet er noch eine. */ weiter?: true;
+  /** Ob der Programmteil der ersten Variante «Maximal» selbst rechnet, weil es dasselbe Haus ist. Diese Meldung sagt nur das. */ gleich?: boolean }
 export const GRUNDRISSE_FOLGEN = 'Die Studie sucht die Grundrisse noch …';
+/** Was zwei Varianten mit demselben Haus voneinander nehmen, statt es zweimal zu suchen. */
+interface Geteilt { probiert: Map<string, { projekt: Bauprojekt; schlecht: RechtMass[]; frei: Bauprojekt['freigabe'] | null }>; gerechnet: Map<string, Gerechnet>; /** Einmal, sobald feststeht, ob das Haus der Variante bleibt, wie es die Suche gesetzt hat. */ bleibt?: (ja: boolean) => void }
+const nichtsGeteilt = (): Geteilt => ({ probiert: new Map(), gerechnet: new Map() });
 /** Bis zu welcher Grundfläche (m²) die Studie für die Grundrisse auch andere Formen des Hauses versucht. */
 const FORMEN_BIS = 450;
 /** Der Grundmix der Szenarien in seiner Aussenwand: womit `nachRecht` das Haus probiert. */
@@ -90,17 +98,24 @@ function ohneEstrich(v: Variante, z: ZeilenErgebnis | null): void {
   v.satz = `${v.satz} Davon sind ${m} m² Estrich, ${estrichSatz(estrichWege(z.geschosse))}: keine Wohnfläche und nicht in der Hauptnutzfläche.`;
 }
 
+/** Das Volumen allein: zu jeder Variante folgen die Grundrisse noch. */
+const nochOhnePlan = (studie: Volumenstudie, hausform: Hausform) => ({ studie, projekte: studie.varianten.map(v => ({ variante: v.art, grund: 'grund' in v ? v.grund : GRUNDRISSE_FOLGEN })), szenarien: studie.varianten.map(() => null), zeilen: studie.varianten.map(() => null), hausform, fehler: null, vorlaeufig: true as const });
+
 /** Die Studie rechnen. Wirft nie: ein Fehler der Rechnung kommt als Meldung zurück, damit die Seite ihn zeigen kann. */
-export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void): Ergebnis {
+export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, geteilt = nichtsGeteilt()): Ergebnis {
   try {
     // Der Kanton kommt mit der Lage (ohne Angabe Zürich); der Name der Gemeinde aus dem Zonenplan.
     // Das Dach steht vor dem Volumen fest: der Kniestock zählt an die Höhe der Fassade.
     const r0 = baurecht(a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde, a.lage.festlegungen);
-    const hausform = hausformAusUmgebung(a.umgebung, /kern/i.test(`${r0.zone} ${r0.kuerzel}`));
+    const hausform = a.volumen?.hausform ?? hausformAusUmgebung(a.umgebung, /kern/i.test(`${r0.zone} ${r0.kuerzel}`));
     const wahl: StudieWahl = { dazu: a.dazu, zonen: a.zonen, nur: a.nur, schraegdach: hausform.dach !== 'flach', hausform };
-    const studie = volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde, wahl);
+    const alle = a.volumen?.studie ?? volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde, wahl);
+    // Das Volumen geht sofort hinaus: damit planen die übrigen Varianten nebenan (rechnen.ts). Hier bleibt eine.
+    if (a.planen && !a.volumen) zwischen?.({ ...nochOhnePlan(alle, hausform), fehlt: 'varianten' });
+    const meine = a.planen === 'erste' ? alle.varianten.find(v => !('grund' in v))?.art : a.planen;
+    const studie: Volumenstudie = !a.planen ? alle : { ...alle, varianten: alle.varianten.map(v => ('grund' in v || v.art === meine ? v : { art: v.art, titel: v.titel, grund: RECHNET_NOCH, laeuft: true })) };
     // Das Volumen steht nach Sekunden, die Grundrisse brauchen in den Quartiererhaltungszonen länger: erst zeigen, dann suchen.
-    if (zwischen && studie.varianten.some(v => !('grund' in v) && v.planKoerper)) zwischen({ studie, projekte: studie.varianten.map(v => ({ variante: v.art, grund: 'grund' in v ? v.grund : GRUNDRISSE_FOLGEN })), szenarien: studie.varianten.map(() => null), zeilen: studie.varianten.map(() => null), hausform, fehler: null, vorlaeufig: true });
+    if (zwischen && studie.varianten.some(v => !('grund' in v) && v.planKoerper)) zwischen(nochOhnePlan(studie, hausform));
     // Ohne Messung entscheidet das Projekt selbst (Kernzone Satteldach, sonst flach): die Hausform sagt dasselbe.
     const bezeichnet = neubauGesperrt(kernzoneLesen(studie.recht, a.lage));
     const kanton = a.lage.kanton ?? 'ZH', rechtPruefen = (p: Bauprojekt, v: Variante) => rechtMessen(p, v, { ...studie.recht, kanton }, studie.lage);
@@ -108,18 +123,24 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void): Er
     // Die Suche schätzt Dach und Untergeschoss; gemessen wird das gezeichnete Haus (rechtspruefung.ts). Ist seine Ziffer oder der Wohnanteil
     // überschritten, sucht die Studie das Haus noch einmal, um dieses Mass kleiner, statt eines zu zeigen, das die Behörde ablehnt. Geht für das
     // zulässige Haus kein Plan auf (kein Weg, ein Geschoss ohne Wohnung), versucht sie es etwas kleiner oder mit einem Geschoss weniger.
+    // Was dabei für das gewählte Haus schon geplant ist, nimmt szenarien.ts, statt es noch einmal zu suchen.
+    const geplant = new Map<Variante, Geplant>();
     const nachRecht = (v0: Variante): Variante => {
       // Das Haus mit Familienbonus misst sich mit seinem eigenen Wohnungsmix (szenarien.ts), nicht mit dem üblichen.
-      if (!studie.recht.ziffer || v0.planKoerper || kanton === 'SZ' || v0.art === 'familien' || bezeichnet) return v0;
+      if (!studie.recht.ziffer || v0.planKoerper || kanton === 'SZ' || v0.art === 'familien' || bezeichnet) { if (v0.art === 'realistisch') geteilt.bleibt?.(kanton !== 'SZ' && !bezeichnet); return v0; }
       const messen = (v: Variante) => {
+        const haus = hausSchluessel(v), da = geteilt.probiert.get(haus);
         // Mit einer Kopie: das Projekt schreibt Boden und Dach in seine Körper.
-        const p = bauprojekt({ ...v, koerper: v.koerper.map(k => ({ ...k })) }, recht, GRUNDMIX);
+        const p = da ? projektFuer(v, da.projekt) : bauprojekt({ ...v, koerper: v.koerper.map(k => ({ ...k })) }, recht, GRUNDMIX);
         if ('grund' in p) return { v, hnf: 0, zuViel: [], auf: false, woran: p.grund };
-        const schlecht = rechtPruefen(p, v).filter(x => !x.ok), rot = p.befunde.find(b => b.hart && !b.ok), zu = schlecht.length || rot ? null : freigabe(p, varianteZu(v, p)).gruende[0];
+        const schlecht = da?.schlecht ?? rechtPruefen(p, v).filter(x => !x.ok), rot = p.befunde.find(b => b.hart && !b.ok), frei = da ? da.frei : schlecht.length || rot ? null : freigabe(p, varianteZu(v, p)), zu = frei?.gruende[0];
+        if (!da) geteilt.probiert.set(haus, { projekt: projektFuer(v, p), schlecht, frei: frei ?? null });
+        geplant.set(v, { projekt: p, ...(frei ? { freigabe: frei } : {}) });
         return { v, hnf: p.flaechen.HNF, zuViel: schlecht.filter(x => NACH_ZIFFER.includes(x.regel)), auf: !schlecht.length && !rot && !zu, woran: rot ? `${rot.regel}: ${rot.ist}` : schlecht[0]?.satz ?? zu?.satz ?? '' };
       };
       const kleiner = (anteil: number, geschosse?: number) => { const w = varianteMitZiffer(studie, v0, wahl, v0.ziffer.erreicht * anteil, geschosse); return w ? messen(w) : null; };
       const roh = messen(v0);
+      if (v0.art === 'realistisch') geteilt.bleibt?.(roh.auf);
       if (roh.auf) return v0;
       let best: ReturnType<typeof messen> | null = roh.zuViel.length ? null : roh;
       const nimm = (x: ReturnType<typeof messen> | null) => { if (x && !x.zuViel.length && (!best || (x.auf === best.auf ? x.hnf > best.hnf : x.auf))) best = x; };
@@ -145,7 +166,15 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void): Er
     const szenarienJe = studie.varianten.map(v => {
       if ('grund' in v || v.planKoerper || a.ohneSzenarien) return null;
       try {
-        return szenarien(v, recht, kantonal);
+        // Schwyz prüft am Projekt, was von der Variante abhängt (schwyz.ts), und der Familienbonus misst sich am eigenen Wohnungsmix.
+        const haus = kanton === 'SZ' || v.art === 'familien' ? null : hausSchluessel(v), gerechnet = haus ? geteilt.gerechnet.get(haus) ?? new Map() : undefined;
+        if (haus && gerechnet) geteilt.gerechnet.set(haus, gerechnet);
+        return szenarien(v, recht, kantonal, { geplant: geplant.get(v), gerechnet, ...(zwischen && a.planen ? { zwischen: (s: SzenarienErgebnis) => {
+          // Dieselbe Variante mit dem Dach des Hauses, das dasteht: in die Studie selbst kommt es erst mit dem Grundprojekt (unten).
+          const e = nochOhnePlan(studie, hausform), da = s.szenarien.find(x => x.id === s.zuerst)!.projekt, mitDach: Variante = { ...v, koerper: v.koerper.map(k => ({ ...k })) };
+          dachEintragen(mitDach, da);
+          zwischen({ ...e, studie: { ...studie, varianten: studie.varianten.map(x => (x === v ? mitDach : x)) }, szenarien: studie.varianten.map(x => (x === v ? s : null)), fehlt: s.laeuft });
+        } } : {}) });
       } catch { return null; }
     });
     // Das Bauprojekt rechnet im selben Programmteil neben der Seite: je Variante 5 bis 75 ms an den Prüffällen.
@@ -212,4 +241,41 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void): Er
   } catch (x) {
     return { studie: null, projekte: [], szenarien: [], zeilen: [], hausform: null, fehler: x instanceof Error ? x.message : String(x) };
   }
+}
+
+/**
+ * Die erste Variante im Programmteil neben der Seite. Ist «Maximal» dasselbe Haus und hält es, rechnet er diese gleich mit: sie nimmt fast alles
+ * von der ersten, ein eigener Programmteil suchte alles noch einmal (Neubrunnenstrasse 15: 24 von 69 Sekunden Rechenzeit, 28. Dezember 2026).
+ */
+function ersteRechnen(a: Auftrag, melden: (m: Meldung) => void): void {
+  const geteilt = nichtsGeteilt();
+  let volumen: Auftrag['volumen'], erste: Variante['art'] | undefined, offen = false;
+  const maximal = (weiter: { weiter?: true }) => {
+    offen = false;
+    const ergebnis = auftragRechnen({ ...a, planen: 'maximal', volumen }, e => melden({ art: 'maximal', ergebnis: e, letzte: false }), { ...geteilt, bleibt: undefined });
+    melden({ art: 'maximal', ergebnis, letzte: true, ...weiter });
+  };
+  const ergebnis = auftragRechnen(a, e => {
+    if (!volumen && e.studie) {
+      const [r, m] = (['realistisch', 'maximal'] as const).map(art => e.studie.varianten.find((v): v is Variante => v.art === art && !('grund' in v)));
+      const dasselbe = !!r && !!m && hausSchluessel(r) === hausSchluessel(m);
+      // Dasselbe Haus, dieselben Objekte: was die Rechnung sich je Gelände und Grenze merkt, gilt so für beide, und die Reihenfolge ist dieselbe wie
+      // für die erste allein (ein gemerktes Wegprofil gilt auf den Zentimeter; sonst wich der Weg um Millimeter ab).
+      const wieErste = dasselbe ? { ...r, art: m.art, titel: m.titel, annahmen: m.annahmen, pruefen: m.pruefen, satz: m.satz, figuren: m.figuren, figurenNicht: m.figurenNicht, koerper: r.koerper.map(k => ({ ...k })) } : null;
+      volumen = { studie: wieErste ? { ...e.studie, varianten: e.studie.varianten.map(v => (v === m ? wieErste : v)) } : e.studie, hausform: e.hausform };
+      erste = e.studie.varianten.find(v => !('grund' in v))?.art;
+      geteilt.bleibt = ja => { geteilt.bleibt = undefined; offen = ja && dasselbe; melden({ ergebnis: e, letzte: false, gleich: offen }); };
+    }
+    melden({ art: erste, ergebnis: e, letzte: false });
+    // Die Empfehlung steht: zuerst «Maximal» so weit, dann die übrigen Aussenwände für beide.
+    if (offen && e.fehlt === 'waende') maximal({ weiter: true });
+  }, geteilt);
+  melden({ art: erste, ergebnis, letzte: true, ...(offen ? { weiter: true as const } : {}) });
+  if (offen) maximal({});
+}
+
+/** Was der Programmteil neben der Seite tut (rechnen.worker.ts): rechnen und melden, was dasteht. */
+export function nebenanRechnen(a: Auftrag, melden: (m: Meldung) => void): void {
+  if (a.planen === 'erste') ersteRechnen(a, melden);
+  else melden({ ergebnis: auftragRechnen(a, z => melden({ ergebnis: z, letzte: false })), letzte: true });
 }

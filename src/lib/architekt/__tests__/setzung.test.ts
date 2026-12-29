@@ -118,7 +118,7 @@ describe('Setzung wie ein Architekt', () => {
     expect(haupt.art).toBe('realistisch');
     // Lachen: die sechs W2-Häuser füllen das Baufeld, ein Park von 25 % hat daneben keinen Platz. Die Studie sagt es.
     expect(haupt.bewertung!.unter).toContain('freiraum');
-    expect(bewertungsBefund(haupt)).toMatch(/^Keine Variante ohne Vorbehalt hält alle Mindestwerte der Jury.*Freiraum \d+ statt mindestens 63/);
+    expect(bewertungsBefund(haupt)).toMatch(/^Dieses Haus hält nicht alle Mindestwerte der Jury.*Freiraum \d+ statt mindestens 63/);
     // Durchgesteckte kleine Häuser haben Sonne von Süden und Blick zum See im Norden.
     expect(haupt.bewertung!.werte.wohnwert).toBeGreaterThanOrEqual(MINDEST.wohnwert);
     // Eine Variante, die alle Mindestwerte hält, geht einer ausgewogeneren vor, die einen verfehlt.

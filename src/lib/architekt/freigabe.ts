@@ -315,6 +315,6 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
     }
   }
   // ---- j) Das 3D-Modell: dieselbe Datei, die der Knopf herunterlädt (die Aussenwand ändert daran nur die Farbe). Zuletzt, und nur, was sonst frei wäre: es ist das Teuerste.
-  if (!gruende.length) for (const x of modellWidersprueche(glb(p, { gel, grundstueck: v.baufeld.grundstueck }), p, gel)) nein('modell', `3D-Modell: ${x}.`);
+  if (!gruende.length) for (const x of modellWidersprueche(glb(p, { gel, grundstueck: v.baufeld.grundstueck }), p, gel, m)) nein('modell', `3D-Modell: ${x}.`);
   return { frei: !gruende.length, gruende };
 }

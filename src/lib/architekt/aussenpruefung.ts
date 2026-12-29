@@ -19,7 +19,7 @@
  *
  * Toleranzen: 5 cm, wie in der Freigabe; Flächen 0.15 m² (ein Streifen von 1 cm auf 15 m).
  */
-import { enthaelt, flaecheMass, gemeinsam, ohne, type Flaeche, type Punkt } from './geometrie';
+import { enthaelt, flaecheMass, gemeinsam, ohne, weite, type Flaeche, type Punkt } from './geometrie';
 import { ansicht, fassadeLage } from './projekt/ansicht';
 import { gelaendeAmHaus, gelaendeHoehe } from './projekt/ort';
 import type { Bauprojekt } from './projekt/typen';
@@ -51,13 +51,13 @@ export function steileBoeschungen(p: Bauprojekt, v: Variante): { neigung: number
   const strecken = graben.flatMap(g => g.mauern ?? []).flatMap(w => w.punkte.slice(1).map((q, i): [Punkt, Punkt] => [w.punkte[i].p, q.p])), mauerBei = (q: Punkt) => strecken.some(([a, b]) => { const l = l2(a, b) || 1, t = Math.max(0, Math.min(1, ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / l ** 2)); return Math.hypot(a[0] + (b[0] - a[0]) * t - q[0], a[1] + (b[1] - a[1]) * t - q[1]) < 0.6; });
   // Auf einer Treppe sind Stufen kein Absatz, auch gewendelte nicht.
   const stufen = (p.aussen?.eingaenge ?? []).flatMap(e => (e.profil?.treppen ?? []).map(t => ({ zug: e.profil!.punkte.filter(x => x.s >= t.von - 0.35 && x.s <= t.bis + 0.35).map(x => x.p), h: e.breite / 2 + TOL }))), aufStufen = (q: Punkt) => stufen.some(t => t.zug.slice(1).some((b, i) => strecke(q, t.zug[i], b).d <= t.h));
-  const da = new Set<string>(), S = 0.25;
+  const da = new Set<number>(), S = 0.25, REIHE = 2 ** 24;
   for (const f of [...graben.flatMap(g => g.wege ?? []), ...p.haeuser.map(h => h.koerper)]) {
     const r = Math.hypot(f.laenge, f.tiefe) / 2 + 3.5;
-    for (let x = Math.ceil((f.mitte[0] - r) * 2); x <= (f.mitte[0] + r) * 2; x++) for (let y = Math.ceil((f.mitte[1] - r) * 2); y <= (f.mitte[1] + r) * 2; y++) da.add(`${x} ${y}`);
+    for (let x = Math.ceil((f.mitte[0] - r) * 2); x <= (f.mitte[0] + r) * 2; x++) for (let y = Math.ceil((f.mitte[1] - r) * 2); y <= (f.mitte[1] + r) * 2; y++) da.add(x * REIHE + y);
   }
   for (const n of da) {
-    const [x, y] = n.split(' ').map(q => +q / 2), q: Punkt = [x, y], z = neu(q), nb = ([[x + S, y], [x, y + S]] as Punkt[]).map(o => ({ o, z: neu(o) })).filter(k => Math.abs(k.z - z) / S > STEIL);
+    const zeile = Math.round(n / REIHE), x = zeile / 2, y = (n - zeile * REIHE) / 2, q: Punkt = [x, y], z = neu(q), nb = ([[x + S, y], [x, y + S]] as Punkt[]).map(o => ({ o, z: neu(o) })).filter(k => Math.abs(k.z - z) / S > STEIL);
     if (!nb.length || enthaelt(zu, q)) continue;
     const z0 = alt(q);
     for (const { o, z: z1 } of nb) {
@@ -72,7 +72,7 @@ export function steileBoeschungen(p: Bauprojekt, v: Variante): { neigung: number
   return { neigung: Math.max(0, ...da2.map(a => a.m)), anzahl: da2.length };
 }
 
-const strecke = (q: Punkt, a: Punkt, b: Punkt): { d: number; t: number } => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, t = l < 1e-9 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / l)); return { d: Math.hypot(a[0] + (b[0] - a[0]) * t - q[0], a[1] + (b[1] - a[1]) * t - q[1]), t }; };
+const strecke = (q: Punkt, a: Punkt, b: Punkt): { d: number; t: number } => { const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, t = l < 1e-9 ? 0 : Math.max(0, Math.min(1, ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / l)); return { d: weite(a[0] + (b[0] - a[0]) * t - q[0], a[1] + (b[1] - a[1]) * t - q[1]), t }; };
 /** Die engste Stelle eines Wegs zwischen den Stützmauern, die auf ihm stehen, über seine ganze gezeichnete Breite, alle 0.10 m gemessen. */
 export function freieBreite(zug: Punkt[], breite: number, mauern: Stuetzmauer[]): number {
   const stuecke = mauern.flatMap(w => w.punkte.slice(1).map((q, i): [Punkt, Punkt] => [w.punkte[i].p, q.p])), steht = (q: Punkt) => stuecke.some(([a, b]) => strecke(q, a, b).d < SOLL.mauer / 2);
@@ -180,9 +180,9 @@ export function vorDenFenstern(p: Bauprojekt, v: Variante): { haus: string; seit
 }
 /** Wie viel zwei Wege in ihrer Breite auf verschiedener Höhe übereinanderliegen, m² und Meter, in Feldern von 0.10 m aus ihren Höhenprofilen. */
 export function wegeUebereinander(a: Eingang, b: Eingang): { m2: number; hoch: number } {
-  const teile = (e: Eingang) => (e.profil?.punkte ?? []).slice(1).map((q, i) => { const o = e.profil!.punkte[i], r = e.breite / 2; return { a: o.p, b: q.p, za: o.z, zb: q.z, x0: Math.min(o.p[0], q.p[0]) - r, x1: Math.max(o.p[0], q.p[0]) + r, y0: Math.min(o.p[1], q.p[1]) - r, y1: Math.max(o.p[1], q.p[1]) + r }; });
+  const teile = (e: Eingang) => (e.profil?.punkte ?? []).slice(1).map((q, i) => { const o = e.profil!.punkte[i], r = e.breite / 2; return { a: o.p, b: q.p, l: (q.p[0] - o.p[0]) ** 2 + (q.p[1] - o.p[1]) ** 2, za: o.z, zb: q.z, x0: Math.min(o.p[0], q.p[0]) - r, x1: Math.max(o.p[0], q.p[0]) + r, y0: Math.min(o.p[1], q.p[1]) - r, y1: Math.max(o.p[1], q.p[1]) + r }; });
   type Teil = ReturnType<typeof teile>[number];
-  const bei = (l: Teil[], breite: number, q: Punkt): number | null => { let d = breite / 2 - TOL, z: number | null = null; for (const t of l) { if (q[1] < t.y0 || q[1] > t.y1) continue; const x = strecke(q, t.a, t.b); if (x.d < d) { d = x.d; z = t.za + (t.zb - t.za) * x.t; } } return z; };
+  const bei = (l: Teil[], breite: number, q: Punkt): number | null => { let d = breite / 2 - TOL, z: number | null = null; for (const t of l) { if (q[1] < t.y0 || q[1] > t.y1) continue; const bx = t.b[0] - t.a[0], by = t.b[1] - t.a[1], s = t.l < 1e-9 ? 0 : Math.max(0, Math.min(1, ((q[0] - t.a[0]) * bx + (q[1] - t.a[1]) * by) / t.l)), m = weite(t.a[0] + bx * s - q[0], t.a[1] + by * s - q[1]); if (m < d) { d = m; z = t.za + (t.zb - t.za) * s; } } return z; };
   const A = teile(a), B = teile(b);
   let n = 0, hoch = 0;
   if (!A.length || !B.length) return { m2: 0, hoch };

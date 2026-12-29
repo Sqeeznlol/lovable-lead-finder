@@ -33,7 +33,7 @@
 import { MINDESTABSTAND, baufeldVorbereiten, grenzabstand, grundstueckParzellen } from '@/lib/architekt/baufeld';
 import {
   abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, groesstesRechteck, groesstesStueck, hauptrichtungen, mitAbstand, ohne, rechteckMit,
-  type Punkt, type Rechteck, type Vieleck,
+  type Flaeche, type Punkt, type Rechteck, type Vieleck,
 } from '@/lib/architekt/geometrie';
 import { baulinieText } from '@/lib/architekt/baulinien';
 import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, OhneHaus, Variante } from '@/lib/architekt/typen';
@@ -550,6 +550,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       // eine sonnigere Lage, die bis 2 % weniger bringt, steht nur als Satz da (`sonniger`).
       let sonniger: { wert: number; sonne: number } | null = null;
       const band = Math.max(0.5, teil * 0.02);
+      // Was neben den gesetzten Häusern frei bleibt, hängt nur am Baufeld und an den Abständen: viele Längen und Tiefen fragen dasselbe.
+      const uebrig = new Map<Flaeche, Map<string, Vieleck | null>>();
       for (const richtung of frei || !haeuser.length ? richtungen : gebunden(haeuser[0].richtung)) for (const T of tiefen) {
         if (T > tMax + 1e-9) continue;
         for (const hs of hauptseiten(richtung)) {
@@ -569,10 +571,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
           // Streifen an der Strasse einen kleineren Grundabstand kennt (Kloten Art. 56), gilt er für Häuser, die
           // ganz in diesem Streifen stehen.
           const suchen = (vorn: boolean): Rechteck | null => {
-            let frei = feld.flaeche;
-            for (const g of haeuser) {
+            const sperren = haeuser.map(g => {
               const gHs = rechtSeite(g.richtung), gVorn = imStreifen(g);
-              const kanten = g.ring.map((p, i) => {
+              return g.ring.map((p, i) => {
                 const q = g.ring[(i + 1) % 4];
                 const mx = (p[0] + q[0]) / 2 - g.mitte[0], my = (p[1] + q[1]) / 2 - g.mitte[1], ml = Math.hypot(mx, my) || 1;
                 const nx = mx / ml, ny = my / ml;
@@ -582,9 +583,11 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
                 const neu = grenzabstand(recht, zu.lang ? L : T, { hoehe, gross: schaut(hs, zu.n[0], zu.n[1]), grund: vorn ? streifen!.abstand : undefined });
                 return { a: p, b: q, abstand: Math.max(eigen, mehrhoehe) + Math.max(neu, mehrhoehe) };
               });
-              frei = mitAbstand(ohne(frei, [[g.ring]]), kanten);
-            }
-            const stueck = groesstesStueck(frei);
+            });
+            const da = uebrig.get(feld.flaeche) ?? new Map<string, Vieleck | null>(), name = sperren.map(k => k.map(x => x.abstand).join()).join('|');
+            uebrig.set(feld.flaeche, da);
+            let stueck = da.get(name);
+            if (stueck === undefined) { stueck = groesstesStueck(haeuser.reduce((frei, g, i) => mitAbstand(ohne(frei, [[g.ring]]), sperren[i]), feld.flaeche)); da.set(name, stueck); }
             if (!stueck) return null;
             // Nach der genauen Prüfung ist das Rechteck rundum etwas enger (gesetzt wurden so Häuser von 8.8 m Tiefe):
             // darum wird die Mindesttiefe am Ergebnis geprüft. Eine Reserve in der Suche nähme einem Baufeld von genau 9 m das Haus.

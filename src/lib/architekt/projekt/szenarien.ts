@@ -89,7 +89,18 @@ const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigi
 
 /** Ein Szenario, das sein Ziel an diesem Ort nicht erreicht: es steht nicht als Variante da, nur als Satz (Jury 19. Dezember). */
 export interface NichtErreicht { id: SzenarioId; name: string; grund: string }
-export interface SzenarienErgebnis { szenarien: Szenario[]; /** Null: jede Variante verletzt eine harte Regel (Begehbarkeit, Recht), empfohlen ist dann keine. */ empfohlen: SzenarioId | null; /** Die Variante, die zuerst dasteht: die empfohlene, sonst die mit den wenigsten Verletzungen. */ zuerst: SzenarioId; grund: string; nichtErreicht: NichtErreicht[] }
+export interface SzenarienErgebnis { szenarien: Szenario[]; /** Null: jede Variante verletzt eine harte Regel (Begehbarkeit, Recht), empfohlen ist dann keine. */ empfohlen: SzenarioId | null; /** Die Variante, die zuerst dasteht: die empfohlene, sonst die mit den wenigsten Verletzungen. */ zuerst: SzenarioId; grund: string; nichtErreicht: NichtErreicht[];
+  /** Zwischenstand: «varianten», wenn erst das erste geprüfte Haus dasteht (empfohlen ist noch keines), «waende», wenn nur die übrigen Aussenwände fehlen (die Empfehlung steht). */ laeuft?: 'varianten' | 'waende' }
+/** Was beim ersten geprüften Haus steht, solange die übrigen Varianten rechnen. */
+export const ERSTES_HAUS = 'Die erste Variante, nachgemessen und geprüft; die übrigen und die Empfehlung folgen.';
+/** Der Grundmix in seiner Aussenwand, schon geplant (plan.ts, `nachRecht`): das Projekt und, wo es sie schon gab, seine Freigabe. */
+export interface Geplant { projekt: Bauprojekt; freigabe?: Bauprojekt['freigabe'] }
+/** Was an einer Variante das Haus bestimmt, ohne Namen und Sätze: «Realistisch» und «Maximal» sind an der Hälfte der Prüfparzellen dasselbe Haus. */
+export function hausSchluessel({ art: _, titel: _t, annahmen: _a, pruefen: _p, satz: _s, figuren: _f, figurenNicht: _n, ...haus }: Variante): string { return JSON.stringify(haus); }
+/** Dasselbe Haus, für eine andere Variante geplant: eigene Körper, weil das Dach hineingeschrieben wird. */
+export const projektFuer = (v: Variante, p: Bauprojekt): Bauprojekt => ({ ...p, variante: v.art, haeuser: p.haeuser.map(h => ({ ...h })), befunde: [...p.befunde] });
+/** Die Häuser einer anderen Variante mit demselben Haus, je Vorgabe, Aussenwand und Figur; null: dort ging kein Plan auf. */
+export type Gerechnet = Map<string, Fassade | null>;
 
 const mixVon = (p: Bauprojekt) => p.mix.map(x => `${x.anzahl} × ${de(x.zimmer, 1)}`).join(', ');
 const zimmerSumme = (p: Bauprojekt) => p.mix.reduce((t, m) => t + m.anzahl * m.zimmer, 0);
@@ -163,18 +174,20 @@ function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => P
  */
 const leerText = (p: Bauprojekt): string | null => { const m = ungeplant(p); return m > UNGEPLANT * p.flaechen.HNF ? `${de(m)} m² blieben leer: dort hält kein Grundriss alle Mindestmasse` : null; };
 
-export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] & Partial<Pick<Baurecht, 'zone'>> & { /** Ein im Kernzonenplan bezeichnetes Gebäude steht auf der Parzelle (schutz.ts). */ bezeichnet?: boolean; /** Ziffer, Wohnanteil, Abstände und Höhe am gezeichneten Haus nachmessen (rechtspruefung.ts). */ rechtPruefen?: (p: Bauprojekt, v: Variante) => RechtMass[] }, nachher?: (v: Variante, p: Bauprojekt) => void): SzenarienErgebnis | null {
+export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] & Partial<Pick<Baurecht, 'zone'>> & { /** Ein im Kernzonenplan bezeichnetes Gebäude steht auf der Parzelle (schutz.ts). */ bezeichnet?: boolean; /** Ziffer, Wohnanteil, Abstände und Höhe am gezeichneten Haus nachmessen (rechtspruefung.ts). */ rechtPruefen?: (p: Bauprojekt, v: Variante) => RechtMass[] }, nachher?: (v: Variante, p: Bauprojekt) => void, o: { geplant?: Geplant; gerechnet?: Gerechnet; /** Was schon steht: zuerst ein geprüftes Haus, dann alle Varianten in ihrer Aussenwand. */ zwischen?: (e: SzenarienErgebnis) => void } = {}): SzenarienErgebnis | null {
   const aus: Szenario[] = [];
   const nichtErreicht: NichtErreicht[] = [];
   const innenAlt = (v.planKoerper ?? v.koerper).reduce((t, k) => t + k.geschosse.filter(g => g.art === 'voll').reduce((u, g) => u + g.innen, 0), 0);
-  const rechne = (s: Vorgabe, art: WandArt, figur?: NonNullable<Variante['figuren']>[number]): Fassade | null => {
+  const suche = (s: Vorgabe, art: WandArt, figur?: NonNullable<Variante['figuren']>[number]): Fassade | null => {
     const vx: Variante = figur ? { ...v, koerper: figur.koerper, ziffer: { ...v.ziffer, erreicht: figur.erreicht } } : v;
     const wand = WANDAUFBAUTEN[art];
     const dicke = wandDicke(wand);
     const plane = (x: Variante) => bauprojekt(x, recht, { wand: dicke, mix: s.mix, ohneOrtMuster: s.ohneOrtMuster, zimmerMax: s.zimmerMax, mixGewicht: s.mixGewicht, kernKosten: s.kernKosten });
-    let p = plane(vx);
-    if ('grund' in p) return null;
-    p = stufenlosGestellt(vx, p, plane, n => !recht?.rechtPruefen || recht.rechtPruefen(n, varianteZu(v, n, figur)).every(m => m.ok));
+    // Der Grundmix verputzt ist beim Nachmessen schon geplant worden: dasselbe Haus wird nicht zweimal gesucht.
+    const da = !figur && s === SZENARIEN[0] && art === s.wand ? o.geplant : undefined, roh = da?.projekt ?? plane(vx);
+    if (da) o = { ...o, geplant: undefined };
+    if ('grund' in roh) return null;
+    const p = stufenlosGestellt(vx, roh, plane, n => !recht?.rechtPruefen || recht.rechtPruefen(n, varianteZu(v, n, figur)).every(m => m.ok));
     const hoehe = Math.max(...p.haeuser.flatMap(h => h.grundrisse.map(g => g.geschoss.bis))) + 0.3;
     p.befunde.push(...wandBefunde(wand, hoehe));
     const innenNeu = p.haeuser.reduce((t, h) => t + h.grundrisse.filter(g => g.geschoss.art === 'voll').reduce((u, g) => u + (g.band.x1 - g.band.x0) * (g.band.y1 - g.band.y0), 0), 0);
@@ -186,9 +199,22 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     if (variante.bewertung && sonne != null) variante.bewertung = mitWohnsonne(variante.bewertung, variante, sonne);
     // Das gezeichnete Haus gegen das Recht: mit dem Wohnungsmix, den es hat, und dem Dach, das es trägt.
     if (recht?.rechtPruefen) { p.recht = recht.rechtPruefen(p, variante); p.befunde.push(...rechtBefunde(p.recht)); zifferAmHaus(variante, p.recht); }
-    p.freigabe = freigabe(p, variante, { bezeichnet: recht?.bezeichnet });
+    if (p === da?.projekt && da.freigabe) p.freigabe = da.freigabe;
     return { art, wand, u: uWert(wand), dicke, projekt: p, hnf: p.flaechen.HNF, ausnuetzung, rot: p.befunde.filter(b => b.hart && !b.ok), variante };
   };
+  const rechne: typeof suche = (s, art, figur) => {
+    if (!o.gerechnet) return suche(s, art, figur);
+    const name = JSON.stringify([s.id, art, figur]), da = o.gerechnet.get(name);
+    if (da === undefined) { const f = suche(s, art, figur); o.gerechnet.set(name, f); return f; }
+    if (!da) return null;
+    const projekt = projektFuer(v, da.projekt), variante = varianteZu(v, projekt, figur);
+    if (variante.bewertung) variante.bewertung = da.variante.bewertung;
+    if (projekt.recht) zifferAmHaus(variante, projekt.recht);
+    return { ...da, projekt, variante };
+  };
+  // Die Freigabe misst jede Zeichnung nach und kostet so viel wie der halbe Plan: erst, wenn das Haus als Variante dasteht.
+  const geprueft = (f: Fassade): Fassade => { f.projekt.freigabe ??= freigabe(f.projekt, f.variante, { bezeichnet: recht?.bezeichnet }); return f; };
+  const waende = (s: Vorgabe, arten: WandArt[], figur?: NonNullable<Variante['figuren']>[number]) => arten.map(a => rechne(s, a, figur)).filter((f): f is Fassade => !!f).map(geprueft);
   let basis: Bauprojekt | undefined;
   // Wie die Figur der Studie heisst: ein Haus ist ein Einzelhaus, mehrere stehen frei.
   const studieFigur = v.planKoerper?.length === 1 ? 'Haus in der Zeile' : v.koerper.length === 1 ? 'Einzelhaus' : `${v.koerper.length} freistehende Häuser`;
@@ -196,11 +222,17 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   // aus»): sonst standen «Ruhig» und «Mehr Zimmer» beide verputzt da.
   const benutzt = new Set<WandArt>();
   // Mit Familienbonus zählt nur ein Mix aus grossen Wohnungen, und der erste, der ihn verdient; verdient ihn keiner, steht der letzte rot da.
-  const vorgaben = v.art !== 'familien' ? SZENARIEN : [BONUS_MIX.find((s, i) => { if (i === BONUS_MIX.length - 1) return true; const x = rechne(s, s.wand); return !!x && haelt(x); })!];
+  let bonus: Fassade | null = null;
+  const vorgaben = v.art !== 'familien' ? SZENARIEN : [BONUS_MIX.find((s, i) => { bonus = null; if (i === BONUS_MIX.length - 1) return true; bonus = rechne(s, s.wand); return !!bonus && haelt(bonus) && haelt(geprueft(bonus)); })!];
+  // Hält ein Haus in seiner Aussenwand, ändern die beiden anderen nichts an der Empfehlung: sie kommen zuletzt.
+  const spaeter: { zu: Szenario; s: Vorgabe; waende: WandArt[]; figur?: NonNullable<Variante['figuren']>[number] }[] = [], uebrige = (art: WandArt) => (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== art);
+  // Das erste Haus, das hält, steht schon da, während die übrigen gesucht werden; empfohlen ist es damit nicht.
+  let gemeldet = !o.zwischen;
+  const melden = (x: Szenario) => { if (gemeldet || !haelt(x.fassaden[0])) return; gemeldet = true; o.zwischen!({ szenarien: [{ ...x, ...(x.id === 'ruhig' && !ruhigVerdient(x, [x]) ? AUSGEWOGEN : {}) }], empfohlen: null, zuerst: x.id, grund: ERSTES_HAUS, nichtErreicht: [], laeuft: 'varianten' }); };
   for (const s of vorgaben) {
     const frei = (Object.keys(WANDAUFBAUTEN) as WandArt[]).find(a => !benutzt.has(a));
     const art = benutzt.has(s.wand) && frei ? frei : s.wand;
-    let eigen = rechne(s, art);
+    let eigen = bonus ?? rechne(s, art);
     if (!eigen) continue;
     let p = eigen.projekt;
     if (s.id === 'ruhig') basis = p;
@@ -209,9 +241,10 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     // Gleich ist derselbe Mix mit bis 2 % Unterschied in der Hauptnutzfläche: dann zählt das erste Szenario.
     const mixText = mixVon(p);
     if (aus.some(a => a.mixText === mixText && Math.abs(a.hnf - p.flaechen.HNF) <= 0.02 * a.hnf)) continue;
-    let andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== art).map(a => rechne(s, a)).filter((f): f is Fassade => !!f);
+    const haeltSo = haelt(geprueft(eigen));
+    let andere = haeltSo ? [] : waende(s, uebrige(art));
     // Geht der Grundriss mit dieser Wand nicht auf, mit einer anderen aber schon, steht das Haus mit der anderen da.
-    const sauber = haelt(eigen) ? undefined : andere.find(haelt);
+    const sauber = andere.find(haelt);
     if (sauber) { andere = [eigen, ...andere.filter(f => f !== sauber)]; eigen = sauber; p = eigen.projekt; if (s.id === 'ruhig') basis = p; }
     benutzt.add(eigen.art);
     const sonne = v.ort ? sonneAmWohnen(p, v.ort) : null;
@@ -225,6 +258,8 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
       hnf: eigen.hnf, ausnuetzung: eigen.ausnuetzung, zifferArt: v.ziffer.art, sonne, zimmerStrasse, rot: eigen.rot,
       fassaden: [eigen, ...andere], gegen: '', figur: { art: 'studie', name: studieFigur },
     });
+    if (haeltSo) spaeter.push({ zu: aus[aus.length - 1], s, waende: uebrige(art) });
+    melden(aus[aus.length - 1]);
   }
   // Andere Figuren im selben Baufeld (Jury 24. Dezember: die Varianten unterschieden sich nur in der Aussenwand): je
   // Figur ein ganzes Projekt mit dem Grundmix am Ort, mit der nächsten freien Aussenwand.
@@ -242,8 +277,9 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     // Ein Flügel ohne Grundriss ist kein Haus: die Figur stünde halb leer da, und die Zeichnungen zeigten verschiedene Häuser.
     const leer = eigen.projekt.haeuser.length < f.koerper.length ? `für ${f.koerper.length - eigen.projekt.haeuser.length === 1 ? 'eines der Häuser' : 'die Häuser'} geht kein Grundriss auf` : leerText(eigen.projekt);
     if (leer) { nichtErreicht.push({ id: f.art, name: f.name, grund: `${f.satz.split(';')[0]}: ${leer}` }); continue; }
-    let andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== frei).map(a => rechne(grund0, a, f)).filter((x): x is Fassade => !!x);
-    const sauber = haelt(eigen) ? undefined : andere.find(haelt);
+    const haeltSo = haelt(geprueft(eigen));
+    let andere = haeltSo ? [] : waende(grund0, uebrige(frei), f);
+    const sauber = andere.find(haelt);
     if (sauber) { andere = [eigen, ...andere.filter(x => x !== sauber)]; eigen = sauber; }
     benutzt.add(eigen.art);
     const p = eigen.projekt;
@@ -257,6 +293,8 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
       hnf: eigen.hnf, ausnuetzung: eigen.ausnuetzung, zifferArt: v.ziffer.art, sonne: v.ort ? sonneAmWohnen(p, v.ort) : null, zimmerStrasse, rot: eigen.rot,
       fassaden: [eigen, ...andere], gegen: '', figur: { art: f.art, name: f.name },
     });
+    if (haeltSo) spaeter.push({ zu: aus[aus.length - 1], s: grund0, waende: uebrige(frei), figur: f });
+    melden(aus[aus.length - 1]);
   }
   for (const f of v.figurenNicht ?? []) nichtErreicht.push({ id: f.art, name: FIGUR_NAME[f.art], grund: f.grund });
   if (!aus.length) return null;
@@ -270,7 +308,7 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   // «Ruhig» heisst es nur, wenn kein Zimmer an der Strasse liegt oder es deutlich die wenigsten hat; sonst ist es der
   // Grundmix am Ort. In Lachen stand «Ruhig empfohlen: 47 Zimmer an der Strasse» (Julians PDF, 19. Dezember).
   const r = aus.find(a => a.id === 'ruhig');
-  if (r && !ruhigVerdient(r, aus)) { r.name = 'Ausgewogen'; r.ziel = 'Grundmix 20 % 2.5, 45 % 3.5, 35 % 4.5 Zimmer, Grundriss nach dem Ort'; }
+  if (r && !ruhigVerdient(r, aus)) Object.assign(r, AUSGEWOGEN);
   // Eine andere Figur wird nur empfohlen, wenn sie mindestens 90 % der grössten Hauptnutzfläche bringt (Annahme): sonst
   // gewann in Kloten ein Doppelhaus mit der halben Fläche, weil es weniger Zimmer an der Strasse hatte.
   const hnfMax = Math.max(...aus.map(a => a.hnf));
@@ -296,8 +334,13 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   const mehr = aus.filter(a => a !== e && a.hnf > e.hnf).sort((a, b) => b.hnf - a.hnf)[0];
   const tausch = mehr ? ` «${mehr.name}» brächte ${de(mehr.hnf - e.hnf)} m² Hauptnutzfläche mehr${mehr.zimmerStrasse > e.zimmerStrasse ? `, dafür ${mehr.zimmerStrasse - e.zimmerStrasse} Zimmer mehr an der Strasse` : ''}${mehr.rot.length > e.rot.length ? ` und ${mehr.rot.length - e.rot.length} verletzte Regeln mehr` : ''}; den Wert der Fläche rechnet CALC.` : '';
   const grund = `${!haelt(e) ? `Keine Variante geht auf, keine ist empfohlen. Am wenigsten verletzt «${e.name}»: ${woran(e).join(', ')};` : `«${e.name}» empfohlen: keine verletzte Regel, ${offenText(e.projekt)};`} ${e.zimmerStrasse ? `${e.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse'}, ${de(e.hnf)} m² Hauptnutzfläche (Regel: erst wenige Verstösse, dann mindestens die Hälfte der Parkplätze, dann ruhige Zimmer, dann Fläche).${tausch}`;
-  return { szenarien: aus, empfohlen: haelt(e) ? e.id : null, zuerst: e.id, grund, nichtErreicht };
+  const ergebnis: SzenarienErgebnis = { szenarien: aus, empfohlen: haelt(e) ? e.id : null, zuerst: e.id, grund, nichtErreicht };
+  if (spaeter.length) o.zwischen?.({ ...ergebnis, laeuft: 'waende' });
+  for (const x of spaeter) x.zu.fassaden.push(...waende(x.s, x.waende, x.figur));
+  return ergebnis;
 }
+/** Wie der Grundmix heisst, wo er «Ruhig» nicht verdient. */
+const AUSGEWOGEN = { name: 'Ausgewogen', ziel: 'Grundmix 20 % 2.5, 45 % 3.5, 35 % 4.5 Zimmer, Grundriss nach dem Ort' };
 
 /**
  * Was an einem Projekt ohne harte Verletzung noch offen ist, mit Zahl: Parkplätze, Stufen zur Haustür, die übrigen weichen Befunde (sechste Abnahme:

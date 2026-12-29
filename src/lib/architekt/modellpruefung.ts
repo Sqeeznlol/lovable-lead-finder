@@ -41,25 +41,33 @@ interface Treffer { t: number; stoff: string; art: string; /** Schaut die Fläch
 /** Strahlen in eine feste Richtung: die Dreiecke in Zellen von einem halben Meter über (u, v); getroffen wird, was am nächsten (`t` gross) liegt, zuerst. */
 class Blickrichtung {
   private zellen = new Map<number, number[]>();
-  private d: { q: [number, number, number][]; stoff: string; art: string }[] = [];
+  /** Je Dreieck seine drei Ecken (u, v, t) hintereinander und sein Mass: je Haus und Seite sind es Zehntausende, einzeln angelegt kosteten sie mehr als die Strahlen. */
+  private ecken: Float64Array;
+  private von: Dreieck[] = [];
   constructor(dreiecke: Dreieck[], bild: (p: [number, number, number]) => [number, number, number], private vz: 1 | -1, private z = 0.5) {
+    const e = this.ecken = new Float64Array(10 * dreiecke.length);
     for (const x of dreiecke) {
-      const p = bild(x.p[0]), r = bild(x.p[1]), s = bild(x.p[2]), q = [p, r, s];
-      if (Math.abs(this.mass(q)) < 1e-9) continue;
-      const i = this.d.push({ q, stoff: x.stoff, art: x.art }) - 1, a1 = Math.floor(Math.max(p[0], r[0], s[0]) / z), b0 = Math.floor(Math.min(p[1], r[1], s[1]) / z), b1 = Math.floor(Math.max(p[1], r[1], s[1]) / z);
+      const p = bild(x.p[0]), r = bild(x.p[1]), s = bild(x.p[2]), mass = (r[0] - p[0]) * (s[1] - p[1]) - (s[0] - p[0]) * (r[1] - p[1]);
+      if (Math.abs(mass) < 1e-9) continue;
+      const i = this.von.push(x) - 1, o = 10 * i, a1 = Math.floor(Math.max(p[0], r[0], s[0]) / z), b0 = Math.floor(Math.min(p[1], r[1], s[1]) / z), b1 = Math.floor(Math.max(p[1], r[1], s[1]) / z);
+      e[o] = p[0]; e[o + 1] = p[1]; e[o + 2] = p[2]; e[o + 3] = r[0]; e[o + 4] = r[1]; e[o + 5] = r[2]; e[o + 6] = s[0]; e[o + 7] = s[1]; e[o + 8] = s[2]; e[o + 9] = mass;
       for (let a = Math.floor(Math.min(p[0], r[0], s[0]) / z); a <= a1; a++) for (let b = b0; b <= b1; b++) { const k = this.zelle(a, b), l = this.zellen.get(k); if (l) l.push(i); else this.zellen.set(k, [i]); }
     }
   }
   private zelle(a: number, b: number) { return a * 1e6 + b; }
-  private mass(q: [number, number, number][]) { return (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]); }
   an(u: number, v: number): Treffer[] {
-    const aus: Treffer[] = [];
-    for (const i of this.zellen.get(this.zelle(Math.floor(u / this.z), Math.floor(v / this.z))) ?? []) {
-      const { q, stoff, art } = this.d[i], m = this.mass(q), s = (a: number, b: number) => ((q[b][0] - q[a][0]) * (v - q[a][1]) - (q[b][1] - q[a][1]) * (u - q[a][0])) / m, w0 = s(1, 2), w1 = s(2, 0), w2 = s(0, 1);
-      if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
-      aus.push({ t: w0 * q[0][2] + w1 * q[1][2] + w2 * q[2][2], stoff, art, vorn: m * this.vz > 0 });
+    const aus: Treffer[] = [], e = this.ecken, liste = this.zellen.get(this.zelle(Math.floor(u / this.z), Math.floor(v / this.z)));
+    if (liste) for (const i of liste) {
+      const o = 10 * i, ax = e[o], ay = e[o + 1], bx = e[o + 3], by = e[o + 4], cx = e[o + 6], cy = e[o + 7], m = e[o + 9];
+      const w0 = ((cx - bx) * (v - by) - (cy - by) * (u - bx)) / m;
+      if (w0 < -1e-9) continue;
+      const w1 = ((ax - cx) * (v - cy) - (ay - cy) * (u - cx)) / m;
+      if (w1 < -1e-9) continue;
+      const w2 = ((bx - ax) * (v - ay) - (by - ay) * (u - ax)) / m;
+      if (w2 < -1e-9) continue;
+      aus.push({ t: w0 * e[o + 2] + w1 * e[o + 5] + w2 * e[o + 8], stoff: this.von[i].stoff, art: this.von[i].art, vorn: m * this.vz > 0 });
     }
-    return aus.sort((a, b) => b.t - a.t);
+    return aus.length > 1 ? aus.sort((a, b) => b.t - a.t) : aus;
   }
 }
 
@@ -78,10 +86,10 @@ function tiefIn(r: Punkt[], q: Punkt, rand = 0): boolean {
 }
 
 /** Alle Widersprüche zwischen einem .glb und den Zeichnungen seines Projekts. `gel`: das Gelände der Variante. */
-export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort['gelaende'] | null): string[] {
+export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort['gelaende'] | null, m = messstand(p, gel)): string[] {
   let alle: Dreieck[];
   try { alle = glbLesen(datei); } catch (x) { return [`die Datei lässt sich nicht lesen: ${x instanceof Error ? x.message : String(x)}`]; }
-  const m = messstand(p, gel), aus = new Map<string, number>(), nein = (s: string) => aus.set(s, (aus.get(s) ?? 0) + 1), mitte = p.haeuser[0].koerper.mitte, k0 = p.haeuser[0].koerper.kote;
+  const aus = new Map<string, number>(), nein = (s: string) => aus.set(s, (aus.get(s) ?? 0) + 1), mitte = p.haeuser[0].koerper.mitte, k0 = p.haeuser[0].koerper.kote;
   const BODEN = ['gelaende', 'weg', 'zufahrt', 'parkfeld', 'stufen'], grund = new Blickrichtung(alle.filter(d => BODEN.includes(d.art)), q => [q[0], -q[2], q[1]], 1);
   if (alle.some(d => d.p.some(q => !q.every(Number.isFinite)))) nein('das Modell enthält Punkte ohne Ort');
   p.haeuser.forEach((h, hi) => {
@@ -229,10 +237,11 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
 function entlang(dreiecke: Dreieck[], m: [number, number, number], n: [number, number, number], vor = 0.6): { d: Dreieck; t: number } | null {
   const o = m.map((x, i) => x + vor * n[i]), d = n.map(x => -x), kreuz = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], mal = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], ab = (a: number[], b: number[]) => a.map((x, i) => x - b[i]);
   let best: { d: Dreieck; t: number } | null = null, nah = 2;
-  // Zuerst der Kasten: ein Dreieck, das ganz neben den zwei Metern des Strahls liegt, wird nicht gerechnet.
-  const e = o.map((x, i) => x + 2 * d[i]), u0 = o.map((x, i) => Math.min(x, e[i]) - 1e-6), u1 = o.map((x, i) => Math.max(x, e[i]) + 1e-6), daneben = ([p, q, r]: Dreieck['p'], i: number) => (p[i] < u0[i] && q[i] < u0[i] && r[i] < u0[i]) || (p[i] > u1[i] && q[i] > u1[i] && r[i] > u1[i]);
+  // Zuerst der Kasten: ein Dreieck, das ganz neben den zwei Metern des Strahls liegt, wird nicht gerechnet. Je Haus liegen Zehntausende daneben.
+  const e = o.map((x, i) => x + 2 * d[i]), [ax, ay, az] = o.map((x, i) => Math.min(x, e[i]) - 1e-6), [bx, by, bz] = o.map((x, i) => Math.max(x, e[i]) + 1e-6);
   for (const t of dreiecke) {
-    if (daneben(t.p, 0) || daneben(t.p, 1) || daneben(t.p, 2)) continue;
+    const [p, r, s0] = t.p;
+    if ((p[0] < ax && r[0] < ax && s0[0] < ax) || (p[0] > bx && r[0] > bx && s0[0] > bx) || (p[1] < ay && r[1] < ay && s0[1] < ay) || (p[1] > by && r[1] > by && s0[1] > by) || (p[2] < az && r[2] < az && s0[2] < az) || (p[2] > bz && r[2] > bz && s0[2] > bz)) continue;
     const e1 = ab(t.p[1], t.p[0]), e2 = ab(t.p[2], t.p[0]), h = kreuz(d, e2), a = mal(e1, h);
     if (Math.abs(a) < 1e-9) continue;
     const s = ab(o, t.p[0]), u = mal(s, h) / a, q = kreuz(s, e1), v = mal(d, q) / a, w = mal(e2, q) / a;

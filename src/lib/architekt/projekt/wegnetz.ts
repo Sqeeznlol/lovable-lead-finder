@@ -80,14 +80,28 @@ function davor(p: Punkt, u: Punkt[]): number {
   for (let i = 0; i < u.length; i++) { const a = u[i], b = u[(i + 1) % u.length]; s += a[0] * b[1] - b[0] * a[1]; }
   return Math.max(...u.map((a, i) => { const b = u[(i + 1) % u.length], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return ((s >= 0 ? 1 : -1) * ((b[1] - a[1]) * (p[0] - a[0]) - (b[0] - a[0]) * (p[1] - a[1]))) / l; }));
 }
-/** Ob eine Strecke durch ein konvexes Vieleck läuft (Cyrus und Beck): die Rechtecke der Häuser und Sitzplätze. */
-function schneidet(p: Punkt, q: Punkt, u: Punkt[]): boolean {
-  let t0 = 0, t1 = 1, s = 0;
+/** Ein Vieleck mit seinem Rechteck und je Kante Anfang, Normale und Länge: gefragt wird es von jeder Ecke des Netzes aus. */
+const SEITEN = new WeakMap<Punkt[], Float64Array>();
+function seitenVon(u: Punkt[]): Float64Array {
+  let f = SEITEN.get(u);
+  if (f) return f;
+  f = new Float64Array(4 + 5 * u.length);
+  let s = 0;
   for (let i = 0; i < u.length; i++) { const a = u[i], b = u[(i + 1) % u.length]; s += a[0] * b[1] - b[0] * a[1]; }
   const dreh = s >= 0 ? 1 : -1;
-  for (let i = 0; i < u.length; i++) {
-    const a = u[i], b = u[(i + 1) % u.length], nx = -(b[1] - a[1]) * dreh, ny = (b[0] - a[0]) * dreh, l = Math.hypot(nx, ny) || 1;
-    const n0 = ((p[0] - a[0]) * nx + (p[1] - a[1]) * ny) / l - 1e-3, n1 = ((q[0] - a[0]) * nx + (q[1] - a[1]) * ny) / l - 1e-3;
+  f[0] = Math.min(...u.map(p => p[0])); f[1] = Math.max(...u.map(p => p[0])); f[2] = Math.min(...u.map(p => p[1])); f[3] = Math.max(...u.map(p => p[1]));
+  for (let i = 0; i < u.length; i++) { const a = u[i], b = u[(i + 1) % u.length], nx = -(b[1] - a[1]) * dreh, ny = (b[0] - a[0]) * dreh; f.set([a[0], a[1], nx, ny, Math.hypot(nx, ny) || 1], 4 + 5 * i); }
+  SEITEN.set(u, f);
+  return f;
+}
+/** Ob eine Strecke durch ein konvexes Vieleck läuft (Cyrus und Beck): die Rechtecke der Häuser und Sitzplätze. */
+function schneidet(p: Punkt, q: Punkt, u: Punkt[]): boolean {
+  const f = seitenVon(u), px = p[0], py = p[1], qx = q[0], qy = q[1];
+  if ((px < f[0] && qx < f[0]) || (px > f[1] && qx > f[1]) || (py < f[2] && qy < f[2]) || (py > f[3] && qy > f[3])) return false;
+  let t0 = 0, t1 = 1;
+  for (let k = 4; k < f.length; k += 5) {
+    const ax = f[k], ay = f[k + 1], nx = f[k + 2], ny = f[k + 3], l = f[k + 4];
+    const n0 = ((px - ax) * nx + (py - ay) * ny) / l - 1e-3, n1 = ((qx - ax) * nx + (qy - ay) * ny) / l - 1e-3;
     if (n0 < 0 && n1 < 0) return false;
     if (n0 < 0) t0 = Math.max(t0, n0 / (n0 - n1)); else if (n1 < 0) t1 = Math.min(t1, n0 / (n0 - n1));
     if (t0 >= t1) return false;

@@ -118,7 +118,8 @@ export function standVon(e: Rechnung, wahl?: string | null): Stand | null {
 /** Was oben steht, wenn die Empfehlung nicht aufgeht: ein Satz mit den Regeln; null, wenn sie aufgeht. */
 export function gehtNichtAuf(e: Rechnung): string | null {
   const h = empfohleneVariante(e);
-  if (!h || gehtAuf(e, h)) return null;
+  // Steht erst das erste geprüfte Haus da (szenarien.ts, `laeuft`) oder rechnet eine Variante noch, ist nichts verglichen: weder empfohlen noch verworfen.
+  if (!h || gehtAuf(e, h) || e.szenarien.some(s => s?.laeuft === 'varianten') || e.studie.varianten.some(v => 'grund' in v && v.laeuft)) return null;
   const huelle = rotInHuelle(e, h);
   if (huelle) return `Keine Variante geht auf; keine ist empfohlen: ${huelle.map(b => `${b.regel} (${b.ist}; verlangt ${b.soll})`).join('; ')}.`;
   const s = standVon(e, h.art);

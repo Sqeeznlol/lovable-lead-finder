@@ -12,6 +12,7 @@
  * Die Grenzen sind Annahmen (Praxis, nicht gelesen); jeder neue Raum hat Tür und Fenster und geht durch dieselben
  * Prüfungen wie jeder andere (regeln.ts, begehbar.ts).
  */
+import { weite } from '@/lib/architekt/geometrie';
 import type { Hoch } from './dachgeschoss';
 import { MASSE, WEK_MIN } from './katalog';
 import { drin, gemerkt, raumText } from './kueche';
@@ -41,14 +42,13 @@ const an = (t: Rechteck, sd: Seite, b: Rechteck) => Math.abs(sd === 'vorn' ? t.y
 const lang = (s: Seite) => s === 'vorn' || s === 'hinten';
 
 /** Fläche des Wohnens, die weiter als `HELL_BIS` von seinen Fassaden und seiner Loggia liegt, m². */
-export const dunkel = (teile: Rechteck[], band: Rechteck, offen: Seite[], loggien: Rechteck[]) => dunkleFelder(teile, band, offen, loggien).length * F * F;
+export const dunkel = (teile: Rechteck[], band: Rechteck, offen: Seite[], loggien: Rechteck[]) => { let n = 0; dunkleFelder(teile, band, offen, loggien, () => { n++; }); return n * F * F; };
 const F = 0.5;
-function dunkleFelder(teile: Rechteck[], band: Rechteck, offen: Seite[], loggien: Rechteck[]): [number, number][] {
+/** Ruft `da` für jedes Feld von 0.50 m, das weiter als `HELL_BIS` von jedem Glas liegt. */
+function dunkleFelder(teile: Rechteck[], band: Rechteck, offen: Seite[], loggien: Rechteck[], da: (x: number, y: number) => void): void {
   const glas = [...teile.flatMap(t => offen.filter(s => an(t, s, band)).map((s): Rechteck => (s === 'vorn' ? { ...t, y0: t.y1 } : s === 'hinten' ? { ...t, y1: t.y0 } : s === 'ende' ? { ...t, x0: t.x1 } : { ...t, x1: t.x0 }))), ...loggien];
-  const aus: [number, number][] = [];
   for (const t of teile) for (let x = t.x0 + F / 2; x < t.x1; x += F) for (let y = t.y0 + F / 2; y < t.y1; y += F)
-    if (!glas.some(g => Math.hypot(Math.max(0, g.x0 - x, x - g.x1), Math.max(0, g.y0 - y, y - g.y1)) <= HELL_BIS)) aus.push([x, y]);
-  return aus;
+    if (!glas.some(g => weite(Math.max(0, g.x0 - x, x - g.x1), Math.max(0, g.y0 - y, y - g.y1)) <= HELL_BIS)) da(x, y);
 }
 
 /** Die Strecken, auf denen das Wohnen an einer Fassade liegt: was aneinanderstösst, ist eine. */
@@ -146,11 +146,14 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
     return besteLage(lagen, MASSE.tuerZimmer, min, 8);
   }
   function nebenSuchen(min: number): Kandidat | null {
-    const felder = dunkleFelder(wek!.teile, band, offen, loggien), lagen: { q: Rechteck; g: number }[] = [];
-    for (const t of wek!.teile) for (const b of [1.6, 2.0, 2.4, 3.0]) for (const d of [1.6, 2.0, 2.4, 3.0]) if (b * d >= 3.2 && b * d <= 8) for (const x of [t.x0, t.x1 - b]) for (const y of [t.y0, t.y1 - d]) {
+    const lagen: { q: Rechteck; g: number }[] = [], felder: number[] = [];
+    dunkleFelder(wek!.teile, band, offen, loggien, (x, y) => { felder.push(x, y); });
+    for (const t of wek!.teile) for (const b of [1.6, 2.0, 2.4, 3.0]) for (const d of [1.6, 2.0, 2.4, 3.0]) if (b * d >= 3.2 && b * d <= 8 && !(wek!.m2 - b * d < min)) for (const x of [t.x0, t.x1 - b]) for (const y of [t.y0, t.y1 - d]) {
       const q: Rechteck = { x0: x, x1: x + b, y0: y, y1: y + d };
-      if (q.x0 < band.x0 + 0.6 || q.x1 > band.x1 - 0.6 || q.y0 < band.y0 + 0.6 || q.y1 > band.y1 - 0.6 || wek!.m2 - b * d < min || vorn.some(e => schneidet(e, q))) continue;
-      const weg = felder.filter(([a, c]) => a > q.x0 && a < q.x1 && c > q.y0 && c < q.y1).length * F * F;
+      if (q.x0 < band.x0 + 0.6 || q.x1 > band.x1 - 0.6 || q.y0 < band.y0 + 0.6 || q.y1 > band.y1 - 0.6 || vorn.some(e => schneidet(e, q))) continue;
+      let zahl = 0;
+      for (let i = 0; i < felder.length; i += 2) if (felder[i] > q.x0 && felder[i] < q.x1 && felder[i + 1] > q.y0 && felder[i + 1] < q.y1) zahl++;
+      const weg = zahl * F * F;
       if (weg > 2) lagen.push({ q, g: -weg });
     }
     return besteLage(lagen, 0.7, min, 3);

@@ -23,6 +23,7 @@
 // Auf dem Runner steht nur der Kern ohne eigenen Browser (CHROMIUM zeigt
 // dann auf den installierten Chrome).
 let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); }
+const { studieBefund, WARTEN_MS, ALLES_MS } = require('./studie-befund.cjs');
 const { chromium, devices } = pw;
 const fs = require('fs');
 const { imBrowser } = require('./ueberlauf.cjs');
@@ -238,22 +239,22 @@ async function pruefen(browser, geraet, zeilen) {
   // hinter einem Knopf und käme in der Schleife oben nie vor. Sie holt Vermessung, Zonenplan und Baulinien beim
   // Kanton und rechnet im Browser; die Datenbank fragt sie nicht. Antwortet der Kanton dem Runner nicht (am
   // 15. November antwortete maps.zh.ch ihm nicht), zeigt die Seite das mit einem Satz: kein Fehler der Seite.
-  // Rot ist, wenn sie gar nicht erscheint, über den Rand ragt, auffälligen Text zeigt oder Tippflächen zu klein sind.
+  // Rot ist, wenn sie nicht erscheint, ihr erstes Haus zu spät kommt (studie-befund.cjs), sie über den Rand ragt, auffälligen Text
+  // zeigt oder Tippflächen zu klein sind.
   if (!ATTRAPPE) {
     fehler = []; abgelehnt = [];
     const start = Date.now();
     await seite.goto(`${ADRESSE}/calc?studie=${STUDIE}`, { waitUntil: 'domcontentloaded' });
-    const da = await seite.waitForFunction(() => /ersetzt kein Baugesuch|keine Parzelle|Nochmals versuchen/.test(document.body.innerText), null, { timeout: 60000 }).then(() => true).catch(() => false);
+    const da = await seite.waitForFunction(() => /ersetzt kein Baugesuch|keine Parzelle|Nochmals versuchen|Nochmals laden/.test(document.body.innerText), null, { timeout: WARTEN_MS }).then(() => true).catch(() => false);
+    const erstes = da ? Date.now() - start : null;
+    // Gemessen wird die fertige Seite: das erste Haus steht, während die übrigen Varianten noch rechnen.
+    const alles = da && await seite.waitForFunction(() => !document.querySelector('[data-teil="rechnet"]'), null, { timeout: ALLES_MS }).then(() => true).catch(() => false) ? Date.now() - start : null;
     await seite.waitForTimeout(500);
     const stand = await seite.evaluate(messen, [geraet.name === 'iPhone', false]);
-    const gerechnet = /ersetzt kein Baugesuch/.test(stand.text);
-    let ergebnis = !da ? 'Auitekt erscheint nicht' : gerechnet ? `gerechnet · Lageplan ${await seite.locator('svg[aria-label^="Lageplan"]').count() ? 'ja' : 'nein'}` : 'der Kanton antwortet nicht, die Seite sagt es';
-    // Kennt dieser Stand der Seite die Studie noch nicht, steht einfach CALC da: kein Fehler (wie bei der Machbarkeit).
-    if (!da && /Calc You Later|Kaufpreis/i.test(stand.text)) ergebnis = 'gerechnet: dieser Stand der Seite kennt die Studie noch nicht';
+    const befund = studieBefund({ text: stand.text, lageplan: await seite.locator('svg[aria-label^="Lageplan"]').count() > 0, erstes, alles });
     const merkmale = MERKMALE.filter(m => m.test(stand.text)).map(m => m.source.replace(/\\b/g, ''));
-    const gut = /^(gerechnet|der Kanton antwortet nicht)/.test(ergebnis);
-    zeilen.push({ geraet: geraet.name, reiter: 'studie', ms: Date.now() - start, fehler: [...new Set(fehler)].concat(gut ? [] : [ergebnis]),
-      abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(), breite: stand.breite, merkmale, leer: false, klein: stand.klein, zoom: stand.zoom, elemente: stand.elemente, notiz: ergebnis });
+    zeilen.push({ geraet: geraet.name, reiter: 'studie', ms: Date.now() - start, fehler: [...new Set(fehler)].concat(befund.fehler),
+      abgelehnt: [...new Set(abgelehnt)], langsam: langsame(), spaet: spaete(), breite: stand.breite, merkmale, leer: false, klein: stand.klein, zoom: stand.zoom, elemente: stand.elemente, notiz: befund.notiz });
   }
 
   // Ein Objekt öffnen und die Machbarkeit rechnen lassen: der Weg, auf

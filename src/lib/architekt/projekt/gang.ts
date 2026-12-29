@@ -24,25 +24,6 @@ export interface Gegangen { /** Stücke, in die der Raum zerfällt, m²; das ers
 /** Felder eines Raums; `boden` 1: frei, 0: Wand, Möbel oder draussen. Aussen herum liegt überall mindestens ein volles Feld. Gilt bis zum nächsten Netz. */
 export interface Netz { x0: number; y0: number; nx: number; ny: number; boden: Uint8Array }
 
-/** Quadrat der Entfernung jedes Felds zum nächsten, das `da` ist, in Feldern (Felzenszwalb und Huttenlocher, erst Spalten, dann Zeilen). */
-function entfernung(nx: number, ny: number, da: (i: number) => boolean): Float64Array {
-  const f = new Float64Array(nx * ny); for (let i = 0; i < f.length; i++) f[i] = da(i) ? 0 : 1e12;
-  const m = Math.max(nx, ny), v = new Int32Array(m), z = new Float64Array(m + 1), g = new Float64Array(m);
-  const lauf = (start: number, schritt: number, l: number) => {
-    for (let i = 0; i < l; i++) g[i] = f[start + i * schritt];
-    let k = 0; v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
-    for (let q = 1; q < l; q++) {
-      let s = (g[q] + q * q - g[v[k]] - v[k] * v[k]) / (2 * q - 2 * v[k]);
-      while (s <= z[k]) { k--; s = (g[q] + q * q - g[v[k]] - v[k] * v[k]) / (2 * q - 2 * v[k]); }
-      v[++k] = q; z[k] = s; z[k + 1] = Infinity;
-    }
-    for (let q = 0, j = 0; q < l; q++) { while (z[j + 1] < q) j++; f[start + q * schritt] = (q - v[j]) * (q - v[j]) + g[v[j]]; }
-  };
-  for (let x = 0; x < nx; x++) lauf(x, nx, ny);
-  for (let y = 0; y < ny; y++) lauf(y * nx, 1, nx);
-  return f;
-}
-
 /** Das Netz über einen Raum aus Rechtecken, ohne was `weg` verstellt. */
 export function netzAusTeilen(teile: Rechteck[], weg: Rechteck[]): Netz {
   const F = GANG.feld, x0 = Math.min(...teile.map(t => t.x0)) - F, y0 = Math.min(...teile.map(t => t.y0)) - F;
@@ -77,6 +58,30 @@ function stehen({ nx, ny, boden }: Netz): Uint8Array {
   return ok;
 }
 
+/** Je Zeile darüber und darunter: so viele Felder neben der Mitte liegen noch unter dem Kreis (0.40 m und das halbe Feld des Rasters). */
+const DECKT = Array.from({ length: RADIUS + 1 }, (_, v) => Math.floor(Math.sqrt((GANG.breit / 2 / GANG.feld + 0.5) ** 2 - v * v)));
+/** So viele freie Felder bestreicht der Kreis, wenn seine Mitte über alle Felder des Stücks `k` läuft. */
+function bestrichen({ nx, ny, boden }: Netz, nr: Uint16Array, k: number): number {
+  // Je Zeile der Weg zum nächsten Feld des Stücks, dann für jedes freie Feld die eigene Zeile und acht darüber und darunter.
+  const weit = WAAGRECHT;
+  let oben = ny, unten = -1;
+  for (let j = 0; j < ny; j++) {
+    let da = false;
+    for (let i = 0, q = j * nx, z = 99; i < nx; i++, q++) { if (nr[q] === k) { z = 0; da = true; } else if (z < 99) z++; weit[q] = z; }
+    if (!da) continue;
+    if (j < oben) oben = j;
+    unten = j;
+    for (let i = nx - 1, q = j * nx + i, z = 99; i >= 0; i--, q--) { if (nr[q] === k) z = 0; else if (z < 99) z++; if (z < weit[q]) weit[q] = z; }
+  }
+  let zahl = 0;
+  for (let j = Math.max(0, oben - RADIUS); j <= Math.min(ny - 1, unten + RADIUS); j++) for (let i = 0, q = j * nx; i < nx; i++, q++) {
+    if (!boden[q]) continue;
+    if (weit[q] <= DECKT[0]) { zahl++; continue; }
+    for (let v = 1; v <= RADIUS; v++) if ((j >= v && weit[q - v * nx] <= DECKT[v]) || (j + v < ny && weit[q + v * nx] <= DECKT[v])) { zahl++; break; }
+  }
+  return zahl;
+}
+
 /**
  * Läuft das Netz ab: zerfällt der Raum, und kommt man vor jedes Ziel? Die Fläche eines Stücks ist, was der Kreis darin bestreicht;
  * ohne `genau` steht für grosse Stücke nur die Fläche seiner Mitten da (die Suche fragt nur, ob es 1 m² ist).
@@ -103,14 +108,7 @@ export function begehen(n: Netz, ziele: Ziel[], genau = false): Gegangen {
   const verstellt = [...new Set(ziele.filter(z => !haupt || !z.orte.some(p => bei(p) === haupt)).map(z => z.name))];
   // Schon ein verstelltes Ziel genügt der Suche.
   if (!genau && verstellt.length) return { stuecke: [0], verstellt };
-  const rand = (GANG.breit / 2 / F + 0.5) ** 2;
-  const m2 = zahl.map((m, k) => {
-    if (!k || (!genau && (k === haupt || m * F * F >= STUECK_AB))) return m * F * F;
-    const e = entfernung(n.nx, n.ny, i => nr[i] === k);
-    let z = 0;
-    for (let i = 0; i < e.length; i++) if (n.boden[i] && e[i] <= rand) z++;
-    return z * F * F;
-  });
+  const m2 = zahl.map((m, k) => (!k || (!genau && (k === haupt || m * F * F >= STUECK_AB)) ? m : bestrichen(n, nr, k)) * F * F);
   return { stuecke: [m2[haupt] ?? 0, ...m2.filter((m, k) => k && k !== haupt && m >= STUECK_AB).sort((p, q) => q - p)], verstellt };
 }
 
@@ -133,12 +131,14 @@ const STREIFEN = new Map<string, number>();
 function streifenRechnen(teile: Rechteck[]): number {
   const n = netzAusTeilen(teile, []), { nx, ny } = n, B = Math.round(GANG.breit / GANG.feld) - 1, voll = Uint8Array.from(n.boden.subarray(0, nx * ny)), sum = new Int32Array((nx + 1) * (ny + 1));
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) sum[(j + 1) * (nx + 1) + i + 1] = voll[j * nx + i] + sum[j * (nx + 1) + i + 1] + sum[(j + 1) * (nx + 1) + i] - sum[j * (nx + 1) + i];
-  // Wo das Quadrat Platz hat, ist alles darunter breit genug.
-  const weit = new Int32Array(nx * ny).fill(-1), q: number[] = [];
-  for (let j = 0; j + B <= ny; j++) for (let i = 0; i + B <= nx; i++) if (sum[(j + B) * (nx + 1) + i + B] - sum[j * (nx + 1) + i + B] - sum[(j + B) * (nx + 1) + i] + sum[j * (nx + 1) + i] === B * B) for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) { const k = (j + y) * nx + i + x; if (weit[k] < 0) { weit[k] = 0; q.push(k); } }
-  if (!q.length) return 0;
+  // Wo das Quadrat Platz hat, ist alles darunter breit genug: jede Lage zählt an ihren vier Ecken, die Summe sagt, welche Felder darunter liegen.
+  const lagen = new Int32Array((nx + 1) * (ny + 1)), weit = new Int32Array(nx * ny).fill(-1), q = new Int32Array(nx * ny);
+  let ende = 0;
+  for (let j = 0; j + B <= ny; j++) for (let i = 0; i + B <= nx; i++) if (sum[(j + B) * (nx + 1) + i + B] - sum[j * (nx + 1) + i + B] - sum[(j + B) * (nx + 1) + i] + sum[j * (nx + 1) + i] === B * B) { lagen[j * (nx + 1) + i]++; lagen[j * (nx + 1) + i + B]--; lagen[(j + B) * (nx + 1) + i]--; lagen[(j + B) * (nx + 1) + i + B]++; }
+  for (let j = 0; j < ny; j++) for (let i = 0, zeile = 0; i < nx; i++) { const k = j * (nx + 1) + i; zeile += lagen[k]; lagen[k] = zeile + (j ? lagen[k - nx - 1] : 0); if (lagen[k] > 0) { weit[j * nx + i] = 0; q[ende++] = j * nx + i; } }
+  if (!ende) return 0;
   let best = 0;
-  for (let a = 0; a < q.length; a++) { const k = q[a]; for (const o of [k - 1, k + 1, k - nx, k + nx]) if (voll[o] && weit[o] < 0) { weit[o] = weit[k] + 1; best = Math.max(best, weit[o]); q.push(o); } }
+  for (let a = 0; a < ende; a++) { const k = q[a]; for (let r = 0; r < 4; r++) { const o = r === 0 ? k - 1 : r === 1 ? k + 1 : r === 2 ? k - nx : k + nx; if (voll[o] && weit[o] < 0) { weit[o] = weit[k] + 1; best = Math.max(best, weit[o]); q[ende++] = o; } } }
   return best * GANG.feld;
 }
 const drin = (teile: Rechteck[], [x, y]: [number, number]) => teile.some(t => x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1);

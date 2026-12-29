@@ -10,7 +10,7 @@ import type { Hoch } from './dachgeschoss';
 import { MASSE } from './katalog';
 import { drin, gangNetz, gemerkt, offeneKanten, raumText, schwellen } from './kueche';
 import { raum, rechteckM2 } from './raum';
-import { Raster, schneidet, tuerRechteck } from './raster';
+import { rasterUm, schneidet, tuerRechteck } from './raster';
 import type { Quelle, Raum, Rechteck, Tuer } from './typen';
 
 const WL = MASSE.wandLeicht;
@@ -27,8 +27,7 @@ export function tot(teile: Rechteck[]): number {
 }
 function totRechnen(teile: Rechteck[]): number {
   if (!teile.length) return Infinity;
-  const R = new Raster(Math.min(...teile.map(t => t.x0)), Math.min(...teile.map(t => t.y0)), Math.max(...teile.map(t => t.x1)), Math.max(...teile.map(t => t.y1)), 0.1);
-  for (const t of teile) R.fuellen(t, 1);
+  const R = rasterUm(teile, 0.1);
   // Belegt ist ein Feld, über dem irgendeine Lage des Quadrats steht: jede Lage reicht n Felder nach rechts und nach oben.
   const { n, ok } = R.platz(1.0, 1, false), { nx, ny } = R, hoch = new Uint8Array(nx);
   let s = 0;
@@ -100,16 +99,17 @@ export function schneiden(wek: Raum, tueren: Tuer[], q: Rechteck, tuerBreite: nu
   const r: Raum = { ...wek, teile, fenster: [] };
   // Auch der offene Übergang zum Korridor muss offen bleiben.
   bleiben.push(...offeneKanten(r, offen));
-  const netz = gangNetz(teile, schwellen(r, bleiben, 0.6), 0.8);
-  if (!netz) return null;
-  const best = tuerenVon(q, weg, tuerBreite).map(t => ({ t })).find(x => {
-    // Vor der neuen Tür liegt das Wohnen, und von ihr kommt man zu jeder anderen Tür.
-    if (hoch && !hoch.hoch(tuerRechteck(x.t))) return false;
-    const d = tuerRechteck(x.t), vor = x.t.achse === 'x' ? (x.t.auf > 0 ? { ...d, y0: d.y1, y1: d.y1 + 0.9 } : { ...d, y1: d.y0, y0: d.y0 - 0.9 }) : x.t.auf > 0 ? { ...d, x0: d.x1, x1: d.x1 + 0.9 } : { ...d, x1: d.x0, x0: d.x0 - 0.9 };
-    return drin(vor, teile) > 0.98 * rechteckM2(vor) && netz(schwellen(r, [x.t], 0.6));
+  // Vor der neuen Tür liegt das Wohnen: das steht ohne den Gang durch den ganzen Raum fest und spart ihn oft.
+  const kand = tuerenVon(q, weg, tuerBreite).filter(t => {
+    if (hoch && !hoch.hoch(tuerRechteck(t))) return false;
+    const d = tuerRechteck(t), vor = t.achse === 'x' ? (t.auf > 0 ? { ...d, y0: d.y1, y1: d.y1 + 0.9 } : { ...d, y1: d.y0, y0: d.y0 - 0.9 }) : t.auf > 0 ? { ...d, x0: d.x1, x1: d.x1 + 0.9 } : { ...d, x1: d.x0, x0: d.x0 - 0.9 };
+    return drin(vor, teile) > 0.98 * rechteckM2(vor);
   });
+  const netz = kand.length ? gangNetz(teile, schwellen(r, bleiben, 0.6), 0.8) : null;
+  // Von ihr kommt man zu jeder anderen Tür.
+  const best = netz && kand.find(t => netz(schwellen(r, [t], 0.6)));
   if (!best) return null;
-  return { q, weg, tuer: best.t, rest: teile, kosten: wek.m2 - m2 + 6 * Math.max(0, tot(teile) - tot(wek.teile)) };
+  return { q, weg, tuer: best, rest: teile, kosten: wek.m2 - m2 + 6 * Math.max(0, tot(teile) - tot(wek.teile)) };
 }
 
 const anFassade = (q: Rechteck, band: Rechteck) => q.x0 < band.x0 + 0.05 || q.x1 > band.x1 - 0.05 || q.y0 < band.y0 + 0.05 || q.y1 > band.y1 - 0.05;

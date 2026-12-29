@@ -2137,6 +2137,62 @@ Vorher verletzt (ein Haus kann mehrere haben): Untergeschoss 37, Gebäudeabstand
     Stützmauern vor der Auffüllung am Keller stehen. Gesperrte Fälle rechnen länger: bis sieben Verkleinerungen je Haus.
     Neben einer Aussentreppe findet die Freigabe ein Loch in der Stützmauer nicht (`mauerLuecke` nimmt den Bereich der Stufen aus; beim Nachstellen gesehen, älter als diese Arbeit).
 
+### Tempo: das Ergebnis in Stufen (28. Dezember)
+
+An der Neubrunnenstrasse 15 stand im Browser des Prüfers 54 (iPhone) und über 60 Sekunden (Computer) lang kein Haus da.
+
+  * **Stufen** (`rechnen.ts`, `plan.ts`, `szenarien.ts`): zuerst ein Haus, das nachgemessen und freigegeben ist, ohne Empfehlung; dann auf einmal alle
+    Varianten mit der Empfehlung; zuletzt die übrigen Aussenwände. `fehlt` sagt, was noch rechnet, und die Seite sagt es in einem Satz.
+    Geht von den ersten Häusern keines auf, wartet die Seite wie bisher.
+  * **Das Haus, das dasteht** (`gezeigt.ts`): die Seite merkt sich das Haus, nicht nur die Wahl in der Adresse. Nach dem ersten Bild wechselt es
+    nur durch einen Tipp oder mit einem Satz. Ist etwas gewählt, das noch rechnet («Maximal», `&variante=realistisch.doppel.holz`), bleibt das
+    erste Haus stehen, ein Satz oben und bei den Reitern nennt die Wahl, und sie kommt genau einmal. Wer den Reiter antippt oder verlinkt, der schon
+    dasteht (`&variante=realistisch`), behält sein Haus; ist nachher ein anderes empfohlen (7 von 39 Fällen), nennt es ein Satz mit dem Knopf
+    «Empfehlung zeigen». Gibt es die Wahl hier nicht, sagt es ein Satz, aber erst, wenn nichts mehr rechnet.
+  * **«Noch kein Ergebnis» ist nie «geht nicht»**: ob etwas noch rechnet, sagt nur `wahlStand`; Lageplan (`ohneNeubau`), Titel, Prüfliste, Grundriss und
+    `gehtNichtAuf` lesen es dort oder an `laeuft`. Der Lageplan sagt «ein Neubau hat hier keinen Platz» auch nicht, wo ein Dienst ausfiel, die Baulinie
+    offen ist oder eine andere Variante ein Haus hat.
+  * **Dokumente erst am Schluss**: «PDF», «Planset» und «3D-Modell» stehen bis dahin gesperrt als «… folgt» da. Strg+P öffnet den Bericht nicht
+    und sagt, warum; wer über das Menü des Browsers druckt, liest «Zwischenstand, kein fertiges Dokument» auf dem Blatt. Danach druckt der Bericht
+    das Haus, das dasteht, aus demselben Ergebnis, auch mit dazugenommenen Nachbarn (bis dahin rechnete er die Hauptparzelle allein).
+  * **Mindestwerte der Jury**: der rote Satz gilt dem Haus, das dasteht, vom ersten Bild an («Dieses Haus hält nicht alle Mindestwerte …»). Vorher
+    sprach er für alle Varianten und kam erst mit der Empfehlung; an der Kehlhofstrasse 22 war er falsch: dort hält das Einzelhaus alle, nur das
+    empfohlene Doppelhaus hat keinen Freiraum am Stück. Das steht jetzt bei der Empfehlung.
+  * **Programmteile**: die erste Variante rechnet zuerst allein (höchstens 8 Sekunden, Annahme), die übrigen danach nebenan. «Maximal» ist an der
+    Hälfte der Fälle dasselbe Haus wie «Realistisch»; dann rechnet es derselbe Programmteil mit (`ersteRechnen`) und sucht nichts zweimal. Auf
+    einem bezeichneten Gebäude wird kein Neubau geplant, weil ihn die Seite nicht zeigt. Vom Bericht zurück wird nicht neu gerechnet.
+    In den Quartiererhaltungszonen steht zuerst «Realistisch» da, auch wenn «Maximal» schneller ist; ändert der Grundriss die Fläche, sagt es ein Satz.
+  * **Fällt ein Programmteil aus**, rechnet nur nach, was er schuldig blieb: einmal in einem neuen, und fällt auch der aus, zuletzt auf der Seite
+    selbst (sie steht dabei still, der Satz sagt es). Nur wenn noch kein Volumen da war, beginnt alles von vorn. Das gezeigte Haus bleibt stehen, auch
+    wenn eine spätere Variante mit einem Fehler abbricht: dann steht der Fehler bei ihr. Stürzt ein Programmteil ab, ohne dass der Browser es meldet,
+    merkt es die Seite nicht. Tests: `gezeigt.test.ts`, `studie-stufen.test.tsx`, `rechnen-stufen.test.ts`.
+  * **Weniger Arbeit, gleiches Ergebnis**: umschliessende Rechtecke vor jeder Punktfrage, das abgegrabene Gelände in Feldern von 2 m, Raster und
+    Zeilen ohne neue Listen, die Freigabe erst, wenn das Haus als Variante dasteht.
+
+Im Browser der Prüfung gemessen (vier Kerne, daneben fremde Last 7 bis 13; vom Aufruf an, darin 3 bis 5 Sekunden für Vermessung, Zonenplan und
+Nachbarn). Vorher stand bis zum Schluss nichts da:
+
+    Fall                         vorher     erstes Haus   alles
+    Neubrunnenstrasse 15, breit  87 bis 120 14.1 bis 17.6  63.5 bis 68.8
+    Neubrunnenstrasse 15, 390 px –          13.2 bis 16.7  53.5 bis 65.1   (Last 13 bis 18: vorher 156, erstes 43, alles 117)
+    Uster, Gschwaderstrasse 60   125        16.9          103
+    Lachen, Parzelle 151         602        54.7          245
+
+Rechenzeit bis zum ersten Haus: Neubrunnenstrasse 5.5 bis 6 Sekunden, Uster 7, Lachen 17. Zehn Sekunden vom Aufruf an sind neben dieser Last nicht
+erreicht; ohne sie ist nicht gemessen.
+
+**Prüfsummen**: `tools/studie-summen.ts` schreibt je Variante, Szenario und Aussenwand eine Summe des ganzen Ergebnisses und vergleicht zwei
+Stände. Verglichen sind 48 Fälle ausserhalb der Stadt (zwölf Prüffälle, 35 gespeicherte Parzellen, Lachen) und acht der Stadt Zürich.
+In sechs Fällen ausserhalb der Stadt weichen einzelne Masse ab, um höchstens drei Milliardstel Meter, nirgends ein Wort oder eine Zahl der Seite.
+Das hat eine Ursache, und sie ist älter als diese Arbeit: `dachPlaene` und `moebelStellen` merken sich eine Suche unter
+einem Schlüssel auf den Millimeter, und wer zuerst fragt, bestimmt die letzten Stellen. Die Reihenfolge der Suche ist jetzt anders. Mit genauem
+Schlüssel in `dachPlaene`, alt wie neu, sind drei von fünf nachgerechneten Fällen auf das letzte Bit gleich, in zweien steht noch ein Möbel anders.
+
+«Reiter prüfen» ist seither rot, wenn die Studie gar nicht erscheint oder das erste Haus über 30 Sekunden braucht (`tools/studie-befund.cjs`).
+
+Offen: ein grosses Grundstück wartet weiter auf das Volumen (Lachen: 8 von 17 Sekunden Rechenzeit bis zum ersten Haus); «Mit Familienbonus» sucht drei
+Wohnungsmischungen, auch wenn keine den Bonus verdient, und bestimmt an der Neubrunnenstrasse, wann alles dasteht.
+
 ## Bestand mit Anbau als Projekt (24. Dezember, nach der Abnahme zu Stäfa)
 
 Prüffall Bergstrasse 12, Kernzone A, bezeichnetes Gebäude. Dass neben ihm gebaut werden darf, sagt die Bauordnung

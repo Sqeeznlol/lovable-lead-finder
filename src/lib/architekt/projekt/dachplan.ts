@@ -74,7 +74,8 @@ function suchen(st: Streifen, lage: DachLage, zimmerMax: number, anzahl: number)
   const frei2 = (t: Tuer) => { if (!lage.hoch) return true; const q = tuerRechteck(t), a = st.xE + st.s * q.x0, b = st.xE + st.s * q.x1; return lage.hoch.hoch({ ...q, x0: Math.min(a, b), x1: Math.max(a, b) }); };
   const eingangY = (ea + eb) / 2, vkY0 = Math.max(ya, kernVorn + WT), vkT = yb - vkY0, mitVk = vk > 0.5 && vkT > 0.8;
   const X0 = -WT - vk, feld: Rechteck[] = [R(0, ya, B, yb), ...(mitVk ? [R(X0, vkY0, -WT, yb), R(-WT, vkY0, 0, yb)] : [])];
-  const innen = (q: Rechteck) => q.y1 <= yb + 1e-6 && ((q.x0 >= -1e-6 && q.x1 <= B + 1e-6 && q.y0 >= ya - 1e-6) || (mitVk && q.x0 >= X0 - 1e-6 && q.x1 <= -WT + 1e-6 && q.y0 >= vkY0 - 1e-6));
+  const innenMass = (x0: number, y0: number, x1: number, y1: number) => y1 <= yb + 1e-6 && ((x0 >= -1e-6 && x1 <= B + 1e-6 && y0 >= ya - 1e-6) || (mitVk && x0 >= X0 - 1e-6 && x1 <= -WT + 1e-6 && y0 >= vkY0 - 1e-6));
+  const innen = (q: Rechteck) => innenMass(q.x0, q.y0, q.x1, q.y1);
   // Vor der Wohnungstür bleibt eine Fläche frei, 1.20 m tief.
   const vorTuer = R(0, eingangY - 0.5, 1.2, eingangY + 0.5);
   /** Der Raum mit seinen Wänden; an der Wand zwischen Streifen und Vorfeld des Treppenhauses ist sie tragend. */
@@ -111,10 +112,13 @@ function suchen(st: Streifen, lage: DachLage, zimmerMax: number, anzahl: number)
     if (m2.some(m => m < 10)) continue;
     // Das Bad: 2.50 × 1.80 m an jeder Kante, an der es passt.
     const us = [0, 1.2 + WL, B, -WT, X0, ...zs.flatMap(z => [z.x0, z.x1, z.x0 - WL, z.x1 + WL])], ys = [ya, yb, vkY0, ...basis.flatMap(z => [z.y0 - WL, z.y1 + WL, z.y0, z.y1])];
-    const gesehen = new Set<number>();
-    for (const [b, t] of mitVk && vk < 2.7 ? [...BAD, [vk, 1.8] as [number, number]] : BAD) for (const u of us) for (const u0 of [u, u - b]) for (const y of ys) for (const y0 of [y, y - t]) {
+    const gesehen = new Set<number>(), basisWand = basis.map(mitWand);
+    for (const [b, t] of mitVk && vk < 2.7 ? [...BAD, [vk, 1.8] as [number, number]] : BAD) for (const u of us) for (let links = 0; links < 2; links++) for (const y of ys) for (let unten = 0; unten < 2; unten++) {
+      const u0 = links ? u - b : u, y0 = unten ? y - t : y;
+      // Die meisten Lagen ragen aus dem Streifen: das steht fest, bevor etwas angelegt ist.
+      if (!innenMass(u0, y0, u0 + b, y0 + t)) continue;
       const bad = R(u0, y0, u0 + b, y0 + t), k = (Math.round(u0 * 100) * 1e5 + Math.round(y0 * 100)) * 10 + Math.round(b * 2);
-      if (gesehen.has(k) || !frei(bad, basis)) continue;
+      if (gesehen.has(k) || schneidet(bad, vorTuer) || basisWand.some(a => schneidet(a, bad))) continue;
       // Neben dem Bad bleibt keine Ritze: es steht an der Wand oder lässt 0.90 m frei.
       if ([bad.x0 >= -0.01 ? bad.x0 : bad.x0 - X0, bad.x1 > 0 ? B - bad.x1 : -WT - bad.x1, yb - bad.y1, bad.y0 - (bad.x0 >= -0.01 ? ya : vkY0)].some(l => l > 0.01 && l < 0.9 + WL)) continue;
       if (basis.some(z => { const dx = Math.max(z.x0 - bad.x1, bad.x0 - z.x1), dy = Math.max(z.y0 - bad.y1, bad.y0 - z.y1); return (dy < -0.05 && dx > WT + 0.01 && dx < 0.9 + 2 * WL) || (dy < -0.05 && dx > WL + 0.01 && dx < WT - 0.01) || (dx < -0.05 && dy > WL + 0.01 && dy < 0.9 + 2 * WL); })) continue;

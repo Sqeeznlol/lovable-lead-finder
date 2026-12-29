@@ -16,7 +16,7 @@
  * Grundabstands (Annahme: was dahinter liegt, bleibt gemeinsam), im
  * Grundstück und nicht unter einem anderen Haus.
  */
-import { abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, kanten, ohne, rahmen, vereint, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, kanten, ohne, rahmen, vereint, weite, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { HANG } from '@/lib/architekt/volumen';
 import { MINDESTABSTAND } from '@/lib/architekt/baufeld';
 import type { Baurecht, Variante } from '@/lib/architekt/typen';
@@ -25,7 +25,7 @@ import { eingaengeVon, eingangPunkt, vorEingang } from './eingang';
 import { band, PARK, parkierung } from './garage';
 import { gelaendeHoehe, GRUBE, himmelsrichtung, sonnenAnteil, zurGrenze } from './ort';
 import { WEG, WEG_NOT, wegprofil, type Wegprofil } from './weg';
-import { davor, glasVon, insHaus, zuNah } from './vor-glas';
+import { belagVorGlas, glasVon, insHaus } from './vor-glas';
 import { einmuenden, wegeZu, wegLand, wegSuchen } from './wegnetz';
 import { kantonsRecht, LIFT_AB_WOHNUNGEN } from './katalog';
 import type { Befund, Haus, Quelle, Rechteck, Seite, Tiefgarage, Wohnung } from './typen';
@@ -150,8 +150,12 @@ export const uebereinander = (a: Belegt, b: Belegt): boolean => ueberPunkte(a, b
 /** Höhe eines Wegs an der Stelle seiner Achse, die `p` am nächsten liegt; null, wo sie `nah` Meter oder weiter weg ist. */
 function hoeheAuf(B: { p: Punkt; z: number }[], p: Punkt, nah: number): number | null {
   let best = nah, z: number | null = null;
+  const x = p[0], y = p[1];
   for (let i = 1; i < B.length; i++) {
-    const o = B[i - 1], q = B[i], l = (q.p[0] - o.p[0]) ** 2 + (q.p[1] - o.p[1]) ** 2, t = l < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p[0] - o.p[0]) * (q.p[0] - o.p[0]) + (p[1] - o.p[1]) * (q.p[1] - o.p[1])) / l)), d = Math.hypot(o.p[0] + (q.p[0] - o.p[0]) * t - p[0], o.p[1] + (q.p[1] - o.p[1]) * t - p[1]);
+    const o = B[i - 1], q = B[i], ox = o.p[0], oy = o.p[1], qx = q.p[0], qy = q.p[1], um = best + 1e-6;
+    // Liegt schon das Rechteck um das Stück weiter weg, wird es nicht gemessen.
+    if ((ox > x + um && qx > x + um) || (ox < x - um && qx < x - um) || (oy > y + um && qy > y + um) || (oy < y - um && qy < y - um)) continue;
+    const l = (q.p[0] - o.p[0]) ** 2 + (q.p[1] - o.p[1]) ** 2, t = l < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p[0] - o.p[0]) * (q.p[0] - o.p[0]) + (p[1] - o.p[1]) * (q.p[1] - o.p[1])) / l)), d = weite(o.p[0] + (q.p[0] - o.p[0]) * t - p[0], o.p[1] + (q.p[1] - o.p[1]) * t - p[1]);
     if (d < best) { best = d; z = o.z + (q.z - o.z) * t; }
   }
   return z;
@@ -159,7 +163,9 @@ function hoeheAuf(B: { p: Punkt; z: number }[], p: Punkt, nah: number): number |
 /** An wie vielen Punkten des ersten das so ist (`eins`: beim ersten ist Schluss). */
 function ueberPunkte(a: Belegt, b: Belegt, eins = false): number {
   const nah = (a.breite + b.breite) / 2 - 0.1, B = b.profil?.punkte ?? [], P = a.profil?.punkte ?? [];
-  const drueber = ({ p, z }: { p: Punkt; z: number }) => { const h = hoeheAuf(B, p, nah); return h != null && Math.abs(h - z) > 0.18; };
+  // Die meisten Punkte liegen nicht einmal im Rechteck um den anderen Weg.
+  const x0 = Math.min(...B.map(q => q.p[0])) - nah, x1 = Math.max(...B.map(q => q.p[0])) + nah, y0 = Math.min(...B.map(q => q.p[1])) - nah, y1 = Math.max(...B.map(q => q.p[1])) + nah;
+  const drueber = ({ p, z }: { p: Punkt; z: number }) => { if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1) return false; const h = hoeheAuf(B, p, nah); return h != null && Math.abs(h - z) > 0.18; };
   return eins ? Number(P.some(drueber)) : P.filter(drueber).length;
 }
 /** Das Achssystem eines Hauses ins Landesnetz (wie `achsen` in index.ts, ohne Abhängigkeit im Kreis). */
@@ -262,7 +268,14 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
   const feldAmWeg = (r: Punkt[], z: (p: Punkt) => number): boolean => eingaenge.some(e => (e.profil?.punkte ?? []).some(q => Math.min(...r.map((a, i) => abstandPunktStrecke(q.p, a, r[(i + 1) % r.length]))) < e.breite / 2 + 0.35 && Math.abs(q.z - z(q.p)) > 0.2));
   const glas = haeuser.flatMap(h => { if (h.koerper.kote == null) return []; const lok = insHaus(insNetz(h)), l = glasVon(h); return l.length ? [{ h, lok, l }] : []; });
   /** Ob ein Parkfeld auf dieser Höhe den Fenstern einer Wohnung zu nahe stünde, mit der Stützmauer an seinem Rand (Stäfa, achte Abnahme: 2.30 m über dem Boden, einen Meter vor dem Wohnen); steht es daneben, zählt, was seine Böschung bis vor das Glas trägt. */
-  const vorGlas = (r: Punkt[], z: (p: Punkt) => number): boolean => { const rand = r.flatMap((a, i) => { const b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5)); return Array.from({ length: n }, (_, k): Punkt => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); }).map(p => ({ p, z: z(p) })); return glas.some(({ h, lok, l }) => rand.some(q => { const x = lok(q.p); return l.some(g => { return [0, 0.75, 1.5].some(neben => { const v = davor({ ...g, a: g.a - neben, b: g.b + neben }, x, h.koerper.laenge, h.koerper.tiefe); return v != null && v < 5 && zuNah(g, v - 0.25, q.z - neben * GRUBE.steigung); }); }); })); };
+  const vorGlas = (r: Punkt[], z: (p: Punkt) => number): boolean => glas.length > 0 && r.some((a, i) => {
+    const b = r[(i + 1) % r.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+    for (let k = 0; k < n; k++) {
+      const p: Punkt = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], hoch = z(p);
+      for (const { h, lok, l } of glas) { const x = lok(p); for (const g of l) if (belagVorGlas(g, x, h.koerper.laenge, h.koerper.tiefe, hoch, GRUBE.steigung)) return true; }
+    }
+    return false;
+  });
   /** Ob Zufahrt und Fussweg sich im Weg stehen: über eine Treppe fährt niemand, und wo beide liegen, liegen sie gleich hoch; wo sie auseinanderlaufen, dazwischen höchstens 15 % quer (Annahme). */
   const uneins = (g: NonNullable<ReturnType<typeof parken>>) => flaecheMass(gemeinsam(g.zufahrt.map((z): Flaeche[number] => [z]), treppenF())) > 0.1
     || (g.zufahrtProfil ?? []).filter(q => { const w = wegBei(q.p); return !!w && Math.abs(w.z - q.z) > 0.2 + 0.15 * w.d && !eingaenge.some(e => e.an && Math.hypot(e.an[0] - q.p[0], e.an[1] - q.p[1]) < ANSCHLUSS); }).length > 3;
