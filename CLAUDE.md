@@ -663,7 +663,7 @@ seit dem 15. November der Typ der Machbarkeit.
     Zahl im Text). Zonen ohne Ziffer oder ohne Grenzabstand stehen nur zum
     Nachlesen da (`ohneHuelle`, Hinweis), nie in der Tafel. Stand
     19. Dezember: Kloten 194, Bülach 162, Maur 77, Uster 150, Horgen 144,
-    Winterthur 131, Stäfa 114, Stadt Zürich 45 (nur QI bis QIII). Die
+    Winterthur 131, Stäfa 114, Stadt Zürich 118 (QI bis QIII, W2bI bis W6). Die
     Fassung des PBG steht beim Kanton (Dienst AreIVHBZH), nicht im Wortlaut.
     Die Zonenebene des Kantons (`ogd-0156_arv_basis_np_gn_zonenflaeche_f`)
     führt je Fläche `ausnuetzungsziffer_max`, `baumassenziffer_max`,
@@ -802,8 +802,9 @@ seit dem 15. November der Typ der Machbarkeit.
     `useUmgebung` (`umgebung-am-ort.ts`) holt sie für Studie und Bericht, ohne die Häuser der eigenen Parzelle;
     gerechnet wird erst danach (höchstens 15 s, sonst Flachdach und ein Satz). Titel, Lageplan, Schnitt A–A (aus
     `dach.ts`), Fassadenschnitt, Planset und Bericht nennen dasselbe Dach (`Baukoerper.schraegdach`,
-    `umgebung-auftrag.test.tsx`). Ansichten und Axonometrie der Varianten und der Häuser der Stadt
-    Zürich (`ZeilenHaus.tsx`) stehen hinter `HUELLE_GEPRUEFT`. Gemessen: Kloten Satteldach (13 von 19), Maur Satteldach 25° (7 von 8), Stäfa
+    `umgebung-auftrag.test.tsx`). Ansichten und Axonometrie der Varianten
+    hängen an der Freigabe je Variante (`HUELLE_GEPRUEFT` ist seit dem 29. Dezember offen); die der Quartiererhaltungszonen
+    bleiben zu (`STADT_GEPRUEFT`), bis ihre Dächer ohne Versprung und Wandstück gezeichnet sind. Gemessen: Kloten Satteldach (13 von 19), Maur Satteldach 25° (7 von 8), Stäfa
     Satteldach 30° (14 von 34), Lachen flach (7 gegen 7).
   * Dachgeschoss unter dem Schrägdach (24. Dezember, Kloten, Lindengartenstrasse 6: das Dach schnitt Fenster an, der
     Giebel war blind): `projekt/dachgeschoss.ts` rechnet Plan, Fläche und Zeichnung aus einem Dach. Kniestock 0.90 m,
@@ -978,6 +979,16 @@ seit dem 15. November der Typ der Machbarkeit.
     Gasse stehen in Abständen und Brandschutzsatz. Fällt ein Dienst aus, sagt es der Titel (`ausfall`), nie «kein Haus».
     `stadt-abnahme.test.ts`. Ein Kreis aus zwei Dateien, die sich gegenseitig einbinden, lief im Test und stürzte im
     Browser ab: nach einer Änderung am Planer immer die Seite öffnen.
+  * Regeln aus dem Erlass statt fester Zahlen (28. Dezember, zehnte Abnahme: 75 von 168 Empfehlungen unzulässig): Höhe nach bewohntem Dach- oder Untergeschoss (`hoeheNach`), Abgrabung nach
+    Tiefe und Umfang (`abgrabung.ts`, ohne Zahl im Erlass Annahme), Abstände der Zürcher Wohnzonen (`nurStudie`: CALC rechnet nicht damit). Sind Abstände nur angenommen, heisst nichts «empfohlen»,
+    sondern «unter Vorbehalt». Der Bericht nennt ohne gespeicherte Kalkulation keinen Preis, wenn ihre Fläche über 50 % neben der gezeichneten liegt. Wer Recht oder Suche ändert, lässt
+    `abnahme-zehnte-runde.test.tsx` laufen und zählt an allen gespeicherten Fällen mit eigener Rechnung nach.
+  * Jede Zahl einer Bauordnungsdatei steht in `regeln.ts` als gemessen, gerechnet oder offen; Offenes zeigt die Prüfliste (28. Dezember, elfte Abnahme: vier Sperrgründe standen ungelesen in den Dateien).
+    Empfohlen ist zuerst, was ohne Vorbehalt alle Mindestwerte der Jury hält; eine genehmigte neue Bauordnung wirkt schon vor (`vorwirkung.ts`, Stäfa). Zeigt die Zusammenfassung keinen Preis, zeigt kein
+    Blatt einen, auch nach der Freigabe nicht. Wer eine Regel einliest, führt sie in `regeln.ts` und lässt `regeln.test.ts` und `abnahme-elfte-runde.test.tsx` laufen.
+  * Was gedruckt wird, gedruckt ansehen (29. Dezember, zwölfte Abnahme: im Planset lag ab der zweiten Zeile ein schwarzer Balken über der Legende, weil jsPDF mit der Schriftfarbe auch
+    die Füllfarbe setzt; in der Verkaufsfassung lief eine Legende Buchstabe unter Buchstabe). Bringt «Maximal» mindestens ein Viertel mehr Nutzfläche als die übliche Variante und hält gleich viele
+    Mindestwerte, ist es empfohlen (`VIEL_MEHR` in `stand.ts`, 3 von 213). Steht kein Preis da, nennt die Zusammenfassung auch keine Baukosten. `abnahme-zwoelfte-runde.test.tsx`.
   * Aurora-Wissen (`public/gemeinde-wissen-zh.json`, Reiter, Tabelle
     `gemeinde_anpassung`) lag am 18. Dezember in keinem Zweig auf GitHub.
     Der Auftrag sagt dafür: Julian fragen, nichts neu bauen.

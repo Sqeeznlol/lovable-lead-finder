@@ -21,8 +21,8 @@ import { schwerpunkt } from '@/lib/architekt/geometrie';
 import { luftbildLv95 } from '@/lib/luftbild';
 import { DRUCK_NAME, FUSS_SATZ, HINWEIS, WEG, flaecheText, type Bericht, type Gezeichnet, type Kennzahl } from '@/lib/bericht';
 import { BEWILLIGUNG_QUELLE } from '@/lib/bericht/bauzeit';
-import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preisFreigegeben, preisGerundet, stuecke, stueckeNachHoehe, type Fassung } from '@/lib/bericht/fassung';
-import { WUERDIGUNG_FOLGE } from '@/lib/bericht/zusammenfassung';
+import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preiseZeigen, preisGerundet, stuecke, stueckeNachHoehe, type Fassung } from '@/lib/bericht/fassung';
+import { kennwertTitel, vorbehaltKurz, WUERDIGUNG_FOLGE } from '@/lib/bericht/zusammenfassung';
 import { GENAUIGKEIT } from '@/lib/bericht/bkp';
 import { befundSatz } from '@/lib/bericht/befund-stand';
 import { zugangOrt } from '@/lib/bericht/zugang';
@@ -49,7 +49,9 @@ const herkunft = (h: Herkunft) => (h.art === 'annahme' && /^Annahme\b/.test(h.qu
 const ZAHLWORT = ['Keine', 'Eine', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf'];
 const zahlwort = (n: number) => ZAHLWORT[n] ?? de(n);
 const HAUS_WORT = ['keinem', 'einem', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht'];
-/** Im Steckbrief ohne lange Klammern: wie die Studie die Figur sucht, steht bei den Varianten. */
+/** Zeilen, die ein Titel im Druck braucht: rund 46 Zeichen je Zeile. */
+const titelZeilen = (t: string) => Math.max(1, Math.ceil(t.length / 46));
+/** Im Steckbrief und in der Würdigung ohne lange Klammern: wie die Studie die Figur sucht, steht bei den Varianten. */
 export const ohneLangeKlammer = (t: string) => t.replace(/\s*\([^()]{60,}\)/g, '');
 /** Wörter in einem Text, wie die Regel 4 sie zählt. */
 export const woerter = (t: string) => t.split(/\s+/).filter(w => /[\p{L}\d]/u.test(w)).length;
@@ -163,12 +165,12 @@ function Tabelle({ kopf, zeilen, rechts = [], fuss, gross = false }: { kopf: str
   );
 }
 
-function Zahl({ titel, wert, unter, note }: { titel: string; wert: ReactNode; unter?: ReactNode; note?: ReactNode }) {
+function Zahl({ titel, wert, unter, note, rot }: { titel: string; wert: ReactNode; unter?: ReactNode; note?: ReactNode; /** Die Zeile darunter widerspricht der Zahl: in der Farbe der Befunde. */ rot?: boolean }) {
   return (
     <div className="aui-kennzahl" data-kennzahl>
       <p className="aui-etikett">{titel}</p>
       <p className="aui-zahl tabular-nums">{wert}</p>
-      {(unter || note) && <p className="aui-uz">{unter}{note}</p>}
+      {(unter || note) && <p className="aui-uz" data-rot={rot || undefined} style={rot ? { color: 'var(--aui-akzent-text)' } : undefined}>{unter}{note}</p>}
     </div>
   );
 }
@@ -247,6 +249,8 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const tg = p?.garage ?? null;
   const attika = !!v?.koerper.some(mitAttika), dachgeschoss = !attika && !!v?.koerper.some(k => k.schraegdach?.bewohnt);
   const massgebend = bw.massgebend ? WEG[bw.massgebend] : null;
+  /** Ohne Preis nennt auch kein Satz aus CALC einen Betrag: er gehörte zur selben falschen Fläche. */
+  const ohneBetrag = (l: string[]) => (b.ohnePreis ? l.filter(t => !/CHF|Franken|Mio\./.test(t)) : l);
   const anteil = v && v.ziffer.zulaessig > 0 ? v.ziffer.erreicht / v.ziffer.zulaessig : null;
   // Ohne Ziffer (Quartiererhaltungszone) ist die Ausnützung ein Ergebnis der Hülle, kein Anteil an einer zulässigen.
   const huelle = !!v?.ziffer.huelle;
@@ -327,7 +331,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const empfohlen = b.szenarien?.szenarien.find(x => x.id === (b.szenario?.id ?? b.szenarien!.zuerst)) ?? null;
   const projektVarianten = empfohlen ? b.szenarien!.szenarien.filter(x => x === empfohlen || zaehlt(x, empfohlen)) : [];
   /** Wie die gezeigte Variante heisst: die Empfehlung der Studie, oder nur gewählt (stand.ts). */
-  const wort = b.istEmpfehlung ? 'Empfehlung' : 'gewählt';
+  const wort = b.istEmpfehlung ? 'Empfehlung' : b.vorbehalt ? 'unter Vorbehalt' : 'gewählt';
   const volumen = s.varianten.map(x => b.gezeigt[x.art] ?? x).filter(x => !('grund' in x) && x.art !== 'zustimmung').slice(0, 3) as Exclude<typeof s.varianten[number], { grund: string }>[];
 
   const befunde = (p?.befunde ?? []).filter(x => !x.ok);
@@ -373,10 +377,10 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const x = blatt('Zusammenfassung');
     const z = b.zusammenfassung;
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} notenPlatz={36} aussage={kurzAussage}
-             unter={<>{`${v ? `Auf ${m2(v.grundstueckM2)} Grundstück in ${recht.gemeinde}` : recht.gemeinde}${bw.empfehlung != null && massgebend ? `; Kaufpreisempfehlung über den ${massgebend}` : ''}.`}{z.schluss ? <> {z.schluss}{z.bezugQuelle && fn.marke(z.bezugQuelle, x.noten)}</> : null}</>}>
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} notenPlatz={titelZeilen(kurzAussage) > 1 ? 8 : 36} aussage={kurzAussage}
+             unter={<>{`${v ? `Auf ${m2(v.grundstueckM2)} Grundstück in ${recht.gemeinde}` : recht.gemeinde}${bw.empfehlung != null && massgebend && !b.ohnePreis ? `; Kaufpreisempfehlung über den ${massgebend}` : ''}.`}{b.vorbehalt ? ` Unter Vorbehalt: ${vorbehaltKurz(b.vorbehalt)}.` : ''}{z.schluss ? <> {z.schluss}{z.bezugQuelle && fn.marke(z.bezugQuelle, x.noten)}</> : null}</>}>
         <div className="aui-kennzahlen">
-          {b.kennzahlen.slice(0, 4).map(k => <Zahl key={k.titel} titel={kennzahlTitel(k)} wert={kennzahlWert(k, k.einheit === 'chf' ? 'aus CALC laden' : '–')} unter={k.unter} note={fn.marke(herkunft(k.herkunft), x.noten)} />)}
+          {b.kennzahlen.slice(0, 4).map(k => <Zahl key={k.titel} titel={kennzahlTitel(k)} wert={kennzahlWert(k, k.ohne ?? (k.einheit === 'chf' ? 'aus CALC laden' : '–'))} unter={k.unter} rot={k.rot} note={fn.marke(herkunft(k.herkunft), x.noten)} />)}
         </div>
         <div className="aui-spalten">
           <div data-steckbrief>
@@ -474,14 +478,17 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     ].slice(0, ZEILEN_HAUPT);
     // Eine gesperrte Variante steht nur mit ihrem Grund da.
     const zu = [...volumen.flatMap(y => (b.gezeichnet[y.art]?.gesperrt ? [`«${y.titel}»: ${b.gezeichnet[y.art]!.gesperrt}`] : [])), ...projektVarianten.filter(y => y !== empfohlen && y.projekt.freigabe?.frei === false).map(y => `«${y.name}»: ${y.projekt.freigabe!.gruende[0].satz}`)];
+    // Viele Figuren mit Gründen: normale Schrift statt der grossen, sonst laufen die Punkte zur Weiterbearbeitung unter den Blattrand (zwölfte Abnahme). Millimeter.
+    const hoch = 12 + zeilen.reduce((m, z) => m + 6.4 + 5.2 * Math.max(Math.ceil(String(z[0]).length / 26), Math.ceil(String(z[3]).length / 62)), 0)
+      + (zu.length ? 4 + 4.4 * Math.ceil(`Gesperrt, nur zum Vergleich: ${zu.join(' ')}`.length / 150) : 0) + 10 + b.weiterbearbeitung.reduce((m, t) => m + 1.6 + 4.6 * Math.ceil(t.length / 145), 0) + (b.szenarien?.nichtErreicht.length ? 8 : 0);
     const nichtZaehlend = (b.szenarien?.szenarien.length ?? 0) - projektVarianten.length;
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `${b.istEmpfehlung ? 'Empfohlen' : 'Gewählt, nicht empfohlen'}: «${v.titel}»` : 'Keine Variante lässt ein Haus zu'}
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={v ? `${b.istEmpfehlung ? 'Empfohlen' : b.vorbehalt ? 'Nur unter Vorbehalt' : 'Gewählt, nicht empfohlen'}: «${v.titel}»` : 'Keine Variante lässt ein Haus zu'}
              unter={nichtZaehlend > 0 ? nichtZaehlend === 1 ? '1 weitere Projektvariante unterscheidet sich kaum und steht nicht da.' : `${nichtZaehlend} weitere Projektvarianten unterscheiden sich kaum und stehen nicht da.` : undefined}>
-        <Tabelle gross kopf={['Variante', 'HNF', 'Häuser / Wohnungen', 'Ziffer / Unterschied']} rechts={[1, 2]} zeilen={zeilen} />
+        <Tabelle gross={hoch <= 130} kopf={['Variante', 'HNF', 'Häuser / Wohnungen', 'Ziffer / Unterschied']} rechts={[1, 2]} zeilen={zeilen} />
         {zu.length > 0 && <p className="aui-uz" data-teil="gesperrt">Gesperrt, nur zum Vergleich: {zu.join(' ')}</p>}
         <div data-empfehlung>
-          <p className="aui-etikett">{b.istEmpfehlung ? 'Empfehlung' : 'Gewählt'}{v ? ` «${v.titel}»` : ''}{b.wuerdigungen[0] ? ` mit Projekt «${b.wuerdigungen[0].name}»` : ''}: in der Weiterbearbeitung prüfen</p>
+          <p className="aui-etikett">{b.istEmpfehlung ? 'Empfehlung' : b.vorbehalt ? 'Unter Vorbehalt' : 'Gewählt'}{v ? ` «${v.titel}»` : ''}{b.wuerdigungen[0] ? ` mit Projekt «${b.wuerdigungen[0].name}»` : ''}: in der Weiterbearbeitung prüfen</p>
           <ol className="aui-satzliste" style={{ listStyle: 'none', paddingLeft: 0 }}>{b.weiterbearbeitung.map((t, i) => <li key={i}>{i + 1}. {druckText(t)}</li>)}</ol>
         </div>
         {b.szenarien && b.szenarien.nichtErreicht.length > 0 && <p className="aui-uz">Hier nicht erreichbar: {b.szenarien.nichtErreicht.map(y => `«${y.name}»`).join(', ')}.</p>}
@@ -521,7 +528,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const x = blatt('Würdigung');
     const w = b.wuerdigungen;
     const zeilen: ReactNode[][] = w.length ? [
-      ['Leitidee', ...w.map(y => druckText(y.leitidee))],
+      ['Leitidee', ...w.map(y => ohneLangeKlammer(druckText(y.leitidee)))],
       ...WUERDIGUNG_FOLGE.map(t => [t, ...w.map(y => { const pk = y.punkte.find(q => q.titel === t)!; return <span key={y.id} style={pk.schwach ? { color: 'var(--aui-akzent-text)' } : undefined}>{druckText(pk.text)}</span>; })]),
     ] : [];
     return (
@@ -533,13 +540,13 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   };
 
   const kennzahlenBlatt = () => {
-    // Kennzahlen mit Vergleich, roter Befund wenn zu gut um wahr (Lücke 3, Regeln 36 und 63 bis 66).
+    // Kennzahlen mit Vergleich, roter Befund ausserhalb der Erfahrung (Lücke 3, Regeln 36 und 63 bis 66).
     const x = blatt('Kennzahlen');
     const k = b.kennwerte;
     const rot = k.filter(y => y.rot);
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten}
-             aussage={rot.length ? `${zahlwort(rot.length)} Kennzahl${rot.length > 1 ? 'en' : ''} zu gut um wahr` : k.length ? 'Kennzahlen im Bereich der Erfahrung' : 'Kennzahlen'}
+             aussage={kennwertTitel(k, zahlwort)}
              unter="Vergleichswerte nur zum Einordnen; die Rechnung bleibt die von CALC.">
         {k.length ? <Tabelle gross kopf={['Kennzahl', 'Wert', 'Vergleich']} rechts={[1]}
           zeilen={k.map(y => [<>{y.titel}{fn.marke(y.quelle, x.noten)}</>, <span key="w" style={y.rot ? { color: 'var(--aui-akzent-text)' } : undefined}>{y.wert}</span>, y.vergleich ?? '–'])} /> : <p className="aui-text">Ohne Bauprojekt keine Kennzahlen.</p>}
@@ -622,7 +629,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} notenPlatz={74}
              aussage={b.weg ? (b.kostentafel && b.kostentafel.summe > 0.5 ? `Baukosten mit Reserve CHF ${mio(b.kostentafel.total)}, höchstens CHF ${mio(b.kostentafel.obergrenze)}` : `Baukosten ${geld(b.weg.baukosten, true)}, ±${proz(GENAUIGKEIT)}`) : 'Baukosten'}
-             unter={b.weg?.art === 'miete' ? 'Neubau zum Vermieten, wie die Wirtschaftlichkeit.' : undefined}>
+             unter={[b.weg?.art === 'miete' ? 'Neubau zum Vermieten, wie die Wirtschaftlichkeit.' : '', b.flaechenBezug?.rot ? `Kosten der Kalkulation: ${b.flaechenBezug.kurz}.` : ''].filter(Boolean).join(' ') || undefined}>
         {b.weg && b.kostentafel ? (() => {
           const t = b.kostentafel;
           const q = (z: { art: string; quelle: string }) => fn.marke(z.art === 'annahme' ? `Annahme: ${z.quelle}` : `${z.art} · ${z.quelle}`, x.noten);
@@ -725,15 +732,15 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const bestandZaehlt = bw.massgebend === 'bestand';
     return (
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} notenPlatz={24}
-             aussage={bw.empfehlung != null ? `Kaufpreisempfehlung ${geld(bw.empfehlung, true)}` : 'CALC findet keine Empfehlung'}
-             unter={massgebend ? <>{`Den Preis bestimmt der ${massgebend}${bestandZaehlt && w ? `; der Neubau unten bewertet das Land` : ''}.`}<Preisentscheid /></> : undefined}>
-        <div className="aui-kennzahlen">
+             aussage={b.ohnePreis ? 'Kein Preis: die Flächen passen nicht zusammen' : bw.empfehlung != null ? `Kaufpreisempfehlung ${geld(bw.empfehlung, true)}` : 'CALC findet keine Empfehlung'}
+             unter={b.ohnePreis ? <>{b.ohnePreis}<Preisentscheid /></> : massgebend ? <>{`Den Preis bestimmt der ${massgebend}${bestandZaehlt && w ? `; der Neubau unten bewertet das Land` : ''}.`}<Preisentscheid /></> : undefined}>
+        {!b.ohnePreis && <div className="aui-kennzahlen">
           <Zahl titel={`${w?.wertTitel ?? 'Erlös'}, CHF`} wert={w ? betrag(w.wert) : '–'} note={fn.marke(`${CALC}; ${w?.wertQuelle ?? ''}`, x.noten)} />
           <Zahl titel="Baukosten, CHF" wert={w ? betrag(w.baukosten) : '–'} note={fn.marke(CALC, x.noten)} />
           <Zahl titel="Gewinn, CHF" wert={w ? betrag(w.gewinn) : '–'} note={fn.marke(CALC, x.noten)} />
           <Zahl titel="Landwert, CHF" wert={w ? betrag(w.landwert) : '–'} unter={b.landJeM2 != null ? `CHF ${de(b.landJeM2)} je m² Grundstück` : undefined} note={fn.marke(`${CALC}, Wert minus Baukosten, Abbruch und Gewinn`, x.noten)} />
-        </div>
-        {w && (
+        </div>}
+        {w && !b.ohnePreis && (
           <figure className="aui-wasserfall space-y-2" aria-label={`Vom ${w.wertTitel} zum Landwert`}>
             {(() => { let stand = 0; return schritte.map(y => {
               const von = y.art === 'summe' ? Math.min(0, y.wert) : stand + y.wert, breite = Math.abs(y.wert);
@@ -780,13 +787,13 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const x = blatt('Projekt');
     const zim = typen.map(t => t.zimmer);
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={kurzAussage} bildHoehe={130}>
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={kurzAussage} bildHoehe={122 - 16 * (titelZeilen(kurzAussage) - 1)}>
         <div className="aui-spalten aui-7-5">
           {zweitbild}
           <div className="aui-kennzahlen aui-stapel">
             <Zahl titel="Wohnungen" wert={p ? de(p.wohnungen.length) : '–'} unter={b.kennzahlen[0].unter} />
             <Zahl titel="Zimmer" wert={zim.length ? (zim.length > 1 ? `${de(zim[0], 1)} bis ${de(zim[zim.length - 1], 1)}` : de(zim[0], 1)) : '–'} />
-            <Zahl titel="Wohnfläche" wert={typen.length ? `${de(Math.min(...typen.map(t => t.hnfMin)))} bis ${m2(Math.max(...typen.map(t => t.hnfMax)))}` : '–'} note={fn.marke('berechnet · Hauptnutzfläche nach SIA 416 aus den Grundrissen', x.noten)} />
+            <Zahl titel="Wohnfläche" wert={typen.length ? spanne(Math.min(...typen.map(t => t.hnfMin)), Math.max(...typen.map(t => t.hnfMax))) : '–'} note={fn.marke('berechnet · Hauptnutzfläche nach SIA 416 aus den Grundrissen', x.noten)} />
             {/* Parkplätze nur, wenn gelöst: «0 in der Tiefgarage» wirbt nicht (Jury 19. Dezember). */}
             {tg && tg.plaetze > 0 && <Zahl titel="Parkplätze" wert={de(tg.plaetze)} unter={parkText(tg)} />}
           </div>
@@ -830,7 +837,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade ? fassade.wand.name : 'Ausstattung'} bildHoehe={120}>
         {fassade && p && v ? (
           <div className="aui-spalten">
-            <div className="aui-bild">{huelleFrei(b.projekt) ? ansichtenVon(p, p.haeuser[0], v.ort?.gelaende).slice(0, 1).map(a => <AnsichtBild key={`${a.haus} ${a.seite}`} a={a} wand={fassade.wand} />) : <Fassadenschnitt w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} {...fassadenOptionen(p.haeuser[0], v?.ort?.gelaende)} />}</div>
+            <div className="aui-bild">{huelleFrei(b.projekt) ? ansichtenVon(p, p.haeuser[0], v.ort?.gelaende).slice(0, 1).map(a => <AnsichtBild key={`${a.haus} ${a.seite}`} a={a} wand={fassade.wand} />) : <Fassadenschnitt nurBild w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} {...fassadenOptionen(p.haeuser[0], v?.ort?.gelaende)} />}</div>
             <div className="space-y-4">
               <div className="aui-muster">{muster.map(m => <div key={m.name}><i style={{ background: m.farbe, backgroundImage: m.bild }} />{m.name}</div>)}</div>
               <p className="aui-text">{fassade.wand.ausdruck}. Wärmedämmung U {de(fassade.u, 2)} W/m²K.{fn.marke('berechnet · Wandaufbau des Auitekts; Farben wie in der Zeichnung, Annahme bis zur Materialwahl', x.noten)}</p>
@@ -877,14 +884,14 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     const x = blatt('Kontakt');
     // Kein leeres Schlussblatt (Jury 19. Dezember): Bild am Abend oder Luftbild, daneben Wortzeichen und Kontakt.
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} bildHoehe={150}>
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} bildHoehe={146}>
         <div className="aui-spalten aui-7-5 flex-1">
           {bilder.abend ? <div className="aui-bild aui-fuellbild">{visBild(bilder.abend, `Abendbild ${titel}`, 'aui-voll')}</div> : bauBild()}
           <div className="flex flex-col items-start justify-center gap-5">
             <Wortzeichen className="h-20 w-auto print:h-[26mm]" />
             <p className="aui-abschnitt">{titel}</p>
             <p className="aui-text">{kurzAussage}.</p>
-            {!preisFreigegeben(b) && <p className="aui-text" data-preise-auf-anfrage>{PREISE_AUF_ANFRAGE}.</p>}
+            {!preiseZeigen(b) && <p className="aui-text" data-preise-auf-anfrage>{PREISE_AUF_ANFRAGE}.</p>}
             <p className="aui-text">Gerne zeigen wir Ihnen Grundstück, Pläne und Wohnungen persönlich. Ansprechpartner auf Anfrage.</p>
           </div>
         </div>
@@ -897,7 +904,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const hauptteil: (() => ReactNode)[] = [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ...(huelleFrei(b.projekt) ? [ansichtenBlatt] : []), wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, terminBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt];
   if (fassung === 'verkauf') {
     blaetter.push(deckblatt(true), lageBlatt(true), projektBlatt(), typBlatt(0), typBlatt(1), ausstattung());
-    if (preisFreigegeben(b)) blaetter.push(preisBlatt());
+    if (preiseZeigen(b)) blaetter.push(preisBlatt());
     blaetter.push(umgebung(), kontakt());
   } else if (fassung === 'investoren') {
     blaetter.push(deckblatt(false), ...hauptteil.map(f => f()));
@@ -909,7 +916,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
 
     // A: Baurecht im Einzelnen (alle Regeln, ÖREB, Festlegungen).
     // Lange Regeln und ihre Fussnoten brauchen mehr als sechzehn Zeilen: das Stück endet, bevor das Blatt voll ist (Bülach).
-    const regelHoehe = (t: typeof s.zeilen) => t.reduce((m, z) => m + 1.4 + 4.9 * Math.max(Math.ceil(z.titel.length / 42), Math.ceil(z.wert.length / 80)), 0) + notenHoehe([...new Set(t.map(z => druckText(herkunft(z.herkunft))))]);
+    const regelHoehe = (t: typeof s.zeilen) => t.reduce((m, z) => m + 1.4 + 4.9 * Math.max(Math.ceil((z.gruppe?.length ?? 0) / 16), Math.ceil(z.titel.length / 42), Math.ceil(z.wert.length / 80)), 0) + notenHoehe([...new Set(t.map(z => druckText(herkunft(z.herkunft))))]);
     for (const teil of stueckeNachHoehe(s.zeilen, ZEILEN_ANHANG, 122, regelHoehe)) anhang(ANHANG[0], noten => (
       <Tabelle kopf={['Gruppe', 'Regel', 'Wert']} zeilen={teil.map(z => [z.gruppe, <>{z.titel}{fn.marke(herkunft(z.herkunft), noten)}</>, z.wert])} />
     ));
@@ -926,11 +933,11 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     for (const teil of stuecke(b.preise, ZEILEN_ANHANG)) anhang(ANHANG[3], noten => teil.length
       ? <><Tabelle kopf={['Wohnung', 'Preis', 'Geschoss', 'Zimmer', 'HNF', 'je m²']} rechts={[1, 3, 4, 5]} zeilen={teil.map(z => [z.nr, chf(z.preis), z.geschoss, de(z.zimmer, 1), m2(z.hnf), de(z.jeM2)])} />
         <p className="aui-uz">Der Erlös aus CALC auf die Wohnungen verteilt{fn.marke('Annahme: Parterre −3 %, je Obergeschoss +1 %, Attika +10 %; Summe = Erlös aus CALC', noten)}; kein Angebot.<Preisentscheid /></p></>
-      : <p className="aui-text">Ohne Bauprojekt keine Verteilung.</p>);
+      : <p className="aui-text">{b.ohneListe ?? b.ohnePreis ?? 'Ohne Bauprojekt keine Verteilung.'}</p>);
     anhang(ANHANG[4], () => (
       <div className="aui-spalten">
-        <div><p className="aui-etikett">Chancen</p>{satzliste(bw.chancen.slice(0, 6))}<p className="aui-etikett mt-3">Risiken</p>{satzliste(bw.risiken.slice(0, 6))}</div>
-        <div><p className="aui-etikett">Befunde der Jury, nicht eingehalten</p>{befundSaetze.length ? <>{satzliste(befundSaetze.slice(0, 8))}{befundSaetze.length > 8 && <p className="aui-uz">Weitere {befundSaetze.length - 8}: {[...new Set(befundArten.slice(8).map(q => q.regel))].join(', ')}.</p>}</> : <p className="aui-text">{p ? `${befundSatz(p.befunde).replace(/^a/, 'A')}.` : 'Kein Bauprojekt.'}</p>}</div>
+        <div>{ohneBetrag(bw.chancen).length > 0 && <p className="aui-etikett">Chancen</p>}{satzliste(ohneBetrag(bw.chancen).slice(0, 6))}{ohneBetrag(bw.risiken).length > 0 && <p className="aui-etikett mt-3">Risiken</p>}{satzliste(ohneBetrag(bw.risiken).slice(0, 6))}</div>
+        <div><p className="aui-etikett">Befunde der Jury, nicht eingehalten</p>{befundSaetze.length ? <>{satzliste(befundSaetze.slice(0, 7))}{befundSaetze.length > 7 && <p className="aui-uz">Weitere {befundSaetze.length - 7}: {[...new Set(befundArten.slice(7).map(q => q.regel))].join(', ')}.</p>}</> : <p className="aui-text">{p ? `${befundSatz(p.befunde).replace(/^a/, 'A')}.` : 'Kein Bauprojekt.'}</p>}</div>
       </div>
     ));
     anhang(ANHANG[5], () => fassade && p ? (
@@ -944,7 +951,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
           <p className="aui-text">Verkaufspreis je m² {de(b.eingabe.annahmen.erloes)}: {bw.erloesQuelle.text}.</p>
           {(bw.erloesQuelle.verlauf ?? []).length > 0 && <Tabelle kopf={['Jahr', 'je m²', 'je Wohnung']} rechts={[1, 2]} zeilen={(bw.erloesQuelle.verlauf ?? []).slice(-6).map(z => [String(z.jahr), z.m2 ? de(z.m2) : '–', z.wohnung ? de(z.wohnung) : '–'])} />}
         </div>
-        {b.sensitivitaet && <div className="space-y-2">
+        {b.sensitivitaet && !b.ohnePreis && <div className="space-y-2">
           <p className="aui-etikett">Wert in Mio. bei ±10 %, Mitte wie CALC</p>
           <Tabelle kopf={['Fläche', 'Preis −10 %', 'wie CALC', 'Preis +10 %']} rechts={[1, 2, 3]}
             zeilen={[...SCHRITTE.map((f, i) => [f ? `Fläche ${f > 0 ? '+' : '−'}10 %` : 'Fläche wie CALC', ...b.sensitivitaet!.feld[i].map(y => (y == null ? '–' : mio(y)))]),
@@ -963,7 +970,9 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     ));
     // Die Quellen zuletzt: erst jetzt sind alle Fussnoten vergeben.
     const alle = [...fn.liste];
-    for (const teil of stuecke(alle.map((t, i) => ({ t, i })), QUELLEN_JE_BLATT)) anhang(ANHANG[8], () => (
+    // Zwei Spalten zu 126 mm, je so hoch, wie neben den Grundlagen darunter Platz bleibt: nach der Zahl allein liefen lange Quellen unter den Blattrand.
+    const quelleHoehe = (t: { t: string; i: number }[]) => t.reduce((m, q) => m + 1 + 3.9 * Math.ceil((q.t.length + 4) / 84), 0), unten = 4 + 4.4 * Math.ceil(`${HINWEIS} Grundlagen: ${s.grundlagen.join('; ')}.`.length / 150);
+    for (const teil of stueckeNachHoehe(alle.map((t, i) => ({ t, i })), QUELLEN_JE_BLATT, 2 * (128 - unten), quelleHoehe)) anhang(ANHANG[8], () => (
       <>
         <ol className="columns-1 gap-8 text-[12px] sm:columns-2 print:columns-2 print:text-[8pt]">
           {teil.map(q => <li key={q.i} className="mb-1 break-inside-avoid"><sup className="aui-fn">{q.i + 1}</sup> {q.t}</li>)}

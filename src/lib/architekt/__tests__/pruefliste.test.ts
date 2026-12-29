@@ -17,10 +17,10 @@ const p = bauprojekt(v, s.recht);
 const projekt = 'grund' in p ? null : p;
 
 describe('Prüfliste', () => {
-  it('nennt seine Punkte in fester Reihenfolge, seit dem 27. Dezember mit Wohnanteil und, wo er gemessen ist, Gebäudeabstand', () => {
-    expect(pruefliste({ recht: s.recht, variante: v, projekt }).map(x => x.titel)).toEqual(['Zone', 'Ortsbild und Schutz', 'Grenzabstand', 'Höhe', 'Ziffer', 'Wohnanteil', 'Parkplätze', 'Zugang', 'Lift']);
+  it('nennt seine Punkte in fester Reihenfolge, seit dem 27. Dezember mit Wohnanteil und, wo sie gemessen sind, Gebäudeabstand und (28. Dezember) Abgrabung, dazu weitere Masse und was offen bleibt', () => {
+    expect(pruefliste({ recht: s.recht, variante: v, projekt }).map(x => x.titel)).toEqual(['Zone', 'Ortsbild und Schutz', 'Grenzabstand', 'Höhe', 'Ziffer', 'Wohnanteil', 'Parkplätze', 'Zugang', 'Lift', 'Übrige Regeln']);
     const gemessen = { ...projekt!, recht: rechtMessen(projekt!, v, s.recht, f.lage) };
-    expect(pruefliste({ recht: s.recht, variante: v, projekt: gemessen }).map(x => x.titel)).toEqual(['Zone', 'Ortsbild und Schutz', 'Grenzabstand', 'Gebäudeabstand', 'Höhe', 'Ziffer', 'Wohnanteil', 'Parkplätze', 'Zugang', 'Lift']);
+    expect(pruefliste({ recht: s.recht, variante: v, projekt: gemessen }).map(x => x.titel)).toEqual(['Zone', 'Ortsbild und Schutz', 'Grenzabstand', 'Gebäudeabstand', 'Höhe', 'Abgrabung', 'Ziffer', 'Wohnanteil', 'Parkplätze', 'Zugang', 'Lift', 'Weitere Masse', 'Übrige Regeln']);
   });
   it('Kloten eingelesen: Abstand und Ziffer erfüllt, mit Artikel der Bauordnung', () => {
     const l = pruefliste({ recht: s.recht, variante: v, projekt });

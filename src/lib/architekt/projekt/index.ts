@@ -117,7 +117,7 @@ export interface ProjektWahl {
   kernKosten?: number;
 }
 
-export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'> & Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand' | 'dachgeschosse' | 'dachaufbau' | 'vollgeschosse' | 'hoehe' | 'dachhoehe' | 'fassung' | 'abstaendeGelesen' | 'ueberbauung'>> & { kanton?: string; /** Hausform aus der Umgebung (hausform.ts); ohne: Annahme nach Zone. */ hausform?: Hausform | null }, wahl: ProjektWahl = {}): ProjektErgebnis {
+export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'> & Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand' | 'dachgeschosse' | 'dachaufbau' | 'attikaaufbau' | 'vollgeschosse' | 'hoehe' | 'hoeheNach' | 'dachhoehe' | 'dachneigung' | 'fassung' | 'abstaendeGelesen' | 'ueberbauung'>> & { kanton?: string; /** Hausform aus der Umgebung (hausform.ts); ohne: Annahme nach Zone. */ hausform?: Hausform | null }, wahl: ProjektWahl = {}): ProjektErgebnis {
   // Wo die Geschosse dem Baufeld folgen (Zonen ohne Ziffer, huelle-q.ts), zeichnet zeile.ts das gerechnete Haus. Bis zum
   // 24. Dezember entstand hier ein Rechteck darin: ein anderes Haus als das gerechnete.
   if (v.planKoerper) return { variante: v.art, grund: ZEILE_GRUND };
@@ -143,6 +143,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     // `unter`: steht schon mit der Belegung der Vollgeschosse fest, dass das Haus so viele Wohnungen erreicht, wird es nicht
     // zu Ende geplant (`viele`): gefragt war nur, ob es einen Lift braucht oder der Lift bis ins Dach fährt.
     let quer = true, saalNot = false, walmWeg = false, andersrum = false;
+    // Wie viel vom Treppenhaus im Rücksprung des Attikas steht (§ 292 lit. b PBG): alles, ohne den Schacht, oder nur die Treppe.
+    let imAttika: AttikaKern = 'ganz';
     const planeHaus = (mitLift: boolean, liftInsDach = false, einspaenner = false, unter = Infinity, schmalst?: number) => {
       let viele = false;
       const offenH: string[] = [], befundeH: Befund[] = [];
@@ -170,10 +172,10 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       // Grenzabstände); mit einer Überbauungsziffer keiner, weil nicht gelesen ist, ob er zur überbauten Fläche zählt.
       const egBoden = k.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0;
       // Geplant wird mit dem Gelände, das gezeichnet wird: am Haus schon abgegraben (gelaende-neu.ts).
-      const gegraben = !k.graben && grubeAmHaus({ koerper: k }, inLandesnetz, egBoden, v.ort?.gelaende, v.baufeld.grundstueck) === 'ganz' ? { ...k, graben: [{ mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden: k.kote! + egBoden }] } : k;
+      const gegraben = !k.graben && grubeAmHaus({ koerper: k }, inLandesnetz, egBoden, v.ort?.gelaende, v.baufeld.grundstueck) === 'ganz' ? { ...k, graben: [{ mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden: k.kote! + egBoden, ...(k.abgraben != null ? { tief: k.abgraben } : {}) }] } : k;
       const boden = gelaendeAmHaus(gegraben, v.ort?.gelaende), bodenRoh = gelaendeAmHaus(k, v.ort?.gelaende, true);
       const platzOrt = (g: Geschoss): PlatzOrt => ({
-        L, T, netz: inLandesnetz, gelaende: p => boden(p) + egBoden - g.von, gewachsen: p => bodenRoh(p) + egBoden - g.von, grund: v.baufeld.grundstueck, baufeld: v.baufeld.flaeche,
+        L, T, netz: inLandesnetz, gelaende: p => boden(p) + egBoden - g.von, gewachsen: p => bodenRoh(p) + egBoden - g.von, grund: v.baufeld.grundstueck, baufeld: v.baufeld.flaeche, tief: k.abgraben,
         andere: v.koerper.filter(x => x !== k0).map(x => ({ umriss: x.geschosse.find(y => y.art === 'voll')!.umriss, figur: fugenVon(k, [x]).length > 0 })),
         abstand: recht?.abstaendeGelesen && recht.grundabstand && !recht.ueberbauung ? 2 * recht.grundabstand.wert : null,
         seiten: (['vorn', 'ende', 'anfang', 'hinten'] as Seite[]).map(s => ({ s, w: (zurStrasse(winkel(s), v.ort) ? -1 : 0) + (v.ort ? sonnenAnteil(winkel(s), v.ort) : s === 'vorn' ? 1 : 0) })).sort((a, b) => b.w - a.w).map(x => x.s),
@@ -277,7 +279,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const yVor = attika && band.y0 > yKern - MASSE.tuer - 0.2 - 0.01 ? band.y0 + MASSE.vorplatz : yKern;
         const lage: Lage = { ya: band.y0, yb: band.y1, vorplatz: yVor > yKern ? [band.y0, yVor] : lageRegel.vorplatz, kernVorn: yVor, muster: musterFuer(band.y1 - band.y0, attika), aussenWert, ohneLoggia: gartenGeschoss || !!dg };
         const kurz = kurzName(g), hoch = dg ? hochVon(dg, { laenge: L, tiefe: T }) : undefined;
-        const kerne: Kern[] = bel.teile.filter(t => t.art === 'kern').map(t => kern(t.x0, w, yKern, gh, trage, mitLift, untermDach(g0) ? steigungenFuer(gh) / 2 - 1 : undefined)).map(c => (dg && c.lift && !liftInsDach ? ohneLiftImDach(c) : c)).map(c => (yVor > yKern ? vorplatzBis(c, yVor) : c));
+        const kerne: Kern[] = bel.teile.filter(t => t.art === 'kern').map(t => kern(t.x0, w, yKern, gh, trage, mitLift, untermDach(g0) ? steigungenFuer(gh) / 2 - 1 : undefined)).map(c => (dg && c.lift && !liftInsDach ? ohneLiftImDach(c) : c)).map(c => (yVor > yKern ? vorplatzBis(c, yVor) : c)).map(c => (attika && !dg && imAttika !== 'ganz' ? kernImAttika(c, band.y0, imAttika) : c));
         const raeume: Raum[] = kerne.flatMap(c => kernRaeume(c));
         const tueren: Tuer[] = [];
         const wohnungen: Wohnung[] = [];
@@ -677,11 +679,11 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           achsenUnten[s] = [...wohnungen.flatMap(x => x.raeume).flatMap(x => x.fenster).filter(f => f.seite === s).map(f => (f.a[0] + f.b[0]) / 2),
             ...wohnungen.flatMap(x => x.raeume).filter(x => x.art === 'loggia' && x.offen?.includes(s)).map(x => (x.teile[0].x0 + x.teile[0].x1) / 2)];
         const ueber = kerne.filter(c => c.rahmen.y0 < band.y0 - 0.01);
-        const aufbauten: Rechteck[] = dg ? [] : ueber.map(c => ({ x0: Math.max(0, c.rahmen.x0 - MASSE.wandTragend), y0: 0, x1: Math.min(L, c.rahmen.x1 + MASSE.wandTragend), y1: band.y0 - w }));
+        const breit = (c: Kern) => c.aufbau ?? c.rahmen, aufbauten: Rechteck[] = dg ? [] : ueber.map(c => ({ x0: Math.max(0, breit(c).x0 - MASSE.wandTragend), y0: 0, x1: Math.min(L, breit(c).x1 + MASSE.wandTragend), y1: band.y0 - w }));
         if (ueber.length) {
-          innenF = vereint(innenF, ...ueber.map(c => alsFlaeche({ ...c.rahmen, y1: Math.max(c.rahmen.y1, band.y0) })));
-          aussenF = vereint(aussenF, ...ueber.map(c => alsFlaeche({ x0: c.rahmen.x0 - MASSE.wandTragend, y0: 0, x1: c.rahmen.x1 + MASSE.wandTragend, y1: band.y0 })));
-          if (!dg) hinweise.push(`${mitLift ? 'Treppenhaus und Lift reichen' : 'Das Treppenhaus reicht'} ${de(band.y0 - w, 2)} m über den Rücksprung des Attikas: als Aufbau mit der Gemeinde klären.`);
+          innenF = vereint(innenF, ...ueber.map(c => alsFlaeche({ ...c.rahmen, x0: breit(c).x0, x1: breit(c).x1, y1: c.aufbau ? band.y0 : Math.max(c.rahmen.y1, band.y0) })));
+          aussenF = vereint(aussenF, ...ueber.map(c => alsFlaeche({ x0: breit(c).x0 - MASSE.wandTragend, y0: 0, x1: breit(c).x1 + MASSE.wandTragend, y1: band.y0 })));
+          if (!dg) hinweise.push(`${mitLift && imAttika !== 'treppe' ? 'Treppenhaus und Lift stehen' : 'Das Treppenhaus steht'} als Aufbau von ${de(aufbauten.reduce((s, q) => s + q.x1 - q.x0, 0), 2)} m Breite ${de(band.y0 - w, 2)} m vor dem Attika, von ${de(L, 1)} m Fassade.${mitLift && imAttika === 'treppe' ? ' Der Lift endet im obersten Vollgeschoss: mit ihm wäre der Aufbau breiter, als die Bauordnung zulässt.' : ''}`);
         }
         const waende = ohne(innenF, ...raeume.flatMap(x => ringe(x).map(r => [[r]] as Flaeche)));
         // Tragend: die Wände auf den Achsen zwischen den Teilen und um jedes Treppenhaus; der Rest ist leichter Ausbau.
@@ -739,6 +741,25 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       }
       // Über acht Wohnungen müssen alle zugänglich sein (§ 239a PBG): dann fährt der Lift bis ins Dachgeschoss.
       if (!bisOben && anzahl(mit.haus) > 8 && mit.haus?.dachraum) erg = planeHaus(true, true);
+    }
+    // Das Treppenhaus im Rücksprung des Attikas ist ein Dachaufbau, höchstens ein Drittel der Fassade (§ 292 lit. b PBG, elfte Abnahme: 5.90 m vor
+    // 11.4 m Fassade). Zuerst bleibt der Schacht zurück, dann endet der Lift im obersten Vollgeschoss, wo nicht jede Wohnung einen braucht (bis acht);
+    // geht auch das nicht, fällt das Attika weg.
+    const kasten = (h: Haus | null) => (h && recht?.attikaaufbau ? Math.max(0, ...h.grundrisse.filter(g => g.geschoss.art === 'attika' && !g.dachraum).map(g => (g.aufbauten ?? []).reduce((s, q) => s + q.x1 - q.x0, 0))) - recht.attikaaufbau.wert * h.koerper.laenge : 0);
+    if (erg.haus && kasten(erg.haus) > 0.01) {
+      const vorher = erg, lift = erg.haus.grundrisse.some(g => g.kerne.some(c => c.lift)), eins = erg.haus.typ === 'einspaenner';
+      for (const stufe of lift ? ['ohneSchacht', 'treppe'] as const : []) {
+        imAttika = stufe;
+        const neu = planeHaus(true, false, eins);
+        if (neu.haus && kasten(neu.haus) <= 0.01 && (stufe !== 'treppe' || anzahl(neu.haus) <= 8)) { erg = neu; break; }
+      }
+      if (erg === vorher) {
+        imAttika = 'ganz'; k = { ...k0, geschosse: k0.geschosse.filter(g => g.art !== 'attika') };
+        const ohne = [planeHaus(false, false, false, LIFT_AB_WOHNUNGEN), planeHaus(false, false, true)].filter(x => x.haus && anzahl(x.haus) < LIFT_AB_WOHNUNGEN), mit = planeHaus(true), flaeche = (x: typeof erg) => (x.haus ? x.haus.grundrisse.reduce((s, g) => s + g.wohnungen.reduce((t, y) => t + y.hnf, 0), 0) : 0);
+        const best = [...ohne, ...(mit.haus && anzahl(mit.haus) >= LIFT_AB_WOHNUNGEN ? [mit] : [])].sort((a, b) => flaeche(b) - flaeche(a))[0];
+        if (best) { erg = best; erg.offenH.push(`${name}: ohne Attika gerechnet. Sein Treppenhaus stünde auf ${de(kasten(vorher.haus) + recht!.attikaaufbau!.wert * k.laenge, 2)} m im Rücksprung, zulässig sind ${de(recht!.attikaaufbau!.wert * k.laenge, 2)} m (${recht!.attikaaufbau!.herkunft.quelle}).`); }
+        else { k = k0; erg = vorher; }
+      }
     }
     // Die Belegung prüft jede Breite am Muster, nicht am Ort: eine schmale Wohnung mitten im Haus kann daran scheitern, dass sie nur
     // nach Norden schaut, und ihr Feld blieb in jedem Geschoss leer (Zufallsprüfung 25. Dezember: 59 m² je Geschoss). Dann mit
@@ -851,6 +872,21 @@ function kuechenBefunde(haeuser: Haus[]): Befund[] {
 function ohneLiftImDach(c: Kern): Kern {
   const estrich = raum('technik', 'Estrich', c.lift!.teile, 'FF');
   return { ...c, lift: null, nebenraeume: [estrich, ...c.nebenraeume] };
+}
+
+type AttikaKern = 'ganz' | 'ohneSchacht' | 'treppe';
+/**
+ * Der Kern im Attika, schmaler dort, wo er im Rücksprung steht: ohne Schacht und Technik daneben, oder nur mit der Treppe. Was hinter dem Rücksprung
+ * liegt, bleibt; über dem Lift, der ein Geschoss tiefer endet, liegt sein Schachtkopf im Technikraum.
+ */
+function kernImAttika(c: Kern, y0: number, wie: Exclude<AttikaKern, 'ganz'>): Kern {
+  if (!c.lift) return c;
+  const x1 = wie === 'treppe' ? c.rahmen.x0 + KERN_BREITE_OHNE_LIFT : c.lift.teile[0].x1;
+  const teile = (r: Raum) => r.teile.flatMap((t): Rechteck[] => (t.x1 <= x1 + 0.01 || t.y0 >= y0 - 0.01 ? [t] : [...(t.x0 < x1 - 0.01 ? [{ ...t, x1 }] : []), ...(t.y1 - y0 >= 0.2 ? [{ ...t, x0: Math.max(t.x0, x1), y0 }] : [])]));
+  const neu = (r: Raum): Raum[] => { const t = teile(r); return t.length ? [{ ...r, teile: t, umriss: [], m2: t.reduce((s, q) => s + rechteckM2(q), 0) }] : []; };
+  const nebenraeume = c.nebenraeume.flatMap(neu);
+  if (wie === 'treppe') nebenraeume.push(...neu(raum('technik', 'Technik', c.lift.teile, 'FF')));
+  return { ...c, treppenhaus: neu(c.treppenhaus)[0], lift: wie === 'treppe' ? null : c.lift, nebenraeume, aufbau: { x0: c.rahmen.x0, x1 } };
 }
 
 /** Das Geschosspodest reicht bis `y` in das Attika hinein, wo dieses erst dahinter beginnt. */
@@ -1137,7 +1173,7 @@ function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage
   // Je Haus nach seiner Zahl der Wohnungen: verlangt ist der Lift ab fünf, jede Wohnung zugänglich ab neun. Vorher stand
   // in Lachen «erfüllt» neben «sechs Häuser ohne Lift, verlangt alle Wohnungen zugänglich» (Abnahme 24. Dezember).
   const lift = haeuser.map((h, i) => {
-    const n = jeHaus[i], da = h.grundrisse[0].kerne.every(c => c.lift), nichtOben = h.grundrisse.some(g => g.dachraum && g.wohnungen.length && g.kerne.some(c => !c.lift));
+    const n = jeHaus[i], da = h.grundrisse[0].kerne.every(c => c.lift), nichtOben = h.grundrisse.some(g => g.geschoss.art === 'attika' && g.wohnungen.length && g.kerne.some(c => !c.lift));
     return { name: h.name, n, da, nichtOben, ok: n < LIFT_AB_WOHNUNGEN || (da && (n <= 8 || !nichtOben)) };
   });
   const alleMitLift = lift.every(x => x.da), mehrAls8 = lift.some(x => x.n > 8);
@@ -1145,15 +1181,16 @@ function projektBefunde(haeuser: Haus[], f: Flaechen, garage: Bauprojekt['garage
   const mitL = lift.filter(x => x.da), ohneL = lift.filter(x => !x.da);
   b.push({
     regel: 'Lift', hart: true, ok: lift.every(x => x.ok),
-    ist: [mitL.length ? `mit Lift: ${mitL.map(x => x.name).join(', ')} (${zahl(mitL)}), ${mitL.some(x => x.nichtOben) ? 'bis ins oberste Vollgeschoss; das Dachgeschoss nur über die Treppe' : 'alle Geschosse'}` : '', ohneL.length ? `ohne Lift: ${ohneL.map(x => x.name).join(', ')} (${zahl(ohneL)})` : ''].filter(Boolean).join('; '),
+    ist: [mitL.length ? `mit Lift: ${mitL.map(x => x.name).join(', ')} (${zahl(mitL)}), ${mitL.some(x => x.nichtOben) ? `bis ins oberste Vollgeschoss; ${haeuser.some(h => h.grundrisse.some(g => g.dachraum)) ? 'das Dachgeschoss' : 'das Attika'} nur über die Treppe` : 'alle Geschosse'}` : '', ohneL.length ? `ohne Lift: ${ohneL.map(x => x.name).join(', ')} (${zahl(ohneL)})` : ''].filter(Boolean).join('; '),
     soll: [mehrAls8 ? 'ab 9 Wohnungen im Haus alle zugänglich' : '', 'ab 5 Wohnungen im Haus ein Geschoss zugänglich, darunter kein Lift verlangt'].filter(Boolean).join('; '), quelle: mehrAls8 ? kr.zugang : kr.zugang5,
   });
   const hoch = haeuser.some(h => h.grundrisse.filter(g => g.geschoss.art !== 'unter').length - 1 > 5);
   b.push({ regel: 'Lift für Krankentrage', hart: true, ok: true, ist: hoch ? 'Kabine 1.10 × 2.10 m' : 'nicht verlangt (höchstens fünf Geschosse über dem Eingang)', soll: 'über fünf Geschosse 2.10 × 1.10 m', quelle: Q.liftGross });
   if (alleMitLift || haeuser.some(h => h.grundrisse[0].kerne.some(c => c.lift))) b.push({ regel: 'Vorplatz vor dem Lift', hart: true, ok: MASSE.vorplatz >= 1.4 && KERN_BREITE - 2 * MASSE.laufBreite - MASSE.auge >= 1.7, ist: `${de(MASSE.vorplatz, 2)} × ${de(KERN_BREITE - 2 * MASSE.laufBreite - MASSE.auge, 2)} m`, soll: '≥ 1.40 × 1.70 m', quelle: Q.vorLift });
-  const ueber = haeuser.some(h => h.grundrisse.some(g => g.hinweise.some(s => /Rücksprung/.test(s))));
-  if (haeuser.some(h => h.grundrisse.some(g => g.geschoss.art === 'attika' && !g.dachraum))) {
-    b.push({ regel: 'Treppenhaus im Attika', hart: false, ok: !ueber, ist: ueber ? 'reicht über den Rücksprung' : 'im Attika', soll: 'innerhalb des Attikas', quelle: { art: 'Annahme', text: `Annahme: ein Treppenhausaufbau über dem Rücksprung ist nicht geprüft (Bauordnung und ${kr.attika})` } });
+  // In Zürich misst es die Rechtsprüfung (regelpruefung.ts); anderswo ist die Regel nicht gelesen.
+  if (!/ZH/.test(kr.attika) && haeuser.some(h => h.grundrisse.some(g => g.geschoss.art === 'attika' && !g.dachraum))) {
+    const ueber = haeuser.some(h => h.grundrisse.some(g => g.aufbauten?.length));
+    b.push({ regel: 'Treppenhaus im Attika', hart: false, ok: !ueber, ist: ueber ? 'steht im Rücksprung' : 'im Attika', soll: 'innerhalb des Attikas', quelle: { art: 'Annahme', text: `Annahme: ein Treppenhausaufbau im Rücksprung ist nicht geprüft (${kr.attika})` } });
   }
   if (haeuser.some(h => h.grundrisse.some(g => g.geschoss.art === 'unter' && !g.geschoss.nurNebenraeume))) {
     // Im Sockel am Hang ist es geprüft: bergseitig zählt kein Fenster, jeder Wohnraum hat seine Fenster talseitig.
@@ -1210,17 +1247,17 @@ function ortBefunde(v: Variante, haeuser: Haus[]): Befund[] {
       const fallEbene = hangUnterHaus(ort.gelaende, keller.geschoss.umriss)?.unterschied ?? 0;
       const [tal, berg] = h.koerper.gelaendeSpanne ?? [h.koerper.gelaendeUeberEg - fallEbene / 2, h.koerper.gelaendeUeberEg + fallEbene / 2];
       const fall = berg - tal;
-      // Bergseitig abgegraben, höchstens 1.00 m (HANG.abgraben): so liegt jedes Fenster über dem Gelände.
-      const grab = h.koerper.graben ? Math.min(HANG.abgraben, Math.max(0, berg + 0.15)) : 0, zugang = abgrabungAmZugang(h, ort.gelaende);
+      // Bergseitig abgegraben, höchstens so tief wie zulässig (abgrabung.ts): so liegt jedes Fenster über dem Gelände.
+      const tief = h.koerper.abgraben ?? HANG.abgraben, grab = h.koerper.graben ? Math.min(tief, Math.max(0, berg + 0.15)) : 0, zugang = abgrabungAmZugang(h, ort.gelaende);
       // Dieselbe Messung wie der harte Befund: liegt vor einer Loggia oder einem Fenster Erdreich, ist der Hang nicht gelöst.
       const zu = glasUnterErde(h, achsen(h.koerper).inLandesnetz, ort.gelaende)[0];
       // Liegt das Gelände talseitig unter dem Boden des Kellers, braucht es dort eine Aufschüttung oder Stützmauer.
       const auf = -ug - tal;
       // Über 1.50 m Aufschüttung ist kein Vorplatz mehr, sondern eine Terrasse auf einer Mauer (Annahme): nicht erfüllt.
       b.push({ regel: 'Keller am Hang', hart: false, ok: auf <= HANG.aufschuetten + 1e-6 && !zu,
-        ist: `${h.koerper.versatz ? `${de(h.koerper.versatz, 2)} m tiefer als der angebaute Teil (versetzte Geschosse, eigenes Treppenhaus); ` : ''}das Gelände fällt unter dem Haus um ${de(fall, 1)} m: Erdgeschossboden bergseitig ${de(Math.abs(berg), 2)} m ${berg > 0 ? 'unter' : 'über'} dem Gelände${grab > 0.05 ? `, dort ${de(grab, 2)} m abgegraben` : ''}${zugang > HANG.abgraben + 0.005 ? `, am Zugang zur Haustür ${zugang.toFixed(2)} m tief, mit Mauern` : ''}${zu ? `, vor ${zu.wo} ${zu.um.toFixed(2)} m Erdreich` : ''}, darunter ein Keller ohne Wohnräume, talseitig ${auf > 0.05 ? `ganz frei, das Gelände ${de(auf, 1)} m unter seinem Boden (Vorplatz aufschütten oder Stützmauer)` : `${de(Math.max(0, -tal), 1)} m frei`}`,
-        soll: 'am Hang ein Untergeschoss, das Erdgeschoss mit Fenstern über dem Gelände; bergseitig höchstens 1.00 m abgegraben (am Zugang zur Haustür bis 2.50 m), talseitig höchstens 1.50 m aufgeschüttet',
-        quelle: { art: 'Annahme', text: `Annahme: Keller ab ${de(HANG.keller, 1)} m Gefälle, Boden so hoch, wie Fassadenhöhe und Untergeschoss es talseitig zulassen, höchstens ${de(HANG.einbinden, 2)} m unter dem höchsten Punkt am Haus; Abgrabung bis 1.00 m, Zugänge ausgenommen (BZO Maur Art. 36 ab 10 % Hang, anderswo Annahme); Gelände swissALTI3D; Teile einer Figur um halbe Geschosse versetzt, wo sonst über ${de(HANG.aufschuetten, 2)} m aufzuschütten sind; ohne Wohnräume zählt er nicht an die Ausnützung (§ 255 PBG)` }, wo: h.name });
+        ist: `${h.koerper.versatz ? `${de(h.koerper.versatz, 2)} m tiefer als der angebaute Teil (versetzte Geschosse, eigenes Treppenhaus); ` : ''}das Gelände fällt unter dem Haus um ${de(fall, 1)} m: Erdgeschossboden bergseitig ${de(Math.abs(berg), 2)} m ${berg > 0 ? 'unter' : 'über'} dem Gelände${grab > 0.05 ? `, dort ${de(grab, 2)} m abgegraben` : ''}${zugang > tief + 0.005 ? `, am Zugang zur Haustür ${zugang.toFixed(2)} m tief, mit Mauern` : ''}${zu ? `, vor ${zu.wo} ${zu.um.toFixed(2)} m Erdreich` : ''}, darunter ein Keller ohne Wohnräume, talseitig ${auf > 0.05 ? `ganz frei, das Gelände ${de(auf, 1)} m unter seinem Boden (Vorplatz aufschütten oder Stützmauer)` : `${de(Math.max(0, -tal), 1)} m frei`}`,
+        soll: 'am Hang ein Untergeschoss, das Erdgeschoss mit Fenstern über dem Gelände; bergseitig höchstens ' + `${tief.toFixed(2)} m abgegraben (am Zugang zur Haustür bis 2.50 m), talseitig höchstens 1.50 m aufgeschüttet`,
+        quelle: { art: 'Annahme', text: `Annahme: Keller ab ${de(HANG.keller, 1)} m Gefälle, Boden so hoch, wie Fassadenhöhe und Untergeschoss es talseitig zulassen, höchstens ${de(HANG.einbinden, 2)} m unter dem höchsten Punkt am Haus; Abgrabung bis ${tief.toFixed(2)} m, Zugänge ausgenommen${v.ort && h.koerper.abgraben != null ? ' (Bauordnung)' : ' (Annahme)'}; Gelände swissALTI3D; Teile einer Figur um halbe Geschosse versetzt, wo sonst über ${de(HANG.aufschuetten, 2)} m aufzuschütten sind; ohne Wohnräume zählt er nicht an die Ausnützung (§ 255 PBG)` }, wo: h.name });
       continue;
     }
     const hang = h.koerper.hang;

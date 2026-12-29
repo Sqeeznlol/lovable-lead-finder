@@ -14,9 +14,11 @@ type Gel = Parameters<typeof gelaendeAmHaus>[1];
 export const MAUER = { ab: 0.28, dick: 0.25, fuss: 0.4, schrift: 0.5 } as const;
 const NETZ = 0.25, NEBEN = 0.45;
 /** Ein einzelner Absatz bis so lang und so hoch wird geböscht statt gemauert, Meter (Annahme). */
-const KLEIN = { lang: 1.6, hoch: 0.6 } as const;
+const KLEIN = { lang: 1.6, hoch: 0.6, /** Ein Zug, der sich auf so engem Raum schliesst, ist ein Loch oder ein Haufen neben einem Feld, keine Mauer (zehnte Abnahme: 0.56 m weit, 0.85 m hoch). */ ring: 1.2 } as const;
+const weite = (w: Stuetzmauer) => Math.max(...w.punkte.map(a => Math.max(...w.punkte.map(b => Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1])))));
+export const istRing = (w: Stuetzmauer) => { const d = weite(w); return d <= KLEIN.ring && w.laenge > 1.6 * d; };
 /** Welche Mauern zu klein sind (`stuetzmauern` danach nochmals gefragt, mit diesen Flecken im Gelände). */
-export const zuKlein = (m: Stuetzmauer[]): NonNullable<Graben['glatt']> => m.filter(w => w.laenge <= KLEIN.lang && w.hoehe <= KLEIN.hoch).map(w => { const p = w.punkte.map(q => q.p), a = p[0], b = p[p.length - 1], mitte: Punkt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return { mitte, r: Math.max(...p.map(q => Math.hypot(q[0] - mitte[0], q[1] - mitte[1]))) + 1.3 }; });
+export const zuKlein = (m: Stuetzmauer[]): NonNullable<Graben['glatt']> => m.filter(w => (w.laenge <= KLEIN.lang && w.hoehe <= KLEIN.hoch) || istRing(w)).map(w => { const p = w.punkte.map(q => q.p), a = p[0], b = p[p.length - 1], x = p.map(q => q[0]), y = p.map(q => q[1]), mitte: Punkt = istRing(w) ? [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2] : [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; return { mitte, r: Math.max(...p.map(q => Math.hypot(q[0] - mitte[0], q[1] - mitte[1]))) + 1.3 }; });
 /** So nah stehen zwei Mauern über demselben tieferen Boden nie, licht, Meter: darunter ist es ein Schlitz, in den niemand kommt. Bis `fuellen` wird aufgefüllt (Annahme). */
 export const SCHLITZ = { licht: 0.8, fuellen: 1.3 } as const;
 /**
@@ -37,6 +39,8 @@ export function schlitze(m: Stuetzmauer[], licht: number = SCHLITZ.licht): { mit
   }));
 }
 export const mauernVon = (k: Pick<Baukoerper, 'graben'> | null | undefined): Stuetzmauer[] => (k?.graben ?? []).flatMap(g => g.mauern ?? []);
+/** Die Mauern, wie Lageplan und Planset sie als Linien malen: beide lesen nur das, und die Freigabe misst es (mauerpruefung.ts). */
+export const mauerLinien = (k: Pick<Baukoerper, 'graben'> | null | undefined): { linie: Punkt[]; hoehe: number }[] => mauernVon(k).map(w => ({ linie: w.punkte.map(q => q.p), hoehe: w.hoehe }));
 export const mauerText = (m: number) => `Stützmauer ${m.toFixed(2)}`;
 
 /** Vereinfacht einen Linienzug: kein Punkt liegt danach mehr als `tol` daneben. */

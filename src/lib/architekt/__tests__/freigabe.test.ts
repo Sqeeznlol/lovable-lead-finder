@@ -39,12 +39,13 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       for (const g of p.freigabe!.gruende) expect(g.satz, n).toMatch(/^[A-ZÄÖÜ].*\.$/);
       // Was keine harte Regel verletzt, zeigt auch keine falsche Zeichnung.
       // Namentlich ausgenommen, nie empfohlen: am Tägernhügel steht das «Maximal» seit dem 27. Dezember an der Grenze des Kellers (§ 293 PBG), und die
-      // Freigabe sperrt es, weil seine Stützmauern in Weg und Fenster stehen; am Winkel der Kehlhofstrasse (in Putz) streift die Zufahrt die Grenze.
-      const nur: Record<string, FreigabeRegel[]> = { 'maurHang maximal ruhig': ['weg', 'boeschung', 'erde'], 'maur realistisch winkel putz': ['rampe'] };
+      // Freigabe sperrt es, weil seine Stützmauern in Weg und Fenster stehen; am Winkel der Kehlhofstrasse streift die Zufahrt die Grenze (bis zum
+      // 27. Dezember nur in Putz; seit das Haus wegen der Abgrabung, Maur Art. 36, 0.14 m höher steht, in jeder Aussenwand).
+      const nur: Record<string, FreigabeRegel[]> = { 'maurHang maximal ruhig': ['weg', 'boeschung', 'erde'], 'maur realistisch winkel': ['rampe'] };
       const bekannt = Object.entries(nur).some(([k, regeln]) => n.startsWith(k) && p.freigabe!.gruende.every(g => regeln.includes(g.regel)));
       if (!bekannt && !p.befunde.some(b => b.hart && !b.ok)) expect(p.freigabe!.gruende, n).toEqual([]);
-      // Die Weiche für alles steht noch auf aus: gezeigt wird nichts.
-      expect(huelleFrei(p)).toBe(false);
+      // Die Weiche für alles ist seit dem 29. Dezember offen: gezeigt wird genau, was freigegeben ist.
+      expect(huelleFrei(p), n).toBe(p.freigabe!.frei);
     }
     expect(alle.some(x => x.p.freigabe!.frei)).toBe(true);
   }, 900_000);

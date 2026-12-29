@@ -5,7 +5,7 @@ import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { Variante } from '@/lib/architekt/typen';
 import { ModellKnopf } from '../ModellKnopf';
 
-vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true }));
+vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true, STADT_GEPRUEFT: true }));
 const gemessen = vi.hoisted(() => vi.fn<() => ArrayBuffer | null>());
 vi.mock('@/lib/architekt/modellpruefung-lauf', () => ({ modellGemessen: gemessen }));
 const p = (frei: boolean) => ({ haeuser: [], freigabe: { frei, gruende: [] } }) as unknown as Bauprojekt, v = { ort: null, baufeld: { grundstueck: [] } } as unknown as Variante;

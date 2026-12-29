@@ -20,7 +20,7 @@
  */
 import type { Baukoerper, Baurecht, Variante } from '@/lib/architekt/typen';
 import type { FigurArt } from '@/lib/architekt/figuren';
-import { mitWohnsonne } from '@/lib/architekt/bewertung';
+import { mitWohnsonne, unterMindestwert } from '@/lib/architekt/bewertung';
 import { achsen, bauprojekt, fugenVon, UNGEPLANT, ungeplant } from './index';
 import { BEGEHBAR_REGEL } from './begehbar';
 import { MIX } from './katalog';
@@ -89,7 +89,7 @@ const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigi
 
 /** Ein Szenario, das sein Ziel an diesem Ort nicht erreicht: es steht nicht als Variante da, nur als Satz (Jury 19. Dezember). */
 export interface NichtErreicht { id: SzenarioId; name: string; grund: string }
-export interface SzenarienErgebnis { szenarien: Szenario[]; /** Null: jede Variante verletzt eine harte Regel (Begehbarkeit, Recht), empfohlen ist dann keine. */ empfohlen: SzenarioId | null; /** Die Variante, die zuerst dasteht: die empfohlene, sonst die mit den wenigsten Verletzungen. */ zuerst: SzenarioId; grund: string; nichtErreicht: NichtErreicht[];
+export interface SzenarienErgebnis { szenarien: Szenario[]; /** Null: jede Variante verletzt eine harte Regel (Begehbarkeit, Recht), empfohlen ist dann keine. */ empfohlen: SzenarioId | null; /** Statt «empfohlen», wo der Grenzabstand nur angenommen ist (`abstandVorbehalt`): die Variante, die sonst die Empfehlung wäre, und der Satz dazu. */ unterVorbehalt?: { id: SzenarioId; satz: string }; /** Die Variante, die zuerst dasteht: die empfohlene, sonst die mit den wenigsten Verletzungen. */ zuerst: SzenarioId; grund: string; nichtErreicht: NichtErreicht[];
   /** Zwischenstand: «varianten», wenn erst das erste geprüfte Haus dasteht (empfohlen ist noch keines), «waende», wenn nur die übrigen Aussenwände fehlen (die Empfehlung steht). */ laeuft?: 'varianten' | 'waende' }
 /** Was beim ersten geprüften Haus steht, solange die übrigen Varianten rechnen. */
 export const ERSTES_HAUS = 'Die erste Variante, nachgemessen und geprüft; die übrigen und die Empfehlung folgen.';
@@ -174,7 +174,16 @@ function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => P
  */
 const leerText = (p: Bauprojekt): string | null => { const m = ungeplant(p); return m > UNGEPLANT * p.flaechen.HNF ? `${de(m)} m² blieben leer: dort hält kein Grundriss alle Mindestmasse` : null; };
 
-export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] & Partial<Pick<Baurecht, 'zone'>> & { /** Ein im Kernzonenplan bezeichnetes Gebäude steht auf der Parzelle (schutz.ts). */ bezeichnet?: boolean; /** Ziffer, Wohnanteil, Abstände und Höhe am gezeichneten Haus nachmessen (rechtspruefung.ts). */ rechtPruefen?: (p: Bauprojekt, v: Variante) => RechtMass[] }, nachher?: (v: Variante, p: Bauprojekt) => void, o: { geplant?: Geplant; gerechnet?: Gerechnet; /** Was schon steht: zuerst ein geprüftes Haus, dann alle Varianten in ihrer Aussenwand. */ zwischen?: (e: SzenarienErgebnis) => void } = {}): SzenarienErgebnis | null {
+/**
+ * Wo die Abstände der Zone nicht gelesen sind, heisst keine Variante «empfohlen» (zehnte Abnahme, Stadt Zürich: 13 von 14 Empfehlungen in
+ * Wohnzonen hielten 3.5 bis 4.4 m, die Bauordnung verlangt 5 m): der Satz mit dem Vorbehalt; null, wo sie gelesen sind.
+ */
+export function abstandVorbehalt(r: Partial<Pick<Baurecht, 'abstaendeGelesen' | 'grundabstand' | 'gemeinde' | 'kuerzel'>> | null | undefined): string | null {
+  if (!r || r.abstaendeGelesen !== false) return null;
+  return `Vorbehalt: Grenzabstand, Zuschläge und Gebäudelänge ${r.gemeinde ? `von ${r.gemeinde}${r.kuerzel ? ` (${r.kuerzel})` : ''} ` : ''}sind nicht gelesen; gerechnet ist die Annahme von ${de(r.grundabstand?.wert ?? 3.5, 1)} m, und die Bauordnung verlangt meist mehr.`;
+}
+
+export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] & Partial<Pick<Baurecht, 'zone'>> & { /** Ein im Kernzonenplan bezeichnetes Gebäude steht auf der Parzelle (schutz.ts). */ bezeichnet?: boolean; /** Ziffer, Wohnanteil, Abstände und Höhe am gezeichneten Haus nachmessen (rechtspruefung.ts). */ rechtPruefen?: (p: Bauprojekt, v: Variante) => RechtMass[]; /** Eine neue Bauordnung, die schon vorwirkt: was das Haus davon verletzt, als Satz (vorwirkung.ts). */ vorbehaltPruefen?: (p: Bauprojekt, v: Variante) => string | null }, nachher?: (v: Variante, p: Bauprojekt) => void, o: { geplant?: Geplant; gerechnet?: Gerechnet; /** Was schon steht: zuerst ein geprüftes Haus, dann alle Varianten in ihrer Aussenwand. */ zwischen?: (e: SzenarienErgebnis) => void } = {}): SzenarienErgebnis | null {
   const aus: Szenario[] = [];
   const nichtErreicht: NichtErreicht[] = [];
   const innenAlt = (v.planKoerper ?? v.koerper).reduce((t, k) => t + k.geschosse.filter(g => g.art === 'voll').reduce((u, g) => u + g.innen, 0), 0);
@@ -199,6 +208,7 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
     if (variante.bewertung && sonne != null) variante.bewertung = mitWohnsonne(variante.bewertung, variante, sonne);
     // Das gezeichnete Haus gegen das Recht: mit dem Wohnungsmix, den es hat, und dem Dach, das es trägt.
     if (recht?.rechtPruefen) { p.recht = recht.rechtPruefen(p, variante); p.befunde.push(...rechtBefunde(p.recht)); zifferAmHaus(variante, p.recht); }
+    if (recht?.vorbehaltPruefen) p.vorbehalt = recht.vorbehaltPruefen(p, variante);
     if (p === da?.projekt && da.freigabe) p.freigabe = da.freigabe;
     return { art, wand, u: uWert(wand), dicke, projekt: p, hnf: p.flaechen.HNF, ausnuetzung, rot: p.befunde.filter(b => b.hart && !b.ok), variante };
   };
@@ -226,9 +236,17 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   const vorgaben = v.art !== 'familien' ? SZENARIEN : [BONUS_MIX.find((s, i) => { bonus = null; if (i === BONUS_MIX.length - 1) return true; bonus = rechne(s, s.wand); return !!bonus && haelt(bonus) && haelt(geprueft(bonus)); })!];
   // Hält ein Haus in seiner Aussenwand, ändern die beiden anderen nichts an der Empfehlung: sie kommen zuletzt.
   const spaeter: { zu: Szenario; s: Vorgabe; waende: WandArt[]; figur?: NonNullable<Variante['figuren']>[number] }[] = [], uebrige = (art: WandArt) => (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== art);
+  /** Warum ein Haus nur unter Vorbehalt dasteht: Abstände nicht gelesen, oder es verletzt die neue Bauordnung, die schon vorwirkt. */
+  const vorbehaltVon = (x: Pick<Szenario, 'projekt'>): string | null => abstandVorbehalt(recht) ?? x.projekt.vorbehalt ?? null;
   // Das erste Haus, das hält, steht schon da, während die übrigen gesucht werden; empfohlen ist es damit nicht.
   let gemeldet = !o.zwischen;
-  const melden = (x: Szenario) => { if (gemeldet || !haelt(x.fassaden[0])) return; gemeldet = true; o.zwischen!({ szenarien: [{ ...x, ...(x.id === 'ruhig' && !ruhigVerdient(x, [x]) ? AUSGEWOGEN : {}) }], empfohlen: null, zuerst: x.id, grund: ERSTES_HAUS, nichtErreicht: [], laeuft: 'varianten' }); };
+  const melden = (x: Szenario) => {
+    if (gemeldet || !haelt(x.fassaden[0])) return;
+    gemeldet = true;
+    // Gilt es nur unter Vorbehalt, steht der Vorbehalt schon beim ersten Haus.
+    const vorbehalt = vorbehaltVon(x);
+    o.zwischen!({ szenarien: [{ ...x, ...(x.id === 'ruhig' && !ruhigVerdient(x, [x]) ? AUSGEWOGEN : {}) }], empfohlen: null, ...(vorbehalt ? { unterVorbehalt: { id: x.id, satz: vorbehalt } } : {}), zuerst: x.id, grund: vorbehalt ? `${ERSTES_HAUS} ${vorbehalt}` : ERSTES_HAUS, nichtErreicht: [], laeuft: 'varianten' });
+  };
   for (const s of vorgaben) {
     const frei = (Object.keys(WANDAUFBAUTEN) as WandArt[]).find(a => !benutzt.has(a));
     const art = benutzt.has(s.wand) && frei ? frei : s.wand;
@@ -288,7 +306,8 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
       return t + h.grundrisse.flatMap(g => g.wohnungen).flatMap(w => w.raeume).filter(r => r.art === 'zimmer' && r.fassaden.some(sd => zurStrasse(winkel(sd), v.ort))).length;
     }, 0);
     aus.push({
-      id: f.art, name: f.name, ziel: f.satz, projekt: p, wand: eigen.wand, u: eigen.u, dicke: eigen.dicke,
+      // Die Zahl der gezeichneten Häuser, nicht die Schätzung, mit der gesucht wurde.
+      id: f.art, name: f.name, ziel: f.satz.replace(/; [\d’']+ statt [\d’']+ (?=m[²³])/, `; ${de(eigen.variante.ziffer.erreicht)} statt ${de((aus.find(a => a.figur.art === 'studie')?.fassaden[0].variante ?? v).ziffer.erreicht)} `), projekt: p, wand: eigen.wand, u: eigen.u, dicke: eigen.dicke,
       wohnungen: p.wohnungen.length, mixText: mixVon(p),
       hnf: eigen.hnf, ausnuetzung: eigen.ausnuetzung, zifferArt: v.ziffer.art, sonne: v.ort ? sonneAmWohnen(p, v.ort) : null, zimmerStrasse, rot: eigen.rot,
       fassaden: [eigen, ...andere], gegen: '', figur: { art: f.art, name: f.name },
@@ -311,14 +330,19 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   if (r && !ruhigVerdient(r, aus)) Object.assign(r, AUSGEWOGEN);
   // Eine andere Figur wird nur empfohlen, wenn sie mindestens 90 % der grössten Hauptnutzfläche bringt (Annahme): sonst
   // gewann in Kloten ein Doppelhaus mit der halben Fläche, weil es weniger Zimmer an der Strasse hatte.
-  const hnfMax = Math.max(...aus.map(a => a.hnf));
-  const waehlbar = aus.filter(a => a.figur.art === 'studie' || a.hnf >= 0.9 * hnfMax);
-  // Ohne harte Verletzung zuerst unter den grossen, dann unter allen; geht keine auf, ist keine empfohlen.
-  const auf = (xs: Szenario[]) => xs.filter(haelt);
+  const hnfMax = Math.max(...aus.map(a => a.hnf)), gross = (a: Szenario) => a.figur.art === 'studie' || a.hnf >= 0.9 * hnfMax;
   // Weniger als die Hälfte der verlangten Parkplätze gegen eine Variante mit mehr wiegt schwerer als ein Zimmer an der Strasse (Annahme; Lachen: derselbe
   // Bau mit 9 oder 36 von 51 Plätzen, je nachdem, vor welcher Wohnung der Sitzplatz liegt).
   const ohnePlatz = (a: Szenario) => { const g = a.projekt.garage; return Number(!!g && g.plaetze < g.noetig / 2); };
-  const sortiert = [...(auf(waehlbar).length ? auf(waehlbar) : auf(aus).length ? auf(aus) : waehlbar)].sort((a, b) => a.rot.length - b.rot.length || Number(haelt(b)) - Number(haelt(a)) || Number(!!leerText(a.projekt)) - Number(!!leerText(b.projekt)) || ohnePlatz(a) - ohnePlatz(b) || a.zimmerStrasse - b.zimmerStrasse || b.hnf - a.hnf);
+  // Zuerst, was über einen Vorschlag entscheidet, eines nach dem anderen: keine harte Verletzung, kein Vorbehalt, alle Mindestwerte der Jury, dann die
+  // Grösse. Bis zur elften Abnahme sah die Regel die Mindestwerte nicht: an der Kehlhofstrasse 22 in Maur gewann ein Doppelhaus mit Freiraum 0, weil es
+  // weniger Zimmer an der Strasse hatte, vor dem Einzelhaus, das alle hält.
+  // Geht keine auf, zählt nur, welche am wenigsten verletzt.
+  const verfehlt = (a: Szenario) => unterMindestwert(a.fassaden[0].variante)?.length ?? 0, wo = (xs: Szenario[], f: (a: Szenario) => boolean) => (xs.some(f) ? xs.filter(f) : xs);
+  // Hält keine alle Mindestwerte, zählen die, die am wenigsten verfehlen.
+  const wenigste = (xs: Szenario[]) => { const n = Math.min(...xs.map(verfehlt)); return xs.filter(a => verfehlt(a) === n); };
+  const kandidaten = wo(aus.some(haelt) ? wenigste(wo(aus.filter(haelt), a => !vorbehaltVon(a))) : aus, gross);
+  const sortiert = [...kandidaten].sort((a, b) => a.rot.length - b.rot.length || Number(!!leerText(a.projekt)) - Number(!!leerText(b.projekt)) || ohnePlatz(a) - ohnePlatz(b) || a.zimmerStrasse - b.zimmerStrasse || b.hnf - a.hnf);
   const e = sortiert[0];
   for (const a of aus) if (a !== e) {
     const teile = [`${a.hnf >= e.hnf ? '+' : '−'}${de(Math.abs(a.hnf - e.hnf))} m² HNF`];
@@ -333,8 +357,9 @@ export function szenarien(v: Variante, recht?: Parameters<typeof bauprojekt>[1] 
   // Der Tausch in einem Satz (Jury: Tim soll ihn sehen); in m², weil die Studie keinen Verkaufspreis kennt (der steht in CALC).
   const mehr = aus.filter(a => a !== e && a.hnf > e.hnf).sort((a, b) => b.hnf - a.hnf)[0];
   const tausch = mehr ? ` «${mehr.name}» brächte ${de(mehr.hnf - e.hnf)} m² Hauptnutzfläche mehr${mehr.zimmerStrasse > e.zimmerStrasse ? `, dafür ${mehr.zimmerStrasse - e.zimmerStrasse} Zimmer mehr an der Strasse` : ''}${mehr.rot.length > e.rot.length ? ` und ${mehr.rot.length - e.rot.length} verletzte Regeln mehr` : ''}; den Wert der Fläche rechnet CALC.` : '';
-  const grund = `${!haelt(e) ? `Keine Variante geht auf, keine ist empfohlen. Am wenigsten verletzt «${e.name}»: ${woran(e).join(', ')};` : `«${e.name}» empfohlen: keine verletzte Regel, ${offenText(e.projekt)};`} ${e.zimmerStrasse ? `${e.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse'}, ${de(e.hnf)} m² Hauptnutzfläche (Regel: erst wenige Verstösse, dann mindestens die Hälfte der Parkplätze, dann ruhige Zimmer, dann Fläche).${tausch}`;
-  const ergebnis: SzenarienErgebnis = { szenarien: aus, empfohlen: haelt(e) ? e.id : null, zuerst: e.id, grund, nichtErreicht };
+  const vorbehalt = haelt(e) ? vorbehaltVon(e) : null;
+  const grund = `${!haelt(e) ? `Keine Variante geht auf, keine ist empfohlen. Am wenigsten verletzt «${e.name}»: ${woran(e).join(', ')};` : vorbehalt ? `Keine Empfehlung, «${e.name}» steht nur unter Vorbehalt zuerst. ${vorbehalt} Sonst keine verletzte Regel, ${offenText(e.projekt)};` : `«${e.name}» empfohlen: keine verletzte Regel, ${offenText(e.projekt)};`} ${e.zimmerStrasse ? `${e.zimmerStrasse} Zimmer an der Strasse` : 'kein Zimmer an der Strasse'}, ${de(e.hnf)} m² Hauptnutzfläche (Regel: erst keine Verstösse, dann alle Mindestwerte der Jury, dann mindestens die Hälfte der Parkplätze, dann ruhige Zimmer, dann Fläche).${tausch}`;
+  const ergebnis: SzenarienErgebnis = { szenarien: aus, empfohlen: haelt(e) && !vorbehalt ? e.id : null, ...(vorbehalt ? { unterVorbehalt: { id: e.id, satz: vorbehalt } } : {}), zuerst: e.id, grund, nichtErreicht };
   if (spaeter.length) o.zwischen?.({ ...ergebnis, laeuft: 'waende' });
   for (const x of spaeter) x.zu.fassaden.push(...waende(x.s, x.waende, x.figur));
   return ergebnis;

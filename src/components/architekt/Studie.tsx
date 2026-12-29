@@ -12,7 +12,7 @@ import { useLageHalten } from '@/components/architekt/lage-halten';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
 import { HINWEIS, OHNE_NACHBARN, hnfFuerSeite, type Volumenstudie } from '@/lib/architekt/studie';
-import { gehtNichtAuf, standVon, wahlText } from '@/lib/architekt/projekt/stand';
+import { gehtNichtAuf, standVon, vorbehaltOben, wahlText } from '@/lib/architekt/projekt/stand';
 import { rechtTitel } from '@/lib/architekt/recht-satz';
 import { bewertungsBefund, blockrandAngabe, unterMindestwert } from '@/lib/architekt/bewertung';
 import type { ProjektErgebnis } from '@/lib/architekt/projekt';
@@ -350,6 +350,8 @@ export function Studie({ wert, onZurueck }: {
   const haupt = standVon(e)?.variante ?? null;
   // Verletzt jede Variante eine harte Regel, steht das oben, und keine ist empfohlen.
   const nichtAuf = gehtNichtAuf(e);
+  // Sind die Abstände der Zone nicht gelesen, ist auch keine empfohlen: der Vorbehalt steht oben.
+  const vorbehalt = vorbehaltOben(e);
   // Kernzone und Schutz (24. Dezember, Bergstrasse 12 in Stäfa): ein bezeichnetes Gebäude steht über allem rot.
   const kern = kernzoneLesen(recht, lage);
   const gesperrt = neubauGesperrt(kern);
@@ -468,6 +470,9 @@ export function Studie({ wert, onZurueck }: {
       {zwischenstand}
       {kernWarnung && <p role="alert" data-teil="kernzone-warnung" className="text-sm text-destructive print:text-black">{kernWarnung}</p>}
       {nichtAuf && !kern.bezeichnet && <p role="alert" data-teil="geht-nicht-auf" className="text-sm text-destructive print:text-black">{nichtAuf}</p>}
+      {vorbehalt && !kern.bezeichnet && <p role="alert" data-teil="vorbehalt" className="text-sm text-destructive print:text-black">Keine Variante ist empfohlen. {vorbehalt}</p>}
+      {/* Eine andere Variante als die empfohlene kann die neue Bauordnung verletzen, die schon vorwirkt: das steht bei ihr, nicht erst unten. */}
+      {!vorbehalt && !kern.bezeichnet && fertigesProjekt?.vorbehalt && <p role="note" data-teil="vorbehalt-variante" className="text-sm text-destructive print:text-black">Dieses Haus ist nicht empfohlen. {fertigesProjekt.vorbehalt}</p>}
       {befund && <p role="alert" className="text-sm text-destructive print:text-black">{befund}</p>}
       <Seite bild={BILD.calc} ueber={ort(nummern)} titel={titel} unter={unter}
         // Drei Kennzahlen, die für jede Variante gleich sind (roter Faden, Paket 8). Geschossfläche und genutzte Ziffer

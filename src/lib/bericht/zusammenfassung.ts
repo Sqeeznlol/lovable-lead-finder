@@ -34,6 +34,14 @@ export interface Kennwert {
   quelle: string;
   /** Roter Befund: zu gut um wahr (Regel 36) oder ausserhalb des Erfahrungsbereichs. */
   rot: string | null;
+  /** Der Befund ist «zu gut»: zu viel Nutzfläche oder zu tiefe Kosten. Zu hohe Kosten sind es nicht. */
+  zuGut?: boolean;
+}
+/** Die Aussage des Blatts Kennzahlen (zehnte Abnahme: «zu gut um wahr» stand über CHF 24'000 je m²). */
+export function kennwertTitel(k: Kennwert[], zahlwort: (n: number) => string): string {
+  const rot = k.filter(x => x.rot), gut = rot.filter(x => x.zuGut).length, n = (z: number) => `${zahlwort(z)} Kennzahl${z > 1 ? 'en' : ''}`;
+  if (!rot.length) return k.length ? 'Kennzahlen neben der Erfahrung' : 'Kennzahlen';
+  return gut === rot.length ? `${n(gut)} zu gut um wahr` : `${n(rot.length)} ausserhalb der Erfahrung`;
 }
 
 /**
@@ -77,7 +85,7 @@ export function kennwerte(a: { projekt: Bauprojekt | null; variante: Variante | 
     aus.push({
       titel: 'HNF zu GF', wert: `${de(q * 100)} %`, vergleich: `Erfahrung ${de(HNF_GF.gaengig * 100)} bis ${de(HNF_GF.guenstig * 100)} %`,
       quelle: `berechnet · Grundrisse nach SIA 416 über Boden, ${de(ob.hnf)} m² HNF auf ${de(ob.gf)} m² GF; Vergleich ${HNF_GF.quelle}`,
-      rot: q > HNF_GF.guenstig ? `HNF zu GF ${de(q * 100)} % liegt über dem günstigsten Wert der Erfahrung (${de(HNF_GF.guenstig * 100)} %): unrealistisch, Grundrisse prüfen` : null,
+      rot: q > HNF_GF.guenstig ? `HNF zu GF ${de(q * 100)} % liegt über dem günstigsten Wert der Erfahrung (${de(HNF_GF.guenstig * 100)} %): unrealistisch, Grundrisse prüfen` : null, zuGut: q > HNF_GF.guenstig,
     });
   }
   const h = v ? huellzahl(v) : null;
@@ -98,7 +106,7 @@ export function kennwerte(a: { projekt: Bauprojekt | null; variante: Variante | 
       quelle: `berechnet · Total mit Reserve aus der Kostentafel durch HNF; Vergleich ${VERGLEICH.quelle}`,
       // Auch zu teuer ist ein Befund (Jury 19. Dezember: CHF 15'570 gegen 6'470 stand als «Kein Risiko hoch»).
       rot: zuBillig ? `CHF ${de(Math.round(jeGf))} je m² GF liegt unter dem günstigen Wohnbau von 2012 (CHF ${de(KOSTEN_GF_GUENSTIG.wert)}): zu tief, Baukosten prüfen`
-        : jeM2 > 1.5 * VERGLEICH.jeM2Hnf ? `mehr als das Anderthalbfache des Vergleichsprojekts: die Kosten rechnen mit mehr Fläche, als die Grundrisse zeigen, oder das Projekt ist teuer; prüfen` : null,
+        : jeM2 > 1.5 * VERGLEICH.jeM2Hnf ? `mehr als das Anderthalbfache des Vergleichsprojekts: die Kosten rechnen mit mehr Fläche, als die Grundrisse zeigen, oder das Projekt ist teuer; prüfen` : null, zuGut: zuBillig,
     });
     aus.push({
       titel: 'Kosten je Wohnung', wert: `CHF ${de(Math.round(t.total / p.wohnungen.length / 1000) * 1000)}`, vergleich: `Vergleichsprojekt CHF ${de(VERGLEICH.jeWohnung)}`,
@@ -122,6 +130,9 @@ export interface Zusammenfassung {
 
 const quartal = (d: Date) => `${Math.floor(d.getMonth() / 3) + 1}. Quartal ${d.getFullYear()}`;
 
+/** Was das Haus am Hang begrenzt, aus dem Satz der Variante (volumen.ts, `woran`): «grösser stünde der Keller talseitig zu weit aus dem Boden»; null, wo es die Abstände sind. */
+export const hangGrund = (v: Pick<Variante, 'satz'>): string | null => v.satz.match(/: ((?:grösser|mit allen Vollgeschossen|mit \d+ Vollgeschossen) (?:stünde|läge|fände|ginge?|gingen|bräuchte|kämen)[^,]*),/)?.[1] ?? null;
+
 export function zusammenfassung(a: {
   variante: Variante | null; projekt: Bauprojekt | null; szenario: Szenario | null; szenarien: SzenarienErgebnis | null;
   tafel: KostenTafel | null; bauzeit: Bauzeit | null; datum: Date; leitidee: string | null;
@@ -130,7 +141,7 @@ export function zusammenfassung(a: {
   const typen = p?.sprache?.haeuser.map(g => g.typName) ?? [];
   const typText = [...new Set(typen)].join(' und ');
   const steckbrief = [
-    { titel: 'Objektart', wert: p ? `Wohnbau, ${p.wohnungen.length} Wohnungen in ${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häusern'}${typText ? ` (${typText})` : ''}` : v ? `Wohnbau, ${v.koerper.length} ${v.koerper.length === 1 ? 'Haus' : 'Häuser'}, ohne Bauprojekt` : 'kein Haus zulässig' },
+    { titel: 'Objektart', wert: p ? `Wohnbau, ${p.wohnungen.length} ${p.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'} in ${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häusern'}${typText ? ` (${typText})` : ''}` : v ? `Wohnbau, ${v.koerper.length} ${v.koerper.length === 1 ? 'Haus' : 'Häuser'}, ohne Bauprojekt` : 'kein Haus zulässig' },
     { titel: 'Konstruktion', wert: s ? `${s.wand.name}, U ${de(s.u, 2)} W/m²K; Tragwerk nicht bemessen` : 'nicht gewählt; Tragwerk nicht bemessen' },
     { titel: 'Standard', wert: 'nicht festgelegt; Baukosten nach den Vorgaben von CALC' },
     { titel: 'Konzept', wert: a.leitidee ?? '–' },
@@ -139,7 +150,7 @@ export function zusammenfassung(a: {
   const ziele: Ziel[] = [];
   if (v && v.ziffer.zulaessig > 0) {
     const q = v.ziffer.erreicht / v.ziffer.zulaessig;
-    ziele.push({ titel: 'Ziffer ausschöpfen', erfuellt: q >= 0.97, satz: `${de(q * 100)} % der zulässigen ${v.ziffer.art === 'BMZ' ? 'Baumasse' : 'Ausnützung'}${q < 0.97 && v.begrenzt === 'baufeld' ? '; mehr bringt die Studie mit rechteckigen Häusern nicht unter' : ''}` });
+    ziele.push({ titel: 'Ziffer ausschöpfen', erfuellt: q >= 0.97, satz: `${de(q * 100)} % der zulässigen ${v.ziffer.art === 'BMZ' ? 'Baumasse' : 'Ausnützung'}${q < 0.97 && v.begrenzt === 'baufeld' ? `; ${hangGrund(v) ?? 'mehr bringt die Studie mit rechteckigen Häusern nicht unter'}` : ''}` });
   }
   if (p) {
     ziele.push({ titel: 'Regeln der Studie', erfuellt: p.befunde.every(b => b.ok), satz: befundSatz(p.befunde) });
@@ -180,7 +191,10 @@ export interface Wuerdigung {
  * Würdigung je Projektvariante in fester Folge, mit mindestens einem Schwachpunkt (Regel 17): gibt der Plan
  * keinen her, steht das Ungeprüfte als Schwachpunkt da (Tragwerk und Energie sind im Auitekt nicht bemessen).
  */
-export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean): Wuerdigung {
+/** Der Vorbehalt in wenigen Wörtern, für Blätter mit wenig Platz. */
+export const vorbehaltKurz = (satz: string): string => (/neue Bauordnung/.test(satz) ? 'verletzt die neue Bauordnung, die schon vorwirkt' : 'Abstände der Zone nicht gelesen');
+
+export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean, vorbehalt = false): Wuerdigung {
   const p = s.projekt;
   const typen = [...new Set(p.sprache?.haeuser.map(g => g.typName) ?? [])];
   const ob = ueberBoden(p);
@@ -188,7 +202,7 @@ export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean): Wuerdig
   const rot = s.rot.length;
   const zugang = zugangOrt(v), zimmer = s.zimmerStrasse ? `${s.zimmerStrasse} Zimmer an der Strasse` : 'alle Zimmer ruhig';
   const punkte: Wuerdigung['punkte'] = [
-    { titel: 'Setzung', text: `${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häuser'}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : v.begrenzt === 'wohnanteil' ? 'der Wohnanteil begrenzt' : 'das Baufeld begrenzt'}`, schwach: false },
+    { titel: 'Setzung', text: `${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häuser'}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : v.begrenzt === 'wohnanteil' ? 'der Wohnanteil begrenzt' : hangGrund(v) ? 'der Hang begrenzt' : 'das Baufeld begrenzt'}`, schwach: false },
     { titel: 'Zugang', text: `${zugang ? `${zugang}; ` : ''}${zimmer}`, schwach: s.zimmerStrasse > 0 },
     { titel: 'Nutzungen', text: `${s.wohnungen} Wohnungen, ${s.mixText}`, schwach: false },
     { titel: 'Fassade', text: `${s.wand.name}, U ${de(s.u, 2)}${s.sonne != null ? `; Sonne ${de(s.sonne * 100)} % am 20. März` : ''}`, schwach: s.sonne != null && s.sonne < 0.5 },
@@ -197,7 +211,7 @@ export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean): Wuerdig
   ];
   const schwach = punkte.filter(x => x.schwach && x.titel !== 'Tragwerk');
   const haupt = rot ? `${rot} verletzte Regel${rot === 1 ? '' : 'n'}` : schwach[0] ? (schwach[0].titel === 'Zugang' ? zimmer : `${schwach[0].titel}, ${schwach[0].text}`) : 'Tragwerk und Energie nicht bemessen';
-  punkte.push({ titel: 'Gesamturteil', text: `${empfohlen ? 'Empfohlen' : 'Nicht empfohlen'}; Schwachpunkt: ${haupt}`, schwach: !!rot });
+  punkte.push({ titel: 'Gesamturteil', text: `${empfohlen ? 'Empfohlen' : vorbehalt ? `Nur unter Vorbehalt, ${vorbehaltKurz(s.projekt.vorbehalt ?? '')}` : 'Nicht empfohlen'}; Schwachpunkt: ${haupt}`, schwach: !!rot });
   return { id: s.id, name: s.name, leitidee: leitidee(s, v)!, empfohlen, punkte };
 }
 
@@ -205,11 +219,12 @@ export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean): Wuerdig
  * Genau eine Empfehlung mit 3 bis 5 Punkten «in der Weiterbearbeitung prüfen» (Regel 34): zuerst was der Plan selbst
  * verletzt oder offen lässt, dann was der Auitekt nicht prüft. Die Folge ist fest, damit der Druck nachzählbar ist.
  */
-export function weiterbearbeitung(a: { variante: Variante | null; projekt: Bauprojekt | null; szenario: Szenario | null; kennwerte: Kennwert[]; /** Gestaltungs- und Quartierpläne im Verfahren (sondernutzung.ts). */ verfahren?: string[] }): string[] {
+export function weiterbearbeitung(a: { variante: Variante | null; projekt: Bauprojekt | null; szenario: Szenario | null; kennwerte: Kennwert[]; /** Gestaltungs- und Quartierpläne im Verfahren (sondernutzung.ts). */ verfahren?: string[]; /** Die Abstände sind nur angenommen (szenarien.ts, `abstandVorbehalt`). */ abstaende?: string | null }): string[] {
   const { variante: v, projekt: p, szenario: s } = a;
   const aus: string[] = [];
   const rot = p ? [...new Map(p.befunde.filter(b => b.hart && !b.ok).map(b => [b.regel, b])).values()] : [];
   if (rot.length) aus.push(`Verletzte Regel${rot.length > 1 ? 'n' : ''} beheben: ${rot.slice(0, 2).map(b => b.regel).join('; ')}`);
+  if (a.abstaende) aus.push(`${a.abstaende} ${/neue Bauordnung/.test(a.abstaende) ? 'Mit dem Bauamt klären' : 'Mit der Bauordnung nachrechnen'}`);
   if (a.verfahren?.length) aus.push(`${a.verfahren.join(', ')}: beim Bauamt klären, ob das Projekt schon jetzt eingeschränkt ist`);
   for (const k of a.kennwerte) if (k.rot) aus.push(k.rot);
   if (p?.garage && p.garage.plaetze < p.garage.noetig) aus.push(`Parkierung: ${p.garage.noetig - p.garage.plaetze} Plätze fehlen, Ersatzabgabe oder Mobilitätskonzept klären`);

@@ -1054,6 +1054,15 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
     for (const t of hinterLinie(l.linie, seite, Math.min(60, weit))) neu = ohne(neu, t);
     rest = schritt(abzuegeFest, rest, wald ? 'Vor der Waldabstandslinie' : 'Vor der Gewässerabstandslinie', { art: 'amtlich', quelle: wald ? '§ 262 PBG; Waldabstandslinie im Zonenplan' : '§ 67 PBG; Gewässerabstandslinie im Zonenplan' }, neu);
   }
+  // Unterirdisch: das Bauverbot vor der Baulinie gilt auch dort (§ 99 PBG), und wo keine steht, der Strassenabstand unterirdischer Bauten, den die
+  // Bauordnung nennt (elfte Abnahme: drei Tiefgaragen lagen über die Verkehrsbaulinie hinaus).
+  let tiefbau: Flaeche | undefined;
+  if (!recht.bauweise) {
+    tiefbau = grundstueck;
+    for (const f of raeume) for (const t of f) tiefbau = ohne(tiefbau, t);
+    const u = recht.unterirdisch, stuecke = fest.flatMap(g => { const a = !g || g.baulinie || g.art === 'nachbar' ? 0 : (g.art === 'strasse' ? u?.strasse?.wert : u?.weg?.wert) ?? 0; return a > 0 ? [{ ...g!, abstand: a }] : []; });
+    if (stuecke.length) tiefbau = mitAbstand(tiefbau, zusammenfassen(stuecke));
+  }
   // Geholt ist nur der Umkreis der Hauptparzelle. Reicht ein dazugenommener Nachbar darüber hinaus, fehlen dort
   // Strassen, Baulinien und Nachbarn: jede Grenze gälte still als Nachbargrenze.
   if (parzellen.length > 1) {
@@ -1194,7 +1203,7 @@ export function baufeldVorbereiten(lage: Lage, recht: Baurecht, dazu: string[] =
     if (geschnitten !== nurGrenze) schritt(abzuege, nurGrenze, 'Gebäudeabstand zu Nachbarhäusern', { art: 'amtlich', quelle: '§§ 271 und 274 PBG; Häuser aus der Bodenbedeckung der Amtlichen Vermessung' }, geschnitten);
     const gesperrt = lage.sperrflaechen.filter(s => s.umriss.length && !/^(Zonengrenze|Gebäudeabstand)/.test(s.text)).flatMap(s => s.umriss);
     const linien = massgebendeLinien(lage, { abzuege });
-    return { grundstueck, grundstueckM2, grenze, ...(linien.length ? { abstandslinien: linien } : {}), ...(gesperrt.length ? { gesperrt } : {}), flaeche: geschnitten, m2: flaecheMass(geschnitten), abzuege, offen: offenFest };
+    return { grundstueck, grundstueckM2, grenze, ...(linien.length ? { abstandslinien: linien } : {}), ...(gesperrt.length ? { gesperrt } : {}), ...(tiefbau ? { tiefbau } : {}), flaeche: geschnitten, m2: flaecheMass(geschnitten), abzuege, offen: offenFest };
   };
   return { anbauten, nahe: nahe.filter(x => !x.neben).map(x => x.umriss), linienUnklar: unklar, vorgeschrieben: [...vorgeschrieben].filter((x): x is string => !!x), fuer, hinterFlucht, baulinienabstand, hinterBautiefe, bisTiefe, gassen, strassenfront, anStrasse, nachbarhaeuser, weitere, grenzbauGesperrt: roh.some((_, i) => anSeite[i] && seite[i] && !grenzbau(i, 12)) };
 }

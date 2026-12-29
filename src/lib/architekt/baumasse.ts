@@ -15,7 +15,7 @@
  * Diese Datei schätzt für die Suche (volumen.ts), aus Rechteck und Dachneigung. Am gezeichneten Haus misst rechtspruefung.ts.
  */
 import type { Punkt } from '@/lib/architekt/geometrie';
-import { dachFuerHaus, type Hausform } from '@/lib/architekt/projekt/hausform';
+import { dachFuerHaus, neigungNachRecht, type Hausform } from '@/lib/architekt/projekt/hausform';
 import { kniestockAnFassade } from '@/lib/architekt/projekt/dachgeschoss';
 import type { Baukoerper, Baurecht } from '@/lib/architekt/typen';
 
@@ -31,13 +31,14 @@ export const FLACHDACH = 0.2;
 const TREPPENHAUS = 3.2;
 
 /** Das Dach, das ein Haus dieser Masse trägt (wie sprache.ts, `dachWahlJeHaus`); null: Flachdach. */
-export function dachMassFuer(form: Hausform | null | undefined, laenge: number, tiefe: number, gegliedert: boolean, recht?: Pick<Baurecht, 'zone' | 'kuerzel' | 'dachgeschosse'> | null): DachMass | null {
+export function dachMassFuer(form: Hausform | null | undefined, laenge: number, tiefe: number, gegliedert: boolean, recht?: Pick<Baurecht, 'zone' | 'kuerzel' | 'dachgeschosse' | 'dachhoehe' | 'dachneigung'> | null): DachMass | null {
   if (!form || form.dach === 'flach' || form.neigung == null) return null;
   const kern = !!recht && /kern/i.test(`${recht.zone} ${recht.kuerzel}`);
   if (!kern && recht?.dachgeschosse?.wert === 0) return null;
   const art = kern ? form.dach : dachFuerHaus(form, laenge, tiefe);
   if (art === 'flach') return null;
-  return { art: art === 'walm' && gegliedert ? 'sattel' : art, neigung: form.neigung, knie: kniestockAnFassade(form.neigung, true) };
+  const neigung = neigungNachRecht(form.neigung, tiefe, recht);
+  return { art: art === 'walm' && gegliedert ? 'sattel' : art, neigung, knie: kniestockAnFassade(neigung, true) };
 }
 
 /** Raum zwischen der obersten Decke und der Oberkante des Dachs über einem Rechteck, m³ (First längs der längeren Seite). */
@@ -67,6 +68,10 @@ export function baumasse(k: Baukoerper, dach: DachMass | null, gelaende: ((p: Pu
     if (dach) ueber += dachVolumen(f.laenge, f.tiefe, dach, teile.length > 1);
   }
   // Das Treppenhaus läuft im Attika bis an die Fassade (gezeichnet 77 statt 68 m² Attika auf 12 × 11.6 m): der Vorsprung zählt mit.
-  if (!dach) ueber = k.geschosse.filter(g => g.art === 'attika').reduce((t, g) => t + (g.gf + TREPPENHAUS * Math.max(0, k.tiefe - g.gf / k.laenge) / 2) * (g.bis - g.von), 0) + FLACHDACH * teile.reduce((t, f) => t + f.laenge * f.tiefe, 0);
+  // Der Dachaufbau liegt über dem Attika; die Terrasse daneben liegt auf der Höhe seines Bodens (rechtspruefung.ts, `dachUeber`).
+  if (!dach) {
+    const attika = k.geschosse.filter(g => g.art === 'attika').map(g => ({ m2: g.gf + (TREPPENHAUS * Math.max(0, k.tiefe - g.gf / k.laenge)) / 2, hoch: g.bis - g.von }));
+    ueber = attika.length ? attika.reduce((t, g) => t + g.m2 * (g.hoch + FLACHDACH), 0) : FLACHDACH * teile.reduce((t, f) => t + f.laenge * f.tiefe, 0);
+  }
   return { m3: m3 + ueber, unter, dach: ueber };
 }

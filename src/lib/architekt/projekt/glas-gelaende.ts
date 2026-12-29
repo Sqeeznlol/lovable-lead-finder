@@ -61,7 +61,8 @@ export function glasUnterErde(h: Haus, netz: (p: [number, number]) => [number, n
   // Auch das Attika: am Steilhang reicht das Gelände an der Fassade darunter bis vor sein Glas (54 %, 25. Dezember 2026).
   return h.grundrisse.filter(g => !g.dachraum).flatMap(g => {
     const o = { L: h.koerper.laenge, T: h.koerper.tiefe, netz, gelaende: (p: [number, number]) => z(p) + eg - g.geschoss.von }, hoehe = g.geschoss.bis - g.geschoss.von;
-    return g.wohnungen.flatMap(w => w.raeume.flatMap(r => [
+    // Auch die Räume des Hauses (Reduit im Hanggeschoss): die Freigabe sperrte dort ein Fenster 1.96 m unter dem Boden, der Befund daneben hiess «frei».
+    return [...g.wohnungen, ...((g.frei ?? []).length ? [{ nr: h.name, raeume: g.frei }] : [])].flatMap(w => w.raeume.flatMap(r => [
       ...(r.art === 'loggia' ? (r.offen ?? []).map(s => { const t = r.teile[0], l = s === 'vorn' || s === 'hinten'; return { wo: `${w.nr} ${r.name}`, um: gelaendeVor(o, s, l ? t.x0 : t.y0, l ? t.x1 : t.y1) }; }) : []),
       ...r.fenster.filter(f => f.seite !== 'loggia').map(f => {
         const b = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), unten = f.tuer ? 0 : Math.max(0, hoehe - STURZ - f.flaeche / Math.max(0.01, b));

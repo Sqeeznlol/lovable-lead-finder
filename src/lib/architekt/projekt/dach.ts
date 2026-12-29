@@ -36,7 +36,7 @@ import { ohne, type Punkt } from '@/lib/architekt/geometrie';
 import { achsen } from './index';
 import { gruppenVon, versatzVon } from './sprache';
 import { DACHRAND } from './hoehe';
-import { DACHFENSTER, einschnittTiefe, kniestockVon, LUKARNE, SCHACHTKOPF } from './dachgeschoss';
+import { DACHFENSTER, einschnittTiefe, kniestockVon, LUKARNE, LUKARNE_BLECH, LUKARNE_FLACH_BIS, SCHACHTKOPF } from './dachgeschoss';
 import type { Bauprojekt, Fenster, Haus, Raum, Seite } from './typen';
 
 export type P3 = [number, number, number];
@@ -51,7 +51,7 @@ export const DACH_QUELLE = 'Dach: Neigung aus den Nachbarn, Kniestock 0.90 m, 0.
 /** `knie`: die Aussenwand zwischen dem obersten Vollgeschoss und der Traufe (Kniestock); `giebelFenster`, `dachFenster`: Glas des Dachgeschosses. */
 /** `einschnitt`: die Öffnung eines Dacheinschnitts in der Dachfläche; `einschnittWand`, `einschnittBoden`, `einschnittGlas` liegen darin (`in`). `aufbau`, `aufbauDach`: Schachtkopf des Lifts. */
 /** Bis zu dieser Dachneigung trägt eine Lukarne ein flaches Dach statt eines Satteldächleins, Grad, und dessen Dicke, Meter (Annahmen). */
-export const LUKARNE_FLACH_BIS = 35, LUKARNE_BLECH = 0.14;
+export { LUKARNE_FLACH_BIS };
 export type DachArt = 'einschnitt' | 'einschnittWand' | 'einschnittBoden' | 'einschnittGlas' | 'aufbau' | 'aufbauDach' | 'ziegel' | 'giebel' | 'knie' | 'giebelFenster' | 'giebelLoggia' | 'dachFenster' | 'lukarneWand' | 'lukarneFenster' | 'lukarneDach' | 'kamin';
 export interface DachTeil {
   punkte: P3[];

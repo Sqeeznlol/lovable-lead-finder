@@ -25,9 +25,11 @@ describe('Stäfa, Stationsstrasse 32 (W2/1.4)', () => {
     expect(recht.abstaendeGelesen).toBe(true);
     expect(recht.ziffer).toMatchObject({ art: 'BMZ', wert: 1.4 });
     expect(recht.vollgeschosse?.wert).toBe(2);
-    // Art. 13 Abs. 2: ein Untergeschoss ODER ein Dachgeschoss; eingetragen die Fassung mit Untergeschoss.
+    // Art. 13 Abs. 2: ein Untergeschoss ODER ein Dachgeschoss, beide zusammen sperrt die Messung; die Höhe hängt daran (7.5 oder 8.5 m).
     expect(recht.untergeschosse?.wert).toBe(1);
-    expect(recht.dachgeschosse?.wert).toBe(0);
+    expect(recht.dachgeschosse?.wert).toBe(1);
+    expect(recht.hoehe?.wert).toBe(7.5);
+    expect(recht.hoeheNach).toMatchObject({ unter: { wert: 8.5 }, gesamt: { wert: 11 } });
     expect(recht.grundabstand.wert).toBe(5);
     expect(recht.grundabstand.herkunft.quelle).toContain('Art. 13');
     expect(recht.gebaeudelaenge?.wert).toBe(25);

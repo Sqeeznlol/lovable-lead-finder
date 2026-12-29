@@ -235,6 +235,8 @@
       "wortlaut": "In den zweigeschossigen Wohnzonen ist der Grenzbau nur gestattet, wenn an ein bestehendes Gebäude angebaut wird oder wenn der Nachbar schriftlich zustimmt."
     },
     "mehrlaenge": [],
+    "spielflaeche": { "ab": 3, "zimmer": 3, "fundstelle": "Art. 74 (S. 31)" },
+    "erdgeschossHoch": { "ueber": 1.5, "hangAb": 2, "fundstelle": "Art. 69 Abs. 1 (S. 29)" },
     "hinweise": [
       "Mehrlängenzuschlag ab 14 m und Höchstmass des Grenzabstands (Tabelle Art. 54 lit. i und j) sind aufgehoben (CRS 2026-13, in Kraft 15. Oktober 2026; Änderungsverzeichnis S. 37 und 41): es gilt nur der Grundabstand.",
       "Ein Strassenabstand steht in der BZO nur für Kernzonen KIII (3.5 m, Art. 24); sonst gilt das kantonale Recht.",
@@ -271,7 +273,10 @@
       "abgraben": 1.5,
       "umfang": 0.5,
       "fundstelle": "Art. 54, Art. 69, Art. 70",
-      "wortlaut": "Abgrabungen dürfen nicht mehr als 1,5 m betragen und nicht mehr als die Hälfte der projizierten Fassadenlinie betreffen."
+      "wortlaut": "Abgrabungen dürfen nicht mehr als 1,5 m betragen und nicht mehr als die Hälfte der projizierten Fassadenlinie betreffen.",
+      "zugaenge": "tiefe",
+      "gartenausgang": true,
+      "fundAbgraben": "Art. 70 (S. 29)"
     }
   },
   "kernzonen": {

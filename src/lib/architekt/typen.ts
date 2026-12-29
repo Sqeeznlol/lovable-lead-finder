@@ -196,11 +196,28 @@ export interface Baurecht {
   /** Lukarnen und Dacheinschnitte: höchster Anteil an der Fassadenlänge (Bauordnung, sonst § 292 PBG) und ob Einschnitte zulässig sind. */
   dachaufbau?: Mass & { einschnitt: boolean };
   attika: Mass | null;
+  /** Aufbauten im Rücksprung des Attikas (Treppenhaus, Lift): höchster Anteil an der Fassadenlänge (Bauordnung, sonst § 292 PBG in der Fassung, die gilt). */
+  attikaaufbau?: Mass;
+  /** Grösste Dachneigung, Grad, wo die Bauordnung sie nennt (Maur Art. 39 Abs. 3). */
+  dachneigung?: Mass | null;
   untergeschosse: Mass | null;
   /** Höhe der Fassade: Gebäudehöhe (alt) oder Fassadenhöhe (neu); «Gesamthöhe», wo die Zone nur diese nennt: dann gilt sie bis zum höchsten Punkt des Dachs. */
   hoehe: (Mass & { name: 'Gebäudehöhe' | 'Fassadenhöhe' | 'Gesamthöhe' }) | null;
-  /** Was über der Fassade noch Platz hat: Firsthöhe (alt, Mass über der Gebäudehöhe) oder Gesamthöhe (neu, ab Terrain). */
-  dachhoehe: (Mass & { name: 'Firsthöhe' | 'Gesamthöhe' }) | null;
+  /**
+   * Wo die Höhe davon abhängt, was neben den Vollgeschossen anrechenbar ist (Stäfa Art. 13): `hoehe` gilt mit Dachgeschoss oder Attika und
+   * wo keines da ist; mit einem Untergeschoss statt dessen gilt `unter` und die Gesamthöhe `gesamt`, beide zusammen sind nicht zulässig
+   * (projekt/hoehe.ts, `hoeheFuer`).
+   */
+  hoeheNach?: { unter: Mass; gesamt: Mass } | null;
+  /** Die genehmigte neue Bauordnung, die schon vorwirkt (§ 234 PBG), für diese Zone (vorwirkung.ts); null: keine. */
+  vorwirkung?: { titel: string; hoehe: Mass; amHang: number | null; hang: number; giebel: number; gruen: number | null; abgraben: { tiefe: number; tiefeAmHang: number; umfang: number }; fundAbgraben: Herkunft } | null;
+  /** Der Fussboden des untersten Vollgeschosses liegt nirgends am Haus höher über dem gewachsenen Boden, Meter (Stadt Zürich, W3 bis W6). */
+  bodenHoechstens?: Mass | null;
+  /**
+   * Was über der Fassade noch Platz hat: Firsthöhe (alt, über der Schnittlinie zwischen Fassade und Dach, § 281 PBG) oder Gesamthöhe (ab
+   * Terrain). `ueberZulaessig`: nach neuem Recht zählt sie ab der zulässigen Fassadenhöhe (§ 280 Abs. 1 PBG), nicht ab der gebauten.
+   */
+  dachhoehe: (Mass & { name: 'Firsthöhe' | 'Gesamthöhe'; ueberZulaessig?: true }) | null;
   /** Grundabstand; wo die Bauordnung zwei kennt, der kleine. */
   grundabstand: Mass;
   /** Grosser Grundabstand vor der Hauptwohnseite; null: die Bauordnung kennt nur einen. */
@@ -215,6 +232,8 @@ export interface Baurecht {
   strasse: Mass;
   weg: Mass;
   plaetzeWieWege?: boolean;
+  /** Unterirdische Bauten (Tiefgarage, Rampe) zu Strassen und Wegen ohne Baulinie und zur Nachbargrenze, wo die Bauordnung es nennt; das PBG verlangt nichts (§§ 265 und 269). */
+  unterirdisch?: { strasse: Mass | null; weg: Mass | null; grenze: Mass | null } | null;
   /** Abstand zur Grenze einer Nichtbauzone, wo die Bauordnung einen nennt. */
   nichtbauzone: Mass | null;
   /** Rücksprung des Attikageschosses an den Traufseiten, als Anteil seiner Höhe: 1 (alt, 45°-Profil) oder 0.5 (neu). */
@@ -240,7 +259,13 @@ export interface Baurecht {
   /** Anbau an ein bestehendes Haus auf der Grenze, ohne Zustimmung (Grenzbau); null: nicht gelesen oder nicht erlaubt. */
   grenzbau?: { tiefe: number; gesamtlaenge: boolean; laengenZaehlen: boolean; herkunft: Herkunft } | null;
   /** Wohnen im Untergeschoss am Hang (hanggeschoss.ts), nach der Bauordnung; null: nicht gelesen. */
-  hang?: { darf: Pick<import('@/lib/bzo').BzoHang, 'abgraben' | 'umfang' | 'nutzungFrei' | 'lage' | 'anteil'>; herkunft: Herkunft } | null;
+  hang?: { darf: Pick<import('@/lib/bzo').BzoHang, 'abgraben' | 'umfang' | 'nutzungFrei' | 'lage' | 'anteil' | 'flach' | 'zugaenge' | 'gartenausgang' | 'sichtbarHoehe' | 'sichtbarAnteil'>; herkunft: Herkunft; /** Fundstelle der Abgrabungen. */ abgrabung?: Herkunft } | null;
+  /** Mindestens so viel der nicht überbauten Fläche begrünt (Anteil). */
+  begruenung?: Mass | null;
+  /** Spiel- und Erholungsflächen ab so vielen Wohnungen (bzo.ts, `BzoHuelle.spielflaeche`). */
+  spielflaeche?: { ab: number; grundflaeche?: number; wohnflaeche?: number; zimmer?: number; baumasse?: number; herkunft: Herkunft } | null;
+  /** Ein Vollgeschoss weniger, wo der Erdgeschossboden so hoch liegt (Winterthur Art. 69). */
+  erdgeschossHoch?: { ueber: number; hangAb: number; herkunft: Herkunft } | null;
   /** Unter diesem Gebäudeabstand zählen die Fassadenlängen beider Gebäude zusammen, Meter. */
   laengenZusammen?: Mass | null;
   /** Vor welcher Seite der grosse Grundabstand gilt, im Wortlaut der Bauordnung. */
@@ -292,6 +317,8 @@ export interface Baufeld {
   grenze: Grenzstueck[];
   /** Gewässerraum und Zonen mit Bauverbot: dort liegt auch kein Parkplatz und keine Tiefgarage (garage.ts). */
   gesperrt?: Flaeche;
+  /** Wo unterirdisch gebaut werden darf: hinter Verkehrsbaulinien (§ 99 PBG) und hinter dem Strassenabstand unterirdischer Bauten; Tiefgarage und Rampe liegen ganz darin. */
+  tiefbau?: Flaeche;
   /** Die Abstandslinien von Wald und Gewässer, die dem Baufeld etwas wegnehmen: Lageplan und Planset zeichnen genau diese (lage.ts, `massgebendeLinien`). */
   abstandslinien?: { art: Abstandslinie['art']; name: string; linien: Punkt[][] }[];
   /** Was bleibt. Mehrere Stücke, wo eine Engstelle das Feld teilt. */
@@ -355,7 +382,7 @@ export interface SchraegDach {
 }
 
 /** Ein Haus, um das bergseitig abgegraben wird. `zugaenge`: Haustüren (Mitte an der Fassade, Richtung nach aussen), dort bis zum Boden. */
-export interface Graben { mitte: Punkt; laenge: number; tiefe: number; richtung: number; boden: number; zugaenge?: { o: Punkt; n: Punkt; /** Boden vor dieser Tür, m ü. M., wo sie nicht im Erdgeschoss liegt. */ boden?: number }[]; /** Nur der Zugang zur Haustür ist eingeschnitten, um das Haus bleibt das Gelände. */ nurZugang?: true; /** Aufgeschüttet bis `hoehe` (m ü. M.) unter diesen Rechtecken, z. B. Sitzplätzen, die unter dem Boden lägen. */ auffuellung?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Abgegraben bis `hoehe` unter einem Sitzplatz, vor dem das Gelände über seinem Belag läge (aussenplatz.ts: höchstens 0.40 m). */ abtrag?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Wege, Vorplätze und Zufahrten auf der Höhe ihres Belags (projekt/weg.ts). */ wege?: Wegstueck[]; /** Das eigene Land, nur am ersten Eintrag: neben Weg und Zufahrt wird nur hier geböscht, beim Nachbarn bleibt das gewachsene Gelände. */ land?: Flaeche; /** Stützmauern im neuen Gelände, nur am ersten Eintrag (projekt/stuetzmauer.ts). */ mauern?: Stuetzmauer[]; /** Kleine Absätze im Garten, ausgezogen statt gemauert: um `mitte`, `r` Meter weit; nur am ersten Eintrag. */ glatt?: { mitte: Punkt; r: number }[]; /** Schmale Streifen zwischen zwei Stützmauern, aufgefüllt mit der Böschung daneben; nur am ersten Eintrag (projekt/stuetzmauer.ts, `schlitze`). */ fuellen?: { mitte: Punkt; r: number }[]; /** Streifen vor einer Hauswand ohne Glas, in denen neben Weg und Parkfeld bis ans Haus aufgefüllt wird; nur am ersten Eintrag (projekt/mauer-haus.ts). */ anWand?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number }[]; /** Streifen vor Fenstern, in denen Weg und Parkfeld nichts aufschütten, höchstens bis `hoehe` (m ü. M.); nur am ersten Eintrag (projekt/gelaende-neu.ts, `glasFrei`). */ freiVor?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[] }
+export interface Graben { mitte: Punkt; laenge: number; tiefe: number; richtung: number; boden: number; /** So tief darf die Gemeinde abgraben lassen, Meter (abgrabung.ts); fehlt: 1.00 m. */ tief?: number; zugaenge?: { o: Punkt; n: Punkt; /** Boden vor dieser Tür, m ü. M., wo sie nicht im Erdgeschoss liegt. */ boden?: number }[]; /** Nur der Zugang zur Haustür ist eingeschnitten, um das Haus bleibt das Gelände. */ nurZugang?: true; /** Aufgeschüttet bis `hoehe` (m ü. M.) unter diesen Rechtecken, z. B. Sitzplätzen, die unter dem Boden lägen. */ auffuellung?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Abgegraben bis `hoehe` unter einem Sitzplatz, vor dem das Gelände über seinem Belag läge (aussenplatz.ts: höchstens 0.40 m). */ abtrag?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[]; /** Wege, Vorplätze und Zufahrten auf der Höhe ihres Belags (projekt/weg.ts). */ wege?: Wegstueck[]; /** Das eigene Land, nur am ersten Eintrag: neben Weg und Zufahrt wird nur hier geböscht, beim Nachbarn bleibt das gewachsene Gelände. */ land?: Flaeche; /** Stützmauern im neuen Gelände, nur am ersten Eintrag (projekt/stuetzmauer.ts). */ mauern?: Stuetzmauer[]; /** Kleine Absätze im Garten, ausgezogen statt gemauert: um `mitte`, `r` Meter weit; nur am ersten Eintrag. */ glatt?: { mitte: Punkt; r: number }[]; /** Schmale Streifen zwischen zwei Stützmauern, aufgefüllt mit der Böschung daneben; nur am ersten Eintrag (projekt/stuetzmauer.ts, `schlitze`). */ fuellen?: { mitte: Punkt; r: number }[]; /** Streifen vor einer Hauswand ohne Glas, in denen neben Weg und Parkfeld bis ans Haus aufgefüllt wird; nur am ersten Eintrag (projekt/mauer-haus.ts). */ anWand?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number }[]; /** Streifen vor Fenstern, in denen Weg und Parkfeld nichts aufschütten, höchstens bis `hoehe` (m ü. M.); nur am ersten Eintrag (projekt/gelaende-neu.ts, `glasFrei`). */ freiVor?: { mitte: Punkt; laenge: number; tiefe: number; richtung: number; hoehe: number }[] }
 /** Eine Stützmauer: ihre Linie von einem Ende zum anderen, der tiefere Boden links davon, mit Unter- und Oberkante, m ü. M.; `hoehe`: die grösste. */
 export interface Stuetzmauer { punkte: { p: Punkt; u: number; o: number }[]; laenge: number; hoehe: number }
 /** Ein Stück Weg: ein Rechteck um `mitte`, längs `richtung`, das von `za` nach `zb` läuft, m ü. M. */
@@ -388,6 +415,8 @@ export interface Baukoerper {
   gelaendeUeberEg?: number;
   /** Mit Keller am Hang: das tiefste und das höchste Gelände an den Ecken dieses Hauses über dem Erdgeschossboden, Meter. */
   gelaendeSpanne?: [number, number];
+  /** So tief darf an diesem Haus abgegraben werden, Meter: nach der Bauordnung, sonst die Annahme von 1.00 m (abgrabung.ts). */
+  abgraben?: number;
   /** Am Hang bergseitig abgegraben (volumen.ts, HANG.abgraben): die Rechtecke des Gebäudes mit ihrem Boden, m ü. M. (`gelaendeAmHaus`). */
   graben?: Graben[];
   /**

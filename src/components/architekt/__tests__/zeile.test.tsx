@@ -23,7 +23,7 @@ import { eingabeAusStudie } from '@/lib/bericht/eingabe';
 import { Seiten } from '@/components/bericht/Seiten';
 import { FAELLE_OHNE_ZIFFER } from '@/lib/architekt/__tests__/faelle';
 // Die Bilder werden hier geprüft, auch solange die Weiche sie auf der Seite zurückhält (huelle-weiche.test.tsx).
-vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true }));
+vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true, STADT_GEPRUEFT: true }));
 
 type Fall = keyof typeof FAELLE_OHNE_ZIFFER;
 /**

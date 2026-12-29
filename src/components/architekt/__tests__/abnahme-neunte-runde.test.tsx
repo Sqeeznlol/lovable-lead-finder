@@ -30,7 +30,7 @@ import { befundSatz } from '@/lib/bericht/befund-stand';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
 import { regelnAusZh } from '@/lib/machbarkeit-daten';
 
-vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true }));
+vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true, STADT_GEPRUEFT: true }));
 
 type Name = 'horgen' | 'maur' | 'maurHang' | 'dietliker50';
 const gelesen = (n: Name) => { if (n !== 'horgen') return fall(n); const f = JSON.parse(readFileSync(join(__dirname, '../../../lib/architekt/__tests__/faelle/horgen-rainweg-3.json'), 'utf8')); return { ...f, zone: regelnAusZh(f.zone) }; };

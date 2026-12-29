@@ -10,11 +10,12 @@ import type { ZonenRegeln } from '@/lib/machbarkeit';
 import type { Hausform } from '@/lib/architekt/projekt/hausform';
 import { baurecht, baurechtZeilen } from '@/lib/architekt/baurecht';
 import { baufeld, seiten } from '@/lib/architekt/baufeld';
-import { VARIANTE_TITEL, variante, type VolumenAnnahmen } from '@/lib/architekt/volumen';
+import { VARIANTE_TITEL, variante, type VolumenAnnahmen, type VolumenWahl } from '@/lib/architekt/volumen';
 import { vereint, zusammenlegen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import type { Baufeld, Baurecht, Lage, OhneHaus, Parzelle, Sperrflaeche, Variante } from '@/lib/architekt/typen';
 import { LUECKE } from '@/lib/architekt/lage';
 import { ausgewogenste, bewerten } from '@/lib/architekt/bewertung';
+import { neigungGrundstueck, strengeres } from '@/lib/architekt/vorwirkung';
 import { szText, VERDICHTET_PLUS, VERDICHTET_VORBEHALT } from '@/lib/architekt/schwyz';
 
 /** Warum ohne Nachbarparzellen nicht gerechnet wird; die Seite bietet dazu «Nochmals laden» an. */
@@ -303,9 +304,9 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
  * Suche (Dach, Lukarnen, Treppenhaus im Attika; plan.ts, `nachRecht`), und mit weniger Geschossen, wo mit allen kein Plan aufgeht. Null, wo sich
  * keine rechnen lässt.
  */
-export function varianteMitZiffer(s: Volumenstudie, v: Variante, o: StudieWahl, zifferHoechstens: number, hoechstensGeschosse?: number): Variante | null {
+export function varianteMitZiffer(s: Volumenstudie, v: Variante, o: StudieWahl, zifferHoechstens: number, mehr: Pick<VolumenWahl, 'hoechstensGeschosse' | 'abstandHoehe' | 'abgrabenHoechstens'> = {}, /** Mit dem Strengeren aus der geltenden und einer neuen Bauordnung, die schon vorwirkt (vorwirkung.ts). */ beideFassungen = false): Variante | null {
   const g = o.zonen?.find(z => z.gerechnet) ?? null;
-  const x = variante(s.lage, s.recht, v.art, { dazu: s.dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, hausform: o.hausform, anteilInZone: g && g.anteil < 0.995 ? g.anteil : 1, figuren: true, zifferHoechstens, ...(hoechstensGeschosse != null ? { hoechstensGeschosse } : {}), ...(o.form ? { form: o.form } : {}) });
+  const x = variante(s.lage, beideFassungen ? strengeres(s.recht, neigungGrundstueck(s.lage)) : s.recht, v.art, { dazu: s.dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, hausform: o.hausform, anteilInZone: g && g.anteil < 0.995 ? g.anteil : 1, figuren: true, zifferHoechstens, ...mehr, ...(o.form ? { form: o.form } : {}) });
   if ('grund' in x) return null;
   x.titel = v.titel;
   x.bewertung = bewerten(x);

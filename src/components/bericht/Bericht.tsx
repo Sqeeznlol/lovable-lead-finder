@@ -175,7 +175,7 @@ export function Bericht({ wert, onZurueck }: { wert: string; onZurueck: () => vo
 
   const ort = [modell.studie.recht.gemeinde, `Parzelle ${modell.parzellen.join(', ')}`].filter(Boolean).join(' · ');
   const name = `Aui ${DRUCK_NAME} ${FASSUNGEN[fassung]} ${projektname || modell.studie.recht.gemeinde} Parzelle ${modell.parzellen.join(' ')}${modell.kalkulation ? '' : ' Entwurf'}`;
-  const emp = modell.bewertung.empfehlung, luecken = berichtLuecken(modell.studie);
+  const emp = modell.ohnePreis ? null : modell.bewertung.empfehlung, luecken = berichtLuecken(modell.studie);
   return (
     <div className="mx-auto max-w-[1200px] space-y-6">
       <style>{AUI_CSS}</style>

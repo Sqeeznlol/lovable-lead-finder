@@ -149,6 +149,8 @@ export interface DachImSchnitt {
   traufe: [number, number]; first: number;
   /** Der First dieses Dachs, wo die Linie neben ihm liegt (im Walm): höher als alles, was sie schneidet. */
   hausFirst: number;
+  /** Die Traufe dieses Dachs. Läuft die Linie längs des Firsts, enden ihre Stücke am Giebel, und dort liegt das Dach auf der Höhe des Firsts (28. Dezember, Horgen: «Traufe +13.63, First +13.63» statt +9.20). */
+  hausTraufe: number;
   /** Abseitenwände des Dachgeschosses, wo Wohnräume darunter liegen. */
   abseiten: number[];
   bewohnt: boolean;
@@ -191,9 +193,10 @@ export function daecherImSchnitt(a: Achse, koerper: Baukoerper[], p: Pick<Baupro
     }
     if (oben.length < 2) return [];
     const { ey } = achsen(k), s = a.u[0] * ey[0] + a.u[1] * ey[1], mitte = (von + bis) / 2;
+    const dachHier = modell.fluegel.find(f => f.haeuser.includes(z.i));
     return [{
       index, oben, von, bis, boden: Math.max(...voll.map(g => g.bis)) + versatz(k, index),
-      traufe: [h(von + 1e-4) ?? 0, h(bis - 1e-4) ?? 0], first: Math.max(...oben.map(q => q.z)), hausFirst: (modell.fluegel.find(f => f.haeuser.includes(z.i))?.first ?? 0) + um, bewohnt: k.schraegdach.bewohnt,
+      traufe: [h(von + 1e-4) ?? 0, h(bis - 1e-4) ?? 0], first: Math.max(...oben.map(q => q.z)), hausFirst: (dachHier?.first ?? 0) + um, hausTraufe: (dachHier?.traufe ?? 0) + um, bewohnt: k.schraegdach.bewohnt,
       // Nur wo die Linie quer zum Haus liegt, stehen die Abseiten als Striche im Schnitt.
       abseiten: k.schraegdach.bewohnt && Math.abs(s) > 0.999 ? (dachSchnitt(z.haus)?.abseiten ?? []).map(q => mitte + Math.sign(s) * (q.t - k.tiefe / 2)) : [],
     }];

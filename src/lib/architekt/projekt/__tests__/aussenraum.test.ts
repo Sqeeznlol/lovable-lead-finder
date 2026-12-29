@@ -219,7 +219,9 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
 it('Horgen, Rainweg 3: 1.80 m breit, stufenweise begehbar, vom Rainweg her (vorher 40 m mit 29 %, stellenweise 0.90 m)', () => {
   const f = JSON.parse(readFileSync(join(__dirname, '..', '..', '__tests__', 'faelle', 'horgen-rainweg-3.json'), 'utf8'));
   // Das empfohlene Haus der Seite: seit dem 27. Dezember sucht sie ein kleineres, wo der Keller zu weit aus dem Boden steht (plan.ts, `nachRecht`).
-  const e0 = auftragRechnen({ lage: f.lage, zone: regelnAusZh(f.zone), dazu: [] }) as Extract<Ergebnis, { fehler: null }>, sz = e0.szenarien.find(x => x?.empfohlen)!, { variante: v, projekt: p } = sz.szenarien.find(x => x.id === sz.empfohlen)!.fassaden[0];
+  // Seit dem 28. Dezember (Abgrabung bis 1.50 m, höchstens am halben Umfang) ist hier ohne die gemessenen Nachbarn keines empfohlen: neben der Aussentreppe steht der Keller 0.37 m zu
+  // weit frei. Mit ihnen (Schrägdach) ist es eines. Geprüft wird der Weg des Hauses, das zuerst dasteht.
+  const e0 = auftragRechnen({ lage: f.lage, zone: regelnAusZh(f.zone), dazu: [] }) as Extract<Ergebnis, { fehler: null }>, sz = e0.szenarien.find(x => x?.empfohlen) ?? e0.szenarien[0]!, { variante: v, projekt: p } = sz.szenarien.find(x => x.id === (sz.empfohlen ?? sz.zuerst))!.fassaden[0];
   for (const e of p.aussen!.eingaenge) {
     expect(e.weg).not.toBeNull(); expect(e.profil).not.toBeNull(); expect(e.breite).toBe(1.8); expect(daneben(v, e.weg!, 1.8)).toBeLessThan(0.1);
     expect(e.laenge).toBeLessThan(35);

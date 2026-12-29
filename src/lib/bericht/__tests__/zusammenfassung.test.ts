@@ -24,7 +24,8 @@ describe('Zusammenfassung, Kennzahlen und Würdigung', () => {
       expect(z.steckbrief.map(s => s.titel)).toEqual(['Objektart', 'Konstruktion', 'Standard', 'Konzept', 'Stufe']);
       expect(z.ziele.length).toBeGreaterThanOrEqual(3);
       expect(z.bezug).toMatch(/^\d\. Quartal 20\d\d$/);
-      expect(z.schluss).toMatch(/Bezug frühestens .* ohne Einsprachen; Baukosten CHF .* bis .* \(Studie ±25 %\)\.$/);
+      // Passen die Flächen nicht zusammen, steht kein Preis da und seit der zwölften Abnahme auch keine Baukosten dieser Fläche.
+      expect(z.schluss).toMatch(bericht(name).ohnePreis ? /^Bezug frühestens .* ohne Einsprachen\.$/ : /Bezug frühestens .* ohne Einsprachen; Baukosten CHF .* bis .* \(Studie ±25 %\)\.$/);
       expect(z.bezugQuelle).toMatch(/^Annahme/);
     });
     it(`${name}: jede Kennzahl mit Herkunft; HNF/GF über 84 % ist rot`, () => {

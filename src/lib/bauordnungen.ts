@@ -8,7 +8,7 @@
  *                  Abstände sind die vorsichtige Annahme von 3.5 m (§ 270 PBG), und die Studie sagt es.
  *   nichts         auch der Zonenplan nennt weder Ziffer noch Geschosse: die Studie rechnet nicht.
  *
- * Eine Bauordnung, die nur einen Teil der Zonen abdeckt (Stadt Zürich: Quartiererhaltungszonen), zählt nur für
+ * Eine Bauordnung, die nur einen Teil der Zonen abdeckt (Stadt Zürich: Wohn- und Quartiererhaltungszonen), zählt nur für
  * diese Zonen als gegengeprüft.
  */
 import { BAUORDNUNGEN, type Bauordnung } from '@/lib/bauordnungen-daten';
@@ -39,7 +39,7 @@ export function abdeckung(bfs: number | null | undefined, zone: string | null | 
   const o = bauordnungNachBfs(bfs);
   const k = (zone ?? '').trim();
   if (o) {
-    const gilt = o.teil ? o.teil.zonenPraefix.some((p) => k.startsWith(p)) : k in o.zonen;
+    const gilt = o.teil ? o.teil.zonenPraefix.some((p) => k.startsWith(p)) || k in o.zonen : k in o.zonen;
     if (gilt) return o.status.stufe === 'gegengeprueft' ? 'gegengeprueft' : o.status.stufe === 'eingelesen' ? 'eingelesen' : (zonenplanReicht(f) ? 'zonenplan' : 'nichts');
   }
   return zonenplanReicht(f) ? 'zonenplan' : 'nichts';

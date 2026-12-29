@@ -18,6 +18,7 @@
  *     und dem Keller aus, der für die Abstellräume nötig ist; die Rampe liegt ausserhalb und beginnt an der Strasse.
  *   - Zufahrt 3.50 m breit, eine Spur, höchstens 35 m lang (Annahmen: Autos bleiben an der Strasse, der Freiraum gehört
  *     den Wohnungen; in Lachen führte sie sonst zwischen den Häusern bis ans Ufer). Sie liegt ganz auf dem Grundstück und durch kein Haus.
+ *   - Tiefgarage und Rampe liegen hinter der Verkehrsbaulinie (§ 99 PBG) und dem Strassenabstand unterirdischer Bauten (`Baufeld.tiefbau`).
  *   - Die Tiefgarage liegt unter dem Hof: 1.00 m von der Grenze, ohne die Häuser (Annahme: wie nahe unterirdische Bauten
  *     an die Grenze dürfen, ist nicht gelesen). Ihre Rampe liegt in der Garage und nimmt einer Reihe die Länge weg; sie
  *     beginnt auf dem neuen Gelände, und die Zufahrt von der Strasse dorthin wird gesucht.
@@ -86,9 +87,9 @@ const groesser = (r: Punkt[], d: number): Punkt[] => r.map((p, i) => {
   return [p[0] + d * (a[0] + b[0]), p[1] + d * (a[1] + b[1])];
 });
 const passt = (r: Punkt[], frei: Flaeche, luft = 0.06) => fastGanzIn(r, frei, luft);
-/** Das Grundstück mit dem Abstand der Garage zur Grenze: für alle Projekte einer Variante dasselbe. */
+/** Das Grundstück mit dem Abstand der Garage zur Grenze, hinter Baulinien und Strassenabstand (`Baufeld.tiefbau`): für alle Projekte einer Variante dasselbe. */
 const HOF = new WeakMap<Flaeche, Flaeche>();
-const hofIn = (grund: Flaeche): Flaeche => { const da = HOF.get(grund) ?? nachInnen(grund, GRENZ); HOF.set(grund, da); return da; };
+const hofIn = (grund: Flaeche, tief: Flaeche | undefined): Flaeche => { const da = HOF.get(grund) ?? (tief ? gemeinsam(nachInnen(grund, GRENZ), tief) : nachInnen(grund, GRENZ)); HOF.set(grund, da); return da; };
 
 /** Wo die Plätze liegen: «oberirdisch», «in der Tiefgarage» oder beides. */
 export const parkText = (g: Pick<Tiefgarage, 'oberirdisch' | 'unterirdisch'>) => (g.oberirdisch && g.unterirdisch ? `${g.oberirdisch} oberirdisch, ${g.unterirdisch} in der Tiefgarage` : g.unterirdisch ? 'in der Tiefgarage' : 'oberirdisch');
@@ -106,6 +107,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
   const kellerM2 = wohnungen.reduce((s, w) => s + (w.zimmer < 3 ? 5 : 8), 0), kellerPlatz = keller.reduce((s, r) => s + r.m2, 0) * 0.7;
   // In Gewässerraum und Uferschutz liegt weder ein Platz noch eine Zufahrt noch eine Garage.
   const grund = v.baufeld.gesperrt?.length ? ohne(v.baufeld.grundstueck, v.baufeld.gesperrt) : v.baufeld.grundstueck, haeuserF: Flaeche = v.koerper.map(k => [k.geschosse[0].umriss]);
+  const tiefbau = v.baufeld.tiefbau;
   const nahHaus: Flaeche = v.koerper.map(k => [groesser(k.geschosse[0].umriss, PARK.zumHaus)]);
   const frei0 = ohne(grund, nahHaus, u.gaerten, u.vorplaetze, u.wege);
   const strasse = v.baufeld.grenze.filter(befahrbar), front = strasse.reduce((s, g) => s + g.laenge, 0);
@@ -150,7 +152,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
   const mind = FELD.laenge + FELD.gasse;
   if (noetig >= TG_AB && einfahrten.length) {
     // Unter dem ganzen Hof, oder nur dort, wo keine Wege liegen (die Rampe ist offen): die mit den meisten Plätzen gilt.
-    const hofF = ohne(hofIn(grund), haeuserF), hofFrei = ohne(hofF, u.wege, u.vorplaetze, u.gaerten);
+    const hofF = ohne(hofIn(grund, tiefbau), haeuserF), hofFrei = ohne(hofF, u.wege, u.vorplaetze, u.gaerten);
     for (const [flaeche, w] of [[hofF, richtung], [hofF, richtung + Math.PI / 2], [hofFrei, richtung], [hofFrei, richtung + Math.PI / 2]] as [Flaeche, number][]) {
     const r = mindestRechteck(flaeche, w, 200, 60, mind);
     if (!r) warum ||= `neben den Häusern hat keine Tiefgarage mit Fahrgasse Platz (mindestens ${mind.toFixed(1)} m breit)`;
@@ -198,8 +200,9 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
     const offen = new Set<Haus>();
     for (const x of jeHaus) if (Math.abs((x.h.koerper.kote ?? kote0) - kote0) < 0.02 && rest - x.platz >= kellerM2) { rest -= x.platz; offen.add(x.h); }
     const zu: Flaeche = haeuser.flatMap(h => (offen.has(h) ? (h.grundrisse[0].kerne.map(c => [u.netz!(h, { x0: c.rahmen.x0 - 0.45, y0: 0, x1: c.rahmen.x1 + 0.45, y1: c.rahmen.y1 + 0.45 })])) : [[h.koerper.geschosse[0].umriss]]));
-    const feld = offen.size ? ohne(hofIn(grund), zu) : [], sohle = kote0 - RAMPE.hoehe, luft: Flaeche = v.koerper.map(k => [groesser(k.geschosse[0].umriss, 0.4)]);
-    const erlaubt = ohne(grund, luft, u.vorplaetze, u.gaerten);
+    const feld = offen.size ? ohne(hofIn(grund, tiefbau), zu) : [], sohle = kote0 - RAMPE.hoehe, luft: Flaeche = v.koerper.map(k => [groesser(k.geschosse[0].umriss, 0.4)]);
+    // Auch die offene Rampe ist ein Bauwerk: ganz hinter Baulinie und Strassenabstand; davor liegt nur die Zufahrt.
+    const erlaubt = ohne(tiefbau ? gemeinsam(grund, tiefbau) : grund, luft, u.vorplaetze, u.gaerten);
     let best: { ring: Punkt[]; r: { laenge: number; tiefe: number }; rampe: Punkt[]; laenge: number; h: number; kopf: Punkt; fuss: Punkt; weg: Fahrt; n: number } | null = null;
     // Das grösste Rechteck, und kürzere daraus: oft braucht die Rampe das Ende des Hofs für sich.
     const kand = [richtung, richtung + Math.PI / 2].flatMap(w => {

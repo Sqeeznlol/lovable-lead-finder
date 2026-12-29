@@ -14,6 +14,7 @@
  * Dachgeschosse statt Attika kennt (Kernzone Stäfa, Art. 8 Abs. 2 BZO: «die
  * ortsübliche Dachform»), ersetzt das Schrägdach das Attika.
  */
+import type { Baurecht } from '../typen';
 import type { Umgebung } from '../umgebung';
 
 export type DachWahl = 'flach' | 'sattel' | 'walm';
@@ -92,4 +93,14 @@ export function dachFuerHaus(f: Hausform, laenge: number, tiefe: number): DachWa
   if (f.dach === 'flach') return 'flach';
   if (f.dach === 'walm') return 'walm';
   return laenge < 1.6 * tiefe && (f.walmAnteil ?? 0) >= WALM_AB_ANTEIL ? 'walm' : 'sattel';
+}
+
+/**
+ * Die Neigung, mit der das Dach unter seinem First bleibt: höchstens die der Bauordnung (Maur Art. 39), und über `spanne` Metern Tiefe höchstens so
+ * steil, dass der First nicht über die zulässige Höhe steigt (elfte Abnahme: 45° über 15 m gaben in Zürich 7.50 statt 7 m über der Traufe). Auf
+ * ganze Grad abgerundet.
+ */
+export function neigungNachRecht(neigung: number, spanne: number, recht?: Partial<Pick<Baurecht, 'dachhoehe' | 'dachneigung'>> | null): number {
+  const first = recht?.dachhoehe?.name === 'Firsthöhe' ? recht.dachhoehe.wert : Infinity, steil = Math.min(neigung, recht?.dachneigung?.wert ?? Infinity);
+  return (spanne / 2) * Math.tan((steil * Math.PI) / 180) <= first + 1e-9 ? steil : Math.floor((Math.atan((2 * first) / spanne) * 180) / Math.PI + 1e-9);
 }

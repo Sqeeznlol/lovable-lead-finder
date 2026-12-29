@@ -22,7 +22,8 @@ import { varianteZu } from '@/lib/architekt/projekt/stand';
 import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { dachEintragen } from '@/lib/architekt/projekt/dach-eintragen';
 import { freigabe } from '@/lib/architekt/freigabe';
-import { rechtBefunde, rechtMessen, zifferAmHaus, type RechtMass, type RechtRegel } from '@/lib/architekt/rechtspruefung';
+import { rechtBefunde, rechtMessen, satzMitGrund, zifferAmHaus, type RechtMass, type RechtRegel } from '@/lib/architekt/rechtspruefung';
+import { vorwirkungMessen, vorwirkungSatz } from '@/lib/architekt/vorwirkung';
 import { kernzoneLesen, neubauGesperrt } from '@/lib/architekt/schutz';
 import type { Umgebung } from '@/lib/architekt/umgebung';
 
@@ -82,14 +83,14 @@ export interface Meldung { ergebnis: Ergebnis; letzte: boolean; /** Die Variante
   /** Ob der Programmteil der ersten Variante «Maximal» selbst rechnet, weil es dasselbe Haus ist. Diese Meldung sagt nur das. */ gleich?: boolean }
 export const GRUNDRISSE_FOLGEN = 'Die Studie sucht die Grundrisse noch …';
 /** Was zwei Varianten mit demselben Haus voneinander nehmen, statt es zweimal zu suchen. */
-interface Geteilt { probiert: Map<string, { projekt: Bauprojekt; schlecht: RechtMass[]; frei: Bauprojekt['freigabe'] | null }>; gerechnet: Map<string, Gerechnet>; /** Einmal, sobald feststeht, ob das Haus der Variante bleibt, wie es die Suche gesetzt hat. */ bleibt?: (ja: boolean) => void }
+interface Geteilt { probiert: Map<string, { projekt: Bauprojekt; schlecht: RechtMass[]; /** Gemessene Höhe über Boden, Meter. */ hoehe: number; frei: Bauprojekt['freigabe'] | null }>; gerechnet: Map<string, Gerechnet>; /** Einmal, sobald feststeht, ob das Haus der Variante bleibt, wie es die Suche gesetzt hat. */ bleibt?: (ja: boolean) => void }
 const nichtsGeteilt = (): Geteilt => ({ probiert: new Map(), gerechnet: new Map() });
 /** Bis zu welcher Grundfläche (m²) die Studie für die Grundrisse auch andere Formen des Hauses versucht. */
 const FORMEN_BIS = 450;
 /** Der Grundmix der Szenarien in seiner Aussenwand: womit `nachRecht` das Haus probiert. */
 const GRUNDMIX = (({ mix, ohneOrtMuster, zimmerMax, mixGewicht, kernKosten, wand }) => ({ mix, ohneOrtMuster, zimmerMax, mixGewicht, kernKosten, wand: wandDicke(WANDAUFBAUTEN[wand]) }))(SZENARIEN[0]);
 /** Masse, die ein kleineres Haus hält. */
-const NACH_ZIFFER: RechtRegel[] = ['Ausnützung', 'Baumasse', 'Wohnanteil'];
+const NACH_ZIFFER: RechtRegel[] = ['Ausnützung', 'Baumasse', 'Wohnanteil', 'Überbauungsziffer'];
 /** Estrich ist keine Wohnfläche: er geht von der Hauptnutzfläche ab (48 und 47 m² an zwei Prüfparzellen). Wie man hinkommt, sagt der gezeichnete Grundriss: bis zum 26. Dezember 2026 stand hier immer die Klapptreppe, auch neben einer Tür zum Treppenhaus. */
 function ohneEstrich(v: Variante, z: ZeilenErgebnis | null): void {
   if (!z || 'grund' in z || z.estrich < 0.5 || v.estrich) return;
@@ -119,29 +120,54 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, get
     // Ohne Messung entscheidet das Projekt selbst (Kernzone Satteldach, sonst flach): die Hausform sagt dasselbe.
     const bezeichnet = neubauGesperrt(kernzoneLesen(studie.recht, a.lage));
     const kanton = a.lage.kanton ?? 'ZH', rechtPruefen = (p: Bauprojekt, v: Variante) => rechtMessen(p, v, { ...studie.recht, kanton }, studie.lage);
-    const recht = { ...studie.recht, kanton, hausform, bezeichnet, rechtPruefen };
+    // Eine genehmigte neue Bauordnung, die schon vorwirkt (Stäfa): verletzt das gezeichnete Haus sie, gilt es nur unter Vorbehalt (vorwirkung.ts).
+    const vorbehaltPruefen = studie.recht.vorwirkung ? (p: Bauprojekt, v: Variante) => vorwirkungSatz(vorwirkungMessen(rechtMessen, p, v, { ...studie.recht, kanton }, studie.lage), studie.recht) : undefined;
+    const recht = { ...studie.recht, kanton, hausform, bezeichnet, rechtPruefen, vorbehaltPruefen };
     // Die Suche schätzt Dach und Untergeschoss; gemessen wird das gezeichnete Haus (rechtspruefung.ts). Ist seine Ziffer oder der Wohnanteil
     // überschritten, sucht die Studie das Haus noch einmal, um dieses Mass kleiner, statt eines zu zeigen, das die Behörde ablehnt. Geht für das
     // zulässige Haus kein Plan auf (kein Weg, ein Geschoss ohne Wohnung), versucht sie es etwas kleiner oder mit einem Geschoss weniger.
     // Was dabei für das gewählte Haus schon geplant ist, nimmt szenarien.ts, statt es noch einmal zu suchen.
     const geplant = new Map<Variante, Geplant>();
     const nachRecht = (v0: Variante): Variante => {
+      if (!vorbehaltPruefen || v0.art !== 'realistisch' || v0.planKoerper || bezeichnet) return nachFassung(v0, false);
+      // Hält das Haus nach der geltenden Bauordnung auch die neue, bleibt es. Sonst sucht die Studie eines, das beide hält: mit dem Strengeren aus beiden,
+      // dann mit weniger tiefen Abgrabungen; es geht vor, auch wenn es kleiner ist. Gibt es keines, steht das erste unter Vorbehalt da.
+      const auf = (v: Variante) => { const g = geplant.get(v); return !!g?.freigabe?.frei && !vorbehaltPruefen(g.projekt, varianteZu(v, g.projekt)); }, hnf = (v: Variante) => geplant.get(v)!.projekt.flaechen.HNF;
+      const erst = nachFassung(v0, false);
+      if (auf(erst) || !geplant.get(erst)?.freigabe?.frei) return erst;
+      const streng = varianteMitZiffer(studie, v0, wahl, Infinity, {}, true), flacher = [0.6, 0.3].flatMap(t => { const w = varianteMitZiffer(studie, v0, wahl, Infinity, { abgrabenHoechstens: t }); return w ? [w] : []; });
+      const beide = [...(streng ? [nachFassung(streng, true)] : []), ...flacher.map(w => nachFassung(w, false, true))].filter(auf).sort((x, y) => hnf(y) - hnf(x))[0];
+      return beide ?? erst;
+    };
+    const nachFassung = (v0: Variante, beideFassungen: boolean, nurDieses = false): Variante => {
       // Das Haus mit Familienbonus misst sich mit seinem eigenen Wohnungsmix (szenarien.ts), nicht mit dem üblichen.
-      if (!studie.recht.ziffer || v0.planKoerper || kanton === 'SZ' || v0.art === 'familien' || bezeichnet) { if (v0.art === 'realistisch') geteilt.bleibt?.(kanton !== 'SZ' && !bezeichnet); return v0; }
+      if (!studie.recht.ziffer || v0.planKoerper || kanton === 'SZ' || bezeichnet) { if (v0.art === 'realistisch') geteilt.bleibt?.(kanton !== 'SZ' && !bezeichnet); return v0; }
       const messen = (v: Variante) => {
         const haus = hausSchluessel(v), da = geteilt.probiert.get(haus);
         // Mit einer Kopie: das Projekt schreibt Boden und Dach in seine Körper.
         const p = da ? projektFuer(v, da.projekt) : bauprojekt({ ...v, koerper: v.koerper.map(k => ({ ...k })) }, recht, GRUNDMIX);
-        if ('grund' in p) return { v, hnf: 0, zuViel: [], auf: false, woran: p.grund };
-        const schlecht = da?.schlecht ?? rechtPruefen(p, v).filter(x => !x.ok), rot = p.befunde.find(b => b.hart && !b.ok), frei = da ? da.frei : schlecht.length || rot ? null : freigabe(p, varianteZu(v, p)), zu = frei?.gruende[0];
-        if (!da) geteilt.probiert.set(haus, { projekt: projektFuer(v, p), schlecht, frei: frei ?? null });
+        if ('grund' in p) return { v, hnf: 0, schlecht: [], zuViel: [], hoeher: null, auf: false, woran: p.grund };
+        const ms = da ? null : rechtPruefen(p, v), schlecht = da?.schlecht ?? ms!.filter(x => !x.ok), hoehe = da?.hoehe ?? Math.max(0, ...ms!.filter(x => x.regel === 'Höhe über Boden').map(x => x.ist)), rot = p.befunde.find(b => b.hart && !b.ok), frei = da ? da.frei : schlecht.length || rot ? null : freigabe(p, varianteZu(v, p)), zu = frei?.gruende[0];
+        if (!da) geteilt.probiert.set(haus, { projekt: projektFuer(v, p), schlecht, hoehe, frei: frei ?? null });
         geplant.set(v, { projekt: p, ...(frei ? { freigabe: frei } : {}) });
-        return { v, hnf: p.flaechen.HNF, zuViel: schlecht.filter(x => NACH_ZIFFER.includes(x.regel)), auf: !schlecht.length && !rot && !zu, woran: rot ? `${rot.regel}: ${rot.ist}` : schlecht[0]?.satz ?? zu?.satz ?? '' };
+        return { v, hnf: p.flaechen.HNF, schlecht, zuViel: schlecht.filter(x => NACH_ZIFFER.includes(x.regel)), hoeher: schlecht.some(x => x.regel === 'Grenzabstand' || x.regel === 'Gebäudeabstand') ? hoehe : null, auf: !schlecht.length && !rot && !zu, woran: rot ? `${rot.regel}: ${rot.ist}` : schlecht[0]?.satz ?? zu?.satz ?? '' };
       };
-      const kleiner = (anteil: number, geschosse?: number) => { const w = varianteMitZiffer(studie, v0, wahl, v0.ziffer.erreicht * anteil, geschosse); return w ? messen(w) : null; };
-      const roh = messen(v0);
-      if (v0.art === 'realistisch') geteilt.bleibt?.(roh.auf);
-      if (roh.auf) return v0;
+      let hoehe: number | undefined;
+      const kleiner = (anteil: number, geschosse?: number, graben?: number) => { const w = varianteMitZiffer(studie, v0, wahl, v0.ziffer.erreicht * anteil, { ...(geschosse != null ? { hoechstensGeschosse: geschosse } : {}), ...(hoehe != null ? { abstandHoehe: hoehe } : {}), ...(graben != null ? { abgrabenHoechstens: graben } : {}) }, beideFassungen); return w ? messen(w) : null; };
+      let roh = messen(v0);
+      if (v0.art === 'realistisch' && !beideFassungen && !nurDieses) geteilt.bleibt?.(roh.auf && !(vorbehaltPruefen && vorbehaltPruefen(geplant.get(v0)!.projekt, varianteZu(v0, geplant.get(v0)!.projekt))));
+      if (roh.auf || nurDieses) return v0;
+      // Mit Kniestock und am Hang ist das Haus höher als seine Geschosse: über 12 m wächst damit der Abstand (§ 270 Abs. 2 PBG). Dann einmal mit der gemessenen Höhe
+      // gesucht (Neubrunnenstrasse 15: 14.7 m, 6.2 statt 5.8 m über Eck).
+      if (roh.hoeher != null && roh.hoeher > 12) { hoehe = roh.hoeher; const w = varianteMitZiffer(studie, v0, wahl, v0.ziffer.zulaessig, { abstandHoehe: hoehe }, beideFassungen), neu = w ? messen(w) : null; if (neu) { roh = neu; if (neu.auf) return neu.v; } else hoehe = undefined; }
+      // Ein Umriss darf wenige Zentimeter über sein Baufeld ragen und die Grenze ist auf 2 cm ausgedünnt: zusammen fehlten einmal 8 cm zur Strasse. Dann dasselbe Haus
+      // mit 0.10 m Reserve zur Strasse, statt ein viel kleineres (Maur: 506 statt 388 m² Hauptnutzfläche).
+      if (roh.schlecht.length && roh.schlecht.every(x => x.regel === 'Strassenabstand' && x.art === 'mindestens' && x.soll - x.ist < 0.15)) {
+        const r = studie.recht, mehr = <T extends { wert: number }>(m: T): T => ({ ...m, wert: m.wert + 0.1 }), w = varianteMitZiffer({ ...studie, recht: { ...r, strasse: mehr(r.strasse), weg: mehr(r.weg) } }, v0, wahl, v0.ziffer.zulaessig, hoehe != null ? { abstandHoehe: hoehe } : {}, beideFassungen), neu = w ? messen(w) : null;
+        if (neu?.auf) return neu.v;
+      }
+      // Das Haus mit Familienbonus misst seine Ziffer mit seinem eigenen Wohnungsmix (szenarien.ts), nicht mit dem üblichen.
+      if (v0.art === 'familien') return roh.v;
       let best: ReturnType<typeof messen> | null = roh.zuViel.length ? null : roh;
       const nimm = (x: ReturnType<typeof messen> | null) => { if (x && !x.zuViel.length && (!best || (x.auf === best.auf ? x.hnf > best.hnf : x.auf))) best = x; };
       if (roh.zuViel.length) {
@@ -153,10 +179,13 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, get
       if (!best?.auf && v0.art === 'realistisch') {
         const n = v0.vollgeschosse, woran = best?.woran ?? roh.woran;
         for (const [f, g] of [[0.97, undefined], [0.955, undefined], [0.9, undefined], [1.5, n - 1], [0.985, undefined], [0.93, undefined], [0.86, undefined]] as const) if (g == null || g >= 1) { nimm(kleiner(f, g)); if (best?.auf && best.hnf >= 0.9 * roh.hnf) break; }
+        // Geht noch keines auf, höher gestellt (weniger tief abgegraben) oder deutlich kleiner, statt die Parzelle zu verlieren: das erste, das aufgeht.
+        if (!best?.auf) for (const [f, g, t] of [[1, undefined, 1], [0.9, undefined, 1], [0.78, undefined, undefined], [0.78, undefined, 1], [0.9, undefined, 0.5], [0.66, undefined, undefined], [0.66, undefined, 1], [0.66, undefined, 0.5], [0.8, n - 1, 1], [0.55, undefined, undefined], [0.55, undefined, 1]] as const) if (g == null || g >= 1) { nimm(kleiner(f, g, t)); if (best?.auf) break; }
         const w = best?.auf ? best.v : null;
+        if (w) w.satz = satzMitGrund(w.satz, woran);
         if (w) w.annahmen.unshift({ titel: 'Kleiner als möglich', wert: `${w.vollgeschosse < n ? `${w.vollgeschosse} statt ${n} Vollgeschosse` : `${w.koerper.map(k => `${k.laenge.toLocaleString('de-CH', { maximumFractionDigits: 1 })} × ${k.tiefe.toLocaleString('de-CH', { maximumFractionDigits: 1 })} m`).join(' und ')}`}: das grössere zulässige Haus geht im Plan nicht auf (${woran.replace(/\.$/, '')})`, herkunft: { art: 'berechnet', quelle: 'berechnet am gezeichneten Grundriss' } });
       }
-      return best?.v ?? v0;
+      return best?.v ?? roh.v;
     };
     studie.varianten = studie.varianten.map(v => ('grund' in v ? v : nachRecht(v)));
     // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht, in jeder Aussenwand.

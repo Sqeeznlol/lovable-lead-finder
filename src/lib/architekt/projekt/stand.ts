@@ -9,7 +9,7 @@
  *   standVon     was die Seite, der Bericht und das Planset zeigen: Variante, Projekt und Aussenwand zu einer Wahl.
  */
 import { ZUGANG_SATZ, zugangGezeichnet } from './ort';
-import { bewerten, ausgewogenste } from '@/lib/architekt/bewertung';
+import { bewerten, ausgewogenste, unterMindestwert } from '@/lib/architekt/bewertung';
 import { hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Variante } from '@/lib/architekt/typen';
 import { dachEintragen } from './dach-eintragen';
@@ -67,7 +67,8 @@ function gehtAuf(e: Rechnung, v: Variante): boolean {
   const huelle = rotInHuelle(e, v);
   if (huelle) return !huelle.length;
   const i = e.studie.varianten.indexOf(v), sz = e.szenarien[i];
-  if (sz) return sz.empfohlen != null;
+  // Unter Vorbehalt (Abstände nicht gelesen) geht sie auf, empfohlen ist sie nicht.
+  if (sz) return sz.empfohlen != null || !!sz.unterVorbehalt;
   const p = e.projekte[i];
   return !!p && !('grund' in p) && !p.befunde.some(b => b.hart && !b.ok) && p.freigabe?.frei !== false;
 }
@@ -78,9 +79,25 @@ function gehtAuf(e: Rechnung, v: Variante): boolean {
  */
 export function empfohleneVariante(e: Rechnung): Variante | null {
   const h = hauptvariante(e.studie);
-  if (!h || gehtAuf(e, h)) return h;
-  const gut = e.studie.varianten.filter((v): v is Variante => !('grund' in v) && !v.vorbehalt && v.art !== 'zustimmung' && gehtAuf(e, v));
-  return ausgewogenste(gut.filter(v => v.art !== 'maximal')) ?? gut[0] ?? h;
+  if (!h) return h;
+  const gut = e.studie.varianten.filter((v): v is Variante => !('grund' in v) && !v.vorbehalt && v.art !== 'zustimmung' && gehtAuf(e, v)), rang = new Map(gut.map(v => [v, rangVon(e, v)]));
+  // Ohne Vorbehalt vor mit Vorbehalt, auch «Maximal»; sonst ist «Maximal» die obere Grenze und nur dann gemeint, wenn nichts anderes aufgeht.
+  const wahl = gut.some(v => v.art !== 'maximal' && rang.get(v)! < 2) ? gut.filter(v => v.art !== 'maximal') : gut.some(v => rang.get(v)! < 2) ? gut.filter(v => rang.get(v)! < 2) : gut.filter(v => v.art !== 'maximal');
+  const best = Math.min(...wahl.map(v => rang.get(v)!)), oben = wahl.filter(v => rang.get(v) === best);
+  const da = oben.includes(h) ? h : ausgewogenste(oben) ?? gut[0] ?? h, voll = gut.find(v => v.art === 'maximal');
+  return voll && da !== voll && rang.get(voll)! <= (rang.get(da) ?? 2) && hnfVon(e, da) > 0 && hnfVon(e, voll) >= VIEL_MEHR * hnfVon(e, da) ? voll : da;
+}
+/**
+ * Bringt «Maximal» so viel Mal die Nutzfläche der übrigen Varianten, ist jene nicht die obere Grenze, sondern das Haus für die Parzelle: am Hang ging das übliche
+ * im Plan nicht auf und wurde klein (zwölfte Abnahme: 351 m² empfohlen neben zulässigen 980; 3 von 213 Empfehlungen). Annahme.
+ */
+export const VIEL_MEHR = 1.25;
+/** Gezeichnete Hauptnutzfläche der Variante im zuerst gezeigten Projekt; 0, solange keines dasteht. */
+const hnfVon = (e: Rechnung, v: Variante): number => { const s = e.szenarien[e.studie.varianten.indexOf(v)]; return s?.szenarien.find(q => q.id === s.zuerst)?.hnf ?? 0; };
+/** 0: empfohlen und über allen Mindestwerten der Jury; 1: empfohlen; 2: nur unter Vorbehalt. */
+function rangVon(e: Rechnung, v: Variante): 0 | 1 | 2 {
+  const s = e.szenarien[e.studie.varianten.indexOf(v)], x = s?.szenarien.find(q => q.id === s.zuerst);
+  return s?.unterVorbehalt ? 2 : x && unterMindestwert(x.fassaden[0].variante) ? 1 : 0;
 }
 
 export interface Stand {
@@ -113,6 +130,12 @@ export function standVon(e: Rechnung, wahl?: string | null): Stand | null {
   }
   const p = e.projekte[i] ?? null;
   return { basis, variante: basis, szenarien: sz, szenario: null, fassade: null, projekt: p && !('grund' in p) ? p : null, grund: p && 'grund' in p ? p.grund : p ? null : 'Kein Bauprojekt gerechnet.' };
+}
+
+/** Der Vorbehalt oben, wo die Abstände nur angenommen sind: keine Variante heisst dann «empfohlen»; null sonst. */
+export function vorbehaltOben(e: Rechnung): string | null {
+  const h = empfohleneVariante(e);
+  return (h && e.szenarien[e.studie.varianten.indexOf(h)]?.unterVorbehalt?.satz) ?? null;
 }
 
 /** Was oben steht, wenn die Empfehlung nicht aufgeht: ein Satz mit den Regeln; null, wenn sie aufgeht. */

@@ -602,7 +602,7 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
       const am = (u: number): Punkt => { const t = ebeneBei(u); return [ref.f.o[0] + u * ref.f.d[0] - t * n0[0], ref.f.o[1] + u * ref.f.d[1] - t * n0[1]]; };
       a.gewachsen = us.map(u => [u, v0 + roh(am(u))]);
       // Rechts neben dem Haus stehen die Koten: das grösste Mass zählt bis zur Hausecke.
-      a.erdarbeit = erdarbeiten(a.profil, a.gewachsen, u => u <= re + 0.3, us.map(u => tiefWo(ref.k.koerper, am(u))));
+      a.erdarbeit = erdarbeiten(a.profil, a.gewachsen, u => u <= re + 0.3, us.map(u => tiefWo(ref.k.koerper, am(u))), ref.k.koerper.abgraben);
       const tiefen = [...new Set([...Array.from({ length: Math.floor(tief / 2) }, (_, k) => 2 * (k + 1)), tief, ...nebenan.filter(n => n.tiefe > 0.05).map(n => n.tiefe - 0.01)])].sort((x, y) => y - x);
       const schichten = tiefen.map(t => ({ tiefe: t, punkte: linie(t), fuss: nebenan.filter(n => Math.abs(n.tiefe - 0.01 - t) < 1e-9).map(n => [n.du, n.du + n.a.breite] as [number, number]) }));
       // Steigt der Hang bis zu einer zurückliegenden Fassade nur um eine Handbreite, ist er die Linie: ein schmaler heller

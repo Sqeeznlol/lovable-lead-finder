@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject, type SVGProps } from 'react';
-import { DACHRAND, hoechstesHaus, hoeheNachRecht, hoeheText, hoeheWoher } from '@/lib/architekt/projekt/hoehe';
+import { DACHRAND, hoechstesHaus, hoeheFuer, hoeheNachRecht, hoeheText, hoeheWoher, nutzungVon } from '@/lib/architekt/projekt/hoehe';
 import { erdarbeiten, erdKurz, erdText as erdWort, mauerMasse, tiefWo } from '@/lib/architekt/projekt/gelaende-neu';
 import { mauerKoerper, mauernImSchnitt } from '@/lib/architekt/projekt/stuetzmauer';
 import { bauteile, bauteileAusKoerper } from '@/lib/architekt/projekt/bauteile';
@@ -78,7 +78,7 @@ function T({ children, ...p }: SVGProps<SVGTextElement> & { children: ReactNode 
 }
 
 type LageImSchnitt = Pick<Lage, 'parzelle' | 'nachbarn' | 'boden' | 'baulinien' | 'sperrflaechen' | 'kanton'>;
-type RechtImSchnitt = Pick<Baurecht, 'hoehe' | 'attikaRuecksprung' | 'fassung' | 'bauweise'>;
+type RechtImSchnitt = Pick<Baurecht, 'hoehe' | 'hoeheNach' | 'attikaRuecksprung' | 'fassung' | 'bauweise'>;
 
 /** Bildpunkte (CSS, 96 je Zoll) je Meter bei einem Massstab 1:m auf Papier. */
 export const pxJeMeter = (m: number) => (1000 / m) * (96 / 25.4);
@@ -174,14 +174,14 @@ function Zeichnung({ schnitt, koerper, projekt, lage, recht, wand, grenze, dazu,
   // Quartiererhaltungszonen: das Schrägdach der Hülle (huelle-q.ts), je Haus.
   const huellen = koerper.map(h => huellenDach(achse, h, versatz(h))).filter((d): d is NonNullable<typeof d> => !!d);
   // Die Fassade reicht unter dem Schrägdach mit dem Kniestock bis zur Traufe.
-  const traufe = erstes.dach ? erstes.dach.traufe : dach0 ? Math.max(...dach0.traufe) : Math.max(...voll.map(g => g.z1));
+  const traufe = erstes.dach ? erstes.dach.traufe : dach0 ? dach0.hausTraufe : Math.max(...voll.map(g => g.z1));
   const dach = dach0 ? dach0.first : Math.max(...eigene.map(g => g.z1));
   // Dachrand des Flachdachs, wie Ansichten und Schnitt B–B ihn zeichnen: über jedem Geschoss, auf dem Dach liegt.
   const raender = koerper.filter(k => !k.schraegdach && !k.dach).flatMap(k => {
     const gs = geschosseImSchnitt(achse, [k], versatz).filter(g => g.art !== 'unter');
     return gs.flatMap(g => [[g.von, g.von + 0.2], [g.bis - 0.2, g.bis]].filter(([a, z]) => !gs.some(o => o.z0 >= g.z1 - 0.01 && o.von < z - 0.01 && o.bis > a + 0.01)).map(([a, z]) => ({ a, z, unten: g.z1, oben: g.z1 + DACHRAND })));
   });
-  const hoehe = recht.hoehe && erstes.hoeheMax ? { ...recht.hoehe, ...erstes.hoeheMax } : recht.hoehe;
+  const hoeheZone = hoeheFuer(recht, nutzungVon(erstes, hausZu(projekt, erstes)?.haus)), hoehe = hoeheZone && erstes.hoeheMax ? { ...hoeheZone, ...erstes.hoeheMax } : hoeheZone;
   const gesamt = hoehe?.name === 'Gesamthöhe';
   // Wo die Linie durch ein Haus geht (über alle Geschosse), Abschnitte zusammengelegt.
   const haeuserAufLinie: [number, number][] = [];
@@ -250,7 +250,7 @@ function Zeichnung({ schnitt, koerper, projekt, lage, recht, wand, grenze, dazu,
   // Nie in einem anderen Haus, das die Linie quert: dort ist kein Gelände (Abnahme 25. Dezember, Winterthur: ein Mass mitten im EG).
   const draussen = (t: number) => imBild(t) && !bodenOffen(schnitt.offen, t) && !haeuserAufLinie.some(([a, z]) => t > a + 0.01 && t < z - 0.01);
   const kErde = hausZu(projekt, erstes)?.haus.koerper ?? erstes, wo = paare.map(([t]) => tiefWo(kErde, aufAchse(achse, t)));
-  const erde = [erdarbeiten(paare, paareG, t => draussen(t) && t <= anfang + 1e-6, wo), erdarbeiten(paare, paareG, t => draussen(t) && t >= ende - 1e-6, wo)].flatMap((x, i) => x.map(q => ({ ...q, s: i ? 1 : -1 })));
+  const erde = [erdarbeiten(paare, paareG, t => draussen(t) && t <= anfang + 1e-6, wo, kErde.abgraben), erdarbeiten(paare, paareG, t => draussen(t) && t >= ende - 1e-6, wo, kErde.abgraben)].flatMap((x, i) => x.map(q => ({ ...q, s: i ? 1 : -1 })));
   // Stützmauern, wo das neue Gelände springt (stuetzmauer.ts), mit ihrer Höhe.
   const mauern = mauernImSchnitt(paare).filter(m => draussen(m.t));
   erde.push(...mauerMasse(mauern).map(q => ({ ...q, s: q.u < (anfang + ende) / 2 ? -1 : 1 })));
@@ -568,7 +568,7 @@ function Zeichnung({ schnitt, koerper, projekt, lage, recht, wand, grenze, dazu,
           Gelände: {profil?.quelle === 'bund' ? 'swissALTI3D (Raster 4 m), © swisstopo, dasselbe wie in Ansichten und Axonometrie'
             : profil ? 'Ebene durch die Höhen an den Ecken der Parzelle, nur über der Parzelle (das Raster des Bundes ist nicht geladen)'
               : 'nicht geladen, eben gezeichnet'}; neu ausgezogen, gewachsen gestrichelt{erde.length ? `; ${erde.map(q => `${q.s < 0 ? 'links' : 'rechts'} ${q.art} bis ${m2s(q.mass)} m`).join(', ')} (Annahme der Studie)` : ''}.
-          {dach0 && <> {koerper[0].schraegdach!.art === 'walm' ? 'Walmdach' : 'Satteldach'} {koerper[0].schraegdach!.neigung}°, dasselbe Dach wie im Bauprojekt: Traufe {kote(traufe)}, First {kote(dach0.hausFirst)}{dach0.hausFirst - dach0.first > 0.02 ? ` (die Linie liegt im Walm daneben, dort ${kote(dach0.first)})` : ''}{dach0.bewohnt ? '' : ', darunter Estrich ohne Wohnung'}.</>}
+          {dach0 && <> {koerper[0].schraegdach!.art === 'walm' ? 'Walmdach' : 'Satteldach'} {koerper[0].schraegdach!.neigung}°, dasselbe Dach wie im Bauprojekt: Traufe {kote(traufe)}{Math.min(...dach0.traufe) - traufe > 0.05 ? ' (vor der Linie: sie läuft längs des Firsts von Giebel zu Giebel)' : ''}, First {kote(dach0.hausFirst)}{dach0.hausFirst - dach0.first > 0.02 ? ` (die Linie liegt ${koerper[0].schraegdach!.art === 'walm' ? 'im Walm daneben' : 'neben dem First'}, dort ${kote(dach0.first)})` : ''}{dach0.bewohnt ? '' : ', darunter Estrich ohne Wohnung'}.</>}
           {' '}Decken {de(DECKE * 100, 0)} cm, Aussenwände {de(wand * 100, 0)} cm: Annahmen.{estrich.length > 0 && ' Unter dem First Estrich, nicht gezählt.'}
         </p>
         {hoehe && (

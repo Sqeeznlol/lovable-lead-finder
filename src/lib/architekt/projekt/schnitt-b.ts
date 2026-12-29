@@ -54,7 +54,7 @@ export interface SchnittB {
   /** Schrägdach (dachgeschoss.ts); ohne: Flachdach. */
   dach?: SchnittDach;
   /** Neues und gewachsenes Gelände in der Schnittebene (t, z über dem EG-Boden), `SCHNITT_B_RAND` vor und hinter dem Haus; ohne: nicht geladen. */
-  gelaende?: { neu: [number, number][]; gewachsen: [number, number][]; /** Je Stelle, warum dort tiefer als 1.00 m gegraben sein kann (gelaende-neu.ts). */ wo: TiefWo[]; /** Stützmauern, die die Ebene neben den Häusern quert (stuetzmauer.ts). */ mauern: MauerImSchnitt[] };
+  gelaende?: { neu: [number, number][]; gewachsen: [number, number][]; /** Je Stelle, warum dort tiefer als 1.00 m gegraben sein kann (gelaende-neu.ts). */ wo: TiefWo[]; /** So tief lässt die Bauordnung am Haus abgraben, Meter. */ tief?: number; /** Stützmauern, die die Ebene neben den Häusern quert (stuetzmauer.ts). */ mauern: MauerImSchnitt[] };
 }
 /** Die Bauteile je Haus eines Projekts, einmal gerechnet für mehrere Schnitte. */
 export type Bauteillisten = Map<Haus, Bauteilliste>;
@@ -207,6 +207,6 @@ export function schnittB(h: Haus, gel?: Ort['gelaende'], bei?: number, alle: Hau
     laeufe: eigene.laeufe.filter(l => inKern(l.kern) && (geschosse.find(g => g.name === l.geschoss)?.kern ?? false)).map(l => ({ geschnitten: x > l.x0 - 1e-6 && x < l.x1 + 1e-6, punkte: l.punkte.map(([y, z]): Punkt => [Y(y), z]) })),
     podeste: eigene.podeste.filter(p => inKern(p.r)).map(p => { const [a, b] = spanne(p.r.y0, p.r.y1); return { t0: a, t1: b, z: p.z }; }),
     kern: spanne(c0.rahmen.y0, c0.rahmen.y1), wand, decke: DECKE_DICKE, eg, kote: h.koerper.kote, ...(dach ? { dach } : {}),
-    ...(neu ? { gelaende: { neu, gewachsen: neu.map(([t]): [number, number] => [t, zRoh(netz(t)) - eg]), wo: neu.map(([t]) => tiefWo(h.koerper, netz(t))), mauern: mauernImSchnitt(neu).filter(m => m.t < t0 - 0.02 || m.t > t1 + 0.02) } } : {}),
+    ...(neu ? { gelaende: { neu, gewachsen: neu.map(([t]): [number, number] => [t, zRoh(netz(t)) - eg]), wo: neu.map(([t]) => tiefWo(h.koerper, netz(t))), tief: h.koerper.abgraben, mauern: mauernImSchnitt(neu).filter(m => m.t < t0 - 0.02 || m.t > t1 + 0.02) } } : {}),
   };
 }

@@ -42,12 +42,13 @@ import { variantePerHuelle } from '@/lib/architekt/huelle-q';
 import { FIGUR_ANNAHMEN, FIGUR_MINDEST, FIGUR_NAME, figurenSuchen } from '@/lib/architekt/figuren';
 import { DACH_AUFBAU } from '@/lib/architekt/anbau-raeume';
 import { ueberDecke } from '@/lib/architekt/projekt/hoehe';
+import { ABGRABUNG, abgrabungTief, neigungAm } from '@/lib/architekt/abgrabung';
 import { PARK_ANTEIL, parkAmStueck } from '@/lib/architekt/bewertung';
 import { KELLER_QUELLE, KELLER_SICHTBAR } from '@/lib/architekt/hanggeschoss';
 import { FLACHDACH, baumasse, dachMassFuer, dachMittel } from '@/lib/architekt/baumasse';
 import { azimut, hauptseiteNachRecht } from '@/lib/architekt/hauptseite';
 import type { Hausform } from '@/lib/architekt/projekt/hausform';
-import { besonnung, gelaendeEbene, gelaendeHoehe, grundrissAmOrt, hangUnterHaus, umfangPunkte, himmelsrichtung, ortsanalyse, winkelZwischen, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
+import { besonnung, gelaendeEbene, gelaendeHoehe, GRUBE, grundrissAmOrt, hangUnterHaus, umfangPunkte, himmelsrichtung, ortsanalyse, winkelZwischen, wohnseiteAmOrt, type Ort } from '@/lib/architekt/projekt/ort';
 
 export interface VolumenAnnahmen {
   /** Höhe eines Geschosses von Boden zu Boden, Meter. */
@@ -109,28 +110,29 @@ export const VOLUMEN_ANNAHMEN: VolumenAnnahmen = {
  * lässt (`bodenAmHang`): die Fassadenhöhe wird dort gemessen (§ 278 PBG), und ein Geschoss, über dem der Boden irgendwo
  * mehr als 3 m oder im Mittel mehr als 2.5 m über dem Gelände liegt, ist ein Vollgeschoss (§ 275 Abs. 3 PBG). In Maur (W1, 5.40 m)
  * stand das Haus talseitig 3.30 m darüber, Traufe 7 m: ein Vollgeschoss zu viel und 1.60 m zu hoch.
- * Bergseitig wird dafür abgegraben: höchstens `abgraben` (BZO Maur Art. 36 Abs. 1: 1.00 m ab 10 % Hangneigung; anderswo
- * Annahme), und über dem Boden bleibt höchstens `bruestung`, damit jedes Fenster über dem Gelände liegt.
+ * Bergseitig wird dafür abgegraben: höchstens so tief und an so viel vom Umfang, wie die Bauordnung es zulässt (abgrabung.ts; `abgraben`, wo
+ * sie kein Mass nennt), und über dem Boden bleibt höchstens `bruestung`, damit jedes Fenster über dem Gelände liegt.
  * `ueberFassade`: Kniestock oder Dachrand über der obersten Decke (dachgeschoss.ts), zählt an die Fassadenhöhe.
  */
 export const HANG = { keller: 2, einbinden: 0.3, aufschuetten: 1.5, abgraben: 1, bruestung: 0.9, ueberFassade: 0.72, bodenHoechstens: 3, bodenMittel: 2.5 };
 
 /** Gelände an den Ecken eines Hauses, m ü. M. */
 /** `tal`: die tiefste Stelle rund um das Haus, wo sie zwischen zwei Ecken liegt; ab dort zählt die Höhe der Fassade. */
-export interface HangTeil { ecken: number[]; tal?: number }
+/** `mindestens`: tiefer darf der Boden nicht liegen, sonst wäre an zu viel vom Umfang abgegraben; `tief`: so tief darf hier abgegraben werden. */
+export interface HangTeil { ecken: number[]; tal?: number; mindestens?: number; tief?: number }
 /**
  * Der Erdgeschossboden jedes Teils eines Gebäudes am Hang, m ü. M.: so hoch wie möglich, ohne über die Grenzen in `HANG`
  * zu stehen, und nie so tief, dass bergseitig nach der Abgrabung ein Fenster im Erdreich läge. Die Teile einer Figur
  * liegen um halbe Geschosse versetzt, nur so weit nötig. `fassade`: zulässige Höhe über dem Gelände bis zum Boden.
  */
-export function bodenAmHang(teile: HangTeil[], gh: number, fassade: number, mittel: number = HANG.bodenMittel): number[] {
+export function bodenAmHang(teile: HangTeil[], gh: number, fassade: number, mittel: number = HANG.bodenMittel, bodenHoechstens: number = HANG.bodenHoechstens): number[] {
   const halb = gh / 2, eps = 1e-6;
   const m = teile.map(t => {
     const tal = Math.min(...t.ecken), berg = Math.max(...t.ecken), schnitt = t.ecken.reduce((a, x) => a + x, 0) / t.ecken.length;
-    const unten = berg - HANG.abgraben - HANG.bruestung;
-    return { unten, hoechstens: Math.max(unten, Math.min(berg - HANG.einbinden, (t.tal ?? tal) + Math.min(fassade, HANG.bodenHoechstens), schnitt + mittel)) };
+    const unten = Math.max(berg - (t.tief ?? HANG.abgraben) - HANG.bruestung, t.mindestens ?? -Infinity);
+    return { unten, hoechstens: Math.max(unten, Math.min(berg - HANG.einbinden, (t.tal ?? tal) + Math.min(fassade, bodenHoechstens), schnitt + mittel)) };
   });
-  const oben = Math.max(...teile.flatMap(t => t.ecken)) - HANG.einbinden;
+  const oben = Math.max(...teile.flatMap(t => t.ecken.map(e => e - HANG.einbinden)), ...teile.map(t => t.mindestens ?? -Infinity));
   // Der oberste Boden liegt auf seinem Höchstmass oder so, dass ein anderer Teil mit halben Geschossen seines trifft.
   const kandidaten = [oben, ...m.map(x => x.hoechstens + Math.ceil((oben - x.hoechstens) / halb - eps) * halb), ...m.map(x => x.hoechstens + Math.floor((oben - x.hoechstens) / halb + eps) * halb)].filter(z => z <= oben + eps);
   let best: { boden: number[]; wert: number } | null = null;
@@ -166,6 +168,8 @@ const UEBER = new WeakMap<Variante, number>();
 const KELLER = new WeakMap<Variante, number>();
 /** Kürzester Abstand eines Punkts zu einem Ring, Meter. */
 const abstandRing = (p: Punkt, r: Punkt[]) => Math.min(...r.map((a, i) => abstandPunktStrecke(p, a, r[(i + 1) % r.length])));
+/** So viel vom Umfang bleibt über die Grenze der Bauordnung hinaus ohne Abgrabung, für Weg und Parkfeld am Haus (Anteil, Annahme). */
+const UMFANG_LUFT = 0.04;
 /** So viel darf ein Haus über sein Baufeld ragen, m²: an einer Ecke sind das 5 cm (0.05 m² waren 22 cm, und der Gebäudeabstand fehlte um 0.10 m). */
 const UEBERSTAND = 0.0025;
 const LAENGEN = [9, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 45, 50, 60];
@@ -268,6 +272,10 @@ export interface VolumenWahl {
   volleGeschosshoehe?: number;
   /** Nur intern: höchstens so viele Vollgeschosse, weil das Haus talseitig sonst über der zulässigen Höhe steht. */
   hoechstensGeschosse?: number;
+  /** Gebäudehöhe, mit der die Abstände rechnen, wo das gezeichnete Haus höher ist als seine Geschosse (Hang, Kniestock), Meter. */
+  abstandHoehe?: number;
+  /** Weniger tief abgraben, als die Bauordnung zulässt, Meter: das Haus steht höher, wo sonst kein Weg zur Haustür oder kein Plan aufgeht (plan.ts). */
+  abgrabenHoechstens?: number;
   /** Andere Figuren im selben Baufeld suchen (figuren.ts): die Studie für die Seite tut es, Rechnungen allein nicht. */
   figuren?: boolean;
   /** Nur intern: so viele Häuser, gestaffelt am Hang, weil weniger und längere ein Geschoss verlören. */
@@ -276,6 +284,8 @@ export interface VolumenWahl {
   hanghaus?: [number, number];
   /** Nur intern: das übliche Haus hat keinen Platz, gesucht wird ein schmales (`SCHMALHAUS`). */
   schmal?: boolean;
+  /** Nur intern: warum das Haus nicht grösser ist, wenn es nicht die Abstände sind (Horgen: «zwischen den Abständen», begrenzt hat der Keller am Hang). */
+  woran?: string;
   /** Nur intern: das Untergeschoss mit Wohnräumen ist nicht belichtet nachgewiesen (siehe `variante`). */
   ohneUnten?: boolean;
 }
@@ -405,7 +415,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (r.bedarf(a.mindestLaenge, a.mindestTiefe) > zulaessig + 0.01) {
     return sonstSchmal(`Schon ein Haus von ${de(a.mindestLaenge)} × ${de(a.mindestTiefe)} m mit einem Geschoss braucht mehr als die ${de(zulaessig)} ${az ? 'm² anrechenbare Fläche' : 'm³ Baumasse'}, die die Ziffer zulässt.`);
   }
-  const hoehe = r.hoehe;
+  // Für die Abstände zählt die Höhe ab dem tiefsten Boden bis zur Traufe, nicht nur die Geschosse: über 12 m bis 0.5 m mehr, höchstens die zulässige
+  // (Stadt Zürich W5: 15.5 statt 15 m, rückwärtig 7.0 statt 6.5 m, § 270 Abs. 2 PBG).
+  const hoehe = Math.max(wahl.abstandHoehe ?? 0, r.hoehe > 12 && recht.hoehe ? Math.max(r.hoehe, Math.min(recht.hoehe.wert, r.hoehe + 0.5)) : r.hoehe);
   // Was in einem zu engen Baufeld frei bliebe und was dann geht: das grösste Rechteck für ein Haus von höchstens zwei
   // Geschossen, und die beiden Wege, die ein Architekt nennen würde.
   const naeher = lage.kanton === 'SZ' ? '' : ' Mehr Breite gäbe ein Näherbaurecht, das der Nachbar einräumt (§ 270 Abs. 3 PBG), oder das gemeinsame Projekt mit ihm.';
@@ -424,6 +436,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     return `${nahText()}${frei}${efh}${naeher}`;
   };
   const attikaTiefe = r.attikaTiefe;
+  // Wo die Bauordnung den Erdgeschossboden über dem gewachsenen Boden begrenzt (Stadt Zürich Art. 13 Abs. 3).
+  const bodenHoechstens = recht.bodenHoechstens?.wert ?? Infinity;
   // Was über der obersten Decke mindestens noch an die Höhe der Fassade zählt: Dachfläche oder Dachrand, unter dem
   // Schrägdach die Dicke des Dachs (hoehe.ts, dachgeschoss.ts).
   const ueber = wahl.schraegdach ? Math.max(DACH_AUFBAU, ueberDecke(recht)) : ueberDecke(recht);
@@ -861,14 +875,22 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const amHang = (h: Rechteck) => (hangUnterHaus(ort.gelaende, h.ring)?.unterschied ?? 0) > HANG.keller;
     // Zulässige Höhe des Bodens über dem tiefsten Gelände: Fassadenhöhe minus Vollgeschosse und Kniestock; eine Gesamthöhe misst anders.
     const fassade = (m = n) => (recht.hoehe && recht.hoehe.name !== 'Gesamthöhe' ? recht.hoehe.wert - m * gh - HANG.ueberFassade : Infinity);
+    // Was die Bauordnung am Haus abgraben lässt (abgrabung.ts): die Tiefe nach der Hangneigung hier, und der tiefste Boden, bei dem noch genug vom
+    // Umfang ohne Abgrabung bleibt. Gegraben wird bis unter den Boden (GRUBE.unterBoden, ort.ts); gezählt ab ABGRABUNG.ab.
+    const grabenHier = (rs: Rechteck[], ebene: (p: Punkt) => number) => {
+      const drin = (p: Punkt, r: Rechteck) => { const c = Math.cos(r.richtung), s = Math.sin(r.richtung), dx = p[0] - r.mitte[0], dy = p[1] - r.mitte[1]; return Math.abs(dx * c + dy * s) < r.laenge / 2 + 0.1 && Math.abs(dy * c - dx * s) < r.tiefe / 2 + 0.1; };
+      const rand = rs.flatMap(r => umfangPunkte(r.ring).filter(p => !rs.some(o => o !== r && drin(p, o)))), z = rand.map(ebene).sort((a, b) => a - b), darf = recht.hang?.darf;
+      const erlaubt = abgrabungTief(darf, neigungAm(rand, ebene)), annahme = erlaubt.annahme, tief = Math.min(erlaubt.tief, wahl.abgrabenHoechstens ?? Infinity);
+      return { tief, annahme, mindestens: darf?.abgraben && darf.umfang ? z[Math.min(z.length - 1, Math.ceil(z.length * (1 - darf.umfang + UMFANG_LUFT)))] - ABGRABUNG.ab + GRUBE.unterBoden : -Infinity };
+    };
     // Auf fast ebenem Land steht der Boden auf dem Mittel der Ecken; läge die Fassade damit an der tiefsten Stelle über der
     // zulässigen Höhe, steht er so viel tiefer, höchstens bis bergseitig nach der Abgrabung noch jedes Fenster frei ist.
-    const hoechsterBoden = (rs: Rechteck[], ebene: (p: Punkt) => number, m = n) => (recht.hoehe && recht.hoehe.name !== 'Gesamthöhe'
-      ? Math.max(Math.min(...rs.flatMap(h => umfangPunkte(h.ring)).map(ebene)) + recht.hoehe.wert - m * gh - ueber, Math.max(...rs.flatMap(h => h.ring).map(ebene)) - HANG.abgraben - HANG.bruestung) : Infinity);
-    const teilVon = (r: Rechteck, ebene: (p: Punkt) => number): HangTeil => ({ ecken: r.ring.map(ebene), tal: Math.min(...umfangPunkte(r.ring).map(ebene)) });
-    const boeden = (rs: HangTeil[], m = n) => bodenAmHang(rs, gh, fassade(m), recht.fassung === 'alt' ? gh / 2 : HANG.bodenMittel);
+    const hoechsterBoden = (rs: Rechteck[], ebene: (p: Punkt) => number, m = n, tief: number = HANG.abgraben) => { const z = rs.flatMap(h => umfangPunkte(h.ring)).map(ebene);
+      return Math.max(Math.min(...z) + Math.min(recht.hoehe && recht.hoehe.name !== 'Gesamthöhe' ? recht.hoehe.wert - m * gh - ueber : Infinity, bodenHoechstens), Math.max(...rs.flatMap(h => h.ring).map(ebene)) - tief - HANG.bruestung); };
+    const teilVon = (r: Rechteck, ebene: (p: Punkt) => number): HangTeil => { const g = grabenHier([r], ebene); return { ecken: r.ring.map(ebene), tal: Math.min(...umfangPunkte(r.ring).map(ebene)), mindestens: g.mindestens, tief: g.tief }; };
+    const boeden = (rs: HangTeil[], m = n) => bodenAmHang(rs, gh, fassade(m), recht.fassung === 'alt' ? gh / 2 : HANG.bodenMittel, Math.min(HANG.bodenHoechstens, bodenHoechstens));
     const versetzt = ebeneAlle && kellerGemeinsam ? boeden(rechtecke.map(r => teilVon(r, ebeneAlle))) : null;
-    let ueberHoehe = -Infinity, kellerHoch = -Infinity;
+    let ueberHoehe = -Infinity, kellerHoch = -Infinity, bodenHoch = -Infinity;
     // § 293 Abs. 1 PBG: vom Keller höchstens 1.5 m über dem gestalteten Boden, dafür höchstens 1.50 m aufgeschüttet, und die Böschung (60 %) endet vor der Grenze.
     const kellerUeber = (h: Rechteck, kote: number, ebene: (p: Punkt) => number) => Math.max(kote - KELLER_SICHTBAR - HANG.aufschuetten - Math.min(...umfangPunkte(h.ring).map(ebene)),
       ...(Math.min(...umfangPunkte(h.ring).map(ebene)) >= kote - KELLER_SICHTBAR ? [] : grenzpunkte.map(q => kote - KELLER_SICHTBAR - Math.max(0, abstandRing(q, h.ring) - 0.3) * 0.6 - ebene(q) - 0.05)));
@@ -882,10 +904,12 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       // Mit Keller am Hang so hoch, wie das Recht es talseitig zulässt (`bodenAmHang`), ein Teil einer Figur um ganze
       // oder halbe Geschosse tiefer; sonst auf dem Mittel der Ecken.
       const kote0 = versetzt ? versetzt[hi] : keller && ebene ? boeden([teilVon(h, ebene)], m)[0] : koteGemeinsam ?? mittel;
-      const hoechstens = !versetzt && ebene ? hoechsterBoden(zusammen ? rechtecke : [h], ebene, m) : Infinity;
-      const tiefer = kote0 != null && kote0 > hoechstens + 1e-6, kote = tiefer ? hoechstens : kote0;
+      const grab = ebene ? grabenHier(zusammen ? rechtecke : [h], ebene) : null, mind = !versetzt && grab ? grab.mindestens : -Infinity;
+      const hoechstens = !versetzt && ebene ? Math.max(mind, hoechsterBoden(zusammen ? rechtecke : [h], ebene, m, grab!.tief)) : Infinity;
+      const tiefer = kote0 != null && kote0 > hoechstens + 1e-6, kote = kote0 == null ? null : tiefer ? hoechstens : Math.max(kote0, mind);
       const um = recht.hoehe && recht.hoehe.name !== 'Gesamthöhe' && ebene && kote != null ? kote + m * gh + ueber - Math.min(...umfangPunkte(h.ring).map(ebene)) - recht.hoehe.wert : -Infinity;
-      return { ebene, zEcken, kote, tiefer, um };
+      const hoch = ebene && kote != null && Number.isFinite(bodenHoechstens) ? kote - Math.min(...umfangPunkte(h.ring).map(ebene)) - bodenHoechstens : -Infinity;
+      return { ebene, zEcken, kote, tiefer: tiefer || (kote0 != null && kote !== kote0), um, hoch, tief: grab && !grab.annahme ? grab.tief : undefined };
     };
     const koerper: Baukoerper[] = rechtecke.map((h, hi) => {
       const innen = (h.laenge - w2) * (h.tiefe - w2);
@@ -893,8 +917,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       const keller = zusammen ? kellerGemeinsam : kellerFuer(h);
       let nH = n, ort0 = stellen(h, hi, keller, n);
       while (jeHaus && nH > 1 && ort0.um > 0.005) ort0 = stellen(h, hi, keller, --nH);
-      const { ebene, zEcken, kote, tiefer } = ort0;
-      ueberHoehe = Math.max(ueberHoehe, ort0.um);
+      const { ebene, zEcken, kote, tiefer, tief } = ort0;
+      ueberHoehe = Math.max(ueberHoehe, ort0.um); bodenHoch = Math.max(bodenHoch, ort0.hoch);
       if (!mitUnten && kote != null && ebene) kellerHoch = Math.max(kellerHoch, kellerUeber(h, kote, ebene));
       // Auch auf ebenem Land hat jedes Haus einen Keller: Abstellräume, Velos und Technik lägen sonst nirgends (Abnahme 24.
       // Dezember, Kloten: «37 m² Abstellräume im Untergeschoss der Häuser», und kein Schnitt zeigte eines).
@@ -938,14 +962,14 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       for (const g of geschosse) if (g.art === 'unter' && hang && !g.nurNebenraeume) g.name = sockel ? 'Sockelgeschoss mit Gartenwohnungen' : 'Untergeschoss mit Keller und Technik';
       // Die Wohnseite des Grundrisses folgt dem Ort (Zugang, Sonne, Lärm, Hang); gesetzt wird das Volumen wie bisher.
       const gr = grundrissAmOrt(hauptseiteFuer(h.richtung), ort, hang ? hang.fall : null);
-      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe: nH * gh, kote, geschosse,
+      return { mitte: h.mitte, laenge: h.laenge, tiefe: h.tiefe, richtung: h.richtung, hoehe: nH * gh, kote, geschosse, ...(tief != null ? { abgraben: tief } : {}),
         ...((keller || zusammen || tiefer || amHang(h)) && kote != null && ebene ? { gelaendeUeberEg: ebene(h.mitte) - kote } : {}),
         ...((keller || amHang(h)) && kote != null && zEcken.length ? { gelaendeSpanne: [Math.min(...zEcken) - kote, Math.max(...zEcken) - kote] as [number, number] } : {}),
         ...(versatz > 1e-6 ? { versatz } : {}), vorn: gr.vorn, sockel, hang, grundriss: gr.typ,
         ...(recht.kuerzel ? { zone: recht.kuerzel } : {}), ...(jeBaute ? { wohnungenHoechstens: jeBaute } : {}) };
     });
     // Bergseitig abgegraben, wo das Gelände über dem Boden liegt: um das ganze Gebäude, damit jede Zeichnung dasselbe zeigt.
-    const graben = koerper.filter(k => k.gelaendeSpanne && k.gelaendeSpanne[1] > 0 && k.kote != null).map(k => ({ mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden: k.kote! }));
+    const graben = koerper.filter(k => k.gelaendeSpanne && k.gelaendeSpanne[1] > 0 && k.kote != null).map(k => ({ mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden: k.kote!, ...(k.abgraben != null ? { tief: k.abgraben } : {}) }));
     if (zusammen) { if (graben.length) for (const k of koerper) k.graben = graben; } else for (const k of koerper) { const g = graben.filter(x => x.mitte === k.mitte); if (g.length) k.graben = g; }
     const alle = koerper.flatMap(k => k.geschosse);
     const summe = (f: (g: Geschoss) => number, nur?: Geschoss['art']) => alle.filter(g => !g.nurNebenraeume && (!nur || g.art === nur)).reduce((s, g) => s + f(g), 0);
@@ -957,7 +981,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const boden = ebeneAlle ? (p: Punkt) => ebeneAlle(p) : (p: Punkt) => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p);
     const volumen = az ? koerper.reduce((s, k) => s + k.geschosse.filter(g => g.art !== 'unter').reduce((x, g) => x + g.gf * (g.bis - g.von), 0), 0)
       : koerper.reduce((s, k) => s + baumasse(k, dachMassFuer(wahl.hausform, zusammen ? spanneVon(rechtecke) : k.laenge, k.tiefe, false, recht), boden).m3, 0);
-    return { koerper, alle, summe, volumen, ueberHoehe, kellerHoch, erreicht: az ? summe(g => g.anrechenbar) : volumen };
+    return { koerper, alle, summe, volumen, ueberHoehe, kellerHoch: Math.max(kellerHoch, bodenHoch), bodenHoch, erreicht: az ? summe(g => g.anrechenbar) : volumen };
   };
   // Mit weniger Geschossen als zulässig sind sie grösser als der Freibetrag: was darüber liegt, zählt an die Ziffer.
   // Reicht sie dafür nicht, bleibt erst das Untergeschoss weg, dann das Attika.
@@ -984,7 +1008,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   if (mitUnten && !bau.koerper.every(k => k.sockel)) return varianteRechnen(lage, recht, art, { ...wahl, ohneUnten: true });
   // Steht der Keller talseitig weiter aus dem Boden, als § 293 PBG zulässt (Rainweg 3 in Horgen: 3.66 m), wird das Haus kleiner, bis das Gefälle
   // unter ihm klein genug ist: je Schritt die Seite, die am meisten hilft. Reicht auch das kleinste nicht, bleibt es, und die Messung sagt es.
-  let kellerText: Annahme | null = null;
+  const kellerGrund = (b: typeof bau) => (b.bodenHoch > 0.02 ? `läge der Erdgeschossboden talseitig mehr als ${de(bodenHoechstens, 1)} m über dem gewachsenen Boden` : 'stünde der Keller talseitig zu weit aus dem Boden');
+  let kellerText: Annahme | null = null, kellerWarum = '';
   if (bau.kellerHoch > 0.02 && !jeBaute) {
     const rs = [...haeuser], masseVon = (xs: Rechteck[]) => xs.map(h => `${de(h.laenge, 1)} × ${de(h.tiefe, 1)} m`).join(' und ');
     let b = bau;
@@ -996,7 +1021,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       rs.splice(0, rs.length, ...beste.p); b = beste.q;
     }
     if (b.kellerHoch <= 0.02) {
-      kellerText = { titel: 'Kleineres Haus am Hang', wert: `${masseVon(rs)} statt ${masseVon(haeuser)}: unter dem grösseren stünde der Keller talseitig zu weit aus dem Boden`, herkunft: { art: 'berechnet', quelle: `berechnet aus dem Gelände am Haus; ${KELLER_QUELLE}` } };
+      kellerWarum = kellerGrund(bau);
+      kellerText = { titel: 'Kleineres Haus am Hang', wert: `${masseVon(rs)} statt ${masseVon(haeuser)}: unter dem grösseren ${kellerGrund(bau)}`, herkunft: { art: 'berechnet', quelle: `berechnet aus dem Gelände am Haus; ${bau.bodenHoch > 0.02 ? recht.bodenHoechstens!.herkunft.quelle : KELLER_QUELLE}` } };
       haeuser.splice(0, haeuser.length, ...rs); bau = b;
     }
   }
@@ -1025,7 +1051,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const text = (was: string): Annahme => ({ titel: 'Höhe am Hang', wert: `${was}: talseitig ab dem gewachsenen Gelände gemessen stünde das Haus sonst über den ${de(recht.hoehe!.wert, 1)} m ${recht.hoehe!.name}`, herkunft: { art: 'berechnet', quelle: `berechnet aus dem Gelände am Haus; ${recht.hoehe!.herkunft.quelle}` } });
     // Fällt ein Geschoss weg, haben die übrigen wieder ihre volle Höhe.
     const ghVoll = wahl.volleGeschosshoehe ?? a.geschosshoehe;
-    const v = varianteRechnen(lage, recht, art, { ...wahl, volleGeschosshoehe: ghVoll, ...(niedriger ? {} : { hoechstensGeschosse: n - 1 }), annahmen: { ...wahl.annahmen, geschosshoehe: niedriger ? ghNeu : ghVoll } });
+    const v = varianteRechnen(lage, recht, art, { ...wahl, volleGeschosshoehe: ghVoll, ...(niedriger ? {} : { hoechstensGeschosse: n - 1, woran: `mit ${n} Vollgeschossen stünde es talseitig über der zulässigen Höhe` }), annahmen: { ...wahl.annahmen, geschosshoehe: niedriger ? ghNeu : ghVoll } });
     // Kürzere Häuser, am Hang gestaffelt, überdecken weniger Gefälle: sie behalten oft das Geschoss, das ein langes verlöre
     // (50 × 14 m auf 18 % Hang: zwei statt vier Vollgeschosse, 58 % der Ziffer).
     if (!niedriger && !jeBaute && !wahl.staffeln && haeuser.length < a.haeuser && Math.max(...haeuser.map(h => h.laenge)) >= STAFFELN.laenge) {
@@ -1052,9 +1078,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const kellerZuHoch = bau.kellerHoch > 0.02;
   if ((kellerZuHoch || (bau.ueberHoehe > 0.005 && n === 1)) && !jeBaute && !wahl.hanghaus) {
     for (const [l, t] of HANGHAUS) {
-      const v = varianteRechnen(lage, recht, art, { ...wahl, hanghaus: [l, t], schmal: t < 9 || wahl.schmal });
+      const v = varianteRechnen(lage, recht, art, { ...wahl, hanghaus: [l, t], schmal: t < 9 || wahl.schmal, woran: kellerZuHoch ? `grösser ${kellerGrund(bau)}` : 'grösser stünde es talseitig über der zulässigen Höhe' });
       if ('grund' in v || (UEBER.get(v) ?? 0) > 0.005 || (KELLER.get(v) ?? 0) > 0.02) continue;
-      v.annahmen.unshift({ titel: 'Kleineres Haus am Hang', wert: `${v.koerper.map(k => `${de(k.laenge, 1)} × ${de(k.tiefe, 1)} m`).join(' und ')} statt ${haeuser.map(h => `${de(h.laenge, 1)} × ${de(h.tiefe, 1)} m`).join(' und ')}${kellerZuHoch ? ': unter dem grösseren stünde der Keller talseitig zu weit aus dem Boden' : `: das grössere stünde talseitig ${de(bau.ueberHoehe, 2)} m über den ${de(recht.hoehe!.wert, 1)} m ${recht.hoehe!.name}`}`, herkunft: { art: 'berechnet', quelle: `berechnet aus dem Gelände am Haus; ${kellerZuHoch ? KELLER_QUELLE : recht.hoehe!.herkunft.quelle}` } });
+      v.annahmen.unshift({ titel: 'Kleineres Haus am Hang', wert: `${v.koerper.map(k => `${de(k.laenge, 1)} × ${de(k.tiefe, 1)} m`).join(' und ')} statt ${haeuser.map(h => `${de(h.laenge, 1)} × ${de(h.tiefe, 1)} m`).join(' und ')}${kellerZuHoch ? `: unter dem grösseren ${kellerGrund(bau)}` : `: das grössere stünde talseitig ${de(bau.ueberHoehe, 2)} m über den ${de(recht.hoehe!.wert, 1)} m ${recht.hoehe!.name}`}`, herkunft: { art: 'berechnet', quelle: `berechnet aus dem Gelände am Haus; ${kellerZuHoch ? (bau.bodenHoch > 0.02 ? recht.bodenHoechstens!.herkunft.quelle : KELLER_QUELLE) : recht.hoehe!.herkunft.quelle}` } });
       return v;
     }
   }
@@ -1079,7 +1105,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         b = bauen(mitUnten, mitAttika, rs, rs.length > 1);
       }
       if (b.ueberHoehe > Math.max(0.005, bau.ueberHoehe)) { figurenNicht.push({ art: f.art, grund: `stünde talseitig ${de(b.ueberHoehe, 2)} m über der zulässigen Höhe` }); continue; }
-      if (b.kellerHoch > Math.max(0.02, bau.kellerHoch)) { figurenNicht.push({ art: f.art, grund: `sein Keller stünde talseitig ${de(b.kellerHoch, 2)} m zu hoch über dem Boden (§ 293 Abs. 1 PBG)` }); continue; }
+      if (b.kellerHoch > Math.max(0.02, bau.kellerHoch)) { figurenNicht.push({ art: f.art, grund: b.bodenHoch > 0.02 ? `sein Erdgeschossboden läge talseitig ${de(b.bodenHoch + bodenHoechstens, 2)} m über dem gewachsenen Boden, zulässig ${de(bodenHoechstens, 1)} m (${recht.bodenHoechstens!.herkunft.quelle})` : `sein Keller stünde talseitig ${de(b.kellerHoch, 2)} m zu hoch über dem Boden (§ 293 Abs. 1 PBG)` }); continue; }
       if (b.erreicht > zulaessig + 0.5) { figurenNicht.push({ art: f.art, grund: 'unter der Ziffer zu klein' }); continue; }
       // Eine Figur, die deutlich weniger bringt als das Haus der Studie, ist keine Variante, nur ein Satz (Annahme: 15 %).
       if (b.erreicht < erreicht * FIGUR_MINDEST) { figurenNicht.push({ art: f.art, grund: `brächte im Baufeld nur ${de(b.erreicht)} statt ${de(erreicht)} ${az ? 'm²' : 'm³'}` }); continue; }
@@ -1125,9 +1151,11 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const grenze = ['', 'zwei', 'drei', 'vier', 'fünf'][a.haeuser - 1] ?? String(a.haeuser);
   // Womit gerechnet ist, steht im Satz: «100 % der Ausnützung» gegen die Ziffer mit Bonus war eine andere Zahl als ohne.
   const womit = grundfl ? '' : ` (${de(erreicht)} von ${de(moeglich)} ${az ? 'm²' : 'm³'}, ${familie && bonus.wert ? `mit ${de(bonus.wert * 100)} % Familienbonus` : bonus.wert ? `mit ${de(bonus.wert * 100)} % Zuschlag für die Arealüberbauung` : recht.familieRegel ? 'ohne Familienbonus' : schraegPlus ? 'mit dem Zuschlag für das Schrägdach' : 'Grundziffer'})`;
+  const woran = kellerText ? `grösser ${kellerWarum}` : hoeheText ? 'mit allen Vollgeschossen stünde es talseitig über der zulässigen Höhe' : wahl.woran;
   const satz = begrenzt === 'wohnanteil' ? `${was}: mehr Wohnfläche lässt der Wohnanteil nicht zu, ${anteil} % der ${dichte} sind genutzt${womit}. Der Rest der Ziffer wäre Gewerbe oder Büro, und das zeichnet die Studie nicht.`
     : begrenzt === 'ziffer' ? `${was}: die ${dichte} ist ausgeschöpft${womit}.`
     : wahl.zifferHoechstens != null && erreicht >= zulaessig * 0.97 ? `${was}: ${anteil} % der ${dichte} sind genutzt${womit}.`
+    : woran ? `${was}: ${woran}, ${anteil} % der ${dichte} sind genutzt${womit}.`
     : `${was}: mehr bringt die Studie mit ${!jeBaute && haeuser.length >= a.haeuser && grenze ? `höchstens ${grenze} ` : ''}rechteckigen Häusern zwischen den Abständen nicht unter, ${anteil} % der ${dichte} sind genutzt${womit}.`;
 
   const annahmen: Annahme[] = [

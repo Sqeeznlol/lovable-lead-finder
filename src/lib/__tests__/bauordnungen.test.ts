@@ -19,11 +19,11 @@ describe('Bauordnungen als Daten', () => {
     }
   });
 
-  it('Kloten, Bülach, Maur, Stadt Zürich: Prüfstand wie gezählt (194, 162, 77, 45)', () => {
+  it('Kloten, Bülach, Maur, Stadt Zürich: Prüfstand wie gezählt (194, 162, 77, 118: seit dem 28. Dezember mit den Wohnzonen)', () => {
     expect(gemeindeStatus(62)).toMatchObject({ stufe: 'gegengeprueft', angaben: 194, pbg: 'alt' });
     expect(gemeindeStatus(53)).toMatchObject({ stufe: 'gegengeprueft', angaben: 162, pbg: 'alt' });
     expect(gemeindeStatus(195)).toMatchObject({ stufe: 'gegengeprueft', angaben: 77, pbg: 'neu' });
-    expect(gemeindeStatus(261)).toMatchObject({ stufe: 'gegengeprueft', angaben: 45, pbg: 'alt' });
+    expect(gemeindeStatus(261)).toMatchObject({ stufe: 'gegengeprueft', angaben: 118, pbg: 'alt' });
     expect(gemeindeStatus(198)).toMatchObject({ stufe: 'gegengeprueft', angaben: 150, pbg: 'alt' });
     expect(gemeindeStatus(295)).toMatchObject({ stufe: 'gegengeprueft', angaben: 144, pbg: 'alt' });
     expect(gemeindeStatus(230)).toMatchObject({ stufe: 'gegengeprueft', angaben: 131, pbg: 'neu' });
@@ -46,7 +46,9 @@ describe('Abdeckung', () => {
   it('gegengeprüft nur für Zonen, die die Datei führt', () => {
     expect(abdeckung(62, 'W4')).toBe('gegengeprueft');
     expect(abdeckung(261, 'Q5a')).toBe('gegengeprueft');
-    expect(abdeckung(261, 'W4', zp)).toBe('zonenplan');
+    // Die Wohnzonen sind gelesen, aber nur für die Studie (bzo.ts, `nurStudie`); eine Zone ohne Angaben bleibt beim Zonenplan.
+    expect(abdeckung(261, 'W4', zp)).toBe('gegengeprueft');
+    expect(abdeckung(261, 'Z5', zp)).toBe('zonenplan');
     expect(abdeckung(261, 'K')).toBe('nichts');
   });
   it('ohne Bauordnung rechnet der Zonenplan, wenn er Ziffer und Geschosse oder Höhe nennt', () => {

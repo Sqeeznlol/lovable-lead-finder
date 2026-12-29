@@ -15,7 +15,7 @@ import { ausstattung, wohnungMoebel } from '@/lib/architekt/projekt/moebel';
 import { planfolge, plankopf, type Blatt, type BlattArt, type PlankopfFelder } from '@/lib/architekt/projekt/plankopf';
 import { dachaufsicht, VORDACH_DACH } from '@/lib/architekt/projekt/dach';
 import { erdarbeiten, erdBeschriftung, mauerMasse } from '@/lib/architekt/projekt/gelaende-neu';
-import { MAUER, mauerKoerper, mauernVon, mauerText } from '@/lib/architekt/projekt/stuetzmauer';
+import { MAUER, mauerKoerper, mauerLinien, mauerText } from '@/lib/architekt/projekt/stuetzmauer';
 import { DACHRAND } from '@/lib/architekt/projekt/hoehe';
 import { achsen } from '@/lib/architekt/projekt';
 import { gruppenVon } from '@/lib/architekt/projekt/sprache';
@@ -350,6 +350,21 @@ export function blattMassstab(bl: Blatt, p: Bauprojekt, v: Variante): string {
 interface Kontext { p: Bauprojekt; v: Variante; bl: Blatt; haus: Haus; blaetter: Blatt[] }
 const OBEN = RAND + 18;
 
+/** Grundlinie der letzten Zeile unter dem Lageplan: darunter steht die Fusszeile. */
+const LEGENDE_UNTEN = H - RAND - 3;
+/**
+ * Die Legende unter dem Lageplan endet immer über der Fusszeile (elfte Abnahme: ein langer Satz zur Parkierung lief hinein): zuerst kleinere Schrift bis
+ * 6.5 pt, dann beginnt sie höher, weiss unterlegt.
+ */
+export function legendeLage(text: string, zeilenBei: (text: string, groesse: number) => string[]): { zeilen: string[]; groesse: number; zeile: number; y: number } {
+  const oben = H - RAND - 16;
+  for (const groesse of [8, 7.5, 7, 6.5]) {
+    const zeilen = zeilenBei(text, groesse), zeile = 0.45 * groesse, y = Math.min(oben, LEGENDE_UNTEN - (zeilen.length - 1) * zeile);
+    if (y === oben || groesse === 6.5) return { zeilen, groesse, zeile, y };
+  }
+  return { zeilen: [], groesse: 8, zeile: 3.6, y: oben };
+}
+
 /** Situation und Umgebung: Grundstück, Baufeld, Häuser; in der Umgebung dazu Sitzplätze, Gärten und Eingänge. */
 function lageplan(doc: jsPDF, { p, v }: Kontext, umgebung: boolean) {
   const [mx0, mx1, my0, my1] = rahmenVon(v), s = MM;
@@ -377,7 +392,7 @@ function lageplan(doc: jsPDF, { p, v }: Kontext, umgebung: boolean) {
   doc.setDrawColor(20); doc.setLineWidth(0.2); doc.setFillColor(255, 255, 255);
   for (const f of g?.felder ?? []) vieleck(doc, f.map(Q), 'FD');
   // Stützmauern wie im Lageplan der Seite; ihre Höhe steht nach den Häusern, sonst läge sie darunter.
-  const mauern = mauernVon(v.koerper[0]).map(w => ({ ...w, q: w.punkte.map(x => Q(x.p)) }));
+  const mauern = mauerLinien(v.koerper[0]).map(w => ({ hoehe: w.hoehe, q: w.linie.map(Q) }));
   doc.setDrawColor(20); doc.setLineWidth(Math.max(0.5, 0.25 * MM));
   for (const { q } of mauern) q.slice(1).forEach((b, i) => doc.line(...q[i], ...b));
   doc.setLineWidth(0.2);
@@ -416,7 +431,8 @@ function lageplan(doc: jsPDF, { p, v }: Kontext, umgebung: boolean) {
   const text = `${umgebung
     ? `Umgebung: Gärten grün, Sitzplätze grau. Frei für Spiel und Erholung ${de(p.aussen?.frei.m2 ?? 0)} m².`
     : `Situation: Grundstück ${de(v.grundstueckM2)} m² (Kat.-Nr. ${v.parzellen.join(', ')}), Parzellengrenze strichpunktiert, Baufeld grau, Häuser schwarz${linien.map(q => `, ${q.name} grün gestrichelt`).join('')}.`} Hauseingang mit Dreieck, ${wegBreiten(p.aussen?.eingaenge ?? [])}${treppen.length ? ', Aussentreppen als Stufen' : ''}${mauern.length ? '; Stützmauern als kräftige Linie, mit der grössten Höhe ab 0.50 m' : ''}; ${g ? `Parkierung: ${g.satz}` : ''} ${zugangSatz(p.aussen?.eingaenge ?? [])} Norden oben.`;
-  (doc.splitTextToSize(sauber(text), LAGE_FELD.b) as string[]).forEach((z, i) => doc.text(z, RAND, H - RAND - 16 + i * 3.6));
+  const l = legendeLage(sauber(text), (t, groesse) => { doc.setFontSize(groesse); return doc.splitTextToSize(t, LAGE_FELD.b) as string[]; });
+  doc.setFontSize(l.groesse); weissUnter(doc, l.zeilen, RAND, l.y, l.zeile);
   massstab(doc, B - RAND - 122, OBEN + 4);
 }
 
@@ -541,7 +557,7 @@ function schnittSeite(doc: jsPDF, { p, bl, haus, v }: Kontext) {
     gewachsen.slice(1).forEach((q, i) => doc.line(X(gewachsen[i][0]), Z(gewachsen[i][1]), X(q[0]), Z(q[1])));
     doc.setLineDashPattern([], 0); doc.setDrawColor(20);
     for (const [li, drin] of [[true, (t: number) => t <= s.t0 && !bodenOffen(s.bild.offen, t)], [false, (t: number) => t >= s.t1 && !bodenOffen(s.bild.offen, t)]] as const)
-      for (const t of erdBeschriftung([...erdarbeiten(neu, gewachsen, drin, s.gelaende.wo), ...mauerMasse(mauern.filter(m => drin(m.t)))], [neu, gewachsen], { von: li ? links + 0.05 : s.t1 + 0.15, bis: li ? s.t0 - 0.15 : rechts - 0.05, zeichen: 1.45 / MM, hoehe: 2.7 / MM, belegt: garageFelder(s.bild) })) {
+      for (const t of erdBeschriftung([...erdarbeiten(neu, gewachsen, drin, s.gelaende.wo, s.gelaende.tief), ...mauerMasse(mauern.filter(m => drin(m.t)))], [neu, gewachsen], { von: li ? links + 0.05 : s.t1 + 0.15, bis: li ? s.t0 - 0.15 : rechts - 0.05, zeichen: 1.45 / MM, hoehe: 2.7 / MM, belegt: garageFelder(s.bild) })) {
         if (t.q.art !== 'Stützmauer') { doc.setLineWidth(0.2); doc.line(X(t.q.u), Z(t.q.gewachsen), X(t.q.u), Z(t.q.neu)); for (const h of [t.q.gewachsen, t.q.neu]) doc.line(X(t.q.u) - 0.8, Z(h), X(t.q.u) + 0.8, Z(h)); }
         weissUnter(doc, t.zeilen, X(t.u), Z(t.z), 3.1);
       }
@@ -671,9 +687,9 @@ function ansichtZeichnen(doc: jsPDF, a: Ansicht, [von, bis, tiefst]: [number, nu
   doc.setFont('helvetica', 'normal'); if (a.mauernDavor?.length) { doc.setFontSize(6.5); doc.text(sauber('Stützmauer davor gestrichelt'), X(von) + 38, Z(tiefst) + 5); }
 }
 /** Textzeilen auf weissem Grund, damit keine Linie durch sie läuft. */
-function weissUnter(doc: jsPDF, zeilen: string[], x: number, y: number, zeile: number) {
-  doc.setFillColor(255, 255, 255);
-  zeilen.forEach((t, i) => { doc.rect(x - 0.3, y + i * zeile - 2.1, doc.getTextWidth(t) + 0.6, 2.7, 'F'); doc.text(t, x, y + i * zeile); });
+export function weissUnter(doc: jsPDF, zeilen: string[], x: number, y: number, zeile: number) {
+  // Die Füllung vor jeder Zeile: der Text setzt sie auf seine Farbe, und ab der zweiten Zeile lag ein schwarzer Balken über der Legende (29. Dezember 2026).
+  zeilen.forEach((t, i) => { doc.setFillColor(255, 255, 255); doc.rect(x - 0.3, y + i * zeile - 2.1, doc.getTextWidth(t) + 0.6, 2.7, 'F'); doc.text(t, x, y + i * zeile); });
 }
 function fassadeZeichnen(doc: jsPDF, a: Ansicht, X: (u: number) => number, Z: (z: number) => number, wand: WandArt) {
   const s = MM, schraeg = a.dachform.art === 'sattel', kasten = (q: { u0: number; u1: number; z0: number; z1: number }, stil: 'F' | 'FD' = 'F') => doc.rect(X(q.u0), Z(q.z1), (q.u1 - q.u0) * s, (q.z1 - q.z0) * s, stil), glas = () => doc.setFillColor(60, 70, 85);

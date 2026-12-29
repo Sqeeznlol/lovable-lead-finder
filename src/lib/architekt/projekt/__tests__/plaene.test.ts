@@ -120,7 +120,7 @@ describe('Lücke 3: Plankopf und Plannummer', () => {
 describe('Lücke 4: Planset in der Reihenfolge echter Pläne', () => {
   it('Inhalt, Situation, Grundrisse von unten nach oben, Dach, Schnitte, Ansichten, Detail, Umgebung, Kennzahlen', () => {
     for (const n of FAELLE_HIER) {
-      const f = planfolge(P[n]);
+      const f = planfolge({ ...P[n], freigabe: { frei: true, gruende: [] } });
       const ord = ['inhalt', 'situation', 'grundriss', 'dach', 'schnitt', 'ansicht', 'detail', 'umgebung', 'kennzahlen'];
       // Je Haus Grundrisse und Dach; über alle Häuser bleibt die Gruppe in der Reihenfolge.
       const gruppen = f.map(b => (b.art === 'dach' ? 'grundriss' : b.art)).filter((a, i, a2) => i === 0 || a !== a2[i - 1]);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Abschnitt, Reiter } from '@/components/rahmen';
 import { stadtFreigabe } from '@/lib/architekt/freigabe-stadt';
-import { HUELLE_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
+import { STADT_GEPRUEFT } from '@/lib/architekt/huelle-weiche';
 import type { Achse } from '@/components/architekt/schnitt-daten';
 import { BefundZeile } from '@/components/architekt/Bauprojekt';
 import { ERSCHLIESSUNG, NEBENRAUM } from '@/components/architekt/Grundriss';
@@ -311,7 +311,7 @@ export function ZeilenHaus({ projekt: p, titel, achse = null, gemessen = null }:
   const g = p.geschosse.find(x => x.kurz === wahl) ?? p.geschosse.find(x => x.kurz === '1. OG') ?? p.geschosse[0];
   const daecher = useMemo(() => (gemessen?.length ? nachbarDaecher(p, gemessen, q => insLand(p, q)) : null), [p, gemessen]);
   // Die Weiche gilt für jede Ausgabe (huelle-weiche.ts), auch für die Häuser der Stadt; dahinter misst freigabe-stadt.ts dieses Haus.
-  const freigabe = useMemo(() => (HUELLE_GEPRUEFT ? stadtFreigabe(p, achse) : null), [p, achse]);
+  const freigabe = useMemo(() => (STADT_GEPRUEFT ? stadtFreigabe(p, achse) : null), [p, achse]);
   const bilder = useMemo(() => !freigabe?.frei ? null : ({ ansichten: zeilenAnsichten(p).map(a => ({ titel: a.titel, bild: zeilenBild(p, a.blick, daecher) })), hof: zeilenBild(p, schraegblick(p, 'hof'), daecher), strasse: zeilenBild(p, schraegblick(p, 'strasse'), daecher) }), [p, daecher, freigabe]);
   const mitAussen = p.wohnungen.filter(w => w.aussen).length;
   const mix = [...new Set(p.wohnungen.map(w => w.zimmer))].sort((a, b) => a - b).map(z => `${p.wohnungen.filter(w => w.zimmer === z).length} × ${de(z, 1)}`).join(', ');

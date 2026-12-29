@@ -43,6 +43,9 @@ export const WOERTER = 60;
 
 export const preisFreigegeben = (b: Pick<Bericht, 'kalkulation'>) => !!b.kalkulation?.preisFreigegeben;
 
+/** Der Verkauf zeigt eine Preisliste nur mit Tims Freigabe und nur, wo sie zu den gezeichneten Wohnungen gehört. */
+export const preiseZeigen = (b: Pick<Bericht, 'kalkulation' | 'preise'>) => preisFreigegeben(b) && b.preise.length > 0;
+
 /** Eine Liste in Stücke für Blätter. Leer gibt ein leeres Stück, damit das Blatt mit einem Satz dasteht. */
 export function stuecke<T>(liste: T[], je: number): T[][] {
   if (!liste.length) return [[]];
@@ -62,7 +65,7 @@ export function stueckeNachHoehe<T>(liste: T[], je: number, platz: number, hoehe
 export const QUELLEN_JE_BLATT = 24;
 
 /** So viele Blätter hat der Verkauf: acht, mit Tims Freigabe dazu die Preisliste. */
-export const verkaufBlaetter = (b: Pick<Bericht, 'kalkulation'>) => VERKAUF.length - (preisFreigegeben(b) ? 0 : 1);
+export const verkaufBlaetter = (b: Pick<Bericht, 'kalkulation' | 'preise'>) => VERKAUF.length - (preiseZeigen(b) ? 0 : 1);
 
 /**
  * Bilder der Visualisierung (`src/lib/architekt/visualisierung/`) im Bericht. Aus seit dem 19. Dezember (Julian:

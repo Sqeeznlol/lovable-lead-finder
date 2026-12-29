@@ -104,7 +104,7 @@ export function bewerten(v: Variante): Bewertung {
   const { wert: wohnwert, satz: wohnSatz } = wohnwertAus(v, sonneMittel, 'auf den Hauptwohnseiten');
 
   // ---- Wirtschaftlichkeit: was von der Ziffer gebaut ist.
-  const wirtschaftlichkeit = Math.round(Math.min(100, (v.ziffer.erreicht / Math.max(1, v.ziffer.zulaessig)) * 100));
+  const { wert: wirtschaftlichkeit, satz: zifferSatz } = zifferAus(v);
 
   // ---- Kompaktheit: Volumen je Hüllfläche (Dach, Boden, Fassaden); 3 m³/m² gilt als voll (grosser Block).
   let V = 0, A = 0;
@@ -120,7 +120,7 @@ export function bewerten(v: Variante): Bewertung {
     setzung: ks.length < 2 ? 'Ein Haus.' : `${gleich} von ${paare} Paaren parallel oder rechtwinklig, ${inFlucht} von ${ks.length} Häusern in einer gemeinsamen Flucht.`,
     freiraum: !anlage ? `Grösster Garten am Stück ${de(parkM2)} m², ${de((parkM2 / G) * 100)} % des Grundstücks.` : parkM2 ? `Park am Stück (mindestens ${PARK_BREITE} m breit) ${de(parkM2)} m², ${de((parkM2 / B) * 100)} % des Baufelds (verlangt ${de(PARK_ANTEIL * 100)} %).` : `Kein Freiraum am Stück, der ${PARK_BREITE} m breit ist: zwischen den Häusern bleiben Streifen.`,
     wohnwert: wohnSatz,
-    wirtschaftlichkeit: `${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${v.ziffer.art === 'AZ' ? 'm²' : 'm³'} der Ziffer gebaut.`,
+    wirtschaftlichkeit: zifferSatz,
     kompaktheit: `${de(A ? V / A : 0, 2)} m³ Volumen je m² Hülle.`,
   };
   return zusammen({ setzung, freiraum, wohnwert, wirtschaftlichkeit, kompaktheit }, saetze);
@@ -130,6 +130,13 @@ function zusammen(werte: Record<Kriterium, number>, saetze: Record<Kriterium, st
   const unter = (Object.keys(werte) as Kriterium[]).filter(k => werte[k] < MINDEST[k]), xs = Object.values(werte);
   const gesamt = Math.round(0.5 * Math.min(...xs) + 0.5 * (xs.reduce((s, x) => s + x, 0) / xs.length));
   return { werte, mindest: MINDEST, unter, gesamt, saetze };
+}
+
+const zifferAus = (v: Variante) => ({ wert: Math.round(Math.min(100, (v.ziffer.erreicht / Math.max(1, v.ziffer.zulaessig)) * 100)), satz: `${de(v.ziffer.erreicht)} von ${de(v.ziffer.zulaessig)} ${v.ziffer.art === 'AZ' ? 'm²' : 'm³'} der Ziffer gebaut.` });
+/** Ist die Ziffer am gezeichneten Haus gemessen, zählt sie auch hier (zehnte Abnahme: 1'212 im roten Satz, 1'271 m³ im Titel für dasselbe Haus). */
+export function mitZiffer(b: Bewertung, v: Variante): Bewertung {
+  const { wert, satz } = zifferAus(v);
+  return zusammen({ ...b.werte, wirtschaftlichkeit: wert }, { ...b.saetze, wirtschaftlichkeit: satz });
 }
 
 /** Der Wohnwert aus dem Mittel der Sonne und, wo ein Gewässer nahe ist, dem Blick dorthin. */

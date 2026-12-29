@@ -17,7 +17,8 @@
 import type { Ort } from './ort';
 import { winkelZwischen } from './ort';
 import type { Haus, Quelle } from './typen';
-import { dachFuerHaus, hausformAusUmgebung, type Hausform } from './hausform';
+import type { Baurecht } from '../typen';
+import { dachFuerHaus, hausformAusUmgebung, neigungNachRecht, type Hausform } from './hausform';
 import { fugenVon } from './index';
 import { platzText } from './aussenplatz';
 
@@ -92,13 +93,13 @@ export function architektursprache(haeuser: Haus[], recht?: Parameters<typeof fo
   const gruppe = gruppenVon(haeuser);
   if (f && f.dach !== 'flach') gestalten.forEach((g, i) => {
     g.dach = dachJe[i]!.dach;
-    g.neigung = f.neigung;
+    g.neigung = dachJe[i]!.neigung;
     if (g.dach === 'walm') { const fu = fugenVon(haeuser[i].koerper, haeuser.filter((_, j) => j !== i).map(h => h.koerper)); g.walmEnden = [!fu.some(x => x.seite === 'anfang'), !fu.some(x => x.seite === 'ende')]; }
     if (gruppe[i].length === 1 && haeuser[i].koerper.tiefe > haeuser[i].koerper.laenge + 0.01) g.firstQuer = true;
     g.attika = 'keins';
     if (g.typ === 'villa') { g.typ = 'stadthaus'; g.typName = g.dach === 'walm' ? 'Haus mit Walmdach' : 'Haus mit Satteldach'; }
     g.grund = g.grund.replace(/Villa mit raumhoher/, 'Haus mit raumhoher').replace(/: Villa neben/, ': eigenes Haus neben');
-    g.grund = `${g.grund} ${f.satz}`;
+    g.grund = `${g.grund} ${f.satz}${g.neigung < f.neigung! ? ` Hier ${g.neigung}°: ${neigungGrund(recht ?? null, g.neigung)}.` : ''}`;
     g.quellen = [...g.quellen, { art: 'Annahme', text: 'Dachform der Nachbarn aus swissBUILDINGS3D 3.0 (Dachflächen geschätzt, nicht amtlich)' }];
   });
   // Auch das Flachdach steht mit seinem Grund da, wo die Umgebung gemessen ist (Lachen: 7 flache gegen 7 geneigte):
@@ -139,8 +140,11 @@ export function architektursprache(haeuser: Haus[], recht?: Parameters<typeof fo
   return { haeuser: gestalten, ausnahme, offen };
 }
 
+type RechtDach = { zone?: string; kuerzel?: string; dachgeschosse?: { wert: number; herkunft: { quelle: string } } | null } & Partial<Pick<Baurecht, 'dachhoehe' | 'dachneigung'>>;
+/** Warum das Dach flacher ist als die der Nachbarn. */
+const neigungGrund = (r: RechtDach | null, neigung: number) => (r?.dachneigung && neigung >= r.dachneigung.wert ? `steiler lässt die Bauordnung nicht zu (${r.dachneigung.herkunft.quelle})` : `der First bliebe sonst nicht unter ${r!.dachhoehe!.wert.toFixed(1)} m über der ${r!.dachhoehe!.ueberZulaessig ? 'zulässigen Fassadenhöhe' : 'Traufe'} (${r!.dachhoehe!.herkunft.quelle})`);
 /** Die Hausform, die hier gilt: aus der Umgebung, in der Kernzone auch ohne Messung; ohne zulässiges Dachgeschoss flach. */
-function formAmOrt(recht: { zone?: string; kuerzel?: string; dachgeschosse?: { wert: number; herkunft: { quelle: string } } | null } | null, form: Hausform | null): Hausform | null {
+function formAmOrt(recht: RechtDach | null, form: Hausform | null): Hausform | null {
   const kern = !!recht && /kern/i.test(`${recht.zone ?? ''} ${recht.kuerzel ?? ''}`);
   const f = form ?? (kern ? hausformAusUmgebung(null, true) : null);
   // Kloten W2c: ein Attika, aber kein Dachgeschoss (Art. 19 lit. c). Dort gibt es unter dem Schrägdach keine Wohnung.
@@ -159,13 +163,15 @@ export function dachWahlJeHaus(koerper: Haus['koerper'][], recht: Parameters<typ
   return koerper.map((k, i) => {
     const g = gruppe[i], k0 = koerper[g[0]];
     let laenge = k.laenge;
+    // Über welche Tiefe das Dach spannt: frei stehend läuft der First längs der längeren Seite, in einer Figur zählt der tiefste Teil (dach.ts).
+    const spanne = g.length > 1 ? Math.max(...g.map(j => koerper[j].tiefe)) : Math.min(k.laenge, k.tiefe);
     if (g.length > 1) {
       const ux = Math.cos(k0.richtung), uy = Math.sin(k0.richtung);
       const us = g.flatMap(j => (koerper[j].geschosse.find(x => x.art === 'voll')?.umriss ?? []).map(p => p[0] * ux + p[1] * uy));
       laenge = Math.max(...us) - Math.min(...us);
     }
     const dach = kern ? f.dach : dachFuerHaus(f, laenge, k0.tiefe);
-    return dach === 'flach' ? null : { dach, neigung: f.neigung! };
+    return dach === 'flach' ? null : { dach, neigung: neigungNachRecht(f.neigung!, spanne, recht) };
   });
 }
 

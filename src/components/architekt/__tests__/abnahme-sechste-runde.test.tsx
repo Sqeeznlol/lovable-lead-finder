@@ -39,7 +39,7 @@ import { zuerich, type Pruefling } from '@/lib/architekt/projekt/__tests__/begeh
 import { fall } from '@/lib/architekt/__tests__/faelle';
 
 // Nur hier offen: das Planset druckt Ansichten erst, wenn die Weiche offen ist.
-vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true }));
+vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true, STADT_GEPRUEFT: true }));
 
 let merk: Pruefling[] | null = null;
 /** Kehlhofstrasse 22, Maur, mit gemessenen Nachbarn und Gelände: empfohlen ist das Doppelhaus aus Holz unter einem Schrägdach. */

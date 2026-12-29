@@ -10,9 +10,9 @@
   "gelesen": "2026-12-19",
   "status": {
     "stufe": "gegengeprueft",
-    "angaben": 45,
-    "geltung": "nur Quartiererhaltungszonen QI, QII, QIII (Art. 24b bis 24q); Kernzonen und Zonen mit Ziffer nicht eingelesen",
-    "quelle": "src/lib/architekt/zuerich-q.ts"
+    "angaben": 118,
+    "geltung": "Wohnzonen W2bI bis W6 (Art. 13 bis 15) und Quartiererhaltungszonen QI, QII, QIII (Art. 24b bis 24q); Kern- und Zentrumszonen nicht eingelesen",
+    "quelle": "Quartiererhaltungszonen: src/lib/architekt/zuerich-q.ts (45 Angaben). Wohnzonen am 28. Dezember 2026 von zwei Lesern unabhängig gelesen (73 Angaben): bereinigter Text docid 6 (S. 10 bis 16), Fassung V45 der Stadt mit Änderungen bis 15. April 2026 (Art. 13 bis 15 gleich) und Beschluss vom 30. November 2016 (docid 6808); Ziffern, Höhen und Geschosse gleich wie im Zonenplan des Kantons"
   },
   "teil": {
     "datei": "src/lib/architekt/zuerich-q.ts",
@@ -21,7 +21,278 @@
     ]
   },
   "hinweise": [
-    "Gegengeprüft am GRB vom 30. November 2016 (docid 6808, PDF S. 37–41)."
+    "Gegengeprüft am GRB vom 30. November 2016 (docid 6808, PDF S. 37–41).",
+    "Arealüberbauung ab 6'000 m², ausgenommen W2b (Art. 8 Abs. 1, 2 und 6, S. 11 und 12): mehr Vollgeschosse und Höhe, Ausnützung plus 10 Prozentpunkte und ein Geschossanteil, dafür Minergie-P-Eco; nicht gerechnet.",
+    "Je weggelassenes Vollgeschoss 1 m weniger Grenzabstand, wenn auch die Höhe entsprechend tiefer ist (Art. 15, S. 16): nicht gerechnet, das Baufeld ist dort eher zu klein.",
+    "In Gebieten mit erhöhter Ausnützung gelten die kantonalen Abstände, rückwärtig 5 m, ohne Mehrlängenzuschlag, und im 12 m breiten Streifen an bezeichneten Strassen mehr Ausnützung (Art. 13 Abs. 2, S. 15; Art. 14 Abs. 2, S. 16): nicht gerechnet.",
+    "In den Ergänzungsplänen bezeichnete Erdgeschosse dürfen in der ersten Raumtiefe nur gewerblich genutzt werden (Art. 6a, S. 10): welche Strassen bezeichnet sind, ist nicht nachgesehen.",
+    "Mindestens zwei Drittel der nicht überbauten Fläche sind zu begrünen, Flachdächer ohne Terrasse ebenfalls (Art. 11 Abs. 1 und 2, S. 13)."
   ],
-  "zonen": {}
+  "zonen": {
+    "W2bI": {
+      "az": 0.4,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 9,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "ueberbauung": 0.22
+    },
+    "W2bII": {
+      "az": 0.4,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 9,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "ueberbauung": 0.22
+    },
+    "W2bIII": {
+      "az": 0.45,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 9,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "ueberbauung": 0.25
+    },
+    "W2": {
+      "az": 0.6,
+      "vollgeschosse": 2,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 1,
+      "gebaeudehoehe": 9,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0
+    },
+    "W3": {
+      "az": 0.9,
+      "vollgeschosse": 3,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 9.5,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "bodenHoechstens": 1
+    },
+    "W4b": {
+      "az": 1.05,
+      "vollgeschosse": 4,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 12.5,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "bodenHoechstens": 1
+    },
+    "W4": {
+      "az": 1.2,
+      "vollgeschosse": 4,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 12.5,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "bodenHoechstens": 1
+    },
+    "W5": {
+      "az": 1.65,
+      "vollgeschosse": 5,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 15.5,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "bodenHoechstens": 1
+    },
+    "W6": {
+      "az": 2.05,
+      "vollgeschosse": 6,
+      "dachgeschosse": 1,
+      "attika": 1,
+      "untergeschosse": 0,
+      "gebaeudehoehe": 18.5,
+      "familie": 0,
+      "areal": 0,
+      "gewerbe": 0,
+      "bodenHoechstens": 1
+    }
+  },
+  "nurStudie": true,
+  "ausgenommen": [
+    {
+      "dokumentId": 16945,
+      "text": "Für dieses Grundstück gilt noch die frühere Bauordnung der Stadt (BZO 91/99, Dokument 16945): sie ist nicht eingelesen"
+    }
+  ],
+  "artikel": {
+    "grundmasse": "Art. 13 (S. 15)",
+    "areal": "Art. 8 (S. 11 und 12)"
+  },
+  "huelle": {
+    "fassung": "alt",
+    "stand": "Kanton (AreIVHBZH, 28. Dezember 2026): Bauordnung der Stadt nicht harmonisiert, die Baubegriffe gelten in der Fassung bis 28. Februar 2017",
+    "gelesen": "2026-12-28",
+    "seiten": 57,
+    "fund": {
+      "grundmasse": "Art. 13 (S. 15)",
+      "abstand": "Art. 13 (S. 15)",
+      "mehrlaenge": "Art. 14 (S. 16)",
+      "laenge": "Art. 13 (S. 15)",
+      "strasse": "Art. 12 Abs. 1 (S. 14)",
+      "unterirdisch": "Art. 12 Abs. 1 (S. 14)"
+    },
+    "mehrlaenge": [],
+    "strasse": 6,
+    "weg": 3.5,
+    "unterirdisch": {
+      "strasse": 6,
+      "weg": 3.5
+    },
+    "begruenung": { "unbebaut": 0.6666666666666666, "fundstelle": "Art. 11 Abs. 1 (S. 13)" },
+    "hinweise": [
+      "Der Fussboden des untersten Vollgeschosses liegt in W3 bis W6 nirgends mehr als 1 m über dem gewachsenen Boden am Haus (Art. 13 Abs. 3 lit. a, S. 15).",
+      "Hauptgebäude mit weniger als 7 m Abstand zählen für den Mehrlängenzuschlag zusammen (Art. 14 Abs. 3, S. 16).",
+      "Zusammenbauen ist erlaubt, der Grenzbau nur mit Zustimmung des Nachbarn oder innerhalb des Profils seines Gebäudes (Art. 7, S. 10): nicht gerechnet.",
+      "Attikageschoss: an den Traufseiten unter 45°, angelegt höchstens 1 m über seinem Boden (Art. 7a Abs. 1, S. 11); gerechnet ist vorsichtig der Rücksprung um seine ganze Höhe."
+    ],
+    "laengenZusammen": {
+      "unter": 7,
+      "zonen": [
+        "W2bI",
+        "W2bII",
+        "W2bIII",
+        "W2",
+        "W3",
+        "W4b",
+        "W4",
+        "W5",
+        "W6"
+      ],
+      "fundstelle": "Art. 14 Abs. 3 (S. 16)"
+    },
+    "zonen": {
+      "W2bI": {
+        "klein": 5,
+        "laenge": 25,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W2bII": {
+        "klein": 5,
+        "laenge": 20,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W2bIII": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W2": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W3": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 10
+          }
+        ]
+      },
+      "W4b": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 11
+          }
+        ]
+      },
+      "W4": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 11
+          }
+        ]
+      },
+      "W5": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 12
+          }
+        ]
+      },
+      "W6": {
+        "klein": 5,
+        "mehrlaenge": [
+          {
+            "ab": 12,
+            "anteil": 0.3333333333333333,
+            "hoechstens": 13
+          }
+        ]
+      }
+    },
+    "hang": {
+      "abgraben": 0,
+      "umfang": null,
+      "sichtbarHoehe": true,
+      "zugaenge": "tiefe",
+      "gartenausgang": true,
+      "fundstelle": "Art. 10 (S. 13)",
+      "wortlaut": "Im Übrigen sind nur geringfügige Abgrabungen und Aufschüttungen zulässig. Die Gebäudehöhe muss auch vom gestalteten Terrain aus eingehalten werden.",
+      "fundAbgraben": "Art. 10 Abs. 2 (S. 13)"
+    }
+  }
 }

@@ -138,6 +138,18 @@ const minus = (p: Rechteck, q: Rechteck): Rechteck[] => {
   return [{ ...p, x1: x0 }, { ...p, x0: x1 }, { ...p, x0, x1, y1: y0 }, { ...p, x0, x1, y0: y1 }].filter(r => r.x1 - r.x0 > 1e-6 && r.y1 - r.y0 > 1e-6);
 };
 
+/** Bis zu dieser Neigung trägt eine Lukarne ein flaches Blechdach von dieser Stärke, darüber ein Satteldächlein (dach.ts). */
+export const LUKARNE_FLACH_BIS = 35, LUKARNE_BLECH = 0.14;
+/**
+ * So weit bleibt ein Aufbau von der Hausecke unter einem Walm: seine obere Kante liegt dann noch auf der Dachfläche der Traufseite. Mit festen 1.00 m
+ * zeichnete der Plan fünf Dachfenster und das Dach vier (zehnte Abnahme): was über den Grat ragt, setzt dach.ts nicht.
+ */
+export function vomGrat(dr: Pick<Dachraum, 'neigung' | 'kniestock'>, art: 'lukarne' | 'dachfenster'): number {
+  const t = tan(dr.neigung);
+  return art === 'lukarne' ? (LUKARNE.ueberTraufe + LUKARNE.hoehe + (dr.neigung < LUKARNE_FLACH_BIS ? LUKARNE_BLECH : LUKARNE.first)) / t + LUKARNE.vorstand + 0.01
+    : (DACHFENSTER.unten + 0.4 - dr.kniestock) / t + DACHFENSTER.laenge / Math.hypot(1, t) + 0.01;
+}
+
 /**
  * Die Fenster eines Raums unter dem Dach, statt der Fenster in einer senkrechten Aussenwand (regeln.ts `fensterSetzen`):
  * im Giebel mit beiden oberen Ecken unter der Schräge, an der Traufseite Lukarnen auf den Achsen der Fenster darunter.
@@ -188,11 +200,14 @@ export function dachFenster(r: Raum, dr: Dachraum, band: Rechteck, haus: { laeng
       const stellen = (w: (typeof wand)[number], halb: number, art: 'achse' | 'mitte' | 'ecke' | 'raster'): number[] => {
         const h = halb + 0.1, len = w.x1 - w.x0, n = Math.max(1, Math.round(len / 3.6));
         const xs = art === 'achse' ? achsen[w.seite] : art === 'mitte' ? Array.from({ length: n }, (_, i) => w.x0 + (len * (i + 0.5)) / n) : art === 'ecke' ? [w.x0 + h, w.x1 - h] : Array.from({ length: Math.max(0, Math.floor((len - 2 * h) / 0.4)) }, (_, i) => w.x0 + h + 0.4 * (i + 1));
+        // Unter einem Walm rückt die Ecke des Raums bis neben den Grat.
+        if (art === 'ecke') { const g = vomGrat(dr, halb === LUKARNE.breite / 2 ? 'lukarne' : 'dachfenster') + halb; if (dr.walmEnden[0]) xs[0] = Math.max(xs[0], g); if (dr.walmEnden[1]) xs[1] = Math.min(xs[1], haus.laenge - g); }
         return xs.filter(x => x >= w.x0 + h - 1e-6 && x <= w.x1 - h + 1e-6);
       };
       const setzen = (seite: 'vorn' | 'hinten', x: number, art: 'lukarne' | 'dachfenster') => {
         const halb = art === 'lukarne' ? LUKARNE.breite / 2 : DACHFENSTER.breite / 2, y = seite === 'vorn' ? band.y1 : band.y0, br = art === 'lukarne' ? FENSTER_LUKARNE.breite : DACHFENSTER.breite;
-        if (!abstandFrei(b, seite, x, halb) || x - halb < 1.0 || x + halb > haus.laenge - 1.0) return;
+        const [links, rechts] = dr.walmEnden.map(w => (w ? Math.max(1.0, vomGrat(dr, art)) : 1.0));
+        if (!abstandFrei(b, seite, x, halb) || x - halb < links || x + halb > haus.laenge - rechts) return;
         if (art === 'lukarne') { if (b.frei[seite] < LUKARNE.breite - 1e-9) return; b.frei[seite] -= LUKARNE.breite; }
         b.sitz[seite].push([x, halb]);
         neu.push({ a: [x - br / 2, y], b: [x + br / 2, y], seite, flaeche: br * (art === 'lukarne' ? FENSTER_LUKARNE.hoehe : DACHFENSTER.laenge), dach: art });

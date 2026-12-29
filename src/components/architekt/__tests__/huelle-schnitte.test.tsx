@@ -5,7 +5,7 @@
 import { createElement as h } from 'react';
 import { renderToStaticMarkup as mal } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true }));
+vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true, STADT_GEPRUEFT: true }));
 import { enthaelt, type Punkt } from '@/lib/architekt/geometrie';
 import { achsen, bauprojekt, type Bauprojekt } from '@/lib/architekt/projekt';
 import { ansichten } from '@/lib/architekt/projekt/ansicht';
@@ -15,6 +15,7 @@ import { glb } from '@/lib/architekt/projekt/gltf';
 import { glbLesen, modellWidersprueche } from '@/lib/architekt/modellpruefung';
 import { schnittB, schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import { zuerich, type Pruefling } from '@/lib/architekt/projekt/__tests__/begehbar-faelle';
+import { erdText } from '@/lib/architekt/projekt/gelaende-neu';
 import { fall } from '@/lib/architekt/__tests__/faelle';
 import type { Hausform } from '@/lib/architekt/projekt/hausform';
 import type { Haus, Seite } from '@/lib/architekt/projekt/typen';
@@ -153,7 +154,11 @@ describe('Ein Gelände vor jeder Öffnung', () => {
     }
   }, 120_000);
   it('ein Mass über 1.00 m heisst «am Zugang», und der Befund nennt es', () => {
-    const r = fall('maur').recht, { v, p } = rechne(lage(34, 40, HANG_ZUGANG), r, sattel), k = p.haeuser[0];
+    // Ohne die Regel zum halben Umfang (Maur Art. 36): mit ihr steht das Haus seit dem 28. Dezember so hoch, dass am Zugang nichts mehr tiefer liegt. Geprüft ist die Schrift.
+    const m = fall('maur').recht, r = { ...m, hang: { ...m.hang!, darf: { ...m.hang!.darf, umfang: null } } }, { v, p } = rechne(lage(34, 40, HANG_ZUGANG), r, sattel), k = p.haeuser[0];
+    // Wo die Bauordnung 1.50 m zulässt (Horgen, Winterthur, Bülach), sind 1.40 m das Haus selbst, kein Zugang.
+    expect(erdText({ art: 'Abgrabung', mass: 1.4, wo: 'am Zugang', tief: 1.5 })).toBe('Abgrabung 1.40');
+    expect(erdText({ art: 'Abgrabung', mass: 1.6, wo: 'am Zugang', tief: 1.5 })).toBe('Abgrabung am Zugang 1.60');
     const bild = ansichten(k, p.wand ?? 0.4, v.ort?.gelaende ?? null, p.haeuser).map(a => mal(h(AnsichtBild, { a, wand: WANDAUFBAUTEN.putz }))).join('');
     const zahlen = [...bild.replace(/<\/text><text[^>]*>/g, ' ').matchAll(/Abgrabung ([^<\d]*)([\d.]+)/g)].map(m => [m[1], +m[2]] as const), tief = zahlen.filter(z => z[1] > 1.005);
     expect(tief.length).toBeGreaterThan(0);

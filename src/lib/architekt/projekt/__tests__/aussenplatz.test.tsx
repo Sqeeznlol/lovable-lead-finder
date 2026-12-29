@@ -69,10 +69,12 @@ describe('Jede Wohnung hat einen Aussenraum', () => {
     // Seit der fünften Abnahme liegt die Haustür an der Stirnseite, wo der Garten der zweiten Wohnung war: hinten wären 1.9 m abzugraben.
     // Seit dem 27. Dezember (Hauptwohnseite nach Art. 29, Keller nach § 293 PBG) misst das Haus mit Dach 13.4 × 13.1 m und steht flacher: der eine Garten
     // liegt ebenerdig (der Test oben misst es). Mit Flachdach, 17.9 × 12.7 m, bleibt es bei keinem Garten.
+    // Seit dem 28. Dezember hält auch das Haus mit Dach die Abgrabung auf dem halben Umfang ein (Maur Art. 36) und steht dafür höher: Balkon statt Garten.
     const flach = alle.find(f => f.name === 'maurHang flach')!.p, dach = alle.find(f => f.name === 'maurHang')!.p;
     expect(flach.aussen!.gaerten).toHaveLength(0);
     expect(flach.wohnungen.filter(w => w.geschoss === 'Erdgeschoss').map(w => w.aussenplatz!.art)).toEqual(['loggia', 'balkon']);
-    expect(dach.wohnungen.filter(w => w.geschoss === 'Erdgeschoss').map(w => w.aussenplatz!.art)).toEqual(['sitzplatz']);
+    expect(dach.wohnungen.filter(w => w.geschoss === 'Erdgeschoss').map(w => w.aussenplatz!.art)).toEqual(['balkon']);
+    expect(dach.aussen!.gaerten).toHaveLength(0);
   });
 });
 

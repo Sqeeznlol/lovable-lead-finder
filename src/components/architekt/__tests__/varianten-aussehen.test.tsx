@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 // Hier die Zeichnung selbst; dass die Seite sie bis zur Prüfung nicht zeigt: huelle-weiche.test.tsx.
-vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true }));
+vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true, STADT_GEPRUEFT: true }));
 import { variante } from '@/lib/architekt/volumen';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import { hausformAusUmgebung } from '@/lib/architekt/projekt/hausform';

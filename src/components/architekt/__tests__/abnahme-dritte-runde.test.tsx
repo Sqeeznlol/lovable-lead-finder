@@ -94,9 +94,10 @@ describe('Quartierplan und Gestaltungsplan', () => {
 
 describe('Steilhang (Gelände von Tägernhügel 7 nachgestellt auf rund 54 %)', () => {
   it('kein Fenster unter dem neuen Gelände, und Ansicht und Prüfliste nennen dieselbe Aufschüttung', () => {
-    const f = steiler('maurHang', 2.2), x = auftragRechnen({ lage: f.lage, zone: f.zone, dazu: [], ohneSzenarien: true });
     let geprueft = 0;
-    x.studie!.varianten.forEach((v, i) => {
+    // Seit dem 28. Dezember auch 1.8-mal so steil: bei 54 % stehen die Häuser wegen der Abgrabung (Maur Art. 36) so hoch, dass kein Weg mehr zur Haustür führt, und es
+    // gibt dort keine Aufschüttung am Zugang zu vergleichen.
+    for (const steil of [2.2, 1.8]) { const f = steiler('maurHang', steil), x = auftragRechnen({ lage: f.lage, zone: f.zone, dazu: [], ohneSzenarien: true }); x.studie!.varianten.forEach((v, i) => {
       const p = x.projekte[i];
       if ('grund' in v || 'grund' in p) return;
       for (const h of p.haeuser) {
@@ -109,7 +110,7 @@ describe('Steilhang (Gelände von Tägernhügel 7 nachgestellt auf rund 54 %)', 
         const zugang = p.befunde.filter(b => /^(Weg zum Hauseingang|Stufenloser Zugang)$/.test(b.regel) && (!b.wo || b.wo === h.name)).map(b => /bis ([\d.]+) m aufgeschüttet/.exec(b.ist)).filter(Boolean);
         if (auf > 0.5 && zugang.length) { geprueft++; for (const z of zugang) expect(Number(z![1]), h.name).toBeGreaterThanOrEqual(Number(auf.toFixed(2)) - 0.005); }
       }
-    });
+    }); }
     expect(geprueft).toBeGreaterThan(0);
   }, 240_000);
 });

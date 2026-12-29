@@ -21,7 +21,7 @@
  *
  * Diese Datei rechnet nur; die Zone holt machbarkeit-daten.ts.
  */
-import { bzoFuer, bzoZone, type Bzo } from '@/lib/bzo';
+import { bzoStudie, bzoZone, type Bzo } from '@/lib/bzo';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
 import { wohnanteilLesen } from '@/lib/architekt/wohnanteil';
 import type { Baurecht, Fassung, Festlegung, Herkunft, Mass, Mehrlaenge } from '@/lib/architekt/typen';
@@ -48,7 +48,7 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
   // Schwyz rechnet mit Baugeschosszahl und Flächennutzungsziffer, nicht mit dem Zürcher Recht (schwyz.ts).
   if (kanton === 'SZ') return baurechtSz(zone, gemeinde);
   const ort = gemeinde ?? zone.gemeinde ?? '';
-  const b: Bzo | null = bzoFuer(kanton, ort);
+  const { bzo, ausgenommen } = bzoStudie(kanton, ort, zone), b: Bzo | null = bzo;
   const bz = bzoZone(b, zone.abkuerzung);
   const h = b?.huelle ?? null;
   const ha = h && zone.abkuerzung ? h.zonen[zone.abkuerzung.trim()] ?? null : null;
@@ -64,7 +64,9 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
   const f = h ? { wert: h.fassung, herkunft: { art: 'amtlich' as const, quelle: `Stand der Harmonisierung laut Kanton: ${h.stand}` } } : fassungAusZone(zone);
   const neu = f.wert === 'neu';
 
-  const offen: string[] = [];
+  const offen: string[] = ausgenommen ? [`${ausgenommen}: Ziffer und Höhe kommen aus dem Zonenplan, die Abstände sind das kantonale Mindestmass.`] : [];
+  // Der Zonenplan zeichnet Gebiete ein, in denen die Tafel der Zone nicht gilt (Stadt Zürich Art. 13 Abs. 2): gerechnet ist die Tafel.
+  if (b?.nurStudie && (festlegungen ?? []).some(f => /^Erhöhte Ausn/i.test(f.text))) offen.push('Der Zonenplan bezeichnet hier ein Gebiet mit erhöhter Ausnützung (Art. 13 Abs. 2 und Art. 14 Abs. 2 der Bauordnung): kleinere Abstände, kein Mehrlängenzuschlag und entlang der bezeichneten Strassen mehr Ausnützung. Gerechnet sind die Grundmasse der Zone; mit dem Bauamt lässt sich mehr bauen.');
   // Auch was die Bauordnung sonst sagt (bzo.ts, für CALC gelesen), muss die Studie nennen: die Sicherheitszonen des
   // Flughafens in Kloten, die Sonderbauvorschriften am Cholplatz in Bülach.
   const hinweise: string[] = [...new Set([...(h?.hinweise ?? []), ...(b && bz ? b.hinweise : [])])];
@@ -108,17 +110,27 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
   // Abs. 1 PBG alt). Bis zum 26. Dezember 2026 hatte ein Haus dort keine Höhengrenze.
   const jeGeschoss = /zentrum|industrie/i.test(zone.bezeichnung ?? '') || /^[ZI]/.test(zone.abkuerzung ?? '') ? 4 : 3.3;
   const nachGesetz = !neu && !!bz && !gesamt && (hoeheWert == null || hoeheWert <= 0) && (bz.vollgeschosse ?? 0) > 0;
-  const hoehe = hoeheWert != null && hoeheWert > 0 ? { wert: hoeheWert, herkunft: grund, name: hoeheName }
+  // Hängt die Höhe am Dach- oder Untergeschoss (Stäfa), gilt die mit Dachgeschoss, auch wo keines da ist: dazu sagt die Bauordnung nichts.
+  const nach = b?.hoeheNach?.zonen[zone.abkuerzung?.trim() ?? ''], fundNach = b?.hoeheNach?.fundstelle;
+  const hoehe = nach ? { wert: nach.dach, herkunft: erlass(`${fundNach}: mit Dachgeschoss oder Attika`), name: hoeheName }
+    : hoeheWert != null && hoeheWert > 0 ? { wert: hoeheWert, herkunft: grund, name: hoeheName }
     : nachGesetz ? { wert: Math.round((bz!.vollgeschosse! * jeGeschoss + 1.5) * 10) / 10, name: hoeheName, herkunft: { art: 'amtlich' as const, quelle: `§ 279 Abs. 1 PBG (Fassung bis 28. Februar 2017): ${bz!.vollgeschosse} Vollgeschosse zu ${jeGeschoss.toFixed(1)} m und 1.5 m; die Bauordnung ${b!.gemeinde} nennt keine Höhe` } } : null;
   if (!hoehe) offen.push(neu ? 'Die Fassadenhöhe der Zone ist nicht bekannt: nach neuem Recht legt sie allein die Bauordnung fest.' : 'Die Gebäudehöhe der Zone ist nicht bekannt.');
   const first = bz?.firsthoehe ?? zone.firsthoehe ?? null;
-  const dachhoehe = first != null && first > 0 ? { wert: first, herkunft: bz?.firsthoehe ? grund : plan, name: 'Firsthöhe' as const }
-    : nachGesetz ? { wert: 7, name: 'Firsthöhe' as const, herkunft: { art: 'amtlich' as const, quelle: '§ 281 Abs. 1 lit. b PBG (Fassung bis 28. Februar 2017)' } } : null;
+  // Schweigt die Bauordnung zum First, begrenzt ihn das Gesetz (elfte Abnahme: in Zürich und Winterthur mass ihn niemand, bis 8.98 m über der
+  // Traufe): alte Fassung 7 m über der Schnittlinie zwischen Fassade und Dach, neue Fassung giebelseitig 7 m mehr als die Fassadenhöhe. Eine
+  // Gesamthöhe misst schon bis zum First.
+  const schraeg = bz ? b!.schraegdach : undefined;
+  const dachhoehe: Baurecht['dachhoehe'] = first != null && first > 0 ? { wert: first, herkunft: bz?.firsthoehe ? grund : plan, name: 'Firsthöhe', ...(neu ? { ueberZulaessig: true as const } : {}) }
+    : gesamt || bauweise ? null
+    : schraeg?.hoehe ? { wert: schraeg.hoehe, name: 'Firsthöhe', herkunft: erlass(schraeg.fundstelle), ...(neu ? { ueberZulaessig: true as const } : {}) }
+    : neu ? { wert: 7, name: 'Firsthöhe', ueberZulaessig: true, herkunft: { art: 'amtlich', quelle: '§ 280 Abs. 1 PBG: giebelseitig höchstens 7 m mehr als die Fassadenhöhe; die Bauordnung sagt nichts anderes' } }
+    : { wert: 7, name: 'Firsthöhe', herkunft: { art: 'amtlich', quelle: `§ 281 Abs. 1 lit. b PBG (Fassung bis 28. Februar 2017)${bz ? '; die Bauordnung sagt nichts anderes' : '; ob die Bauordnung weniger zulässt, ist nicht gelesen'}` } };
   // Wo die Bauordnung keine Vollgeschosse festlegt (Bülach: «Aufteilung frei»), nennt sie auch keine Zahl der Dach-
   // und Untergeschosse: die 0 in bzo.ts heisst dort «keine Angabe», nicht «keines erlaubt».
   const frei_geschosse = !!bz && bz.vollgeschosse == null;
 
-  const frei = bz?.freiflaeche ?? bz?.gruenflaeche ?? null;
+  const frei = bz?.freiflaeche ?? bz?.gruenflaeche ?? (ha ? h?.freiflaeche?.anteil : null) ?? null, freiFund = bz?.freiflaeche ?? bz?.gruenflaeche ? grund : h?.freiflaeche ? erlass(h.freiflaeche.fundstelle) : grund, sf = ha ? h?.spielflaeche : undefined;
 
   return {
     gemeinde: ort, kuerzel: zone.abkuerzung ?? '', zone: zone.bezeichnung ?? '',
@@ -127,22 +139,32 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
       : bauweise ? { titel: BZO_ZUERICH.titel, stand: BZO_ZUERICH.stand, url: BZO_ZUERICH.url, gelesen: BZO_ZUERICH.gelesen } : null,
     abstaendeGelesen: !!(h && ha) || !!bauweise,
     ziffer,
-    ueberbauung: mass(zone.uez, plan),
-    freiflaeche: frei != null ? { wert: frei, herkunft: grund, name: bz?.gruenflaeche != null && bz?.freiflaeche == null ? 'Grünflächenziffer' : 'Freiflächenziffer' } : null,
+    ueberbauung: bz?.ueberbauung ? mass(bz.ueberbauung, grund) : mass(zone.uez, plan),
+    freiflaeche: frei != null ? { wert: frei, herkunft: freiFund, name: bz?.gruenflaeche != null && bz?.freiflaeche == null ? 'Grünflächenziffer' : 'Freiflächenziffer' } : null,
     vollgeschosse: mass(bz ? bz.vollgeschosse : zone.vollgeschosse, grund),
-    dachgeschosse: zahl(bz ? (frei_geschosse ? null : bz.dachgeschosse) : zone.dachgeschosse, grund),
+    dachgeschosse: nach ? { wert: 1, herkunft: erlass(`${fundNach}: anstelle eines Untergeschosses`) } : zahl(bz ? (frei_geschosse ? null : bz.dachgeschosse) : zone.dachgeschosse, grund),
     // Die Zahl der Attikageschosse steht nur da, wo der Erlass sie nennt (Kloten Art. 19 lit. d); sonst folgt das Attika aus den Dachgeschossen.
     attika: zahl(bz && b!.artikel.attika ? bz.attika : null, bz && b!.artikel.attika ? erlass(b!.artikel.attika) : grund),
     untergeschosse: zahl(bz ? (frei_geschosse ? null : bz.untergeschosse) : zone.untergeschosse, grund),
     hoehe, dachhoehe,
+    hoeheNach: nach ? { unter: { wert: nach.unter, herkunft: erlass(`${fundNach}: mit anrechenbarem Untergeschoss, ohne Dachgeschoss`) }, gesamt: { wert: nach.unterGesamt, herkunft: erlass(fundNach) } } : null,
+    bodenHoechstens: bz?.bodenHoechstens ? { wert: bz.bodenHoechstens, herkunft: erlass(`${b!.artikel.grundmasse}, Abs. 3 lit. a`) } : null,
     // Neue Fassung die Hälfte, bis 2017 ein Drittel (§ 292 PBG); wo die Bauordnung nicht gelesen ist, bleibt es beim Drittel und ohne Einschnitt.
     dachaufbau: bz && b!.dachaufbau ? { wert: b!.dachaufbau.anteilZonen?.[zone.abkuerzung ?? ''] ?? b!.dachaufbau.anteil, einschnitt: b!.dachaufbau.einschnitt, herkunft: erlass(b!.dachaufbau.fundstelle) }
       : { wert: 1 / 3, einschnitt: false, herkunft: { art: 'annahme', quelle: `§ 292 ${PBG_ALT}, wo die Bauordnung nichts anderes sagt; Dacheinschnitte nicht gelesen` } },
+    // Was im Rücksprung des Attikas steht (Treppenhaus, Lift, Technik): § 292 lit. b PBG, ein Drittel der Fassade, neue Fassung die Hälfte. Ausgenommen
+    // sind nur Kamine, Solaranlagen und «kleinere technisch bedingte Aufbauten»; ein Treppenhaus ist keine.
+    attikaaufbau: bz && b!.attikaaufbau ? { wert: b!.attikaaufbau.anteil, herkunft: erlass(b!.attikaaufbau.fundstelle) }
+      : bz && !neu && b!.dachaufbau ? { wert: b!.dachaufbau.anteilZonen?.[zone.abkuerzung?.trim() ?? ''] ?? b!.dachaufbau.anteil, herkunft: erlass(b!.dachaufbau.fundstelle) }
+      : neu ? { wert: 0.5, herkunft: { art: 'amtlich', quelle: '§ 292 lit. b PBG' } }
+      : { wert: 1 / 3, herkunft: { art: 'amtlich', quelle: `§ 292 lit. b ${PBG_ALT}` } },
+    dachneigung: schraeg?.neigung ? { wert: schraeg.neigungZonen?.[zone.abkuerzung?.trim() ?? ''] ?? schraeg.neigung, herkunft: erlass(schraeg.fundNeigung ?? schraeg.fundstelle) } : null,
     grundabstand, grundabstandGross: gross, mehrlaenge,
     anStrasse: h?.anStrasse && ha?.anStrasse ? { ...h.anStrasse, herkunft: erlass(h.fund.anStrasse) } : null,
     gebaeudelaenge: ha?.laenge ? { wert: ha.laenge, herkunft: erlass(h!.fund.laenge) } : null,
     gebaeudebreite: null,
     strasse, weg, ...(h?.plaetzeWieWege && h.strasse != null ? { plaetzeWieWege: true } : {}),
+    unterirdisch: h?.unterirdisch ? { strasse: mass(h.unterirdisch.strasse, erlass(h.fund.unterirdisch)), weg: mass(h.unterirdisch.weg ?? h.unterirdisch.strasse, erlass(h.fund.unterirdisch)), grenze: mass(h.unterirdisch.grenze, erlass(h.fund.unterirdisch)) } : null,
     nichtbauzone: h?.nichtbauzone != null ? { wert: h.nichtbauzone, herkunft: erlass(h.fund.nichtbauzone) } : null,
     // Vor der Harmonisierung muss das Geschoss über dem Flachdach im Dachprofil unter 45° bleiben: es springt an den
     // Traufseiten um seine eigene Höhe zurück. Seither genügt die halbe Höhe (§ 275 Abs. 4 PBG).
@@ -152,17 +174,34 @@ export function baurecht(zone: ZonenRegeln, kanton: string | null | undefined, g
       familie: bz.familie, areal: bz.areal, arealAb: bz.arealMin ?? b!.arealMin ?? null,
       herkunft: erlass([b!.artikel.familie, b!.artikel.areal].filter(Boolean).join(' und ')),
     } : null,
+    vorwirkung: ha && b?.vorwirkung?.zonen[zone.abkuerzung?.trim() ?? ''] ? vorwirkungAus(b.vorwirkung, zone.abkuerzung!.trim()) : null,
     hauptseite: gross ? h?.hauptseite ?? null : null,
     hauptseiteRegel: gross ? h?.hauptseiteRegel ?? null : null,
     familieRegel: bz && bz.familie > 0 && b!.familieRegel ? { ...b!.familieRegel, herkunft: erlass(b!.artikel.familie) } : null,
     wohnanteil: wohnanteilLesen(festlegungen ?? [], b),
     bmzSchraegdach: bz && !az && bmz && b!.bmzSchraegdach?.zonen.includes(zone.abkuerzung?.trim() ?? '') ? { plus: b!.bmzSchraegdach.plus, abNeigung: b!.bmzSchraegdach.abNeigung, begehbar: b!.bmzSchraegdach.begehbar, herkunft: erlass(b!.bmzSchraegdach.fundstelle) } : null,
     grenzbau: ha && h?.grenzbau && (!h.grenzbau.zonen || h.grenzbau.zonen.includes(zone.abkuerzung?.trim() ?? '')) ? { tiefe: h.grenzbau.tiefe, gesamtlaenge: h.grenzbau.gesamtlaenge, laengenZaehlen: h.grenzbau.laengenZaehlen, herkunft: erlass(h.grenzbau.fundstelle) } : null,
-    hang: h?.hang ? { darf: { abgraben: h.hang.abgraben, umfang: h.hang.umfang, nutzungFrei: h.hang.nutzungFrei, lage: h.hang.lage ?? Object.entries(h.hang.lageZonen ?? {}).find(([z]) => (zone.abkuerzung?.trim() ?? '').startsWith(z))?.[1], anteil: h.hang.anteil }, herkunft: erlass(h.hang.fundstelle) } : null,
+    hang: h?.hang ? { darf: { abgraben: h.hang.abgraben, umfang: h.hang.umfang, nutzungFrei: h.hang.nutzungFrei, lage: h.hang.lage ?? Object.entries(h.hang.lageZonen ?? {}).find(([z]) => (zone.abkuerzung?.trim() ?? '').startsWith(z))?.[1], anteil: h.hang.anteil, flach: h.hang.flach, zugaenge: h.hang.zugaenge, gartenausgang: h.hang.gartenausgang, sichtbarHoehe: h.hang.sichtbarHoehe, sichtbarAnteil: h.hang.sichtbarAnteil }, herkunft: erlass(h.hang.fundstelle), abgrabung: erlass(h.hang.fundAbgraben ?? h.hang.fundstelle) } : null,
+    begruenung: ha && h?.begruenung ? { wert: h.begruenung.unbebaut, herkunft: erlass(h.begruenung.fundstelle) } : null,
+    spielflaeche: sf ? { ab: sf.ab, grundflaeche: sf.grundflaecheZonen?.[zone.abkuerzung?.trim() ?? ''] ?? sf.grundflaeche, wohnflaeche: sf.wohnflaeche, zimmer: sf.zimmer, baumasse: sf.baumasse, herkunft: erlass(sf.fundstelle) } : null,
+    erdgeschossHoch: ha && h?.erdgeschossHoch ? { ueber: h.erdgeschossHoch.ueber, hangAb: h.erdgeschossHoch.hangAb, herkunft: erlass(h.erdgeschossHoch.fundstelle) } : null,
     laengenZusammen: ha && h?.laengenZusammen?.zonen.includes(zone.abkuerzung?.trim() ?? '') ? { wert: h.laengenZusammen.unterZonen?.[zone.abkuerzung!.trim()] ?? h.laengenZusammen.unter, herkunft: erlass(h.laengenZusammen.fundstelle) } : null,
     hinweise: bauweise ? [...hinweise, ...bauweise.hinweise] : hinweise, offen,
     ...(bauweise ? { bauweise } : {}), ...(kernzone ? { kernzone: true } : {}),
   };
+}
+
+/** Was die neue, noch nicht geltende Bauordnung für diese Zone sagt. */
+function vorwirkungAus(w: NonNullable<Bzo['vorwirkung']>, kuerzel: string): NonNullable<Baurecht['vorwirkung']> {
+  const z = w.zonen[kuerzel], herkunft = (fund: string): Herkunft => ({ art: 'amtlich', quelle: `${w.titel}, wirkt vor (§ 234 PBG), ${fund}` });
+  return { titel: w.titel, hoehe: { wert: z.fassadenhoehe, herkunft: herkunft(w.fundstelle) }, amHang: z.amHang ?? null, hang: w.hang, giebel: w.giebel, gruen: z.gruen ?? null, abgraben: { tiefe: w.abgraben.tiefe, tiefeAmHang: w.abgraben.tiefeAmHang, umfang: w.abgraben.umfang }, fundAbgraben: herkunft(w.abgraben.fundstelle) };
+}
+
+/** «höchstens 1.0 m tief, höchstens am halben Gebäudeumfang»: wie viel die Bauordnung am Haus abgraben lässt. */
+export function abgrabungText(d: NonNullable<Baurecht['hang']>['darf']): string {
+  const m = (n: number) => `${n.toFixed(2)} m`;
+  if (!d.abgraben) return 'nur untergeordnet, ohne Mass';
+  return `höchstens ${m(d.abgraben)} tief${d.flach ? ` (unter ${Math.round(d.flach.unter * 100)} % Hangneigung am Haus ${m(d.flach.tiefe)})` : ''}${d.umfang ? `, höchstens ${d.umfang === 0.5 ? 'am halben Gebäudeumfang' : `an ${Math.round(d.umfang * 100)} % des Umfangs`}` : ''}`;
 }
 
 /** Die Masse der Zone als Liste für die Anzeige: Titel, Wert, Herkunft. Was die Zone nicht kennt, steht nicht da. */
@@ -189,8 +228,13 @@ export function baurechtZeilen(r: Baurecht): { gruppe: string; titel: string; we
   if (r.dachgeschosse) zeile('Geschosse und Höhe', 'Dachgeschosse', `höchstens ${de(r.dachgeschosse.wert)}`, r.dachgeschosse.herkunft);
   if (r.attika && r.attika.wert > 0) zeile('Geschosse und Höhe', 'Attikageschoss', `höchstens ${de(r.attika.wert)}`, r.attika.herkunft);
   if (r.untergeschosse) zeile('Geschosse und Höhe', 'Anrechenbare Untergeschosse', `höchstens ${de(r.untergeschosse.wert)}`, r.untergeschosse.herkunft);
-  if (r.hoehe) zeile('Geschosse und Höhe', r.hoehe.name, `höchstens ${m(r.hoehe.wert)}`, r.hoehe.herkunft);
-  if (r.dachhoehe) zeile('Geschosse und Höhe', r.dachhoehe.name === 'Firsthöhe' ? 'Firsthöhe (Dach über der Gebäudehöhe)' : r.dachhoehe.name, `höchstens ${m(r.dachhoehe.wert)}`, r.dachhoehe.herkunft);
+  if (r.hoehe) zeile('Geschosse und Höhe', r.hoeheNach ? `${r.hoehe.name} mit Dachgeschoss oder Attika` : r.hoehe.name, `höchstens ${m(r.hoehe.wert)}`, r.hoehe.herkunft);
+  if (r.hoehe && r.hoeheNach) zeile('Geschosse und Höhe', `${r.hoehe.name} mit Untergeschoss statt Dachgeschoss`, `höchstens ${m(r.hoeheNach.unter.wert)}, Gesamthöhe ${m(r.hoeheNach.gesamt.wert)}`, r.hoeheNach.unter.herkunft);
+  if (r.bodenHoechstens) zeile('Geschosse und Höhe', 'Erdgeschossboden über dem gewachsenen Boden', `nirgends mehr als ${m(r.bodenHoechstens.wert)}`, r.bodenHoechstens.herkunft);
+  if (r.hang?.abgrabung) zeile('Geschosse und Höhe', 'Abgrabung am Haus', abgrabungText(r.hang.darf), r.hang.abgrabung);
+  if (r.dachhoehe) zeile('Geschosse und Höhe', r.dachhoehe.name === 'Firsthöhe' ? (r.dachhoehe.ueberZulaessig ? 'First des Schrägdachs über der zulässigen Fassadenhöhe' : 'Firsthöhe (Dach über der Gebäudehöhe)') : r.dachhoehe.name, `höchstens ${m(r.dachhoehe.wert)}`, r.dachhoehe.herkunft);
+  if (r.dachneigung) zeile('Geschosse und Höhe', 'Dachneigung', `höchstens ${de(r.dachneigung.wert, 0)}°`, r.dachneigung.herkunft);
+  if (r.attikaaufbau && !r.bauweise) zeile('Geschosse und Höhe', 'Treppenhaus und Lift im Rücksprung des Attikas', `höchstens ${de(r.attikaaufbau.wert * 100, 0)} % der Fassade`, r.attikaaufbau.herkunft);
   if (r.bauweise) zeile('Geschosse und Höhe', 'Dachprofil des Attikas an den Traufseiten', 'unter 45°, angelegt höchstens 1 m über seinem Boden', { art: 'amtlich', quelle: 'BZO Stadt Zürich, Art. 7a Abs. 1 (S. 11)', url: BZO_ZUERICH.url });
   else zeile('Geschosse und Höhe', 'Rücksprung des Attikageschosses an den Traufseiten', r.attikaRuecksprung.wert === 1 ? 'seine ganze Höhe' : 'seine halbe Höhe', r.attikaRuecksprung.herkunft);
   zeile('Abstände', r.grundabstandGross ? 'Kleiner Grundabstand' : 'Grundabstand', `mindestens ${m(r.grundabstand.wert)}`, r.grundabstand.herkunft);
@@ -203,6 +247,8 @@ export function baurechtZeilen(r: Baurecht): { gruppe: string; titel: string; we
   if (r.anStrasse) zeile('Abstände', `Grundabstand entlang der Strasse, bis ${m(r.anStrasse.tiefe)} Bautiefe`, m(r.anStrasse.abstand), r.anStrasse.herkunft);
   if (!r.bauweise) zeile('Abstände', r.plaetzeWieWege ? 'Zu Strassen ohne Baulinie' : 'Zu Strassen und Plätzen ohne Baulinie', m(r.strasse.wert), r.strasse.herkunft);
   zeile('Abstände', r.plaetzeWieWege ? 'Zu Wegen und Plätzen ohne Baulinie' : 'Zu Wegen ohne Baulinie', m(r.weg.wert), r.weg.herkunft);
+  if (r.unterirdisch?.strasse) zeile('Abstände', 'Unterirdische Bauten zu Strassen und Wegen ohne Baulinie', r.unterirdisch.weg && r.unterirdisch.weg.wert !== r.unterirdisch.strasse.wert ? `${m(r.unterirdisch.strasse.wert)}, zu Wegen ${m(r.unterirdisch.weg.wert)}` : m(r.unterirdisch.strasse.wert), r.unterirdisch.strasse.herkunft);
+  if (r.unterirdisch?.grenze) zeile('Abstände', 'Unterirdische Bauten zur Nachbargrenze', m(r.unterirdisch.grenze.wert), r.unterirdisch.grenze.herkunft);
   if (r.nichtbauzone) zeile('Abstände', 'Zur Grenze einer Nichtbauzone', m(r.nichtbauzone.wert), r.nichtbauzone.herkunft);
   if (r.gebaeudelaenge) zeile('Abstände', 'Gebäudelänge', `höchstens ${m(r.gebaeudelaenge.wert)}`, r.gebaeudelaenge.herkunft);
   zeile('Recht', 'Kantonales Recht', r.fassung === 'neu' ? 'geltende Fassung (harmonisierte Baubegriffe)' : 'geltende Fassung, die Baubegriffe in der Fassung bis 28. Februar 2017', r.fassungHerkunft);

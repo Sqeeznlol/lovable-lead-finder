@@ -56,7 +56,7 @@ def pruefe(daten, text):
         else:
             gefunden += 1
     ganz = norm(text)
-    for bereich in (daten.get('zonen', {}), (daten.get('huelle') or {}).get('zonen', {})):
+    for bereich in (daten.get('zonen', {}), (daten.get('huelle') or {}).get('zonen', {}), (daten.get('hoeheNach') or {}).get('zonen', {})):
         for zone, werte in bereich.items():
             # Der Zonenplan schreibt «W2/1.0», der Erlass oft «W2/1,0»; ein Stern markiert nur eine Fläche im Plan.
             kurz = ganz.replace(' ', '')

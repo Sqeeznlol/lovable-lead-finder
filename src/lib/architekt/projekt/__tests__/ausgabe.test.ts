@@ -35,8 +35,11 @@ describe('3D-Modell (Schritt 5)', () => {
 
 describe('Planset (Schritt 7)', () => {
   it('ein Blatt je Eintrag der Planfolge, jedes mit Plannummer; heisst «Projektstudie», nie «Auitekt» (Lücken 3 und 4)', () => {
-    const doc = planset(p, v, 'Auitekt Parzelle 1 Kloten');
-    const folge = planfolge(p);
+    // Ohne Freigabe keine Ansichten und keine Dachaufsicht, auch bei offener Weiche.
+    expect(planfolge({ ...p, freigabe: undefined }).some(b => b.art === 'ansicht' || b.art === 'dach')).toBe(false);
+    const frei: Bauprojekt = { ...p, freigabe: { frei: true, gruende: [] } };
+    const doc = planset(frei, v, 'Auitekt Parzelle 1 Kloten');
+    const folge = planfolge(frei);
     expect(doc.getNumberOfPages()).toBe(folge.length);
     // Ohne Dachaufsicht und Ansichten, solange die Hülle nicht geprüft ist (huelle-weiche.ts).
     expect(folge.length).toBe(2 + p.haeuser[0].grundrisse.length + 2 + 1 + 1 + 1 + (HUELLE_GEPRUEFT ? 2 : 0));

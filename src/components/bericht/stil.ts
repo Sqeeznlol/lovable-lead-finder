@@ -177,8 +177,8 @@ ${SCHRIFT_CSS}
   .aui .aui-deck .aui-band .aui-titel { font-size: 40pt; }
   .aui .aui-deck .aui-band .aui-uz { font-size: 10pt; } .aui .aui-deck .aui-band .aui-etikett { font-size: 8pt; }
   /* Fassadenschnitt im Druck 120 mm breit: Beschriftung über 7 pt (19. Dezember: vorher 5.3 pt). */
-  .aui .aui-fassadenschnitt > div { grid-template-columns: 190mm minmax(0, 1fr) !important; }
-  .aui .aui-fassadenschnitt > div > figure:first-child { display: grid; grid-template-columns: 118mm minmax(0, 1fr); column-gap: 4mm; align-items: start; }
+  .aui .aui-fassadenschnitt > div { grid-template-columns: 172mm minmax(0, 1fr) !important; }
+  .aui .aui-fassadenschnitt > div > figure:first-child { display: grid; grid-template-columns: 96mm minmax(0, 1fr); column-gap: 4mm; align-items: start; }
   .aui .aui-fassadenschnitt > div > figure:first-child > svg { grid-row: 1 / span 3; }
   .aui .aui-fassadenschnitt > div > figure:first-child > * + * { margin-top: 0 !important; }
   .aui .aui-fassadenschnitt svg.max-w-\\[24rem\\] { max-width: none !important; }

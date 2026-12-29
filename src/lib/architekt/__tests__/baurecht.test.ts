@@ -110,9 +110,10 @@ describe('Baurecht: was die Zone für die Hülle verlangt, mit Fundstelle', () =
   });
 
   it('die Liste für die Anzeige nennt jedes Mass einmal, mit Herkunft', () => {
+    // Seit der elften Abnahme mit der Freiflächenziffer (Kloten Art. 19 lit. i) und dem Drittel für Treppenhaus und Lift im Attika (Art. 20).
     const z = baurechtZeilen(fall('neubrunnen').recht);
     expect(z.map(x => x.titel)).toEqual([
-      'Ausnützungsziffer', 'Vollgeschosse', 'Dachgeschosse', 'Attikageschoss', 'Anrechenbare Untergeschosse', 'Gebäudehöhe', 'Firsthöhe (Dach über der Gebäudehöhe)',
+      'Ausnützungsziffer', 'Freiflächenziffer, mindestens', 'Vollgeschosse', 'Dachgeschosse', 'Attikageschoss', 'Anrechenbare Untergeschosse', 'Gebäudehöhe', 'Abgrabung am Haus', 'Firsthöhe (Dach über der Gebäudehöhe)', 'Treppenhaus und Lift im Rücksprung des Attikas',
       'Rücksprung des Attikageschosses an den Traufseiten', 'Grundabstand', 'Mehrlängenzuschlag', 'Grundabstand entlang der Strasse, bis 14 m Bautiefe',
       'Zu Strassen und Plätzen ohne Baulinie', 'Zu Wegen ohne Baulinie', 'Zur Grenze einer Nichtbauzone', 'Kantonales Recht',
     ]);

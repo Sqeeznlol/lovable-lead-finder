@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { notenHoehe, ohneLangeKlammer, druckText, fussnoten, INTERN, istHerkunft, kuerzen, Seiten, woerter } from '@/components/bericht/Seiten';
 import { AUI_CSS } from '@/components/bericht/stil';
 import { auftragRechnen } from '@/components/architekt/plan';
+import { standVon } from '@/lib/architekt/projekt/stand';
 import { fall } from '@/lib/architekt/__tests__/faelle';
 import { berichtModell, type Bericht } from '@/lib/bericht';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
@@ -23,7 +24,9 @@ function bericht(name: 'lindengarten' | 'neubrunnen' | 'maurHang', frei = false)
     const f = fall(name);
     const r = auftragRechnen({ lage: f.lage, zone: f.zone, dazu: [] });
     const { eingabe, luecken } = eingabeAusStudie({ studie: r.studie!, variante: null, zone: f.zone, reihen: null });
-    cache.set(k, berichtModell({ studie: r.studie!, projekte: r.projekte, szenarien: r.szenarien, eingabe, luecken, datum: new Date('2026-12-19'),
+    // Eine freigegebene Kalkulation rechnet mit der gezeichneten Fläche: mit der doppelten der Formel gibt es seit der elften Abnahme keine Preisliste.
+    const st = standVon(r as never, undefined)!, eigene = frei ? { ...eingabe, hand: { ...eingabe.hand, projektHnf: st.projekt!.flaechen.HNF } } : eingabe;
+    cache.set(k, berichtModell({ studie: r.studie!, projekte: r.projekte, szenarien: r.szenarien, eingabe: eigene, luecken, datum: new Date('2026-12-19'),
       kalkulation: frei ? { id: 't', phase: 'Phase 3 von 3', stand: '19.12.2026', preisFreigegeben: true } : null }));
   }
   return cache.get(k)!;
@@ -193,7 +196,9 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
   });
 
   it('Wirtschaftlichkeit zeigt den Schritt vom Wert zur Empfehlung (Abschlag aus CALC)', () => {
-    const b = bericht('lindengarten');
+    // Mit gespeicherter Kalkulation: ohne sie nennt der Bericht seit dem 28. Dezember keinen Preis, wo CALC mit doppelt so viel Fläche rechnet (855 gegen 423 m²).
+    expect(bericht('lindengarten').zurEmpfehlung).toBeNull();
+    const b = bericht('lindengarten', true);
     const z = b.zurEmpfehlung!;
     const a = b.eingabe.annahmen.abschlag;
     expect(z.satz).toMatch(new RegExp(`abzüglich ${Math.round(a * 100)} % Abschlag`));

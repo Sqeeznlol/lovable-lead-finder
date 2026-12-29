@@ -223,6 +223,9 @@
       "tiefe": 14
     },
     "nichtbauzone": 3.5,
+    "freiflaeche": { "anteil": 0.3, "fundstelle": "Art. 19 lit. i und Art. 48 (S. 10)" },
+    "spielflaeche": { "ab": 8, "wohnflaeche": 0.2, "fundstelle": "Art. 24 (S. 11)" },
+    "laengenZusammen": { "unter": 7, "zonen": ["L2", "W2a", "W2b", "W2c", "W3", "W4", "W5", "WG2a", "WG2b", "WG3", "WG4", "WG5"], "fundstelle": "Art. 54 Abs. 5 (S. 17)" },
     "hinweise": [
       "Besondere Gebäude zählen weder zur Gebäudelänge noch zur Fassadenlänge (Art. 54 Abs. 4).",
       "Liegen zwei Hauptgebäude weniger als 7 m auseinander, zählt für den Mehrlängenzuschlag ihre Gesamtlänge (Art. 54 Abs. 5).",
@@ -366,7 +369,10 @@
       "umfang": null,
       "lage": "unter",
       "fundstelle": "Art. 58 und 59",
-      "wortlaut": "Anrechenbare Untergeschosse sind erlaubt, sofern sie mehrheitlich unter dem gewachsenen Terrain liegen."
+      "wortlaut": "Anrechenbare Untergeschosse sind erlaubt, sofern sie mehrheitlich unter dem gewachsenen Terrain liegen.",
+      "zugaenge": "alles",
+      "gartenausgang": false,
+      "fundAbgraben": "Art. 59 (S. 18)"
     }
   },
   "anmerkungen": [

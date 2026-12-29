@@ -8,7 +8,7 @@
     "stufe": "gegengeprueft",
     "angaben": 114,
     "geltung": "Kern-, Zentrums- und Wohnzonen (KA, KB, KS, Z, W2, W3, W3*, WG3); Quartiererhaltungszone Q Kreuzstrasse nicht eingelesen",
-    "quelle": "tools/bzo-einlesen; Zonenebene des Kantons verweist für alle Wohn- und Kernzonen auf docid 3197 (Genehmigungsverfügung 1999, 2 Seiten Scan ohne Text); der Wortlaut der geltenden BZO steht in docid 6111 (31 Seiten: Synopse Moritzberg 2024, Änderung Mehrwertausgleich 2021, BZO vom 30. März/6. April 2009 S. 10 bis 27); Gegenprüfung durch einen zweiten Leser am 19. Dezember 2026: 114 Angaben am Text von docid 6111, alle bestätigt, zwei Seitenangaben berichtigt (Art. 3 Abs. 3 steht auf S. 12); Grundmasse zudem mit allen Wohn-, Kern- und Zentrumszonen der Zonenebene des Kantons gleich"
+    "quelle": "tools/bzo-einlesen; Zonenebene des Kantons verweist für alle Wohn- und Kernzonen auf docid 3197 (Genehmigungsverfügung 1999, 2 Seiten Scan ohne Text); der Wortlaut der geltenden BZO steht in docid 6111 (31 Seiten: Synopse Moritzberg 2024, Änderung Mehrwertausgleich 2021, BZO vom 30. März/6. April 2009 S. 10 bis 27); Gegenprüfung durch einen zweiten Leser am 19. Dezember 2026: 114 Angaben am Text von docid 6111, alle bestätigt, zwei Seitenangaben berichtigt (Art. 3 Abs. 3 steht auf S. 12); Grundmasse zudem mit allen Wohn-, Kern- und Zentrumszonen der Zonenebene des Kantons gleich; Höhe je nach Dach- oder Untergeschoss und Art. 35 am 28. Dezember 2026 von zwei Lesern unabhängig nachgelesen"
   },
   "titel": "Bau- und Zonenordnung der Gemeinde Stäfa, festgesetzt am 30. März und 6. April 2009, genehmigt am 5. März 2010 (BDV 19/2010)",
   "stand": "Änderung Mehrwertausgleich (Art. 41b) vom 29. November 2021 und Teilrevision Moritzberg (Art. 1 und 18, nur Gewerbezone G 5.0) vom 17. Juni 2024",
@@ -38,11 +38,76 @@
     "fundstelle": "Art. 1 Abs. 2 (S. 10) und Art. 13 Abs. 1 (S. 16)",
     "wortlaut": "Die BZ(S) wird nur für Bauten mit Dachneigungen von mindestens 22,5 Grad angewendet."
   },
+  "vorwirkung": {
+    "titel": "Neue Bau- und Zonenordnung Stäfa, vom Kanton genehmigt am 5. Oktober 2026 (KS-0182/26, docid 15434), noch nicht in Kraft",
+    "gelesen": "2026-12-28",
+    "fundstelle": "Art. 13 Abs. 1 (S. 14 und 15)",
+    "wortlaut": "Beträgt die durchschnittliche Hangneigung des Grundstücks in Richtung der Falllinie gemessen mehr als 10 %, ist in den Zonen W 1,4, W 1,6 und W 1,9 eine traufseitige Fassadenhöhe von max. 8,1 m talseits zulässig (Grundmass).",
+    "giebel": 7,
+    "hang": 0.1,
+    "zonen": {
+      "W2/1.0": { "fassadenhoehe": 7.5, "gruen": 0.4 },
+      "W2/1.4": { "fassadenhoehe": 7.5, "amHang": 8.1, "gruen": 0.4 },
+      "W2/1.6": { "fassadenhoehe": 7.5, "amHang": 8.1, "gruen": 0.4 },
+      "W2/1.9": { "fassadenhoehe": 7.5, "amHang": 8.1, "gruen": 0.4 },
+      "W3/2.4*": { "fassadenhoehe": 7.5, "gruen": 0.4 },
+      "W3/2.4": { "fassadenhoehe": 10.5, "gruen": 0.4 },
+      "WG3/2.4": { "fassadenhoehe": 10.5, "gruen": 0.3 }
+    },
+    "abgraben": {
+      "tiefe": 1,
+      "tiefeAmHang": 1.5,
+      "umfang": 0.5,
+      "fundstelle": "Art. 35 Abs. 1 bis 5 (S. 34)",
+      "wortlaut": "Abgrabungen dürfen insgesamt nicht mehr als 1/2 des Gebäudeumfangs betreffen."
+    }
+  },
+  "hoeheNach": {
+    "fundstelle": "Art. 13 Abs. 2 und 3 (S. 16 und 17)",
+    "wortlaut": "Neben zwei (W2) oder drei (W3, WG3) Vollgeschossen höchstens ein anrechenbares Untergeschoss oder ein anrechenbares Dachgeschoss: mit Dachgeschoss 7.5 m oder 10.5 m Gebäudehöhe, mit Untergeschoss 8.5 m oder 11.5 m und 11 m oder 14 m Gesamthöhe.",
+    "zonen": {
+      "W2/1.0": {
+        "dach": 7.5,
+        "unter": 8.5,
+        "unterGesamt": 11
+      },
+      "W2/1.4": {
+        "dach": 7.5,
+        "unter": 8.5,
+        "unterGesamt": 11
+      },
+      "W2/1.6": {
+        "dach": 7.5,
+        "unter": 8.5,
+        "unterGesamt": 11
+      },
+      "W2/1.9": {
+        "dach": 7.5,
+        "unter": 8.5,
+        "unterGesamt": 11
+      },
+      "W3/2.4": {
+        "dach": 10.5,
+        "unter": 11.5,
+        "unterGesamt": 14
+      },
+      "WG3/2.4": {
+        "dach": 10.5,
+        "unter": 11.5,
+        "unterGesamt": 14
+      },
+      "W3/2.4*": {
+        "dach": 7.5,
+        "unter": 7.5,
+        "unterGesamt": 14
+      }
+    }
+  },
   "hinweise": [
-    "Die Bauordnung rechnet mit Baumassenziffer, Vollgeschossen und Gebäudehöhe (nicht nach IVHB harmonisiert). Laut Kanton (AreIVHBZH, 19. Dezember 2026) ist die harmonisierte Bauordnung am 5. Oktober 2026 genehmigt (KS-0182/26, Vorlage docid 15434), aber noch nicht in Kraft: bis zur Inkraftsetzung gilt diese Bauordnung mit dem PBG in der alten Fassung. Tritt sie in Kraft, ist Stäfa neu einzulesen.",
+    "Die Bauordnung rechnet mit Baumassenziffer, Vollgeschossen und Gebäudehöhe (nicht nach IVHB harmonisiert). Laut Kanton (AreIVHBZH, 19. Dezember 2026) ist die harmonisierte Bauordnung am 5. Oktober 2026 genehmigt (KS-0182/26, Vorlage docid 15434), aber noch nicht in Kraft: bis zur Inkraftsetzung gilt diese Bauordnung mit dem PBG in der alten Fassung. Die neue wirkt aber schon vor (§ 234 PBG): was ihr widerspricht, wird nicht bewilligt. Sie nennt traufseitig 7.5, 10.5 und 12.5 m und lässt auf dem halben Umfang 1.0 m abgraben, ab 10 % Gefälle 1.5 m. Höhe, First, Abgrabung und Grünfläche sind auch nach ihr gemessen; ein Haus, das sie verletzt, steht nur unter Vorbehalt da. Tritt sie in Kraft, ist Stäfa neu einzulesen.",
     "bmz ist die Grundziffer BZ(G); für Hauptbauten mit mindestens 22.5° Dachneigung gilt BZ(S), je 0.1 m³/m² mehr (Art. 1 Abs. 2, Art. 13 Abs. 1).",
-    "Zweigeschossige Wohnzonen: neben 2 Vollgeschossen höchstens ein anrechenbares Untergeschoss ODER ein anrechenbares Dachgeschoss; mit Dachgeschoss Gebäudehöhe 7.5 m, mit Untergeschoss 8.5 m und Gesamthöhe 11 m (Art. 13 Abs. 2). Hier steht die Fassung mit Untergeschoss, wie im Zonenplan des Kantons (8.5 m).",
-    "W3/2.4 und WG3/2.4: neben 3 Vollgeschossen ein anrechenbares Untergeschoss (Gebäudehöhe 11.5 m, Gesamthöhe 14 m) oder ein Dachgeschoss (10.5 m) (Art. 13 Abs. 3). Hier die Fassung mit Untergeschoss wie im Zonenplan.",
+    "Zweigeschossige Wohnzonen: neben 2 Vollgeschossen höchstens ein anrechenbares Untergeschoss ODER ein anrechenbares Dachgeschoss; mit Dachgeschoss Gebäudehöhe 7.5 m, mit Untergeschoss 8.5 m und Gesamthöhe 11 m (Art. 13 Abs. 2). Der Zonenplan des Kantons nennt nur 8.5 m; gerechnet ist die Höhe nach dem, was das Haus hat. Ohne anrechenbares Dach- und Untergeschoss sagt die Bauordnung nichts: dann das tiefere Mass, mit dem Bauamt klären.",
+    "W3/2.4 und WG3/2.4: neben 3 Vollgeschossen ein anrechenbares Untergeschoss (Gebäudehöhe 11.5 m, Gesamthöhe 14 m) oder ein Dachgeschoss (10.5 m) (Art. 13 Abs. 3). Gerechnet ist die Höhe nach dem, was das Haus hat.",
     "W3/2.4* (im Zonenplan mit Stern): BZ(G) 2.5, BZ(S) 2.6, Gebäudehöhe 7.5 m (Art. 13 Abs. 4); Untergeschoss und Dachgeschoss wie W3 angenommen, die Bauordnung sagt dazu nichts Eigenes.",
     "Kernzonen KA, KB, KS (Art. 3 Abs. 3): für Neubauten 2 Vollgeschosse, 1 Dachgeschoss, Gebäudehöhe 7.5 m, Firsthöhe 7 m; anrechenbare Untergeschosse nennt die Bauordnung nicht (darum 0). Bestehende Gebäude dürfen im bisherigen Profil ohne Ausnützungsbeschränkung umgebaut oder wiederaufgebaut werden (Art. 3 Abs. 1). Im Kernzonenplan (Ötikon/Oberhausen, Kehlhof, Ürikon) gelten Baubereiche, bezeichnete Gebäude nur Umbau/Ersatz, Abweichungen bei Geschosszahl; wo er 3 Vollgeschosse zulässt, 10.5 m (Art. 4). Nur ortsübliche Dachneigungen und -formen, Dachaufbauten nur im 1. Dachgeschoss (Art. 8).",
     "Zentrumszone Z (Art. 10): keine Zahl der Vollgeschosse; Gebäudehöhe 13.5 m, Firsthöhe 7 m. Für das Zentrumsgebiet Bahnhof Stäfa und das Mischgebiet Bahnhof Uerikon gilt Gestaltungsplanpflicht (Art. 27a).",
@@ -263,6 +328,7 @@
     "unterirdisch": {
       "strasse": 3.5
     },
+    "spielflaeche": { "ab": 3, "grundflaeche": 0.15, "fundstelle": "Art. 36 Abs. 1 (S. 24)" },
     "hinweise": [
       "Mehrlängenzuschlag nur in den Wohnzonen: über 25 m (W2) bzw. 35 m (W3, WG3) Fassadenlänge die Hälfte der Mehrlänge, Grenzabstand höchstens 10 m; Gebäude unter 10 m Abstand (W2/1.9: 8 m) zählen zusammen (Art. 14a). Für Kern- und Zentrumszone regelt die Bauordnung keinen.",
       "Kernzonen: der grosse Grundabstand gilt für die von Strasse, Platz oder Weg abgekehrte Seite, ohne Strassenanstoss für die südlichste Hauptfassade (Art. 5). Zentrumszone: grosser Grundabstand nur für Obergeschosse, an der Strasse rückwärtig; das Erdgeschoss hält überall den kleinen (Art. 11).",
@@ -377,7 +443,10 @@
       "umfang": null,
       "sichtbarHoehe": true,
       "fundstelle": "Art. 13 Abs. 2 und 3, Art. 35 Abs. 1",
-      "wortlaut": "Abgrabungen untergeordneter Natur sind erlaubt, sofern das Mass der zulässigen Gebäudehöhe auch ab dem gestalteten Terrain eingehalten bleibt."
+      "wortlaut": "Abgrabungen untergeordneter Natur sind erlaubt, sofern das Mass der zulässigen Gebäudehöhe auch ab dem gestalteten Terrain eingehalten bleibt.",
+      "zugaenge": "alles",
+      "gartenausgang": true,
+      "fundAbgraben": "Art. 35 Abs. 1 (S. 24)"
     }
   },
   "kernzone": {

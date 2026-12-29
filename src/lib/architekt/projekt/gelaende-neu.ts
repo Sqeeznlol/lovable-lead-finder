@@ -3,7 +3,7 @@
  * trägt danach dieselbe Liste (`koerper.graben`), und `gelaendeAmHaus` (ort.ts) rechnet daraus an jedem Punkt dieselbe
  * Höhe über Meer: Schnitt A–A und B–B, Ansichten, Axonometrie und Planset lesen nur diese Funktion.
  *
- *   Abgraben       wo das gewachsene Gelände am Haus über dem Erdgeschossboden liegt: höchstens 1.00 m tief, 1.50 m
+ *   Abgraben       wo das gewachsene Gelände am Haus über dem Erdgeschossboden liegt: so tief wie zulässig (abgrabung.ts), 1.50 m
  *                  breit, dann 1.50 m geböscht (`GRUBE`); am Zugang zu jeder Haustür bis zur Schwelle, darum auch tiefer
  *                  (weg.ts: bis 2.50 m, mit Mauern), und in der Böschung neben Weg und Parkfeld am steilen Hang. Steht das Haus näher als
  *                  die Böschung an der Grenze, nur der Zugang.
@@ -20,14 +20,14 @@ import { KELLER_SICHTBAR } from '@/lib/architekt/hanggeschoss';
 import { eingaengeVon, eingangPunkt } from './eingang';
 import { gelaendeAmHaus, GRUBE, mitGelaende, zurGrenze } from './ort';
 import type { Aussenraum } from './aussen';
-import { MAUER, SCHLITZ, schlitze, stuetzmauern, zuKlein, type MauerImSchnitt } from './stuetzmauer';
+import { istRing, MAUER, SCHLITZ, schlitze, stuetzmauern, zuKlein, type MauerImSchnitt } from './stuetzmauer';
 import { spalteAmHaus, spaltSchliessen } from './mauer-haus';
 import type { Haus } from './typen';
 import { davor, glasVon, insHaus, VOR_GLAS, zuNah } from './vor-glas';
 import { WEG_NOT, wegGelaende } from './weg';
 
 
-export const ERDARBEIT_QUELLE = 'Annahme: am Haus höchstens 1.00 m abgegraben (BZO Maur Art. 36 Abs. 1 ab 10 % Hang, anderswo nicht gelesen), 1.50 m breit, dann geböscht, am Zugang zur Haustür bis zur Schwelle; Sitzplätze bis zu ihrem Belag aufgeschüttet, am Keller so weit, dass höchstens 1.5 m von ihm zu sehen sind (§ 293 Abs. 1 PBG)';
+export const ERDARBEIT_QUELLE = 'Annahme: am Haus so tief abgegraben, wie die Bauordnung es zulässt (abgrabung.ts, ohne Mass höchstens 1.00 m), 1.50 m breit, dann geböscht, am Zugang zur Haustür bis zur Schwelle; Sitzplätze bis zu ihrem Belag aufgeschüttet, am Keller so weit, dass höchstens 1.5 m von ihm zu sehen sind (§ 293 Abs. 1 PBG)';
 /** Ab diesem Unterschied zwischen gewachsenem und neuem Gelände steht ein Mass, Meter. */
 export const ERDARBEIT_AB = 0.05;
 
@@ -93,7 +93,7 @@ export function gelaendeGestalten(v: Pick<Variante, 'ort' | 'baufeld'>, haeuser:
     if (k.kote == null) continue;
     const { inLandesnetz, ex, ey } = achsenVon(h), egVon = h.grundrisse.find(x => x.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0;
     const boden = k.kote + egVon, z = gelaendeAmHaus(k, g, true), grube = grubeAmHaus(h, inLandesnetz, egVon, g, v.baufeld.grundstueck);
-    const grund: Graben = { mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden };
+    const grund: Graben = { mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden, ...(k.abgraben != null ? { tief: k.abgraben } : {}) };
     const zugaenge = eingaengeVon(h).map(e => { const { p, n } = eingangPunkt(e, k); return { o: inLandesnetz(p), n: [n[0] * ex[0] + n[1] * ey[0], n[0] * ex[1] + n[1] * ey[1]] as Punkt }; });
     // Sitzplätze unter dem Boden ihres Geschosses: aufgeschüttet bis 2 cm unter den Belag.
     const plaetze = h.grundrisse.flatMap(x => (x.garten ?? []).map(p => {
@@ -112,6 +112,23 @@ export function gelaendeGestalten(v: Pick<Variante, 'ort' | 'baufeld'>, haeuser:
     const q = e.vorplatz[0][0], m: Punkt = [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2], z = e.profil.punkte[0].z;
     return [{ mitte: m, laenge: Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) + 0.1, tiefe: Math.hypot(q[2][0] - q[1][0], q[2][1] - q[1][1]) + 0.1, richtung: Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]), za: z, zb: z }, ...wegGelaende(e.profil, e.breite)];
   }), ...(aussen?.park?.gelaende ?? [])];
+  const k0 = haeuser[0]?.koerper, ohneMauern = [...liste], fertig = (extra: Wegstueck[]) => { liste.splice(0, liste.length, ...ohneMauern); mauernSetzen(v, haeuser, achsenVon, liste, [...wege, ...extra], g, aussen); return liste[0]?.mauern ?? []; };
+  const mauern = fertig([]);
+  if (!liste.length) return;
+  // Auf einem Sitzplatz steht keine Mauer (zehnte Abnahme: 0.34 und 0.48 m hoch quer durch zwei davon, neben Parkfeld und Vorplatz). Er ist ein Belag wie
+  // Weg und Feld: eben auf seiner Höhe, und was daneben springt, steht an seinem Rand. Nur wo es nötig ist, damit sich sonst nichts verschiebt.
+  const belag: Wegstueck[] = haeuser.flatMap(h => (h.koerper.kote == null ? [] : h.grundrisse.flatMap(x => (x.garten ?? []).map(p => { const { inLandesnetz, ex } = achsenVon(h), r = p.sitzplatz, z = h.koerper.kote! + x.geschoss.von - 0.02; return { mitte: inLandesnetz([(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2]), laenge: r.x1 - r.x0, tiefe: r.y1 - r.y0, richtung: Math.atan2(ex[1], ex[0]), za: z, zb: z }; }))));
+  const gestoert = belag.filter(b => aufBelag(mauern, b) > 0.15);
+  if (gestoert.length) { const alt = [...liste], neu = fertig(gestoert); if (gestoert.reduce((s, b) => s + aufBelag(neu, b), 0) >= gestoert.reduce((s, b) => s + aufBelag(mauern, b), 0)) liste.splice(0, liste.length, ...alt); }
+  for (const h of haeuser) h.koerper = { ...h.koerper, graben: liste };
+}
+/** Wie viele Meter Mauer auf einem Belag stehen, alle 0.05 m gefragt. */
+function aufBelag(mauern: Stuetzmauer[], b: Wegstueck): number {
+  const c = Math.cos(b.richtung), s = Math.sin(b.richtung);
+  return mauern.flatMap(w => w.punkte.slice(1).flatMap((q, i) => { const o = w.punkte[i].p, n = Math.max(1, Math.ceil(Math.hypot(q.p[0] - o[0], q.p[1] - o[1]) / 0.05)); return Array.from({ length: n }, (_, j): Punkt => [o[0] + ((q.p[0] - o[0]) * (j + 0.5)) / n, o[1] + ((q.p[1] - o[1]) * (j + 0.5)) / n]); })).filter(p => { const dx = p[0] - b.mitte[0], dy = p[1] - b.mitte[1]; return Math.abs(dx * c + dy * s) < b.laenge / 2 - 0.05 && Math.abs(dy * c - dx * s) < b.tiefe / 2 - 0.05; }).length * 0.05;
+}
+/** Legt Wege und Felder ins Gelände (`liste`) und sucht danach die Mauern. */
+function mauernSetzen(v: Pick<Variante, 'baufeld'>, haeuser: Haus[], achsenVon: (h: Haus) => { inLandesnetz: (p: Punkt) => Punkt }, liste: Graben[], wege: Wegstueck[], g: NonNullable<Parameters<typeof gelaendeAmHaus>[1]>, aussen?: Pick<Aussenraum, 'park'>): void {
   const k0 = haeuser[0]?.koerper;
   if (wege.length && k0?.kote != null) {
     if (!liste.length) liste.push({ mitte: k0.mitte, laenge: k0.laenge, tiefe: k0.tiefe, richtung: k0.richtung, boden: k0.kote, nurZugang: true });
@@ -132,9 +149,11 @@ export function gelaendeGestalten(v: Pick<Variante, 'ort' | 'baufeld'>, haeuser:
   }
   // Zwischen einer Mauer und dem Haus bleibt kein Spalt (mauer-haus.ts), solange dabei weniger davon übrig ist.
   const spalte = (m: Stuetzmauer[]) => haeuser.flatMap(h => (h.koerper.kote == null ? [] : spalteAmHaus(h, achsenVon(h).inLandesnetz, m).map(q => ({ h, q })))), lang = (s: ReturnType<typeof spalte>) => s.reduce((t, x) => t + x.q.b - x.q.a, 0);
-  for (let n = 0, da = spalte(roh); n < 4 && da.length; n++) {
-    const probe = da.reduce((l, x) => spaltSchliessen(x.h, achsenVon(x.h).inLandesnetz, x.q, l, g), liste), st: NonNullable<Graben['glatt']> = [], neu = stuetzmauern(haeuser[0].koerper, probe, g, zu, st), rest = spalte(neu);
-    if (lang(rest) >= lang(da)) break;
+  for (let n = 0, da = spalte(roh), mehr = 0; n < 7 && da.length; n++) {
+    // Wo schon frei gehalten wird und die geglättete Linie der Mauer dem Haus doch zu nahe kommt, rückt sie weiter hinaus.
+    const vor = mehr ? [{ ...liste[0], freiVor: (liste[0].freiVor ?? []).map(f => ({ ...f, laenge: f.laenge + 2 * mehr, tiefe: f.tiefe + 2 * mehr })) }, ...liste.slice(1)] : liste;
+    const probe = da.reduce((l, x) => spaltSchliessen(x.h, achsenVon(x.h).inLandesnetz, x.q, l, g), vor), st: NonNullable<Graben['glatt']> = [], neu = stuetzmauern(haeuser[0].koerper, probe, g, zu, st), rest = spalte(neu);
+    if (lang(rest) >= lang(da)) { if (mehr > 0.35 || !liste[0].freiVor?.length) break; mehr += 0.2; continue; }
     liste.splice(0, liste.length, ...probe); roh = neu; stummel = st; da = rest;
   }
   const glatt = [...zuKlein(roh), ...stummel];
@@ -147,13 +166,18 @@ export function gelaendeGestalten(v: Pick<Variante, 'ort' | 'baufeld'>, haeuser:
     if (rest.length >= da.length) break;
     liste[0] = probe[0]; mauern = neu; da = rest;
   }
+  // Bleibt daneben ein Loch von weniger als `KLEIN.ring` Weite zurück, ist es auch aufgefüllt: eine Mauer im Ring um eine Grube baut niemand.
+  const ringe = mauern.filter(istRing);
+  if (ringe.length) {
+    const fuellen = [...(liste[0].fuellen ?? []), ...zuKlein(ringe).map(q => ({ mitte: q.mitte, r: q.r - 0.7 }))], probe = [{ ...liste[0], fuellen }, ...liste.slice(1)], neu = stuetzmauern(haeuser[0].koerper, probe, g, zu);
+    if (neu.filter(istRing).length < ringe.length) { liste[0] = probe[0]; mauern = neu; }
+  }
   liste[0] = { ...liste[0], mauern };
-  for (const h of haeuser) h.koerper = { ...h.koerper, graben: liste };
 }
 
 /** Grösste Abgrabung und Aufschüttung auf einer Linie (u, Höhe): wo und wie viel; nur ab `ERDARBEIT_AB`. */
-export interface Erdarbeit { art: 'Abgrabung' | 'Aufschüttung' | 'Stützmauer'; u: number; mass: number; gewachsen: number; neu: number; wo?: TiefWo }
-/** Tiefer als 1.00 m ist nur am Zugang zu einer Haustür gegraben oder in einer Böschung neben Weg, Zufahrt und Parkfeld. */
+export interface Erdarbeit { art: 'Abgrabung' | 'Aufschüttung' | 'Stützmauer'; u: number; mass: number; gewachsen: number; neu: number; wo?: TiefWo; /** So tief lässt die Bauordnung am Haus abgraben, Meter; fehlt: 1.00 m. */ tief?: number }
+/** Tiefer als am Haus zulässig ist nur am Zugang zu einer Haustür gegraben oder in einer Böschung neben Weg, Zufahrt und Parkfeld. */
 export type TiefWo = 'am Zugang' | 'in der Böschung';
 export const tiefWo = (k: { graben?: Graben[] }, p: Punkt): TiefWo => ((k.graben ?? []).some(g => (g.zugaenge ?? []).some(z => Math.hypot(p[0] - z.o[0], p[1] - z.o[1]) <= WEG_NOT.nah.bis + 1.5)) ? 'am Zugang' : 'in der Böschung');
 /** Ein Text in Zeilen von höchstens `zeichen` Zeichen, an den Wörtern getrennt. */
@@ -187,7 +211,7 @@ export function abgrabungAmZugang(h: Haus, g: Parameters<typeof gelaendeAmHaus>[
     .flatMap(({ o, n }) => [[0, -GRUBE.zugang / 2], [0, GRUBE.zugang / 2], [0, 0], [1, 0], [2, 0], [3, 0], [4, 0]].map(([a, q]): Punkt => [o[0] + n[0] * a - n[1] * q, o[1] + n[1] * a + n[0] * q])).map(p => roh(p) - neu(p)));
 }
 /** «Abgrabung 0.85»; tiefer als am Haus zulässig mit dem Ort: «Abgrabung am Zugang 1.88». */
-export const erdText = (q: Pick<Erdarbeit, 'art' | 'mass' | 'wo'>) => `${q.art}${q.art === 'Abgrabung' && q.mass > GRUBE.tief + 0.005 && q.wo ? ` ${q.wo}` : ''} ${q.mass.toFixed(2)}`;
+export const erdText = (q: Pick<Erdarbeit, 'art' | 'mass' | 'wo' | 'tief'>) => `${q.art}${q.art === 'Abgrabung' && q.mass > (q.tief ?? GRUBE.tief) + 0.005 && q.wo ? ` ${q.wo}` : ''} ${q.mass.toFixed(2)}`;
 /** Auf dem Handy nur das Mass: «−0.85», «+0.30», «Mauer 1.20». */
 export const erdKurz = (q: Pick<Erdarbeit, 'art' | 'mass'>) => `${q.art === 'Stützmauer' ? 'Mauer ' : q.art === 'Abgrabung' ? '−' : '+'}${q.mass.toFixed(2)}`;
 /** Die Stützmauern einer Schnittlinie als Masse wie Abgrabung und Aufschüttung. */
@@ -199,12 +223,12 @@ export function boeschungTief(k: Haus['koerper'], g: Parameters<typeof gelaendeA
   return Math.max(0, ...stuecke.flatMap(w => { const c = Math.cos(w.richtung), s = Math.sin(w.richtung), a = Math.ceil(w.laenge / 2 + 4), b = Math.ceil(w.tiefe / 2 + 4); return Array.from({ length: (2 * a + 1) * (2 * b + 1) }, (_, i): Punkt => { const u = (i % (2 * a + 1)) - a, v = Math.floor(i / (2 * a + 1)) - b; return [w.mitte[0] + u * c - v * s, w.mitte[1] + u * s + v * c]; }); })
     .filter(p => enthaelt(grund, p) && tiefWo(k, p) === 'in der Böschung').map(p => roh(p) - neu(p)));
 }
-export function erdarbeiten(neu: [number, number][], gewachsen: [number, number][], drin: (u: number) => boolean = () => true, wo?: TiefWo[]): Erdarbeit[] {
+export function erdarbeiten(neu: [number, number][], gewachsen: [number, number][], drin: (u: number) => boolean = () => true, wo?: TiefWo[], tief?: number): Erdarbeit[] {
   const best: Partial<Record<'Abgrabung' | 'Aufschüttung', Erdarbeit>> = {};
   neu.forEach(([u, z], i) => {
     const d = z - gewachsen[i][1], art = d < 0 ? 'Abgrabung' as const : 'Aufschüttung' as const, mass = Math.abs(d);
     if (mass < ERDARBEIT_AB || !drin(u) || (best[art] && best[art]!.mass >= mass - 1e-9)) return;
-    best[art] = { art, u, mass, gewachsen: gewachsen[i][1], neu: z, ...(wo ? { wo: wo[i] } : {}) };
+    best[art] = { art, u, mass, gewachsen: gewachsen[i][1], neu: z, ...(wo ? { wo: wo[i] } : {}), ...(tief != null ? { tief } : {}) };
   });
   return Object.values(best).sort((a, b) => a.u - b.u);
 }

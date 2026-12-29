@@ -185,7 +185,7 @@ describe('Flächen und Geometrie (Schritt 3 und 4)', () => {
             expect(enthaelt(umriss, mitte), `${name} ${g.kurz} ${w.nr} ${r.name}`).toBe(true);
           }
           const ueber = g.kerne.some(c => !enthaelt(umriss, inLandesnetz([(c.rahmen.x0 + c.rahmen.x1) / 2, c.rahmen.y0 + 0.2])));
-          if (ueber) expect(g.hinweise.join(' ')).toMatch(/über den Rücksprung/);
+          if (ueber) expect(g.hinweise.join(' ')).toMatch(/als Aufbau von [\d.]+ m Breite [\d.]+ m vor dem Attika/);
         }
       }
     }
@@ -238,7 +238,9 @@ describe('Prüffälle, festgehalten', () => {
     // 26. Dezember, sechste Abnahme: gehen nicht alle neuen Zimmer auf, probiert der Planer eines weniger; im Erdgeschoss 1506 → 1514.
     // 27. Dezember, das Recht am gezeichneten Haus (recht-am-haus.test.ts): ohne den Familienbonus, den der Mix nicht verdient, 1514 → 1356;
     // an der Dietlikerstrasse 7 m statt 5 m zum Haus nebenan (§§ 271 und 274 PBG), 309 → 230 und 301 → 228, eine Wohnung weniger.
-    ['neubrunnen', 20, 1356], ['dietliker50', 4, 230], ['dietliker52', 4, 228], ['buelach', 3, 179], ['maur', 6, 463],
+    // 28. Dezember, Abgrabung nach der Bauordnung: Maur lässt bei 6 % Neigung 0.50 statt 1.00 m zu (Art. 36), der Boden steht 0.14 m höher, und eine Wohnung
+    // im Erdgeschoss hat eine Loggia statt des Sitzplatzes: 463 → 455.
+    ['neubrunnen', 20, 1356], ['dietliker50', 4, 230], ['dietliker52', 4, 228], ['buelach', 3, 179], ['maur', 6, 455],
   ];
   for (const [name, n, hnf] of erwartet) it(`${name}: ${n} Wohnungen, rund ${hnf} m² HNF`, () => {
     const p = projekt(name);

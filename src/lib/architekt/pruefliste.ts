@@ -13,11 +13,12 @@ import type { Bauprojekt, Befund } from './projekt/typen';
 import type { RechtMass, RechtRegel } from './rechtspruefung';
 import { pfeileFuer } from './zuerich-q';
 import { hoechstesHaus, hoeheText, hoeheWoher, messweise } from './projekt/hoehe';
+import { offeneRegeln } from './regeln';
 import { DENKMAL_UMKREIS, ISOS_RAHMEN, type Kernzone, type SchutzDaten } from './schutz';
 
 export type PruefStand = 'erfuellt' | 'verletzt' | 'offen';
 export interface PruefPunkt {
-  titel: 'Zone' | 'Ortsbild und Schutz' | 'Grenzabstand' | 'Gebäudeabstand' | 'Höhe' | 'Untergeschoss' | 'Ziffer' | 'Wohnanteil' | 'Parkplätze' | 'Zugang' | 'Lift';
+  titel: 'Zone' | 'Ortsbild und Schutz' | 'Grenzabstand' | 'Gebäudeabstand' | 'Höhe' | 'Dach- oder Untergeschoss' | 'Erdgeschossboden' | 'Abgrabung' | 'Untergeschoss' | 'Ziffer' | 'Überbauungsziffer' | 'Wohnanteil' | 'Parkplätze' | 'Zugang' | 'Lift' | 'Firsthöhe' | 'Dachneigung' | 'Dachaufbauten' | 'Treppenhaus im Attika' | 'Geschosse' | 'Gebäudelänge' | 'Strassenabstand' | 'Unterirdische Bauten' | 'Frei- und Grünfläche' | 'Spiel- und Erholungsfläche' | 'Wohnen im Untergeschoss' | 'Weitere Masse' | 'Übrige Regeln';
   stand: PruefStand;
   /** Offen, weil nur eine Annahme dahinter steht (grau); sonst offen, weil etwas fehlt. */
   annahme: boolean;
@@ -30,7 +31,10 @@ const de = (n: number, s = 0) => n.toLocaleString('de-CH', { minimumFractionDigi
 export const NICHT_GEMESSEN = 'gerechnet in der Volumenstudie, am gezeichneten Haus nicht nachgemessen';
 const q = (h: Herkunft) => (h.art === 'annahme' && /^Annahme\b/.test(h.quelle) ? h.quelle : h.quelle);
 
-export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante: Variante | null; /** Das gezeichnete Projekt der Variante: seine Häuser, Dächer und Befunde. */ projekt: Pick<Bauprojekt, 'haeuser' | 'befunde' | 'recht'> | null; kernzone?: Kernzone | null; schutz?: SchutzDaten | null; festlegungen?: Festlegung[]; /** Die Studie rechnet noch: was fehlt, folgt. */ rechnet?: boolean }): PruefPunkt[] {
+/** Masse, die zusammen in einer Zeile stehen, solange sie eingehalten sind. */
+const WEITERE = ['Firsthöhe', 'Dachneigung', 'Dachaufbauten', 'Treppenhaus im Attika', 'Geschosse', 'Gebäudelänge', 'Strassenabstand', 'Unterirdische Bauten', 'Frei- und Grünfläche', 'Spiel- und Erholungsfläche', 'Wohnen im Untergeschoss'] as const satisfies readonly PruefPunkt['titel'][];
+
+export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante: Variante | null; /** Das gezeichnete Projekt der Variante: seine Häuser, Dächer und Befunde. */ projekt: Pick<Bauprojekt, 'haeuser' | 'befunde' | 'recht' | 'vorbehalt'> | null; kernzone?: Kernzone | null; schutz?: SchutzDaten | null; festlegungen?: Festlegung[]; /** Die Studie rechnet noch: was fehlt, folgt. */ rechnet?: boolean }): PruefPunkt[] {
   const { recht: r, variante: v, kernzone: k } = a, befunde = a.projekt?.befunde ?? null, ohneProjekt = a.rechnet ? 'der Grundriss rechnet noch' : 'kein Projekt gezeichnet';
   // Ein im Kernzonenplan bezeichnetes Gebäude: Höhe und Ziffer gelten nur für Neubauten, der Neubau ist hier nicht
   // zugelassen (Bergstrasse 12, Stäfa: vorher «erfüllt» an einem Neubau, den die Bauordnung ausschliesst).
@@ -62,6 +66,10 @@ export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante:
     quelle: `Zonenplan des Kantons${k.kernzonenplan ? `; ÖREB-Kataster: ${k.kernzonenplan.text}` : ''}` });
   // Läuft eine Änderung, ist die geltende Zone nur die halbe Antwort: der Kanton führt sie im ÖREB als «Änderung mit
   // Vorwirkung» (Q22: Quartiererhaltungszonenplan, öffentliche Auflage; vorher stand hier trotzdem ein Haken).
+  // Ist die neue Bauordnung eingelesen (Stäfa), sagt die Zeile, was am gezeichneten Haus danach gemessen ist (vorwirkung.ts), statt «nicht gerechnet».
+  else if (r.vorwirkung && a.projekt && a.projekt.vorbehalt !== undefined) out.push({ titel: 'Zone', stand: 'offen', annahme: false,
+    wert: `${zone}; ${a.projekt.vorbehalt ?? `das Haus hält auch die neue Bauordnung, die schon vorwirkt: Fassadenhöhe, Giebel, Abgrabung und Grünfläche sind am gezeichneten Haus nachgemessen. Was sie sonst ändert${inAenderung.length ? ` (${inAenderung.join(', ')})` : ''}: beim Bauamt klären`}`,
+    quelle: `${r.vorwirkung.titel}; § 234 PBG` });
   else if (inAenderung.length) out.push({ titel: 'Zone', stand: 'offen', annahme: false,
     wert: `${zone}; laufende Änderung mit Vorwirkung: ${inAenderung.join(', ')}. Was neu gilt, ist nicht eingelesen und nicht gerechnet: beim Bauamt klären`,
     quelle: 'Zonenplan des Kantons; ÖREB-Kataster, Änderung mit Vorwirkung' });
@@ -86,9 +94,17 @@ export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante:
   else {
     const wert = hoehe ? `${hoeheText(hoehe)}, ${hoeheWoher(hoehe)}${hoehe.haus === 'Hofgebäude' && v!.koerper.length > 1 ? ' (Hofgebäude)' : ''}` : `höchstens ${de(r.hoehe.wert, 1)} m ${r.hoehe.name}`;
     // Die Höhe aus den Baulinien oder des Hofgebäudes hat ihre eigene Fundstelle (huelle-q.ts).
-    const eigen = hoehe && hoehe.hoechstens !== r.hoehe.wert ? v!.koerper.find(x => x.hoeheMax && x.hoeheMax.wert === hoehe.hoechstens)?.hoeheMax ?? null : null, woher = eigen?.herkunft ?? r.hoehe.herkunft;
+    const eigen = hoehe && hoehe.hoechstens !== r.hoehe.wert ? v!.koerper.find(x => x.hoeheMax && x.hoeheMax.wert === hoehe.hoechstens)?.hoeheMax ?? null : null, woher = eigen?.herkunft ?? (r.hoeheNach && hoehe?.hoechstens === r.hoeheNach.unter.wert ? r.hoeheNach.unter.herkunft : r.hoehe.herkunft);
     if (!gelesen || woher.art === 'annahme') out.push(ohneBzo('Höhe', wert, q(woher)));
-    else out.push({ titel: 'Höhe', stand: !hoehe ? 'offen' : hoehe.ok && mass('Höhe über Boden')?.ok !== false ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: `${q(woher)}; ${hoehe?.abStrasse ? 'Messweise PBG ZH § 280 Abs. 2 (Fassung bis 2017)' : messweise(r.hoehe.name, r)}` });
+    else out.push({ titel: 'Höhe', stand: !hoehe ? 'offen' : hoehe.ok && !a.projekt?.recht?.some(m => m.regel === 'Höhe über Boden' && !m.ok) ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: `${q(woher)}; ${hoehe?.abStrasse ? 'Messweise PBG ZH § 280 Abs. 2 (Fassung bis 2017)' : messweise(r.hoehe.name, r)}` });
+  }
+  if (mass('Dach- oder Untergeschoss')) out.push(gemessen('Dach- oder Untergeschoss', mass('Dach- oder Untergeschoss')!));
+  // Je Regel das Mass, das am wenigsten Luft lässt; bei der Abgrabung Tiefe und Umfang zusammen, ohne Mass im Erlass offen als Annahme.
+  const boden = a.projekt?.recht?.filter(m => m.regel === 'Erdgeschossboden').sort((x, y) => x.soll - x.ist - y.soll + y.ist)[0], graben = a.projekt?.recht?.filter(m => m.regel === 'Abgrabung') ?? [];
+  if (boden) out.push(gemessen('Erdgeschossboden', boden));
+  if (graben.length) {
+    const zeigen = graben.some(m => !m.ok) ? graben.filter(m => !m.ok) : graben, annahme = graben.every(m => m.annahme);
+    out.push({ titel: 'Abgrabung', stand: graben.some(m => !m.ok) ? 'verletzt' : annahme ? 'offen' : 'erfuellt', annahme, wert: zeigen.map(m => m.satz).join('; '), quelle: graben[0].quelle });
   }
   for (const m of a.projekt?.recht ?? []) if (m.regel === 'Untergeschoss' && !m.ok) { out.push(gemessen('Untergeschoss', m)); break; }
 
@@ -102,6 +118,7 @@ export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante:
     if (!gelesen) out.push(ohneBzo('Ziffer', wert, q(r.ziffer.herkunft)));
     else out.push({ titel: 'Ziffer', stand: (am ? am.ok : v.ziffer.erreicht <= v.ziffer.zulaessig + 0.5) && bonus?.ok !== false ? 'erfuellt' : 'verletzt', annahme: false, wert, quelle: am?.quelle ?? `${q(r.ziffer.herkunft)}${ungemessen}` });
   }
+  if (mass('Überbauungsziffer')) out.push(gelesen ? gemessen('Überbauungsziffer', mass('Überbauungsziffer')!) : ohneBzo('Überbauungsziffer', mass('Überbauungsziffer')!.satz, mass('Überbauungsziffer')!.quelle));
   if (r.wohnanteil?.max != null && v && !v.ziffer.huelle) {
     const m = mass('Wohnanteil');
     out.push(m ? gemessen('Wohnanteil', m) : { titel: 'Wohnanteil', stand: 'offen', annahme: false, wert: `höchstens ${de(r.wohnanteil.max * 100)} % der möglichen Ausnützung`, quelle: r.wohnanteil.herkunft.quelle });
@@ -110,6 +127,12 @@ export function pruefliste(a: { recht: Baurecht & { kanton?: string }; variante:
   out.push(ausBefund('Parkplätze', befunde?.find(b => /^Parkplätze/.test(b.regel)) ?? null, v?.planKoerper ? 'in den Quartiererhaltungszonen nicht geplant' : ohneProjekt));
   if (!v?.zugangOffen) out.push(v?.planKoerper ? { titel: 'Zugang', stand: 'offen', annahme: false, wert: 'ob der Weg zur Haustür stufenlos ist, ist in den Quartiererhaltungszonen nicht gerechnet', quelle: 'Grundriss der Studie' } : zugang(befunde, ohneProjekt));
   out.push(ausBefund('Lift', befunde?.find(b => b.regel === 'Lift') ?? null, ohneProjekt));
+  // Was die Bauordnung sonst noch mit Zahl sagt: verletzt je ein Punkt, eingehalten in einer Zeile, und was niemand prüft, steht als offen da (regeln.ts).
+  const weitere = (a.projekt?.recht ?? []).filter(m => (WEITERE as readonly string[]).includes(m.regel)), gut = weitere.filter(m => m.ok && !m.annahme);
+  for (const m of weitere.filter(m => !m.ok && !m.annahme)) out.push(gemessen(m.regel as (typeof WEITERE)[number], m));
+  if (gelesen && gut.length) out.push({ titel: 'Weitere Masse', stand: 'erfuellt', annahme: false, wert: [...new Set(gut.map(m => m.regel))].join(', '), quelle: `${gut.length} Masse am gezeichneten Haus nachgemessen; Fundstellen in den Befunden` });
+  const uebrige = gelesen && v ? [...weitere.filter(m => m.annahme).map(m => `${m.regel}: ${m.satz}`), ...offeneRegeln(r)] : [];
+  if (uebrige.length) out.push({ titel: 'Übrige Regeln', stand: 'offen', annahme: false, wert: uebrige.join('; '), quelle: `${r.erlass?.titel ?? 'Bauordnung'}: gelesen, von der Studie nicht geprüft` });
   // Alles ausser Zone und Ortsbild misst den gezeichneten Neubau; beim bezeichneten Gebäude ist er nicht zugelassen,
   // also darf auch kein Grenzabstand oder Lift an ihm einen Haken bekommen (Gegenprüfung 24. Dezember, Stäfa).
   for (let i = 0; i < out.length; i++) if (out[i].titel !== 'Zone' && out[i].titel !== 'Ortsbild und Schutz') out[i] = nurNeubau(out[i]);

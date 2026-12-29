@@ -20,6 +20,11 @@
     "gewerbe": "Ziff. 5.5.3 (S. 15)"
   },
   "gewerbeBedingung": "Baumassenzifferzuschlag 1/4 der Grundausnützung nur für dauernd gewerblich genutzte Gebäude und Gebäudeteile, in WG 1.6 und WG 2.5 (Ziff. 5.5.3)",
+  "attikaaufbau": {
+    "anteil": 0.6666666666666666,
+    "fundstelle": "Ziff. 5.4 (S. 15)",
+    "wortlaut": "Die Gesamtlänge von Dacheinschnitten und Dachaufbauten darf zusammen pro Geschoss höchstens 2/3 der betreffenden Fassadenlänge betragen."
+  },
   "hinweise": [
     "Horgen rechnet mit Baumassenziffer für Hauptgebäude und legt keine Vollgeschosse fest: die Aufteilung auf Dach-, Unter- und Vollgeschosse ist innerhalb Gebäude- und Firsthöhe frei (Ziff. 4.1 und 5.1.1).",
     "In W 1.2 und W 1.6 ist eine Gebäudelänge von 30 m zulässig, wenn die Gesamthöhe 7.5 m nicht übersteigt (Ziff. 5.1.2).",
@@ -223,6 +228,7 @@
     "unterirdisch": {
       "strasse": 2.5
     },
+    "spielflaeche": { "ab": 6, "grundflaeche": 0.3, "grundflaecheZonen": { "WG 1.6": 0.2, "WG 2.5": 0.2, "WG 4.8": 0.2 }, "fundstelle": "Ziff. 10.6.1 (S. 25)" },
     "hinweise": [
       "Mehrlängenzuschlag ab 15 m Fassadenlänge 1/4 der Mehrlänge, höchstens 5 m (Ziff. 5.2.2); in W 1.2 bis W 3.3 zählen benachbarte Gebäude zusammen, wenn sie näher als die Summe der kleinen Grundabstände stehen. Die Ziffer steht im Kapitel Wohnzonen: für Za, Zb, Zc kein Zuschlag.",
       "Strassenabstand ohne Baulinie: 6 m für Hauptgebäude, 2.5 m für Besondere und unterirdische Gebäude; zu Wegen 3.5 m (Ziff. 10.2.1). Besondere Gebäude allseitig 2.5 m Grenzabstand (Ziff. 10.1).",
@@ -289,7 +295,10 @@
       "umfang": 0.5,
       "nutzungFrei": true,
       "fundstelle": "Ziff. 5.1.1 (S. 14), Ziff. 10.4 (S. 23)",
-      "wortlaut": "Die Aufteilung der Nutzung auf Dach-, Unter- und Vollgeschosse ist innerhalb der zulässigen Gebäude- und Firsthöhe frei. Das Freilegen von Geschossen ist nur bis zu 1,5 m unterhalb des gewachsenen Terrains zulässig."
+      "wortlaut": "Die Aufteilung der Nutzung auf Dach-, Unter- und Vollgeschosse ist innerhalb der zulässigen Gebäude- und Firsthöhe frei. Das Freilegen von Geschossen ist nur bis zu 1,5 m unterhalb des gewachsenen Terrains zulässig.",
+      "zugaenge": "tiefe",
+      "gartenausgang": false,
+      "fundAbgraben": "Ziff. 10.4 (S. 22)"
     }
   },
   "kernzonen": {

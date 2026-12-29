@@ -51,6 +51,7 @@ export function VariantenKarten({ e, wahl, setWahl, geschosse, calc }: { e: Szen
                 <span className="min-w-0">
                   <span className={an ? 'font-semibold' : 'font-medium'}>{s.name}</span>
                   {s.id === e.empfohlen && <span className="text-muted-foreground"> · empfohlen</span>}
+                  {(s.id === e.unterVorbehalt?.id || !!s.projekt.vorbehalt) && <span className="text-muted-foreground"> · unter Vorbehalt</span>}
                   <span className="block text-xs text-muted-foreground">{s.mixText} Zimmer</span>
                 </span>
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-sm tabular-nums">

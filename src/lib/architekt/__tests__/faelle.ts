@@ -58,11 +58,11 @@ export function fall(name: keyof typeof JE_NAME) {
 
 /**
  * Ein Fall ohne die Regel zur Hauptwohnseite: am Tägernhügel 7 (Maur Art. 29, 10 m im Sektor Südost bis Südwest) hat seit dem 26. Dezember
- * kein Winkel mehr Platz. Tests, die nur die Zeichnung eines Winkels am Hang prüfen, setzen ihn ohne die Regel; eine Variante der Seite ist er nicht.
+ * kein Winkel mehr Platz, und seit dem 28. Dezember auch, weil er mehr als den halben Umfang abgrübe oder 0.09 m zu hoch stünde (Art. 36). Tests, die nur die Zeichnung eines Winkels am Hang prüfen, setzen ihn ohne diese beiden Regeln; eine Variante der Seite ist er nicht.
  */
 export function ohneHauptseite(name: keyof typeof FAELLE) {
   const f = fall(name);
-  return { ...f, recht: { ...f.recht, hauptseiteRegel: null } };
+  return { ...f, recht: { ...f.recht, hauptseiteRegel: null, hang: f.recht.hang && { ...f.recht.hang, darf: { ...f.recht.hang.darf, umfang: null } } } };
 }
 
 /**

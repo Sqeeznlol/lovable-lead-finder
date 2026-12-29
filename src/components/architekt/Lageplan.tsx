@@ -1,4 +1,4 @@
-import { MAUER, mauernVon } from '@/lib/architekt/projekt/stuetzmauer';
+import { MAUER, mauerLinien } from '@/lib/architekt/projekt/stuetzmauer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { abstandPunktStrecke, enthaelt, gemeinsam, rahmen, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { mitAttika as hatAttika } from '@/lib/architekt/projekt/dach-eintragen';
@@ -158,9 +158,9 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
       // Aussentreppen (weg.ts): Stufen quer zum Weg, in ihrer Breite, mit der Zahl der Stufen.
       aussentreppen: (aussen?.eingaenge ?? []).flatMap(e => aussentreppen(e).map(t => ({ d: t.striche.map(([a, b]) => `M${P(a)}L${P(b)}`).join(''), x: t.mitte[0] - x0, y: y1 - t.mitte[1], text: `${t.stufen} Stufen` }))),
       // Stützmauern im neuen Gelände (stuetzmauer.ts), mit ihrer grössten Höhe auf der Seite des höheren Bodens.
-      mauern: mauernVon(koerper[0]).map(w => {
-        const q = w.punkte, i = Math.max(1, Math.min(q.length - 1, Math.round(q.length / 2))), l = Math.hypot(q[i].p[0] - q[i - 1].p[0], q[i].p[1] - q[i - 1].p[1]) || 1;
-        return { hoehe: w.hoehe, d: `M${q.map(x => P(x.p)).join('L')}`, x: (q[i].p[0] + q[i - 1].p[0]) / 2 - x0, y: y1 - (q[i].p[1] + q[i - 1].p[1]) / 2, n: [(q[i].p[1] - q[i - 1].p[1]) / l, (q[i].p[0] - q[i - 1].p[0]) / l], text: w.hoehe >= MAUER.schrift ? `Mauer ${w.hoehe.toFixed(2)}` : '' };
+      mauern: mauerLinien(koerper[0]).map(w => {
+        const q = w.linie, i = Math.max(1, Math.min(q.length - 1, Math.round(q.length / 2))), l = Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]) || 1;
+        return { hoehe: w.hoehe, d: `M${q.map(P).join('L')}`, x: (q[i][0] + q[i - 1][0]) / 2 - x0, y: y1 - (q[i][1] + q[i - 1][1]) / 2, n: [(q[i][1] - q[i - 1][1]) / l, (q[i][0] - q[i - 1][0]) / l], text: w.hoehe >= MAUER.schrift ? `Mauer ${w.hoehe.toFixed(2)}` : '' };
       }),
       zufahrt: (aussen?.park?.zufahrt ?? []).map(ring).join(''),
       parkfelder: (aussen?.park?.felder ?? []).map(ring).join(''),
@@ -358,7 +358,7 @@ export function Lageplan({ lage, feld, koerper, dazu, titel, schnitt, ort, ausse
           {teile.gaerten && <Zeichen was="Garten, Sitzplatz"><rect x={0} y={1} width={18} height={10} fill={GARTEN} /><rect x={0} y={1} width={18} height={4} className="fill-foreground/[0.14]" /></Zeichen>}
           {teile.tueren.length > 0 && <Zeichen was={`Hauseingang, Vorplatz, ${wegBreiten(aussen?.eingaenge ?? [])}`}><rect x={0} y={3} width={18} height={6} fill={BELAG} /><path d="M4,2L8,10H0Z" className="fill-foreground" /></Zeichen>}
           {teile.aussentreppen.length > 0 && <Zeichen was="Aussentreppe"><rect x={0} y={2} width={18} height={8} fill={BELAG} /><path d="M3,2V10M6,2V10M9,2V10M12,2V10M15,2V10" className="stroke-foreground/80" strokeWidth={0.8} /></Zeichen>}
-          {teile.mauern.length > 0 && <Zeichen was={`Stützmauer, höchstens ${Math.max(...mauernVon(koerper[0]).map(w => w.hoehe)).toFixed(2)} m`}><path d="M0,6H18" className="stroke-foreground" strokeWidth={2.5} /></Zeichen>}
+          {teile.mauern.length > 0 && <Zeichen was={`Stützmauer, höchstens ${Math.max(...teile.mauern.map(w => w.hoehe)).toFixed(2)} m`}><path d="M0,6H18" className="stroke-foreground" strokeWidth={2.5} /></Zeichen>}
           {teile.parkfelder && <Zeichen was={`Parkplätze (${aussen!.park!.oberirdisch}), quer 5.00 m tief${aussen!.park!.felder.some(f => Math.hypot(f[2][0] - f[1][0], f[2][1] - f[1][1]) < 3) ? ', längs 2.30 m' : ''}${teile.zufahrt ? ', Zufahrt 3.50 m' : ''}`}><rect x={1} y={1} width={8} height={10} className="fill-card stroke-foreground/70" strokeWidth={0.9} /><rect x={9} y={1} width={9} height={10} fill={BELAG} /></Zeichen>}
           {teile.garage && <Zeichen was={`Tiefgarage (${aussen!.park!.unterirdisch} Plätze) mit Rampe`}><rect x={1} y={1} width={16} height={10} fill="none" className="stroke-foreground/70" strokeWidth={1.25} strokeDasharray="4 2" /><rect x={9} y={4} width={8} height={4} className="fill-foreground/50" /></Zeichen>}
           {teile.zugang && <Zeichen was="Zugang"><path d="M1,6H15M11,3L15,6L11,9" fill="none" className="stroke-foreground" strokeWidth={1.5} /></Zeichen>}

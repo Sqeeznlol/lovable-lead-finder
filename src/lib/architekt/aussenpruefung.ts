@@ -5,15 +5,15 @@
  *
  *   weg     jeder gezeichnete Weg liegt in seiner ganzen Breite auf dem eigenen Land, ausser auf den letzten Metern vor der Strasse, läuft durch kein
  *           Haus, hat ein Höhenprofil, steigt neben den Treppen höchstens 6 % und liegt höchstens 1.00 m unter und, über seine ganze Breite, 1.50 m
- *           über dem gewachsenen Gelände; jede Stufe ist höchstens 17.5 cm hoch; keine Stützmauer steht auf ihm, auf dem Vorplatz oder in einem
- *           Parkfeld; wo zwei Wege übereinanderliegen, liegen sie gleich hoch; neben der Haustür ist höchstens 1.50 m aufgeschüttet
+ *           über dem gewachsenen Gelände; jede Stufe ist höchstens 17.5 cm hoch; keine Stützmauer steht auf ihm, auf dem Vorplatz, in einem
+ *           Parkfeld oder auf einem Sitzplatz; wo zwei Wege übereinanderliegen, liegen sie gleich hoch; neben der Haustür ist höchstens 1.50 m aufgeschüttet
  *   rampe   Zufahrt und Rampe liegen auf dem eigenen Land und in keinem Haus, steigen höchstens 15 % (auf den ersten 5 m 8 %), gehen ohne Knick
  *           und ohne Stufe ineinander über, biegen nirgends enger als mit 5.35 m Radius in der Mitte, und über der Fahrbahn bleiben am Tor 2.30 m;
  *           die Decke der Garage liegt unter dem Boden
  *
  *   boeschung  wo das neue Gelände steiler als 1:1 und steiler als das gewachsene ist, steht eine gezeichnete Stützmauer
  *              zwei Mauern stehen sich über dem tieferen Boden nie näher als licht 0.80 m gegenüber, eine Mauer und eine Hauswand auch nicht;
- *              keine Mauer bricht ab, solange der Boden daneben noch um 0.40 m springt
+ *              keine Mauer steht als Ring von weniger als 1.20 m Weite da, und keine bricht ab, solange der Boden daneben noch um 0.40 m springt
  *   erde       vor den Fenstern und Loggien einer Wohnung steht keine Stützmauer licht näher als 0.80 m und keine höher über der Unterkante, als sie davor steht;
  *              dasselbe gilt für alles Aufgeschüttete
  *
@@ -28,7 +28,7 @@ import type { Stuetzmauer, Variante } from './typen';
 
 export interface AussenGrund { regel: 'weg' | 'rampe' | 'boeschung' | 'erde'; satz: string }
 /** Dieselben Grenzen wie im Text der Studie, hier von Hand geschrieben: eine geänderte Zahl dort soll auffallen. */
-const SOLL = { weg: 0.06, stufe: 0.175, ab: 1.0, auf: 1.5, breite: 1.2, fahrt: 0.15, einfahrt: { bis: 5, neigung: 0.08 }, radius: 5.35, licht: 2.3, vorStrasse: 2.5, mauer: 0.25, schlitz: 0.8, glas: 0.8, luecke: 0.15, absatz: 0.4 } as const;
+const SOLL = { weg: 0.06, stufe: 0.175, ab: 1.0, auf: 1.5, breite: 1.2, fahrt: 0.15, einfahrt: { bis: 5, neigung: 0.08 }, radius: 5.35, licht: 2.3, vorStrasse: 2.5, mauer: 0.25, schlitz: 0.8, glas: 0.8, luecke: 0.15, absatz: 0.4, ring: 1.2 } as const;
 const TOL = 0.05, FLAECHE = 0.15, /** Auf 0.25 m gemessen: 1:1 und ein Stellriemen von 8 cm. */ STEIL = 1.32;
 const zahl = (n: number) => n.toFixed(2), l2 = (a: Punkt, b: Punkt) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
@@ -108,9 +108,9 @@ export function schlitz(mauern: Stuetzmauer[], boden: (q: Punkt) => number): { l
 /**
  * Wo eine Stützmauer abbricht, während der Boden weiter springt (neunte Abnahme, 27. Dezember: neben der Ecke eines Parkfelds stand die Erde auf 0.2 bis 0.65 m bis 1.84 m
  * hoch ohne Mauer; `steileBoeschungen` lässt jede Mauer in 0.60 m Umkreis gelten). Um jedes Ende einer Mauer alle 0.10 m gefragt: ein Absatz über 0.40 m gilt nur als
- * gehalten, wenn quer zu ihm eine Mauer steht, längs höchstens 5 cm weit weg. Zurück kommt die längste Lücke, null ohne.
+ * gehalten, wenn quer zu ihm eine Mauer steht, längs höchstens 5 cm weit weg. `zaehlt`: ob der Schritt von a nach b gefragt ist. Zurück kommt die längste Lücke, null ohne.
  */
-export function mauerLuecke(mauern: Stuetzmauer[], boden: (q: Punkt) => number, gewachsen: (q: Punkt) => number, zaehlt: (q: Punkt) => boolean): { lang: number; hoch: number; wo: Punkt } | null {
+export function mauerLuecke(mauern: Stuetzmauer[], boden: (q: Punkt) => number, gewachsen: (q: Punkt) => number, zaehlt: (a: Punkt, b: Punkt) => boolean): { lang: number; hoch: number; wo: Punkt } | null {
   const S = 0.1, UM = 1.4, stuecke = mauern.flatMap(w => w.punkte.slice(1).map((q, i): [Punkt, Punkt] => [w.punkte[i].p, q.p])).filter(([a, b]) => l2(a, b) > 0.02);
   // An einem Knick derselben Mauer steht ihre Ecke, auch auf der Aussenseite.
   const knicke = mauern.flatMap(w => w.punkte.slice(1, -1).map(q => q.p));
@@ -125,7 +125,7 @@ export function mauerLuecke(mauern: Stuetzmauer[], boden: (q: Punkt) => number, 
     const r = Math.ceil(UM / S), ci = Math.round(e[0] / S), cj = Math.round(e[1] / S);
     for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) for (const [di, dj] of [[1, 0], [0, 1]] as const) {
       const name = `${i} ${j} ${di}`, a: Punkt = [i * S, j * S], b: Punkt = [(i + di) * S, (j + dj) * S], q: Punkt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-      if (offen.has(name) || Math.abs(z(i + di, j + dj) - z(i, j)) < SOLL.absatz || !zaehlt(a) || !zaehlt(b) || Math.abs(gewachsen(b) - gewachsen(a)) > SOLL.absatz / 2) continue;
+      if (offen.has(name) || Math.abs(z(i + di, j + dj) - z(i, j)) < SOLL.absatz || !zaehlt(a, b) || Math.abs(gewachsen(b) - gewachsen(a)) > SOLL.absatz / 2) continue;
       // Die Richtung quer zum Absatz, aus dem Gefälle über 0.40 m ringsum.
       const gx = z(i + 2, j) - z(i - 2, j) + z(i + 2, j + dj) - z(i - 2, j + dj), gy = z(i, j + 2) - z(i, j - 2) + z(i + di, j + 2) - z(i + di, j - 2), l = Math.hypot(gx, gy) || 1;
       if (!gehalten(q, [gx / l, gy / l])) offen.set(name, { q, d: Math.abs(z(i + di, j + dj) - z(i, j)) });
@@ -238,6 +238,8 @@ export function aussenPruefen(p: Bauprojekt, v: Variante): AussenGrund[] {
       if (aufMauer.some(q => enthaelt(e.vorplatz, q))) weg(`${e.haus}: auf dem Vorplatz steht eine Stützmauer.`);
     }
     if ((a.park?.felder ?? []).some(f => aufMauer.filter(q => enthaelt([[f]], q)).length > 2)) weg('In einem Parkfeld steht eine Stützmauer.');
+    // Alle 0.10 m ein Punkt, 5 cm vom Rand: ab drei davon steht sie darauf (zehnte Abnahme).
+    for (const g of a.gaerten) { const n = aufMauer.filter(q => enthaelt(g.sitzplatz, q) && !randNah(g.sitzplatz, q)).length; if (n > 2) weg(`${g.nr}: auf dem Sitzplatz steht eine Stützmauer, ${zahl(n / 10)} m lang.`); }
   }
   a.eingaenge.forEach((e, i) => { for (const o of a.eingaenge.slice(0, i)) { const u = wegeUebereinander(o, e); if (u.m2 > 0.1) weg(`Die Wege zu ${o.haus} und ${e.haus} liegen auf ${zahl(u.m2)} m² übereinander, bis ${zahl(u.hoch)} m verschieden hoch.`); } });
   if (k0m?.kote != null && gel && k0m.graben?.length) {
@@ -248,11 +250,15 @@ export function aussenPruefen(p: Bauprojekt, v: Variante): AussenGrund[] {
   const hang = steileBoeschungen(p, v);
   if (hang.anzahl) aus.push({ regel: 'boeschung', satz: `Neben Wegen und Feldern steht eine Böschung mit ${Math.round(hang.neigung * 100)} % ohne Stützmauer, höchstens 100 %.` });
 
+  // Eine Mauer, die sich auf weniger als 1.20 m Weite schliesst, umfasst ein Loch oder einen Haufen (zehnte Abnahme: 0.56 m weit, 0.85 m hoch).
+  for (const w of mauern) { const d = Math.max(...w.punkte.map(a => Math.max(...w.punkte.map(b => l2(a.p, b.p))))); if (d < SOLL.ring && w.laenge > 1.6 * d) aus.push({ regel: 'boeschung', satz: `Eine Stützmauer steht als Ring von ${zahl(d)} m Weite im Garten, ${zahl(w.hoehe)} m hoch.` }); }
   if (k0m?.kote != null && gel && mauern.length > 0) { const s = schlitz(mauern, q => gelaendeAmHaus(k0m, gel)(q) + k0m.kote!); if (s) aus.push({ regel: 'boeschung', satz: `Zwei Stützmauern stehen sich auf ${zahl(s.lang)} m nur ${zahl(s.licht)} m gegenüber, dazwischen ${zahl(s.tief)} m tief: ein Schlitz unter ${zahl(SOLL.schlitz)} m.` }); }
   if (k0m?.kote != null && gel && mauern.length > 0) {
     const kote = k0m.kote, neu = gelaendeAmHaus(k0m, gel), alt = gelaendeAmHaus(k0m, gel, true), fuss: Flaeche = p.haeuser.map(h => [h.koerper.geschosse[0].umriss]), ring = a.park?.unterirdisch ? a.park.rampe.ring : null, zu: Flaeche = [...fuss, ...(ring ? [[ring]] : [])];
     const stufen = a.eingaenge.flatMap(e => (e.profil?.treppen ?? []).map(t => ({ zug: e.profil!.punkte.filter(x => x.s >= t.von - 0.35 && x.s <= t.bis + 0.35).map(x => x.p), h: e.breite / 2 + TOL })));
-    const l = mauerLuecke(mauern, neu, alt, q => !enthaelt(zu, q) && !stufen.some(t => t.zug.slice(1).some((b, i) => strecke(q, t.zug[i], b).d <= t.h)));
+    // Zwei Stellen auf derselben Treppe sind Stufen. Neben ihr zählt der Absatz: dort war ein Loch in der Mauer nicht zu sehen (zehnte Abnahme).
+    const aufStufen = (q: Punkt) => stufen.some(t => t.zug.slice(1).some((b, i) => strecke(q, t.zug[i], b).d <= t.h));
+    const l = mauerLuecke(mauern, neu, alt, (a, b) => !enthaelt(zu, a) && !enthaelt(zu, b) && !(aufStufen(a) && aufStufen(b)));
     if (l) aus.push({ regel: 'boeschung', satz: `Eine Stützmauer bricht ab, der Boden springt daneben auf ${zahl(l.lang)} m ohne Mauer um ${zahl(l.hoch)} m.` });
     const s = spaltAmHaus(mauern, fuss, q => neu(q) + kote);
     if (s) aus.push({ regel: 'boeschung', satz: `Zwischen einer Stützmauer und der Hauswand bleibt auf ${zahl(s.lang)} m ein Spalt von ${zahl(s.licht)} m, ${zahl(s.tief)} m tief: verlangt sind ${zahl(SOLL.schlitz)} m, sonst aufgefüllt.` });
@@ -305,4 +311,5 @@ export function aussenPruefen(p: Bauprojekt, v: Variante): AussenGrund[] {
   }
   return dedupe(aus);
 }
+const randNah = (f: Flaeche, q: Punkt) => f.some(v => v.some(r => r.some((a, i) => strecke(q, a, r[(i + 1) % r.length]).d < TOL)));
 const dedupe = (l: AussenGrund[]) => l.filter((g, i) => l.findIndex(x => x.satz === g.satz) === i);

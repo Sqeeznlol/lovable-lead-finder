@@ -25,7 +25,7 @@ function Muster({ id, stoff }: { id: string; stoff: Baustoff }) {
 /** Zeilenabstand der Koten, Meter der Zeichnung. */
 const KOTE_ZEILE = 0.12;
 
-export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika, schraeg, gelaende, keller }: { /** Neues Gelände vor der Fassade und Keller darunter (`fassadenOptionen`). */ gelaende?: number | null; keller?: boolean; w: Wandaufbau; geschosshoehe: number; geschosse?: number; kote?: number | null; attika?: boolean; /** Schrägdach statt Flachdach (`schraegVon`). */ schraeg?: SchnittSchraeg }) {
+export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika, schraeg, gelaende, keller, nurBild = false }: { /** Ohne Nummern, Positionen und Legende, wo daneben kein Platz ist (Verkaufsfassung: die Legende stand Buchstabe unter Buchstabe). */ nurBild?: boolean; /** Neues Gelände vor der Fassade und Keller darunter (`fassadenOptionen`). */ gelaende?: number | null; keller?: boolean; w: Wandaufbau; geschosshoehe: number; geschosse?: number; kote?: number | null; attika?: boolean; /** Schrägdach statt Flachdach (`schraegVon`). */ schraeg?: SchnittSchraeg }) {
   const id = useId().replace(/:/g, '');
   const f = fassadenschnitt(w, geschosshoehe, { geschosse, kote, attika, schraeg, gelaende, keller });
   const [x0, z0, x1, z1] = f.rahmen;
@@ -33,7 +33,7 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika, sch
   const Y = (z: number) => -z;
   // Positionsnummern in einer Spalte rechts, Hinweislinien zum Ziel; die Zahlen stehen mindestens 0.15 m auseinander.
   const spalte = x1 + 0.35, abstand = 0.15;
-  const ziele = [...f.positionen].sort((a, b) => b.z - a.z);
+  const ziele = nurBild ? [] : [...f.positionen].sort((a, b) => b.z - a.z);
   const lage: number[] = [];
   ziele.forEach((p, i) => { lage[i] = i === 0 ? p.z : Math.min(p.z, lage[i - 1] - abstand); });
   // Unten nicht unter den Rahmen: von unten wieder hinaufschieben.
@@ -44,7 +44,7 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika, sch
   const links = x0 - 1.15, oben = Math.max(z1, ...koten.map(k => k.lage + k.ueber));
   const vb = [r3(links - rand), r3(Y(oben) - rand), r3(spalte + 0.25 - links + 2 * rand), r3(oben - z0 + 2 * rand)];
   return (
-    <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+    <div className={nurBild ? 'min-w-0' : 'grid min-w-0 gap-4 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]'}>
       <figure className="min-w-0 space-y-1">
         <svg viewBox={vb.join(' ')} className="block h-auto w-full max-w-[24rem]" role="img" aria-label={`Fassadenschnitt 1:20 durch eine Fensterachse, ${w.name}`}>
           <defs>{f.legende.map(l => <Muster key={l.stoff} id={`${id}-${l.stoff}`} stoff={l.stoff} />)}</defs>
@@ -74,11 +74,11 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika, sch
           <g transform={`translate(${r3(x0)},${r3(Y(z0) + 0.05)})`}><rect width="0.5" height="0.02" fill="hsl(var(--foreground))" /><text x="0.55" y="0.03" fontSize="0.1" fill="hsl(var(--muted-foreground))">50 cm</text></g>
         </svg>
         <figcaption className="text-xs font-semibold uppercase tracking-wide">Fassadenschnitt 1:20 durch eine Fensterachse</figcaption>
-        <ol className="space-y-0.5 text-xs tabular-nums" aria-label="Positionen">
+        {!nurBild && <ol className="space-y-0.5 text-xs tabular-nums" aria-label="Positionen">
           {f.positionen.map(p => <li key={p.nr} className="flex gap-2"><span className="w-5 shrink-0 text-right font-semibold">{p.nr}</span><span className="min-w-0">{p.name}{p.dicke != null ? <span className="text-muted-foreground"> {de(p.dicke * 100, p.dicke * 100 % 1 ? 1 : 0)} cm</span> : null}</span></li>)}
-        </ol>
+        </ol>}
       </figure>
-      <div className="min-w-0 space-y-3 text-sm">
+      {!nurBild && <div className="min-w-0 space-y-3 text-sm">
         <ul className="grid grid-cols-2 gap-x-3 gap-y-1" aria-label="Legende Baustoffe">
           {f.legende.map(l => (
             <li key={l.stoff} className="flex items-center gap-2">
@@ -94,7 +94,7 @@ export function Fassadenschnitt({ w, geschosshoehe, geschosse, kote, attika, sch
           </div>
         ))}
         <p className="text-xs text-muted-foreground">{aufbauSatz(schraeg)}.</p>
-      </div>
+      </div>}
     </div>
   );
 }

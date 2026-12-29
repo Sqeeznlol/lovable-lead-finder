@@ -35,8 +35,10 @@ export interface PlatzOrt {
   netz: (p: Punkt) => Punkt;
   /** Gelände über dem Boden dieses Geschosses, Meter. */
   gelaende: (p: Punkt) => number;
-  /** Dasselbe vor dem Abgraben: tiefer als 1.00 m wird auch für einen Sitzplatz nicht gegraben. */
+  /** Dasselbe vor dem Abgraben: tiefer als zulässig wird auch für einen Sitzplatz nicht gegraben. */
   gewachsen: (p: Punkt) => number;
+  /** So tief lässt die Gemeinde abgraben, Meter; fehlt: 1.00 m. */
+  tief?: number;
   grund: Flaeche;
   baufeld: Flaeche;
   /** Fussabdrücke der anderen Häuser; `figur`: mit diesem zusammengebaut. */
@@ -88,7 +90,7 @@ export function sitzplatz(w: Wohnung, band: Rechteck, o: PlatzOrt, eingaenge: Re
   for (const sd of o.seiten) for (const { f, s } of tuerFenster(w, sd)) for (const [a, b] of spannen(fassadenstueck(wohnen, sd, band), s)) {
     const r = vorFassade(sd, a, b, TIEFEN[0], o.L, o.T);
     const punkte: Punkt[] = [0, 0.5, 1].flatMap(u => [0, 1].map(v => [r.x0 + (r.x1 - r.x0) * (lang(sd) ? u : v), r.y0 + (r.y1 - r.y0) * (lang(sd) ? v : u)] as Punkt));
-    if (punkte.some(p => { const z = o.gelaende(o.netz(p)); return z < -EBEN.tiefer || z > EBEN.hoeher || o.gewachsen(o.netz(p)) > GRUBE.tief - 0.02; })) continue;
+    if (punkte.some(p => { const z = o.gelaende(o.netz(p)); return z < -EBEN.tiefer || z > EBEN.hoeher || o.gewachsen(o.netz(p)) > (o.tief ?? GRUBE.tief) - 0.02; })) continue;
     const eingang = eingaenge.map(e => [[ring(e).map(o.netz)]] as Flaeche);
     const frei = ohne(gemeinsam([[ring(r).map(o.netz)]], o.grund), ...o.andere.map(h => [[h.umriss]] as Flaeche), ...eingang);
     if (flaecheMass(frei) < Math.max(SITZ_M2, 0.9 * rechteckM2(r)) - 1e-6) continue;

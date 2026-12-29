@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auftragRechnen } from '@/components/architekt/plan';
 import { bewerten } from '@/lib/calc';
+import { standVon } from '@/lib/architekt/projekt/stand';
 import { fall } from '@/lib/architekt/__tests__/faelle';
 import { berichtModell, kernsatz, nachweisJeGeschoss, SEITEN, type Bericht } from '@/lib/bericht';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
@@ -21,7 +22,9 @@ function bericht(name: 'lindengarten' | 'neubrunnen'): Bericht {
   const r = auftragRechnen({ lage: f.lage, zone: f.zone, dazu: [] });
   if (!r.studie) throw new Error(r.fehler ?? 'keine Studie');
   const { eingabe, luecken } = eingabeAusStudie({ studie: r.studie, variante: null, zone: f.zone, reihen: null });
-  const b = berichtModell({ studie: r.studie, projekte: r.projekte, szenarien: r.szenarien, eingabe, luecken, kalkulation: null, datum: new Date('2026-12-19') });
+  // CALC rechnet hier mit der gezeichneten Fläche: mit der doppelten der Formel zeigt der Bericht seit der elften Abnahme keinen Preis (abnahme-elfte-runde.test.tsx).
+  const hand = { ...eingabe.hand, projektHnf: standVon(r as never)!.projekt!.flaechen.HNF };
+  const b = berichtModell({ studie: r.studie, projekte: r.projekte, szenarien: r.szenarien, eingabe: { ...eingabe, hand }, luecken, kalkulation: null, datum: new Date('2026-12-19') });
   cache.set(name, b);
   return b;
 }

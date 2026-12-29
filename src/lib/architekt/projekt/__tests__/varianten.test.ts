@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { volumenstudie } from '@/lib/architekt/studie';
 import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
+import { unterMindestwert } from '@/lib/architekt/bewertung';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import { uWert, wandBefunde, wandDicke, WANDAUFBAUTEN, U_SOLL, hoehenklasse } from '@/lib/architekt/projekt/wand';
 import { ansichten } from '@/lib/architekt/projekt/ansicht';
@@ -49,13 +50,16 @@ describe('Varianten je Parzelle', () => {
       }
     }
   });
-  it('genau eine Empfehlung mit Satz; die Regel: wenigste Verstösse, dann ruhige Zimmer, dann Fläche', () => {
+  it('genau eine Empfehlung mit Satz; die Regel: wenigste Verstösse, dann alle Mindestwerte der Jury, dann ruhige Zimmer, dann Fläche', () => {
     // Kehlhofstrasse 22: hier wird ohne `nachRecht` (plan.ts) und ohne Nachbarn gerechnet, und so sperrt am Haus der Neubrunnenstrasse eine Böschung.
     const { e } = rechnen('maur');
     expect(e.szenarien.length).toBeGreaterThanOrEqual(2);
     const em = e.szenarien.find(s => s.id === e.empfohlen)!;
     expect(e.grund).toContain(`«${em.name}»`);
-    for (const s of e.szenarien) expect(em.rot.length * 1e6 + em.zimmerStrasse * 1e3 - em.hnf / 1e3).toBeLessThanOrEqual(s.rot.length * 1e6 + s.zimmerStrasse * 1e3 - s.hnf / 1e3 + 1e-9);
+    // Seit der elften Abnahme gehen die Mindestwerte vor: das Doppelhaus mit Freiraum 0 hat zwei Zimmer weniger an der Strasse, empfohlen ist das Einzelhaus.
+    const verfehlt = (s: typeof em) => unterMindestwert(s.fassaden[0].variante)?.length ?? 0, wenigste = Math.min(...e.szenarien.map(verfehlt));
+    expect(verfehlt(em)).toBe(wenigste); expect(e.szenarien.some(s => verfehlt(s) > wenigste)).toBe(true);
+    for (const s of e.szenarien.filter(x => verfehlt(x) === wenigste)) expect(em.rot.length * 1e6 + em.zimmerStrasse * 1e3 - em.hnf / 1e3).toBeLessThanOrEqual(s.rot.length * 1e6 + s.zimmerStrasse * 1e3 - s.hnf / 1e3 + 1e-9);
   });
   it('«Ruhig» heisst nur so, wenn es die wenigsten Zimmer an der Strasse hat', () => {
     for (const name of ['lindengarten', 'neubrunnen'] as const) {

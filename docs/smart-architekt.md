@@ -2135,7 +2135,96 @@ Vorher verletzt (ein Haus kann mehrere haben): Untergeschoss 37, Gebäudeabstand
   * **Offen:** Gewerbe wird nicht gezeichnet; wo der Zonenplan den Wohnanteil begrenzt, wird das Haus darum kleiner (Kloten, 50 %). Anbau an ein Haus auf der Grenze, Baubereiche von Gestaltungsplänen und
     Wohnräume im Hanggeschoss kommen mit «formen». «Maximal» wird nur um das Mass der Ziffer verkleinert, nicht gesucht, bis der Plan aufgeht. Am Hang sperrt die Freigabe mehr Nebenvarianten als vorher, weil
     Stützmauern vor der Auffüllung am Keller stehen. Gesperrte Fälle rechnen länger: bis sieben Verkleinerungen je Haus.
-    Neben einer Aussentreppe findet die Freigabe ein Loch in der Stützmauer nicht (`mauerLuecke` nimmt den Bereich der Stufen aus; beim Nachstellen gesehen, älter als diese Arbeit).
+    Ein Loch in der Stützmauer neben einer Aussentreppe findet die Freigabe seit dem 28. Dezember (zehnte Abnahme, unten).
+
+### Zehnte Abnahme: Höhe, Abgrabung, Zürcher Wohnzonen (28. Dezember)
+
+Die zehnte Abnahme fand Häuser, die die Prüfliste abhakte und das Bauamt ablehnt: 7.98 m hoch mit bewohntem Attika, wo Stäfa 7.5 m zulässt; rundum abgegraben, wo Maur, Uster, Winterthur und
+Horgen höchstens den halben Umfang erlauben; und in den Wohnzonen der Stadt Zürich 3.5 bis 4.4 m zur Grenze statt 5 m und mehr. Jede dieser Regeln steht jetzt als Angabe in der Datei der Bauordnung
+und wird von Suche, Messung (`rechtspruefung.ts`), Prüfliste und Zeichnung dort gelesen.
+
+| Prüffälle und Zufallsparzellen (286 Fälle, davon 30 frische in Wohnzonen der Stadt Zürich) | vorher | nachher |
+|---|---|---|
+| empfohlen | 192 | 197, dazu 1 unter Vorbehalt |
+| davon mit einem verletzten Mass, gemessen mit den Regeln von heute | 102 | 0 |
+| Hauptnutzfläche der Empfehlungen | 95'487 m² | 93'757 m² |
+| an den 186 Fällen, die vorher und nachher eine haben | 93'621 m² | 84'435 m² |
+| die 30 frischen in Zürich: empfohlen, davon unzulässig, Hauptnutzfläche | 24, 24, 18'137 m² | 25, 0, 14'673 m² |
+
+Vorher verletzt (ein Haus kann mehrere haben): Abgrabung 56, Grenzabstand 40, Gebäudeabstand 21, Höhe 7, Überbauungsziffer 7, Erdgeschossboden 1. 5 Parzellen verlieren ihre Empfehlung, vier davon waren vorher
+unzulässig; eine in Horgen (115 m², steiler Hang) hielt die Masse und verliert sie doch, weil vor einem Fenster eine Stützmauer von 2.93 m stünde. 11 gewinnen eine, eine steht neu unter Vorbehalt (Zone ohne gelesene Abstände). Ein zweites Programm (Python, aus Umrissen, Dach und Gelände des 3D-Modells) findet vorher 99 von 191 mit
+Verstoss, nachher 5 von 196; alle fünf sind nachgesehen und halten: dreimal kennt es den 3.5-m-Streifen an der Strasse in Kloten nicht ganz, einmal misst es die Hangneigung über zwei Häuser statt je Haus,
+einmal steht im Titel mehr Baumasse, als es zählt. Von den Prüffällen ändern Tägernhügel 7 (177 → 169 m²), Gschwaderstrasse 60 (1'249 → 1'073 m²) und Strittackerstrasse 29 (141 → 116 m²); Neubrunnenstrasse,
+Dietlikerstrasse, Lindengartenstrasse, Kehlhofstrasse, Rainweg, Alte Winterthurerstrasse und Lachen bleiben bei ihrer Fläche.
+
+  * **Höhe nach Dach- oder Untergeschoss** (`hoeheNach`, Stäfa Art. 13 Abs. 2 und 3): W2 7.5 m mit einem Dachgeschoss, auch einem bewohnten Attika; 8.5 m und höchstens 11 m Gesamthöhe mit einem
+    Untergeschoss; W3 und WG3 10.5 m oder 11.5 und 14 m. Beide zusammen sind eine Verletzung. Ein Keller ohne Wohnräume zählt als Untergeschoss, wo er mehrheitlich über dem gewachsenen Boden liegt
+    (§ 276 Abs. 1 PBG). Hat ein Haus keines von beiden, gilt der tiefere Wert (Frage ans Bauamt). `hoeheFuer` in `projekt/hoehe.ts` ist die eine Stelle, die das entscheidet. Wo die Bauordnung es sagt
+    (Stadt Zürich, Stäfa, Bülach), zählt die Höhe auch ab dem gestalteten Boden, Zugänge ausgenommen.
+  * **Abgrabung** (`abgrabung.ts`, Regel «Abgrabung»): gemessen 0.10 m vor jeder Fassade des fertigen Hauses, alle 0.25 m, gewachsener gegen gestalteten Boden. Tiefe: Maur 0.50 m, ab 10 %
+    Hangneigung am Haus 1.00 m; Uster 1.0 m; Winterthur, Horgen und Bülach 1.5 m. Umfang höchstens die Hälfte (Maur, Uster, Winterthur, Horgen); ab 0.10 m zählt ein Punkt als abgegraben. Hauszugänge
+    und Wege zur Haustür sind von der Tiefe ausgenommen, in Maur und Bülach auch vom Umfang, Gartenausgänge nicht in Horgen. Stäfa, Kloten und die Stadt Zürich nennen keine Zahl («untergeordnet»,
+    «geringfügig»): gerechnet mit 1.00 m, in der Prüfliste «offen, Annahme». Die Suche hebt den Erdgeschossboden, bis der halbe Umfang frei ist; reicht die Höhe dann nicht, wird das Haus kleiner, und der
+    Satz darunter nennt den Grund («grösser stünde der Keller talseitig zu weit aus dem Boden») statt «zwischen den Abständen nicht unter». Geht auch das nicht auf, versucht `nachRecht` das Haus höher gestellt
+    (weniger tief abgegraben) oder bis 45 % kleiner, bevor die Parzelle ohne Empfehlung bleibt.
+  * **Höhe und Abstand** (§ 270 Abs. 2 PBG): über 12 m Gebäudehöhe wächst der kantonale Mindestabstand. Mit Kniestock und am Hang ist ein Haus höher als seine Geschosse; `nachRecht` sucht dann mit der
+    gemessenen Höhe noch einmal (Neubrunnenstrasse 15: 14.7 m, über Eck 6.2 statt 5.8 m).
+  * **Stadt Zürich, W2bI bis W6** (`261.json`, docid 6, Art. 13): Grundabstand 5 m, Mehrlänge ab 12 m ein Drittel, höchstens 10 bis 13 m, Gebäudelänge 25 und 20 m und Überbauungsziffer 22 und 25 % in
+    W2b, Erdgeschossboden in W3 bis W6 nirgends mehr als 1 m über dem gewachsenen Boden, über 12 m Höhe rückwärtig 3.5 m plus Mehrhöhe (§ 270 Abs. 2 PBG: W5 bis 7 m, W6 bis 10 m). `nurStudie`: CALC
+    rechnet nicht damit, sonst stellte es Boni und Arealflächen um; das ist nicht entschieden. Die elf Flächen W3 unter der BZO 91/99 bleiben ohne Abstände. Die Quartiererhaltungszonen sind unberührt.
+  * **Unter Vorbehalt statt empfohlen:** wo eine Gemeinde nicht eingelesen ist, steht die beste Variante zuerst da, heisst aber «unter Vorbehalt», und Seite, Karten und Bericht nennen, was angenommen ist
+    (`abstandVorbehalt`, `vorbehaltOben`).
+  * **Eine Zahl je Haus:** die Bewertung oben nimmt die gemessene Ziffer (`mitZiffer`), nicht die Schätzung der Suche.
+  * **Zeichnungen:** im Schnitt A–A längs des Firsts nennen Text und Koten die Traufe der Fassade (vorher stand dort der First). Ein Sitzplatz ist ein Belag wie Weg und Parkfeld: die Mauer steht an seinem
+    Rand, nie darauf. Ein Mauerring unter 1.20 m Weite wird aufgefüllt. Unter einem Walm hält jeder Aufbau den Abstand vom Grat (`vomGrat`): der Plan zeigte bis zu drei Lukarnen und zwei Dachfenster, die
+    das Dach nicht hat. Alle vier sperrt die Freigabe, wenn sie doch vorkommen, dazu das Loch in der Mauer neben einer Aussentreppe.
+  * **Bericht:** steht die Fläche der Kalkulation über 15 % neben der gezeichneten, steht das rot unter der Kaufpreisempfehlung auf der Zusammenfassung. Ohne gespeicherte Kalkulation und über 50 %
+    Abstand steht dort und auf der Wirtschaftlichkeit kein Preis, sondern der Grund (`ohnePreisSatz`; Dietlikerstrasse 50: 823 gegen 220 m²). «Zu gut um wahr» heissen nur zu tiefe Kosten und zu viel
+    Nutzfläche. CALC ist unverändert.
+  * **Offen:** Stäfas neue Bauordnung (genehmigt am 5. Oktober 2026) wirkt nach § 234 PBG schon vor und ist nicht gerechnet, der Hinweis steht in der Studie; ob die Revision der Stadt Zürich (Auflage bis
+    1. Juni 2026) vorwirkt, ist nicht geprüft. In Zürich nicht gerechnet: Arealüberbauung, 1 m weniger Abstand je weggelassenes Vollgeschoss (Art. 15), Gebiete mit erhöhter Ausnützung, Pflicht zu Gewerbe
+    im Erdgeschoss. Ohne gemessene Nachbarn hat der Rainweg 3 keine Empfehlung: neben der Aussentreppe steht der Keller 0.37 m zu weit frei. Bülachs Regel, dass höchstens die Hälfte der Aussenwand des Untergeschosses sichtbar ist, misst die Prüfung nicht.
+
+### Elfte Abnahme: jede Regel mit Zahl am gezeichneten Haus (28. Dezember)
+
+Die elfte Abnahme fand 14 von 213 Empfehlungen unzulässig oder falsch gezeichnet. Vier der fünf Ursachen waren Regeln, die als Zahl in der Datei der Bauordnung standen und die niemand las. Seither führt
+`regeln.ts` jede Zahl und jeden Hinweis mit Zahl aus `src/data/bauordnungen` als «gemessen» (mit dem Mass), «gerechnet», «offen» oder «angabe»; `regeln.test.ts` wird rot, wenn eine fehlt. Was offen ist,
+steht in der Prüfliste unter «Übrige Regeln».
+
+Alle 316 gespeicherten Lagen neu gerechnet (285 und die 31 frischen der Abnahme):
+
+| | Vorher (13365ad) | Nachher |
+|---|---|---|
+| empfohlen / unter Vorbehalt / keine zulässige Variante / kein Haus | 213 / 2 / 10 / 91 | 213 / 2 / 10 / 91 |
+| Empfehlungen, die eine gemessene Regel verletzen oder denen eine Mauer fehlt | 14 | 0 |
+| freie Varianten, die eine gemessene Regel verletzen | 31 von 527 (nur die 285) | 0 von 569 |
+| Gegenrechnung der Abnahme, gemeldete Empfehlungen | 15 | 5, einzeln angesehen, keine unzulässig |
+| Hauptnutzfläche der Empfehlungen | 101'634 m² | 101'975 m² |
+| Zeit bis zum ersten Haus, 16 Lagen, Median | erst mit der ganzen Studie | 2.4 s (0.9 bis 10.8 s) |
+
+Die fünf Meldungen der Gegenrechnung: zwei fast quadratische Häuser in Bülach (welche Seite die südlichste Längsseite ist), in Horgen gilt für Dachaufbauten zwei Drittel statt ein Drittel (Ziff. 5.4), und
+zweimal steht der Keller nur neben dem Hauszugang mehr als 1.50 m frei (§ 293 Abs. 2 PBG nimmt Zugänge aus; die Gegenrechnung misst bis 1 m an den Weg heran).
+
+  * **Firsthöhe:** alte Fassung höchstens 7 m über der Traufe (§ 281 Abs. 1 lit. b PBG: Zürich, Uster, Kloten), neue Fassung giebelseitig 7 m mehr als die zulässige Fassadenhöhe (§ 280 Abs. 1: Winterthur), Maur
+    5 m (Art. 13 und 15); Stäfa, Horgen und Bülach nach ihrer Tafel. Die Suche legt das Dach flacher (`neigungNachRecht`), Maur höchstens 35° in W1 und W2/35, sonst 45° (Art. 39 Abs. 3).
+  * **Treppenhaus im Attika:** was vor dem Rücksprung steht, je Traufseite höchstens ein Drittel der Fassade (§ 292 lit. b PBG alt; neue Fassung die Hälfte; Horgen zwei Drittel, Ziff. 5.4). Treppe, Lift, Schacht
+    und Technik zählen mit: ausgenommen sind im Gesetz nur Kamine, Solaranlagen und «kleinere technisch bedingte Aufbauten», und Bülach nennt das Treppenhaus ausdrücklich nur in Zentrums- und
+    Industriezonen. Der Planer lässt zuerst Schacht und Technik weg, dann den Lift (bis acht Wohnungen endet er im obersten Vollgeschoss), der Kasten ist dann 3.2 statt 5.9 m breit; erst wenn auch das nicht geht,
+    fällt das Attika weg. Fast quadratische Häuser (bis 4 : 3) dürfen die Richtung des gedachten Firsts wählen (Zürich Art. 7a Abs. 4, Kloten Art. 60).
+  * **Stützmauern:** `mauerpruefung.ts` sucht sie im fertigen Gelände auf einer Kopie der Gruben neu und vergleicht Mauerliste, Lageplan, Schnitte und Axonometrie damit (Regel «mauer»). An 528 freien Varianten
+    des Standes vorher findet sie genau die vier falschen. Die Ursache, behaltene Wege in derselben Liste, ist in `ort.ts` behoben.
+  * **Unterirdisches:** Tiefgarage und Rampe liegen hinter der Verkehrsbaulinie (§ 99 PBG) und dem Strassenabstand für unterirdische Bauten (Zürich 6 m, Stäfa 3.5, Horgen und Bülach 2.5, Maur 2 m).
+  * **Gebäudeabstand:** die Mehrhöhe über 12 m zählt auch zum Haus nebenan, ausser seitlich in den ersten 20 m; dazu sind die eigenen Häuser untereinander gemessen (§ 271 PBG) und die zusammengezählten
+    Fassadenlängen, wo ein Haus näher als 7 oder 10 m steht.
+  * **Stäfa, neue Bauordnung** (docid 15434, genehmigt am 5. Oktober 2026, wirkt nach § 234 PBG vor; `vorwirkung.ts`): Fassadenhöhe 7.5, 8.1 und 10.5 m, Giebel höchstens 7 m mehr, Abgrabung am halben Umfang,
+    1.0 oder 1.5 m tief, Grünfläche 40 oder 30 %. Verletzt das Haus sie, sucht die Studie eines, das beide Fassungen hält, und das geht vor. Gibt es keines, heisst es «unter Vorbehalt» mit dem Grund.
+  * **Empfehlung:** der Reihe nach keine Verletzung, kein Vorbehalt, alle Mindestwerte der Jury, mindestens 90 % der grössten Fläche; dann Parkplätze, Zimmer an der Strasse, Fläche. Dieselbe Ordnung gilt
+    zwischen den Varianten der Studie (`empfohleneVariante`). An der Kehlhofstrasse 22 ist seither das Einzelhaus empfohlen. Ein Doppelhaus misst die Bewertung weiter wie zwei freie Häuser mit Park dazwischen.
+  * **Bericht:** ohne Preis auf der Zusammenfassung steht auch auf Wirtschaftlichkeit, Preisverteilung, Sensitivität und bei den Chancen keiner; liegt die Fläche der Kalkulation über 50 % neben der
+    gezeichneten, gibt es auch nach der Freigabe keine Preisliste (`ohneListeSatz`). «Aufstockung» steht nur, wo ein Geschoss fehlt und Platz hat. Die Baumasse zählt den Dachaufbau (0.20 m, Annahme) über
+    dem Attika, nicht über der Terrasse daneben. Ging das grössere Haus im Plan nicht auf, nennt der Satz den gemessenen Grund (`wahrerGrund`).
+  * **Offen:** die Höhe aus dem Abstand der Verkehrsbaulinien (§§ 278 und 279 PBG alt), Nichtbauzonen nebenan, Abstellplätze nach der Zahl der Gemeinde, Gebiete mit erhöhter Ausnützung und Gewerbepflicht in Zürich,
+    Sicherheitszonenplan in Kloten; ob ein Treppenhaus im Attika als «technisch bedingt» gälte, sagt kein gelesener Entscheid (gerechnet ist die strengere Lesart).
 
 ### Tempo: das Ergebnis in Stufen (28. Dezember)
 
@@ -2227,7 +2316,7 @@ Drei Zweige rechneten nebeneinander. Was jetzt für alle gilt, und was offen ist
     Volumen die Empfehlung und die Seite sagt es; «Mit Zustimmung» wird nie empfohlen.
   * **Gelände**: der Schnitt A–A der Stadt nimmt das Raster der Studie (4 m) statt eines eigenen Profils beim Bund. Die
     Koten an der Fassade ändern sich dadurch um bis zu 0.15 m (Q02: −0.12 → −0.27 m), die Höhe nach Recht nicht.
-  * **Hülle**: `HUELLE_GEPRUEFT` hält auch die Ansichten und Axonometrien der Stadthäuser zurück.
+  * **Hülle**: `HUELLE_GEPRUEFT` hielt bis zum 29. Dezember auch die Ansichten und Axonometrien der Stadthäuser zurück; seither tut es `STADT_GEPRUEFT`.
   * **Stäfa**: der Vorschlag «Bestand mit Anbau» ist die Hauptzeichnung, der nicht zugelassene Neubau steht nirgends.
   * **Zahlen**: HNF und Wohnungen an neun Prüffällen gleich wie auf den Zweigen vorher (Q22 1'273 m², 21; Q02 886
     gezeichnet, 10; Q04 421, 9; Lindengartenstrasse 6 423, 5; Neubrunnenstrasse 15 1'511, 20; Tägernhügel 7 270, 4;

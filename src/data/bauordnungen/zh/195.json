@@ -6,7 +6,7 @@
     "stufe": "gegengeprueft",
     "angaben": 77,
     "geltung": "alle Wohnzonen der Gemeinde",
-    "quelle": "CLAUDE.md, Auitekt: «Kloten 194, Bülach 162, Maur 77 Angaben»"
+    "quelle": "CLAUDE.md, Auitekt: «Kloten 194, Bülach 162, Maur 77 Angaben»; First, Dachneigung und Aufbauten am Attika (Art. 13, 39 und 40) am 29. Dezember 2026 am Text von docid 7860 nachgelesen"
   },
   "kanton": "ZH",
   "gemeinde": "Maur",
@@ -24,6 +24,22 @@
     "einschnitt": true,
     "fundstelle": "Art. 39 Abs. 4 und 5",
     "wortlaut": "Dachaufbauten dürfen insgesamt nicht breiter als 1/2 der betreffenden Fassadenlänge sein. Dacheinschnitte und Dachaufbauten sind nur im 1. Dachgeschoss zulässig."
+  },
+  "attikaaufbau": {
+    "anteil": 0.3333333333333333,
+    "fundstelle": "Art. 40 Abs. 1 (S. 13)",
+    "wortlaut": "Bei Attikageschossen dürfen Dachaufbauten das vorgeschriebene Mass der Rückversetzung auf max. 1/3 der betreffenden Fassadenlänge unterschreiten."
+  },
+  "schraegdach": {
+    "hoehe": 5,
+    "neigung": 45,
+    "neigungZonen": {
+      "W1/25": 35,
+      "W2/35": 35
+    },
+    "fundstelle": "Art. 13 und 15, je Abs. 1 (S. 8 und 9)",
+    "fundNeigung": "Art. 39 Abs. 3 (S. 13)",
+    "wortlaut": "Bei Gebäuden mit einem Schrägdach erhöht sich die zulässige Fassadenhöhe (generelles Mass) um das sich aus der Dachneigung von 45° ergebende Mass, höchstens aber um 5.00 m. In den Wohnzonen W1 und W2/35 beträgt die maximale Dachneigung für Sattel- und Pultdächer 35°. In den übrigen Wohnzonen ist für Sattel- und Pultdächer eine maximale Dachneigung von 45° einzuhalten."
   },
   "hinweise": [
     "Grünflächenziffer mindestens 40 % in allen Wohnzonen (Art. 13, 15); die Baubehörde kann begründet weniger gestatten.",
@@ -149,6 +165,8 @@
       "grenze": 1,
       "strasse": 2
     },
+    "spielflaeche": { "ab": 5, "wohnflaeche": 0.2, "fundstelle": "Art. 44 Abs. 1 (S. 14)" },
+    "laengenZusammen": { "unter": 7, "zonen": ["W1/25", "W2/35", "W2/45", "W3/60", "WG2/45", "WG3/60"], "fundstelle": "Art. 32 Abs. 2 (S. 12)" },
     "hinweise": [
       "Liegen zwei Bauten weniger als 7 m auseinander, zählen sie für den Mehrlängenzuschlag als Einheit samt Zwischenabstand (Art. 32 Abs. 2).",
       "Vorspringende Gebäudeteile über einen Drittel des Fassadenabschnitts vergrössern den Abstand um ihr Mass (Art. 33).",
@@ -195,7 +213,14 @@
       "umfang": 0.5,
       "sichtbarHoehe": true,
       "fundstelle": "Art. 36 Abs. 1 und 2 (S. 12)",
-      "wortlaut": "Abgrabungen gegenüber dem massgebenden Terrain sind bis maximal 0.50 m Höhe und bis maximal zur Hälfte der Gebäudeabwicklung erlaubt. Ab einer Hangneigung von mindestens 10 % im Gebäudebereich dürfen die Abgrabungen 1.00 m betragen."
+      "wortlaut": "Abgrabungen gegenüber dem massgebenden Terrain sind bis maximal 0.50 m Höhe und bis maximal zur Hälfte der Gebäudeabwicklung erlaubt. Ab einer Hangneigung von mindestens 10 % im Gebäudebereich dürfen die Abgrabungen 1.00 m betragen.",
+      "flach": {
+        "unter": 0.1,
+        "tiefe": 0.5
+      },
+      "zugaenge": "alles",
+      "gartenausgang": false,
+      "fundAbgraben": "Art. 36 Abs. 1 (S. 12)"
     }
   },
   "anmerkungen": [

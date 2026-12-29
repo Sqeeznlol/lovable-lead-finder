@@ -39,7 +39,7 @@ import type { Bauprojekt, Fenster, Raum, Tuer } from '@/lib/architekt/projekt/ty
 import type { Lage, Variante } from '@/lib/architekt/typen';
 import { variante } from '@/lib/architekt/volumen';
 
-vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true }));
+vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true, STADT_GEPRUEFT: true }));
 
 let merk: { e: Ergebnis; lage: Lage; zone: ReturnType<typeof regelnAusZh> } | null = null;
 /** Rainweg 3, Horgen, wie die Seite ihn rechnet: am Hang, mit Aussentreppen und Lukarnen. */

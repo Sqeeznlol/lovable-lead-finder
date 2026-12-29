@@ -39,8 +39,9 @@ it('Hauptnutzfläche der Variante «realistisch», berechnet: vorher 1399 und 23
   // Vierte Abnahme: 1567 → 1552; im Erdgeschoss zwei Loggien am Wohnen statt Sitzplätze vor dem Schlafzimmer und an der Stirnseite.
   // 27. Dezember, das Recht am gezeichneten Haus (recht-am-haus.test.ts): ohne den nicht verdienten Familienbonus 1552 → 1304 (1'888 statt 2'077 m²
   // Ausnützung); am Tägernhügel 10 m vor der Hauptwohnseite (Art. 29) und der Keller höchstens 1.5 m sichtbar (§ 293 PBG): 276 → 190.
+  // 28. Dezember: am Tägernhügel höchstens am halben Umfang abgegraben (Maur Art. 36), das Haus steht höher und wird darum kleiner: 190 → 171.
   expect(holen(NEU)[0].p.flaechen.HNF).toBeGreaterThan(1300);
-  expect(holen(MAUR)[0].p.flaechen.HNF).toBeGreaterThan(188);
+  expect(holen(MAUR)[0].p.flaechen.HNF).toBeGreaterThan(169);
   // Über die Ziffer geht das Dachgeschoss nicht (§ 255 PBG).
   for (const n of [LINDEN, NEU, MAUR]) for (const { p } of holen(n)) for (const b of p.befunde.filter(q => q.regel === 'Dachgeschoss und Ausnützung')) expect(b.ok, b.ist).toBe(true);
 }, 900_000);

@@ -57,6 +57,13 @@ describe('Figuren im Baufeld', () => {
     expect(w.erreicht).toBeLessThanOrEqual(v.ziffer.zulaessig + 0.5);
   });
 
+  it('mit der Regel zur Abgrabung (Maur Art. 36: höchstens der halbe Umfang) steht der Winkel höher, 0.09 m über der zulässigen Höhe, und nur sein Grund da', () => {
+    const f = fall('maurHang'), v = variante(f.lage, { ...f.recht, hauptseiteRegel: null }, 'realistisch', { figuren: true });
+    if ('grund' in v) throw new Error(v.grund);
+    expect(v.figuren?.some(x => x.art === 'winkel') ?? false).toBe(false);
+    expect(v.figurenNicht!.find(x => x.art === 'winkel')!.grund).toMatch(/talseitig 0\.\d+ m über der zulässigen Höhe/);
+  });
+
   it('an der Fuge kein Fenster und keine offene Loggia; das Fenster des Eckraums rückt an die freie Fassade', () => {
     const { f, v } = studie('maurHang');
     // Unmittelbar geplant: als Variante steht der Winkel hier nur als Satz da (vor dem Flügel wären 1.9 m aufzuschütten).

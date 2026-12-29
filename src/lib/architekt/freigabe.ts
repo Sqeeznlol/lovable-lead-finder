@@ -24,6 +24,7 @@
  *   recht      Ziffer, Wohnanteil, Familienbonus, Grenz- und Gebäudeabstand, Höhe und Baumasse des gezeichneten Hauses halten
  *              (rechtspruefung.ts, eigene Rechnung)
  *   leer       in jedem Vollgeschoss eine Wohnung, zusammen höchstens 5 % der Hauptnutzfläche «nicht geplant»
+ *   mauer      die gezeichneten Stützmauern stimmen mit einer frischen Suche überein, in jeder Zeichnung (mauerpruefung.ts)
  *   modell     das fertige 3D-Modell zeigt dasselbe Haus wie die Ansichten (modellpruefung.ts: Strahlen auf die Datei)
  *   schutz     auf der Parzelle steht kein im Kernzonenplan bezeichnetes Gebäude: dort wird kein Neubau gezeigt
  *
@@ -44,6 +45,7 @@ import { dachaufsicht, VORDACH_DACH } from './projekt/dach';
 import { DACHRAND } from './projekt/hoehe';
 import { achsen } from './projekt';
 import { bauteillisten, deckenVon, SCHNITT_B_RAND, schnittA, schnittB, type SchnittB } from './projekt/schnitt-b';
+import { mauernPruefen } from './mauerpruefung';
 import { modellWidersprueche } from './modellpruefung';
 import { glb } from './projekt/gltf';
 import { schnittbild } from './projekt/schnittbild';
@@ -51,7 +53,7 @@ import { gruppenVon, versatzVon } from './projekt/sprache';
 import { saalAb } from './projekt/teilen';
 import type { Bauprojekt, Haus } from './projekt/typen';
 
-export type FreigabeRegel = 'dach' | 'erde' | 'loggiatuer' | 'wege' | 'wohnen' | 'schnitt' | 'schutz' | 'bild' | 'weg' | 'rampe' | 'recht' | 'boeschung' | 'leer' | 'modell';
+export type FreigabeRegel = 'dach' | 'erde' | 'loggiatuer' | 'wege' | 'wohnen' | 'schnitt' | 'schutz' | 'bild' | 'weg' | 'rampe' | 'recht' | 'boeschung' | 'leer' | 'modell' | 'mauer';
 export interface FreigabeGrund { regel: FreigabeRegel; satz: string }
 export interface Freigabe { frei: boolean; gruende: FreigabeGrund[] }
 
@@ -291,6 +293,9 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
   if (k0 && hs.length > 1) { const a = achseDurch(k0), l = wandLaengs(schnittbild(hs.map((h, index) => ({ liste: listen.get(h)!, koerper: h.koerper, dz: 0, index })), { o: a.o, u: a.u, n: a.blick }).teile); if (l > FREIGABE.wand) nein('schnitt', `Schnitt A–A: die Linie läuft ${zahl(l)} m in der Wand eines anderen Hauses entlang.`); }
   for (const x of axoWidersprueche(p, gel, axoBild)) nein('bild', `Axonometrie: ${x}.`);
   for (const x of [...planGegenAnsicht(m), ...dachplanWidersprueche(m), ...mauernInAnsicht(p, gel), ...fundamentWidersprueche(p, gel, listen)]) nein('bild', `${x}.`);
+
+  // Stützmauern: die gezeichneten gegen eine frische Suche, und dieselbe Mauer in jeder Zeichnung.
+  for (const x of mauernPruefen(p, v, gel, axoBild, hs.flatMap((h, i) => [{ name: 'Schnitt B–B', h, s: schnittB(h, gel, undefined, hs, listen) }, { name: 'Schnitt A–A', h, s: i === 0 ? schnittA(h, gel, hs, listen) : null }]).flatMap(q => (q.s ? [{ ...q, s: q.s }] : [])))) nein('mauer', `${x}.`);
 
   // ---- h) Wege, Zufahrt und Rampe
   for (const x of aussenPruefen(p, v)) nein(x.regel, x.satz);

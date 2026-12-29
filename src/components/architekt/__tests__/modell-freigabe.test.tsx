@@ -22,7 +22,7 @@ import type { Lage } from '@/lib/architekt/typen';
 import { regelnAusZh } from '@/lib/machbarkeit-daten';
 import { zuerich, type Pruefling } from '@/lib/architekt/projekt/__tests__/begehbar-faelle';
 
-vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true }));
+vi.mock('@/lib/architekt/huelle-weiche', () => ({ HUELLE_GEPRUEFT: true, STADT_GEPRUEFT: true }));
 /** Was die Datei weglässt: je Test gesetzt, sonst die echte. */
 const weg = vi.hoisted(() => ({ art: null as string | null }));
 vi.mock('@/lib/architekt/projekt/gltf', async original => {
@@ -44,8 +44,9 @@ const gelVon = (x: Pruefling) => x.v.ort?.gelaende ?? null, datei = (x: Prueflin
 const frei = (l: Pruefling[]) => l.filter(x => x.p.freigabe!.frei);
 
 describe('Stützmauern', () => {
-  it.each([['Kehlhofstrasse 22, Maur', kehlhof], ['Tägernhügel 7, Maur', maurHang]] as const)('%s: jede Mauer steht im 3D-Modell, mit ihrer Höhe; fehlt eine, ist es ein Widerspruch', (_, f) => {
-    // Am Tägernhügel stand in der freien Variante nur die Mauer 0.3 m vor der Hauswand; seit dort aufgefüllt wird (mauer-haus.ts), hat nur noch eine gesperrte eine Mauer.
+  it.each([['Kehlhofstrasse 22, Maur', kehlhof], ['Tägernhügel 7, Maur', () => [...maurHang(), ...hangFlach()]]] as const)('%s: jede Mauer steht im 3D-Modell, mit ihrer Höhe; fehlt eine, ist es ein Widerspruch', (_, f) => {
+    // Am Tägernhügel stand in der freien Variante nur die Mauer 0.3 m vor der Hauswand; seit dort aufgefüllt wird (mauer-haus.ts), hat nur noch eine gesperrte eine Mauer,
+    // und seit das Haus wegen der Abgrabung höher steht (28. Dezember), nur noch die mit Flachdach.
     const x = [...frei(f()), ...f()].find(y => mauernVon(y.p.haeuser[0].koerper).length)!, k = x.p.haeuser[0].koerper, b = datei(x), oben = glbLesen(b).filter(d => d.art === 'stuetzmauer').flatMap(d => d.p.map(q => q[1]));
     expect(Math.max(...oben)).toBeCloseTo(Math.max(...mauernVon(k).flatMap(w => w.punkte.map(q => q.o))) - k.kote!, 2);
     expect(modellWidersprueche(b, x.p, gelVon(x))).toEqual([]);

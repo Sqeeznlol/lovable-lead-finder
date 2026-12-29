@@ -402,7 +402,7 @@ export function gelaendeHoehe(g: GelaendeHier | null | undefined, p: Punkt): num
 export const mitGelaende = (g: GelaendeHier | null | undefined): g is GelaendeHier => !!g && (g.fall != null || !!g.raster || !!g.ebene);
 
 /**
- * Abgrabung am Haus: höchstens 1.00 m tief (HANG.abgraben, volumen.ts), 1.50 m breit, dann 1.50 m Böschung zurück (Annahme). Keine
+ * Abgrabung am Haus: höchstens so tief, wie die Gemeinde es zulässt (`Graben.tief`, abgrabung.ts; ohne Mass 1.00 m, `tief`), 1.50 m breit, dann 1.50 m Böschung zurück (Annahme). Keine
  * Böschung ist steiler als 1:1 (`steilst` quer zum Weg, dazu fällt der Weg selbst): was nach 3.00 m noch fehlt, hält eine Stützmauer (stuetzmauer.ts; sechste Abnahme: an 16
  * von 52 Varianten stand die Böschung bis 2:1, ohne Mauer).
  */
@@ -447,15 +447,15 @@ const wegeBei = (g: Gegraben, p: Punkt): WegLiegt[] => g.wege.get(wegFeld(Math.f
 function amHausGegraben(p: Punkt, roh: (p: Punkt) => number, gr: Gegraben, z = roh(p)): number {
   let aus = z;
   for (const { g, r: R, abtrag } of gr.graben) {
-    const { c, s } = R, d = danebenUm(R, p);
-    const t = g.nurZugang ? 0 : Math.min(GRUBE.tief, Math.max(0, z - (g.boden - GRUBE.unterBoden))) * Math.min(1, Math.max(0, 1 - (d - GRUBE.breit) / GRUBE.boeschung));
-    for (const r of abtrag) aus = Math.min(aus, Math.max(z - GRUBE.tief, r.hoehe + danebenUm(r, p) * GRUBE.steigung));
+    const { c, s } = R, d = danebenUm(R, p), tief = g.tief ?? GRUBE.tief;
+    const t = g.nurZugang ? 0 : Math.min(tief, Math.max(0, z - (g.boden - GRUBE.unterBoden))) * Math.min(1, Math.max(0, 1 - (d - GRUBE.breit) / GRUBE.boeschung));
+    for (const r of abtrag) aus = Math.min(aus, Math.max(z - tief, r.hoehe + danebenUm(r, p) * GRUBE.steigung));
     if (t > 0) aus = Math.min(aus, z - t);
     // Wo der Hang selbst so steil ist, dass die Böschung darauf steiler als 1:1 würde: `steilst` ab dem Rand der Grube, der Rest ist Mauer.
     if (t > 0 && d > GRUBE.breit) {
       const dx = p[0] - g.mitte[0], dy = p[1] - g.mitte[1], u = dx * c + dy * s, v = dy * c - dx * s, a = Math.max(0, Math.abs(u) - g.laenge / 2), b = Math.max(0, Math.abs(v) - g.tiefe / 2), f = GRUBE.breit / d;
       const uq = Math.sign(u) * (Math.abs(u) - a * (1 - f)), vq = Math.sign(v) * (Math.abs(v) - b * (1 - f)), zq = roh([g.mitte[0] + uq * c - vq * s, g.mitte[1] + uq * s + vq * c]);
-      aus = Math.min(aus, zq - Math.min(GRUBE.tief, Math.max(0, zq - (g.boden - GRUBE.unterBoden))) + (d - GRUBE.breit) * GRUBE.steilst);
+      aus = Math.min(aus, zq - Math.min(tief, Math.max(0, zq - (g.boden - GRUBE.unterBoden))) + (d - GRUBE.breit) * GRUBE.steilst);
     }
   }
   // Aufgeschüttet wird unter Sitzplätzen bis zu ihrem Belag und am Keller (gelaende-neu.ts), rundum geböscht, nach allen Gruben: sonst grübe der

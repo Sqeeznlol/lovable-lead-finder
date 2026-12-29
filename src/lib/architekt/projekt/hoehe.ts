@@ -34,7 +34,25 @@ export const DACHRAND = 0.3;
 /** Dachfläche des Flachdachs über der obersten Decke: 0.10 m unter dem Dachrand (fassadenschnitt.ts), Meter. */
 export const DACHFLAECHE = 0.2;
 
-type RechtHoehe = Partial<Pick<Baurecht, 'hoehe' | 'fassung'>> & { kanton?: string };
+type RechtHoehe = Partial<Pick<Baurecht, 'hoehe' | 'hoeheNach' | 'fassung'>> & { kanton?: string };
+
+/**
+ * Was an einem Haus neben den Vollgeschossen anrechenbar ist: ein Dachgeschoss oder Attika, ein Untergeschoss mit Wohnräumen. Mit dem
+ * Grundriss zählt, was gezeichnet ist, sonst die Geschosse der Studie. (Das Untergeschoss zählt auch ohne Wohnräume, wo es mehrheitlich über
+ * dem Boden liegt, § 276 Abs. 1 PBG: das misst rechtspruefung.ts am Gelände.)
+ */
+export function nutzungVon(k: Pick<Baukoerper, 'geschosse'>, haus?: { grundrisse: { geschoss: Baukoerper['geschosse'][number] }[] } | null): { dach: boolean; unter: boolean } {
+  const gs = haus ? haus.grundrisse.map(g => g.geschoss) : k.geschosse;
+  return { dach: gs.some(g => g.art === 'attika'), unter: gs.some(g => g.art === 'unter' && !g.nurNebenraeume) };
+}
+/**
+ * Die zulässige Höhe für dieses Haus (zehnte Abnahme, Stäfa: 7.98 m mit bewohntem Attika standen als «erfüllt» da, gerechnet mit den 8.50 m,
+ * die nur mit einem Untergeschoss statt des Dachgeschosses gelten). Hängt sie nicht am Dach- oder Untergeschoss, die der Zone.
+ */
+export function hoeheFuer(recht: RechtHoehe, da: { dach: boolean; unter: boolean }): NonNullable<RechtHoehe['hoehe']> | null {
+  const h = recht.hoehe ?? null, n = recht.hoeheNach;
+  return h && n && da.unter && !da.dach ? { ...h, wert: n.unter.wert, herkunft: n.unter.herkunft } : h;
+}
 /** Was beim Flachdach über der obersten Decke noch zählt: nach neuem Recht die Brüstung, nach altem die Dachfläche. */
 export const ueberDecke = (recht: RechtHoehe) => (recht.hoehe?.name === 'Gesamthöhe' ? 0 : recht.fassung === 'neu' && recht.kanton !== 'SZ' ? DACHRAND : DACHFLAECHE);
 
@@ -77,7 +95,7 @@ export const ausHuelle = (k: Pick<Baukoerper, 'unterBoden' | 'dach' | 'hoeheMax'
 /** Die Höhe eines Hauses nach dem Höhenbegriff seiner Gemeinde; null, wo die Zone keine Höhe nennt. */
 export function hoeheNachRecht(k: Baukoerper, haus: Pick<Haus, 'name' | 'grundrisse' | 'gestalt' | 'dachraum'> | null, g: Ort['gelaende'] | undefined, recht: RechtHoehe): HoeheNachRecht | null {
   if (ausHuelle(k)) return hoeheHuelle(k, recht);
-  const h = recht.hoehe;
+  const h = hoeheFuer(recht, nutzungVon(k, haus));
   const voll = k.geschosse.filter(x => x.art === 'voll');
   if (!h || !voll.length) return null;
   const decke = Math.max(...voll.map(x => x.bis)), schraeg = !!haus?.gestalt && haus.gestalt.dach !== 'flach' && !!haus.gestalt.neigung;

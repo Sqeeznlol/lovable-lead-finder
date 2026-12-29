@@ -143,6 +143,8 @@ export interface Kern {
   steigungen: number;
   steigung: number;
   auftritt: number;
+  /** Im Attika: so breit steht das Treppenhaus im Rücksprung vor ihm, wo es dort schmaler ist als sein Rahmen (index.ts, `kernImAttika`). */
+  aufbau?: { x0: number; x1: number };
   /** Höhe des Zwischenpodests als Anteil der Geschosshöhe, wo es nicht die Hälfte ist (kern.ts). */
   podestAnteil?: number;
 }
@@ -286,6 +288,8 @@ export interface Bauprojekt {
   sprache?: import('./sprache').Architektursprache;
   /** Ziffer, Wohnanteil, Abstände und Höhe, am gezeichneten Haus nachgemessen (rechtspruefung.ts); ohne: nicht gemessen. */
   recht?: import('../rechtspruefung').RechtMass[];
+  /** Warum das Haus nur unter Vorbehalt zulässig ist: es verletzt die neue Bauordnung, die schon vorwirkt (vorwirkung.ts); null, wenn nicht. */
+  vorbehalt?: string | null;
   /** Ob seine Zeichnungen gezeigt werden dürfen, am fertigen Projekt nachgemessen (freigabe.ts); ohne: nicht gemessen, nichts frei. */
   freigabe?: import('../freigabe').Freigabe;
 }

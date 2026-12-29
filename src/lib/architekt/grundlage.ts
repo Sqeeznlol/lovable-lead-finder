@@ -222,7 +222,8 @@ export function entwurfsgrundlage(a: {
     land.boden.wald > 0 ? `${de(land.boden.wald)} m² Wald` : null].filter(Boolean).join(', ') + '.';
   const dach = regeln.find(r => r.art === 'dachform');
   const s2 = `${recht.zone}${kern.bezeichnet ? ', Haus im Kernzonenplan bezeichnet' : ''}; ${grundmasse.slice(0, 2).join(', ')}. `
-    + (dach ? `Dach: «${dach.wortlaut}» (${dach.fundstelle.replace(/ \((S\. \d+)\)/, ', $1')}).` : gest ? 'Keine Dachvorschrift für diese Zone gelesen.' : 'Dach- und Gestaltungsvorschriften nicht eingelesen.')
+    + (dach ? `Dach: «${dach.wortlaut}» (${dach.fundstelle.replace(/ \((S\. \d+)\)/, ', $1')}).` : gest ? 'Keine Dachvorschrift für diese Zone gelesen.'
+      : recht.dachneigung ? `Dach höchstens ${de(recht.dachneigung.wert)}° geneigt (${recht.dachneigung.herkunft.quelle}); weitere Gestaltungsvorschriften nicht eingelesen.` : 'Dach- und Gestaltungsvorschriften nicht eingelesen.')
     + (vorwirkung.length ? ` Im Verfahren: ${vorwirkung.length === 1 ? vorwirkung[0] : `${vorwirkung.length} Festlegungen, noch nicht rechtskräftig`}.` : '');
   const s3 = plan.gilt === null ? 'Ob ein Gestaltungsplan gilt, ist nicht geladen.'
     : [plan.gilt ? sondernutzungSatz(plan.eintraege.filter(e => e.inKraft).map(e => e.text), sz) : plan.verfahren.length ? 'Kein Plan in Kraft.' : 'Kein Gestaltungsplan, kein Quartierplan, keine Gestaltungsplanpflicht auf der Parzelle.', verfahrenSatz(plan.verfahren)].filter(Boolean).join(' ');
