@@ -122,7 +122,12 @@ export function vorbereitung(l: LeadDaten, register: RegisterBau[] | null, heute
       // Alles, was die Person geantwortet oder geschrieben hat (26. Dezember), auch jede Frage aus dem Formular.
       ['Nachricht', l.nachricht?.trim()], ...antworten,
     ]),
-    fragen: gespraechsfragen(a, bauten),
+    // Das Formular in Facebook fragt weder nach der Absicht noch zwingend nach der Adresse: beides steht dann zuoberst (30. Dezember).
+    fragen: [
+      ...(l.adresse ? [] : ['Um welche Liegenschaft geht es (Strasse, Nummer, Ort)?']),
+      ...(a.domain === 'Facebook-Formular' && !a.absicht ? ['Will die Person verkaufen, bis wann und zu welcher Preisvorstellung?'] : []),
+      ...gespraechsfragen(a, bauten),
+    ],
     abschnitte: [
       { titel: 'Kontakt', zeilen: voll([['Name', l.name], ['Telefon', l.telefon], ['E-Mail', l.email], ['Notiz', l.bemerkung]]) },
       { titel: 'Grundstück (amtliche Vermessung)', zeilen: voll([

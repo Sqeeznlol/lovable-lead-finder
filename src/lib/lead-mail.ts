@@ -1,0 +1,113 @@
+import { vorbereitung, type Vorbereitung } from '@/lib/lead-vorbereitung';
+import { eineStelle } from '../../api/_lib/lead-ort.js';
+import type { LeadOrt } from '@/lib/lead-ort';
+import { istTest } from '@/lib/lead-auswertung';
+
+/**
+ * Das Mail an die Person, die die Leads anruft (30. Dezember, Julian: «Bereite
+ * ein Mail für David vor mit allen PDFs und allen Vorbereitungen, wo er
+ * anrufen muss mit den Leads, die neu reingekommen sind»). Es entsteht ganz im
+ * Browser: kein Name und keine Nummer eines Leads geht an einen fremden Dienst.
+ *
+ * Verschickt wird nichts: die Datei .eml öffnet im Mailprogramm als Entwurf
+ * (X-Unsent), mit Text und allen PDFs, und ein Mensch drückt «Senden».
+ */
+type LeadDaten = Parameters<typeof vorbereitung>[0] & { id: string; bearbeitet: boolean };
+
+/** Wer in Frage kommt: jeder offene Lead ohne Testdaten, das Neueste zuerst; angekreuzt ist, was in den letzten sieben Tagen kam und noch keine Notiz hat. */
+export function mailAuswahl<T extends LeadDaten>(leads: T[], heute = new Date()): { lead: T; neu: boolean }[] {
+  const seit = heute.getTime() - 7 * 864e5;
+  return leads.filter(l => !l.bearbeitet && !istTest(l))
+    .sort((x, y) => y.erstellt_am.localeCompare(x.erstellt_am))
+    .map(lead => ({ lead, neu: new Date(lead.erstellt_am).getTime() >= seit && !lead.bemerkung?.trim() }));
+}
+
+/** Die Reihenfolge der Anrufe: heiss, dann warm, dann der Rest; darin das Neueste zuerst. */
+export function anrufFolge<T extends LeadDaten>(leads: T[]): T[] {
+  const rang = (l: T) => (l.angaben?.prioritaet === 'heiss' ? 0 : l.angaben?.prioritaet === 'warm' ? 1 : 2);
+  return [...leads].sort((x, y) => rang(x) - rang(y) || y.erstellt_am.localeCompare(x.erstellt_am));
+}
+
+/** «david.muster@…» wird «David»; aus «info@…» wird kein Name. */
+export function vorname(email: string, personen: { name: string; email: string | null }[] = []): string | null {
+  const p = personen.find(x => x.email?.trim().toLowerCase() === email.trim().toLowerCase());
+  if (p) return p.name.trim().split(/\s+/)[0] || null;
+  const w = /^([\p{L}]{3,})[._-][\p{L}._-]+@/u.exec(email.trim())?.[1];
+  return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : null;
+}
+
+export const dateiName = (l: Pick<LeadDaten, 'name' | 'adresse'>, nr: number) =>
+  `${`${nr} Vorbereitung ${l.name}${l.adresse ? ` ${l.adresse}` : ''}`.replace(/[^\p{L}\p{N} .-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 110)}.pdf`;
+
+export interface AnrufPaket { lead: LeadDaten; v: Vorbereitung; ort: LeadOrt | null }
+
+/** Was zuerst zu klären ist: ohne eindeutige Adresse die Liegenschaft, sonst die wichtigste Frage aus den Antworten. */
+export function zuerst({ lead, v, ort }: AnrufPaket): string {
+  if (ort?.hinweis) return `Adresse der Liegenschaft: ${ort.hinweis}`;
+  // ohne `ort` hat nur der Bund nicht geantwortet: das sagt nichts über die Adresse.
+  if (ort && lead.adresse && !eineStelle(ort) && !lead.egrid) return `Adresse der Liegenschaft genau erfragen, angegeben ist nur «${lead.adresse}».`;
+  return v.fragen[0];
+}
+
+const eingang = (t: string) => new Date(t).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+export const mailBetreff = (n: number) => (n === 1 ? 'Ein neuer Lead zum Anrufen' : `${n} neue Leads zum Anrufen`);
+
+export function mailText(pakete: AnrufPaket[], name: string | null, seite: string): string {
+  const n = pakete.length;
+  const teile = pakete.map((p, i) => {
+    const { lead: l, v } = p;
+    const lage = [l.angaben?.parzelle && `Parzelle ${l.angaben.parzelle}`, l.angaben?.gemeinde].filter(Boolean).join(' ');
+    const zeilen: [string, string | null | undefined][] = [
+      ['Telefon', l.telefon ?? 'keine Nummer angegeben, bitte per E-Mail'],
+      ['E-Mail', l.email],
+      ['Liegenschaft', l.adresse ? `${l.adresse}${lage ? ` (${lage})` : ''}` : 'nicht angegeben'],
+      ['Objekt', v.objekt],
+      ['Eingegangen', eingang(l.erstellt_am)],
+      ...v.antworten.map(([t, w]): [string, string] => [t.replace(/[:?]\s*$/, ''), w]),
+      ['Nachricht', l.nachricht?.trim() ? `«${l.nachricht.trim()}»` : null],
+      ['Notiz', l.bemerkung?.trim()],
+      ['Zuerst klären', zuerst(p)],
+      ['In Aurora', `${seite}/leads?lead=${l.id}`],
+    ];
+    return `${i + 1}. ${l.name}${l.angaben?.prioritaet === 'heiss' ? ' (dringend)' : ''}\n${zeilen.filter(([, w]) => w).map(([t, w]) => `   ${t}: ${w}`).join('\n')}`;
+  });
+  return [
+    `Hallo${name ? ` ${name}` : ''}`,
+    `${n === 1 ? 'Ein neuer Lead wartet' : `${n} neue Leads warten`} auf deinen Anruf, ${n === 1 ? 'die Vorbereitung liegt' : 'in dieser Reihenfolge. Zu jedem liegt die Vorbereitung'} als PDF bei: Fragen fürs Gespräch, Grundstück, Gebäude und der Link zum ÖREB-Kataster, soweit die Adresse bekannt ist.`,
+    ...teile,
+    'Bitte nach jedem Anruf in Aurora kurz notieren, ob die Person verkaufen will, und den Lead auf «Erledigt» setzen.',
+    'Freundliche Grüsse',
+  ].join('\n\n');
+}
+
+// ------------------------------------------------------------- Die Maildatei
+
+const b64 = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const umbrochen = (s: string) => s.replace(/.{76}/g, '$&\r\n');
+const utf8 = (s: string) => new TextEncoder().encode(s);
+/** Kopfzeilen dürfen nur ASCII tragen; Umlaute gehen in Stücken zu höchstens 75 Zeichen (RFC 2047). */
+const kopf = (s: string) => {
+  if (/^[\x20-\x7e]*$/.test(s)) return s;
+  const stuecke: string[] = []; let teil = '';
+  for (const z of s) { if (utf8(teil + z).length > 42) { stuecke.push(teil); teil = ''; } teil += z; }
+  return [...stuecke, teil].map(x => `=?UTF-8?B?${b64(utf8(x))}?=`).join('\r\n ');
+};
+const prozent = (s: string) => encodeURIComponent(s).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const einfach = (s: string) => s.normalize('NFKD').replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '');
+
+/** Ein Mail als Entwurf mit Anhängen; öffnet in Outlook, Apple Mail und Thunderbird. */
+export function eml(an: string, betreff: string, text: string, anhaenge: { name: string; daten: Uint8Array }[]): string {
+  // Ein Zeilenumbruch in der Adresse würde eine Kopfzeile einschmuggeln.
+  const adresse = an.replace(/[\r\n]/g, '').trim();
+  let grenze = '=_Aurora_Leads'; while (text.includes(grenze)) grenze += '_';
+  return [
+    ...(adresse ? [`To: ${adresse}`] : []),
+    `Subject: ${kopf(betreff.replace(/[\r\n]/g, ' '))}`,
+    'X-Unsent: 1', 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${grenze}"`, '',
+    `--${grenze}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', umbrochen(b64(utf8(text.replace(/\r?\n/g, '\r\n')))),
+    ...anhaenge.flatMap(a => [`--${grenze}`, `Content-Type: application/pdf; name="${einfach(a.name)}"`, 'Content-Transfer-Encoding: base64',
+      `Content-Disposition: attachment; filename="${einfach(a.name)}";\r\n filename*=UTF-8''${prozent(a.name)}`, '', umbrochen(b64(a.daten))]),
+    `--${grenze}--`, '',
+  ].join('\r\n');
+}

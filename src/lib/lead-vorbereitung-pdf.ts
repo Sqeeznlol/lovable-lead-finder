@@ -76,9 +76,11 @@ export function vorbereitungPdf(v: Vorbereitung): jsPDF {
     zeilen(a.zeilen, 42);
     y += 1;
   }
-  platz(10);
   text('', 8, false, 120);
-  doc.splitTextToSize(v.quellen, BREITE).forEach((z: string) => { doc.text(z, RAND, y + 4); y += 3.8; });
+  const quellen = doc.splitTextToSize(v.quellen, BREITE) as string[];
+  // Die Quellenzeile darf in den Fuss ragen; sonst stand sie allein auf einem zweiten Blatt (30. Dezember).
+  if (y + quellen.length * 3.8 > 290) platz(280);
+  quellen.forEach((z: string) => { doc.text(z, RAND, y + 4); y += 3.8; });
   return doc;
 }
 

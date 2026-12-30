@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { Calculator, Phone } from 'lucide-react';
 import { BILD } from '@/lib/luftbild';
 import { LeadDetail, type Lead } from '@/components/LeadDetail';
+import { LeadMail } from '@/components/LeadMail';
 import { WerbungTafel } from '@/components/WerbungTafel';
 import { naechsterSchritt } from '@/lib/nachfass';
 import { useUrlWert } from '@/hooks/use-url-wert';
@@ -161,6 +162,7 @@ export function Leads() {
     >
       <Abschnitt titel="Leads"
         rechts={<div className="flex flex-wrap gap-2">
+          <LeadMail leads={alle} />
           {mitWert > 0 && <button type="button" className={KNOPF} onClick={() => setNachWertSortiert(!nachWertSortiert)}>{nachWertSortiert ? 'Neueste zuerst' : 'Grösste zuerst'}</button>}
           {tests > 0 && <button type="button" className={KNOPF} onClick={() => setMitTest(!mitTest)}>{mitTest ? 'Testdaten ausblenden' : `Testdaten zeigen (${tests})`}</button>}
           {/* Facebook-Leads kommen von selbst über api/meta-leads.js; ältere und verpasste trägt man aus der Datei des

@@ -12,11 +12,13 @@ export interface LeadOrt { stand: 'lead' | 'gefunden' | 'unsicher' | 'mehrere' |
 
 type LeadDaten = { id: string; adresse: string | null; egrid: string | null; angaben: Record<string, unknown> };
 
+export const leadOrtHolen = async (l: LeadDaten): Promise<LeadOrt> => await ortZumLead(l, (t: string) => adressSuche(t, { limit: 50, sr: '2056' })) as LeadOrt;
+
 export function useLeadOrt(l: LeadDaten | null) {
   return useQuery({
     queryKey: ['lead-ort', l?.id, l?.adresse, l?.egrid],
     enabled: !!l, staleTime: 60 * 60 * 1000, retry: 1,
-    queryFn: async (): Promise<LeadOrt> => await ortZumLead(l!, (t: string) => adressSuche(t, { limit: 50, sr: '2056' })) as LeadOrt,
+    queryFn: () => leadOrtHolen(l!),
   });
 }
 
