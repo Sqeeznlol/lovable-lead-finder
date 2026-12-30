@@ -1,13 +1,12 @@
 import { useId, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2, Mail } from 'lucide-react';
+import { FileText, Loader2 } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { KNOPF, KNOPF_HAUPT, Marke } from '@/components/rahmen';
 import type { Lead } from '@/components/LeadDetail';
 import { ablaufPersonenLaden } from '@/lib/calc-ablauf';
-import { registerZurParzelle, vorbereitung } from '@/lib/lead-vorbereitung';
-import { leadOrtHolen, mitOrt, type LeadOrt } from '@/lib/lead-ort';
-import { anrufFolge, dateiName, eml, mailAuswahl, mailBetreff, mailText, vorname, type AnrufPaket } from '@/lib/lead-mail';
+import { paketHolen, type LeadPaket } from '@/lib/lead-paket';
+import { anrufFolge, eml, mailAuswahl, mailBetreff, mailText, pdfName, vorname } from '@/lib/lead-mail';
 
 const MERKEN = 'lead-mail-an';
 const gemerkt = () => { try { return localStorage.getItem(MERKEN) ?? ''; } catch { return ''; } };
@@ -19,12 +18,12 @@ function laden(name: string, daten: BlobPart, typ: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-interface Fertig { betreff: string; text: string; dateien: { name: string; daten: Uint8Array }[]; ohne: string[] }
+interface Fertig { betreff: string; text: string; pdf: { name: string; daten: Uint8Array }; ohne: string[] }
 
 /**
- * Das Mail für den Anruf (30. Dezember, Julian: «Bereite ein Mail für David vor mit allen PDFs und allen Vorbereitungen»):
- * neue Leads sind angekreuzt, ein Tipp erstellt Text und je Lead das PDF, der zweite öffnet den Entwurf im Mailprogramm.
- * Zwei Schritte, weil Safari das Teilen nur unmittelbar nach einem Tipp erlaubt, nicht nach einer Abfrage beim Bund.
+ * Das PDF für den Anruf (30. Dezember, Julian: «mache PDF für David ... alles, jede Info, dass er auch klicken kann»):
+ * neue Leads sind angekreuzt, ein Tipp erstellt ein PDF mit allem und den Text fürs Mail, der zweite öffnet oder teilt es.
+ * Zwei Schritte, weil Safari Laden und Teilen nur unmittelbar nach einem Tipp erlaubt, nicht nach einer Abfrage beim Bund.
  */
 export function LeadMail({ leads }: { leads: Lead[] }) {
   const [auf, setAuf] = useState(false);
@@ -32,7 +31,7 @@ export function LeadMail({ leads }: { leads: Lead[] }) {
   if (!auswahl.length) return null;
   return (
     <>
-      <button type="button" className={KNOPF} data-pruefung="lead-mail" onClick={() => setAuf(true)}><Mail className="h-4 w-4" /> Mail für den Anruf</button>
+      <button type="button" className={KNOPF} data-pruefung="lead-mail" onClick={() => setAuf(true)}><FileText className="h-4 w-4" /> PDF für den Anruf</button>
       <Sheet open={auf} onOpenChange={setAuf}>
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-[560px]">
           {auf && <Inhalt auswahl={auswahl} />}
@@ -47,6 +46,7 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
   const [gewaehlt, setGewaehlt] = useState<Set<string>>(() => new Set(auswahl.filter(x => x.neu).map(x => x.lead.id)));
   const [an, setAn] = useState(gemerkt);
   const [laeuft, setLaeuft] = useState(false);
+  const [stand, setStand] = useState('');
   const [fehler, setFehler] = useState<string | null>(null);
   const [fertig, setFertig] = useState<Fertig | null>(null);
   const [kopiert, setKopiert] = useState(false);
@@ -59,33 +59,28 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
   const erstellen = async () => {
     setLaeuft(true); setFehler(null); setFertig(null); setKopiert(false);
     try {
-      const { vorbereitungPdf } = await import('@/lib/lead-vorbereitung-pdf');
-      const pakete: AnrufPaket[] = [];
-      const ohne: string[] = [];
+      const { anrufPdf } = await import('@/lib/lead-vorbereitung-pdf');
+      const pakete: LeadPaket[] = [];
+      const folge = anrufFolge(auswahl.filter(x => gewaehlt.has(x.lead.id)).map(x => x.lead));
       // Einer nach dem anderen: der Bund nennt eine Obergrenze je Minute.
-      for (const roh of anrufFolge(auswahl.filter(x => gewaehlt.has(x.lead.id)).map(x => x.lead))) {
-        let ort: LeadOrt | null = null;
-        try { ort = await leadOrtHolen(roh); } catch { ohne.push(roh.name); }
-        const lead = mitOrt(roh, ort);
-        pakete.push({ lead, ort, v: vorbereitung(lead, await registerZurParzelle(lead.egrid), new Date(), ort) });
-      }
-      const dateien = pakete.map((p, i) => ({ name: dateiName(p.lead, i + 1), daten: new Uint8Array(vorbereitungPdf(p.v).output('arraybuffer')) }));
+      for (const l of folge) { setStand(`${pakete.length + 1} von ${folge.length}`); pakete.push(await paketHolen(l)); }
+      const pdf = { name: pdfName(pakete), daten: new Uint8Array((await anrufPdf(pakete, window.location.origin)).output('arraybuffer')) };
       try { if (an.trim()) localStorage.setItem(MERKEN, an.trim()); } catch { /* Ohne Speicher tippt man die Adresse nochmals. */ }
-      setFertig({ betreff: mailBetreff(pakete.length), text: mailText(pakete, vorname(an, mitMail), window.location.origin), dateien, ohne });
+      setFertig({ betreff: mailBetreff(pakete.length), text: mailText(pakete, vorname(an, mitMail), window.location.origin), pdf, ohne: pakete.filter(p => p.fehlt?.length).map(p => `${p.lead.name} (${p.fehlt!.join(', ')})`) });
     } catch (x) {
-      setFehler(`Das Mail liess sich nicht erstellen: ${(x as Error).message}`);
+      setFehler(`Das PDF liess sich nicht erstellen: ${(x as Error).message}`);
     }
     setLaeuft(false);
   };
 
-  const alsDateien = (f: Fertig) => f.dateien.map(d => new File([d.daten as BlobPart], d.name, { type: 'application/pdf' }));
-  // Auf dem Handy öffnet keine App eine .eml-Datei als Entwurf: dort geht es über «Teilen» in die Mail-App, mit denselben PDFs.
+  const alsDateien = (f: Fertig) => [new File([f.pdf.daten as BlobPart], f.pdf.name, { type: 'application/pdf' })];
+  // Auf dem Handy öffnet keine App eine .eml-Datei als Entwurf: dort geht es über «Teilen» in die Mail-App, mit demselben PDF.
   const teilen = !!fertig && typeof navigator.canShare === 'function' && window.matchMedia?.('(pointer: coarse)').matches === true && navigator.canShare({ files: alsDateien(fertig) });
   const oeffnen = async (f: Fertig) => {
     setFehler(null);
-    if (!teilen) { laden(`${f.betreff}.eml`, eml(an, f.betreff, f.text, f.dateien), 'message/rfc822'); return; }
+    if (!teilen) { laden(`${f.betreff}.eml`, eml(an, f.betreff, f.text, [f.pdf]), 'message/rfc822'); return; }
     try { await navigator.share({ files: alsDateien(f), title: f.betreff, text: f.text }); }
-    catch (x) { if ((x as Error).name !== 'AbortError') setFehler('Teilen ging nicht. Text kopieren und PDFs laden geht auch.'); }
+    catch (x) { if ((x as Error).name !== 'AbortError') setFehler('Teilen ging nicht. PDF laden und Text kopieren geht auch.'); }
   };
   const kopieren = async (f: Fertig) => {
     try { await navigator.clipboard.writeText(f.text); setKopiert(true); } catch { setFehler('Kopieren ging nicht. Den Text oben von Hand markieren.'); }
@@ -94,12 +89,12 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
   return (
     <div className="space-y-6">
       <SheetHeader className="space-y-2 text-left">
-        <SheetTitle className="text-2xl">Mail für den Anruf</SheetTitle>
-        <SheetDescription>Text und je Lead die Vorbereitung als PDF. Verschickt wird erst, wenn du im Mailprogramm auf «Senden» drückst.</SheetDescription>
+        <SheetTitle className="text-2xl">PDF für den Anruf</SheetTitle>
+        <SheetDescription>Alle Angaben zu jedem Lead, mit Nummern, Karten und Kataster zum Antippen. Verschickt wird nichts von selbst.</SheetDescription>
       </SheetHeader>
 
       <div className="space-y-2">
-        <label htmlFor={`${id}-an`} className="text-sm font-medium">An</label>
+        <label htmlFor={`${id}-an`} className="text-sm font-medium">Mail an (freiwillig)</label>
         <input id={`${id}-an`} type="email" inputMode="email" autoComplete="email" value={an} onChange={e => setzen(e.target.value)} placeholder="E-Mail der Person, die anruft"
                className="h-11 w-full rounded-[3px] border border-input bg-card px-3.5 text-base focus:border-foreground focus:outline-none" />
         {mitMail.length > 0 && (
@@ -124,25 +119,28 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
             </li>
           ))}
         </ul>
-        <p className="text-xs text-muted-foreground">Angekreuzt sind die Leads der letzten sieben Tage ohne Notiz.</p>
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <p className="text-xs text-muted-foreground">Angekreuzt sind die Leads der letzten sieben Tage ohne Notiz.</p>
+          {gewaehlt.size < auswahl.length && <button type="button" className="inline-flex min-h-11 items-center text-sm underline underline-offset-2" onClick={() => { setFertig(null); setGewaehlt(new Set(auswahl.map(x => x.lead.id))); }}>Alle offenen ankreuzen</button>}
+        </div>
       </fieldset>
 
       {!fertig && <button type="button" className={KNOPF_HAUPT} disabled={laeuft || !gewaehlt.size} onClick={() => void erstellen()}>
-        {laeuft ? <><Loader2 className="h-4 w-4 animate-spin" /> Erstellt …</> : `Mail und ${gewaehlt.size} ${gewaehlt.size === 1 ? 'PDF' : 'PDFs'} erstellen`}
+        {laeuft ? <><Loader2 className="h-4 w-4 animate-spin" /> Sammelt Lead {stand} …</> : `PDF mit ${gewaehlt.size} ${gewaehlt.size === 1 ? 'Lead' : 'Leads'} erstellen`}
       </button>}
 
       {fertig && (
         <section className="space-y-3" data-pruefung="lead-mail-fertig" aria-live="polite">
-          <p className="text-sm font-medium">{fertig.betreff}</p>
-          <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded border bg-card p-3 font-sans text-sm">{fertig.text}</pre>
-          <ul className="text-sm text-muted-foreground">{fertig.dateien.map(d => <li key={d.name} className="break-words">{d.name}</li>)}</ul>
-          {fertig.ohne.length > 0 && <p className="text-sm">Der Bund antwortete nicht für {fertig.ohne.join(', ')}: dort fehlt im PDF der Link zum Kataster.</p>}
+          <p className="break-words text-sm font-medium">{fertig.pdf.name}</p>
+          {fertig.ohne.length > 0 && <p className="text-sm">Nicht jede Quelle antwortete: {fertig.ohne.join('; ')}. Nochmals erstellen holt sie nach.</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={KNOPF_HAUPT} onClick={() => void oeffnen(fertig)}>{teilen ? 'An die Mail-App geben' : 'Mail als Entwurf öffnen'}</button>
+            <button type="button" className={KNOPF_HAUPT} onClick={() => laden(fertig.pdf.name, fertig.pdf.daten as BlobPart, 'application/pdf')}>PDF laden</button>
+            <button type="button" className={KNOPF} onClick={() => void oeffnen(fertig)}>{teilen ? 'An die Mail-App geben' : 'Mail als Entwurf öffnen'}</button>
             <button type="button" className={KNOPF} onClick={() => void kopieren(fertig)}>{kopiert ? 'Text kopiert' : 'Text kopieren'}</button>
-            <button type="button" className={KNOPF} onClick={() => fertig.dateien.forEach(d => laden(d.name, d.daten as BlobPart, 'application/pdf'))}>PDFs laden</button>
           </div>
-          {!teilen && <p className="text-xs text-muted-foreground">Es lädt eine Datei mit Text und PDFs: anklicken, dann öffnet sie im Mailprogramm. Geht das nicht, Text kopieren und die PDFs anhängen.</p>}
+          <p className="pt-2 text-sm font-medium">Text fürs Mail</p>
+          <pre className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded border bg-card p-3 font-sans text-sm">{fertig.text}</pre>
+          {!teilen && <p className="text-xs text-muted-foreground">«Mail als Entwurf öffnen» lädt eine Datei mit Text und PDF: anklicken, dann öffnet sie im Mailprogramm.</p>}
         </section>
       )}
       {fehler && <p className="text-sm text-destructive" role="alert">{fehler}</p>}

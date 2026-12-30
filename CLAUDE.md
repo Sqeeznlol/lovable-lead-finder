@@ -157,13 +157,19 @@ nicht: `anfrage_meldung` gibt sie nicht heraus. Ohne Parzelle steht nie «unbeba
 Angabe ohne eigene Zeile erscheint unter «Herkunft» statt zu verschwinden. Die
 gezählten Schritte (`check_ereignis`) werden nie mit einem Lead verbunden: sie
 sind ohne Personenbezug (`lead-ort.test.ts`, `lead-zusammenfassung.test.ts`).
-Mail für den Anruf (30. Dezember, Julian: «Bereite ein Mail für David vor mit
-allen PDFs und allen Vorbereitungen»): unter «Leads» der Knopf «Mail für den
-Anruf». Angekreuzt sind die Leads der letzten sieben Tage ohne Notiz; heraus
-kommt ein Entwurf mit Text, Reihenfolge und je Lead dem PDF (`.eml`, auf dem
-Handy über «Teilen»). Alles entsteht im Browser, verschickt wird nichts von
-selbst (`lead-mail.ts`, `lead-mail.test.ts`). Fragt ein Formular nicht nach
-Absicht oder Adresse, steht beides zuoberst bei den Fragen.
+PDF für den Anruf (30. Dezember, Julian: «mache PDF für David … alles, jede
+Info, dass er auch klicken kann»): unter «Leads» der Knopf «PDF für den Anruf».
+Angekreuzt sind die Leads der letzten sieben Tage ohne Notiz; heraus kommt ein
+PDF, vorne die Übersicht in der Reihenfolge der Anrufe, danach je Lead alles,
+was Aurora weiss (`lead-paket.ts` sammelt es). Nummer, E-Mail, Karten,
+ÖREB-Kataster, CALC und die Notiz in Aurora sind Knöpfe. Dasselbe PDF, nur für
+einen Lead, gibt «Vorbereitung für den Anruf (PDF)». Dazu Text und Entwurf fürs
+Mail (`.eml`, auf dem Handy «Teilen»). Alles entsteht im Browser, verschickt
+wird nichts von selbst; Kontaktdaten der Leads stehen nur in Aurora und lassen
+sich von hier aus nicht lesen. Antwortet eine Quelle nicht, nennt das PDF sie
+beim Namen. Keine ausfüllbaren Felder: die von jsPDF zeigen die Eingabe nicht
+überall (`anruf-pdf.test.ts`, `lead-mail.test.ts`). Fragt ein Formular nicht
+nach Absicht oder Adresse, steht beides zuoberst bei den Fragen.
 Kataster und Grundbuch je Kanton (1. Dezember, Julian: «es kommt einfach
 Zürich GIS, was komplett falsch ist, der falsche Kataster»): Zürich und
 Thurgau öffnen ihren eigenen Kataster, jeder andere Kanton den des Bundes

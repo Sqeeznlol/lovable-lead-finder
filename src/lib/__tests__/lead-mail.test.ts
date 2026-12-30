@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anrufFolge, dateiName, eml, mailAuswahl, mailText, vorname, zuerst } from '@/lib/lead-mail';
+import { anrufFolge, eml, mailAuswahl, mailText, pdfName, vorname, zuerst } from '@/lib/lead-mail';
 import { vorbereitung } from '@/lib/lead-vorbereitung';
 
 /** Erfundene Leads: ihr Name trägt kein TEST, weil Testdaten nie in dieses Mail gehören (letzter Fall). */
@@ -27,7 +27,7 @@ describe('Mail für den Anruf', () => {
     for (const s of ['Hallo David', '2 neue Leads warten', '1. Muster A', 'Telefon: +41 79 000 00 00', 'Will: Verkaufen', '«Bitte abends.»', 'Zuerst klären: Erbengemeinschaft',
       'Zuerst klären: Um welche Liegenschaft', '2. Muster B', 'keine Nummer angegeben', 'Liegenschaft: nicht angegeben', 'Um welche Liegenschaft geht es', 'https://www.wohntraums.life/leads?lead=a']) expect(t).toContain(s);
     expect(t).not.toMatch(/undefined|null|ß/);
-    expect(mailText([paket(lead('a', '2026-12-29'))], null, '')).toContain('Hallo\n\nEin neuer Lead wartet auf deinen Anruf, die Vorbereitung liegt als PDF bei');
+    expect(mailText([paket(lead('a', '2026-12-29'))], null, '')).toContain('Hallo\n\nEin neuer Lead wartet auf deinen Anruf. Im PDF steht alles dazu');
   });
 
   it('ein unsicherer Treffer der Adresse steht als Erstes da', () => {
@@ -63,6 +63,7 @@ describe('Mail für den Anruf', () => {
   });
 
   it('der Dateiname verträgt Schrägstriche und bleibt kurz', () => {
-    expect(dateiName({ name: 'A/B', adresse: 'Weg 1, 8000 Zürich' }, 2)).toBe('2 Vorbereitung A B Weg 1 8000 Zürich.pdf');
+    expect(pdfName([{ lead: { name: 'A/B' } }], HEUTE)).toBe('Anruf A B 2026-12-30.pdf');
+    expect(pdfName([{ lead: { name: 'A' } }, { lead: { name: 'B' } }], HEUTE)).toBe('2 Leads zum Anrufen 2026-12-30.pdf');
   });
 });

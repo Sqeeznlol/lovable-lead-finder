@@ -1,6 +1,6 @@
-import { vorbereitung, type Vorbereitung } from '@/lib/lead-vorbereitung';
+import type { vorbereitung } from '@/lib/lead-vorbereitung';
+import type { LeadPaket } from '@/lib/lead-paket';
 import { eineStelle } from '../../api/_lib/lead-ort.js';
-import type { LeadOrt } from '@/lib/lead-ort';
 import { istTest } from '@/lib/lead-auswertung';
 
 /**
@@ -12,7 +12,7 @@ import { istTest } from '@/lib/lead-auswertung';
  * Verschickt wird nichts: die Datei .eml öffnet im Mailprogramm als Entwurf
  * (X-Unsent), mit Text und allen PDFs, und ein Mensch drückt «Senden».
  */
-type LeadDaten = Parameters<typeof vorbereitung>[0] & { id: string; bearbeitet: boolean };
+type LeadDaten = Parameters<typeof vorbereitung>[0] & { id: string; bearbeitet?: boolean };
 
 /** Wer in Frage kommt: jeder offene Lead ohne Testdaten, das Neueste zuerst; angekreuzt ist, was in den letzten sieben Tagen kam und noch keine Notiz hat. */
 export function mailAuswahl<T extends LeadDaten>(leads: T[], heute = new Date()): { lead: T; neu: boolean }[] {
@@ -36,10 +36,11 @@ export function vorname(email: string, personen: { name: string; email: string |
   return w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : null;
 }
 
-export const dateiName = (l: Pick<LeadDaten, 'name' | 'adresse'>, nr: number) =>
-  `${`${nr} Vorbereitung ${l.name}${l.adresse ? ` ${l.adresse}` : ''}`.replace(/[^\p{L}\p{N} .-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 110)}.pdf`;
+/** Ein PDF für alle: beim Teilen auf dem Handy und als Anhang ist eine Datei einfacher als zehn. */
+export const pdfName = (pakete: { lead: Pick<LeadDaten, 'name'> }[], heute = new Date()) =>
+  `${`${pakete.length === 1 ? `Anruf ${pakete[0].lead.name}` : `${pakete.length} Leads zum Anrufen`} ${heute.toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' })}`.replace(/[^\p{L}\p{N} .-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 110)}.pdf`;
 
-export interface AnrufPaket { lead: LeadDaten; v: Vorbereitung; ort: LeadOrt | null }
+export type AnrufPaket = Pick<LeadPaket, 'v' | 'ort'> & { lead: LeadDaten };
 
 /** Was zuerst zu klären ist: ohne eindeutige Adresse die Liegenschaft, sonst die wichtigste Frage aus den Antworten. */
 export function zuerst({ lead, v, ort }: AnrufPaket): string {
@@ -74,7 +75,7 @@ export function mailText(pakete: AnrufPaket[], name: string | null, seite: strin
   });
   return [
     `Hallo${name ? ` ${name}` : ''}`,
-    `${n === 1 ? 'Ein neuer Lead wartet' : `${n} neue Leads warten`} auf deinen Anruf, ${n === 1 ? 'die Vorbereitung liegt' : 'in dieser Reihenfolge. Zu jedem liegt die Vorbereitung'} als PDF bei: Fragen fürs Gespräch, Grundstück, Gebäude und der Link zum ÖREB-Kataster, soweit die Adresse bekannt ist.`,
+    `${n === 1 ? 'Ein neuer Lead wartet' : `${n} neue Leads warten`} auf deinen Anruf${n === 1 ? '' : ', in dieser Reihenfolge'}. Im PDF steht alles dazu: Nummer, E-Mail, Karte und Kataster zum Antippen, die Fragen fürs Gespräch und der Weg zur Notiz in Aurora.`,
     ...teile,
     'Bitte nach jedem Anruf in Aurora kurz notieren, ob die Person verkaufen will, und den Lead auf «Erledigt» setzen.',
     'Freundliche Grüsse',

@@ -12,23 +12,26 @@ const tag = (n: number) => new Date(Date.now() - n * 864e5).toISOString();
 const lead = (id: string, n: number): Lead => ({ id, name: `Muster ${id}`, email: null, telefon: '079 000 00 00', adresse: 'Musterweg 1, 6417 Sattel', egrid: null, angaben: {}, erstellt_am: tag(n), bearbeitet: false, bemerkung: null });
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-describe('Mail für den Anruf, bedient', () => {
-  it('neue Leads sind angekreuzt; nach dem Erstellen lädt ein Entwurf mit allen PDFs', async () => {
+describe('PDF für den Anruf, bedient', () => {
+  it('neue Leads sind angekreuzt; ein Tipp erstellt ein PDF für alle, dazu der Entwurf fürs Mail', async () => {
     const blobs: Blob[] = []; const namen: string[] = [];
     URL.createObjectURL = (b: Blob) => { blobs.push(b); return 'blob:x'; }; URL.revokeObjectURL = () => {};
     const klick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { namen.push(this.download); });
     render(<QueryClientProvider client={new QueryClient()}><LeadMail leads={[lead('A', 1), lead('B', 2), lead('C', 20)]} /></QueryClientProvider>);
-    fireEvent.click(screen.getByText('Mail für den Anruf'));
+    fireEvent.click(screen.getByText('PDF für den Anruf'));
     fireEvent.click(await screen.findByText('Anna Muster'));
     expect(screen.getAllByRole('checkbox').map(x => (x as HTMLInputElement).checked)).toEqual([true, true, false]);
-    fireEvent.click(screen.getByText('Mail und 2 PDFs erstellen'));
+    fireEvent.click(screen.getByText('PDF mit 2 Leads erstellen'));
     await waitFor(() => expect(screen.getByText('Mail als Entwurf öffnen')).toBeTruthy(), { timeout: 15_000 });
     expect(document.querySelector('[data-pruefung="lead-mail-fertig"]')!.textContent).toMatch(/Hallo Anna[\s\S]*1\. Muster A[\s\S]*2\. Muster B/);
     // Antwortet der Bund nicht, entsteht das Mail trotzdem und sagt, was fehlt.
-    expect(screen.getByText(/antwortete nicht für Muster A, Muster B/)).toBeTruthy();
+    expect(screen.getByText(/Muster A \(Parzelle und ÖREB-Kataster\); Muster B/)).toBeTruthy();
+    fireEvent.click(screen.getByText('PDF laden'));
     fireEvent.click(screen.getByText('Mail als Entwurf öffnen'));
-    expect(namen).toEqual(['2 neue Leads zum Anrufen.eml']);
+    expect(namen[0]).toMatch(/^2 Leads zum Anrufen \d{4}-\d\d-\d\d\.pdf$/);
+    expect(namen[1]).toBe('2 neue Leads zum Anrufen.eml');
     expect(blobs[0].size).toBeGreaterThan(5000);
+    expect(blobs[1].size).toBeGreaterThan(blobs[0].size);
     klick.mockRestore();
   }, 30_000);
 
