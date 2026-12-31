@@ -60,6 +60,7 @@ describe('Wann und woher ein Lead kam', () => {
   });
   it('Google: Seite, Kampagne beim Namen, Suchbegriff; ohne Kampagne steht es da', () => {
     expect(h({ domain: 'hauschecker.ch', utm_source: 'google', utm_campaign: 'erbe', utm_term: 'haus geerbt' })).toMatchObject({ Ausgefüllt: 'auf hauschecker.ch', 'Gekommen über': 'Google, Werbung', Kampagne: 'Erbe', Suchbegriff: 'haus geerbt' });
+    expect(h({ utm_campaign: 'verkaeufer' }).Kampagne).toBe('Verkäufer Zürich');
     expect(h({ domain: 'hauschecker.ch' })).toMatchObject({ 'Gekommen über': 'nicht festgehalten', Kampagne: 'nicht mitgegeben' });
   });
 });

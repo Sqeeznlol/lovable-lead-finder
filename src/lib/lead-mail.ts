@@ -64,7 +64,8 @@ export function herkunft(l: Pick<LeadDaten, 'angaben' | 'erstellt_am'>): [string
   const quelle = wort(a.utm_source).toLowerCase() || (a.gclid || a.gbraid || a.wbraid ? 'google' : a.fbclid ? 'facebook' : '');
   const name = ({ google: 'Google', facebook: 'Facebook', fb: 'Facebook', ig: 'Instagram', instagram: 'Instagram' } as Record<string, string>)[quelle] ?? quelle;
   const kampagne = wort(h.kampagne) || wort(a.utm_campaign);
-  const titel = KAMPAGNEN.find(k => k.id === kampagne)?.titel;
+  // «verkaeufer» ist das Kürzel der Kampagne «Verkäufer Zürich» bei Google (CLAUDE.md, 25. November).
+  const titel = kampagne === 'verkaeufer' ? 'Verkäufer Zürich' : KAMPAGNEN.find(k => k.id === kampagne)?.titel;
   const nummer = /^\d+$/.test(wort(a.meta_formular));
   let verweis = '';
   try { verweis = new URL(wort(a.referrer)).hostname.replace(/^www\./, ''); } catch { /* kein Verweis */ }
@@ -72,7 +73,7 @@ export function herkunft(l: Pick<LeadDaten, 'angaben' | 'erstellt_am'>): [string
     ['Eingegangen', new Date(l.erstellt_am).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
     ['Ausgefüllt', formular ? `Formular direkt in ${name === 'Instagram' ? name : 'Facebook'}${wort(a.meta_formular) && !nummer ? ` («${wort(a.meta_formular)}»)` : ''}` : wort(a.domain) ? `auf ${wort(a.domain)}${a.thema === 'heizung' ? ', Heizungs-Check' : ''}` : 'nicht festgehalten'],
     ['Gekommen über', name ? `${name}${['google', 'facebook', 'fb', 'ig', 'instagram'].includes(quelle) ? ', Werbung' : ''}` : formular ? 'Facebook, Werbung' : verweis || 'nicht festgehalten'],
-    ['Kampagne', titel && titel.toLowerCase() !== kampagne.toLowerCase() ? `${titel} (${kampagne})` : titel ?? (kampagne || 'nicht mitgegeben')],
+    ['Kampagne', titel ?? (kampagne || 'nicht mitgegeben')],
     ['Anzeigengruppe', wort(h.gruppe)],
     ['Anzeige', wort(h.anzeige) || wort(a.utm_content)],
     ['Suchbegriff', wort(a.utm_term)],
