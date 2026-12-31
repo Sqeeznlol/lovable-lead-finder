@@ -57,7 +57,7 @@ const tag = (t: string) => new Date(`${t.slice(0, 10)}T12:00:00`).toLocaleDateSt
 const zahl = (n: number) => n.toLocaleString('de-CH');
 const reihen = (z: [string, unknown, string?][]): Reihe[] => z.filter(([, w]) => w !== null && w !== undefined && w !== '' && typeof w !== 'object').map(([t, w, u]) => (u ? [t, String(w), u] : [t, String(w)]));
 
-/** Alle Abschnitte unter den Fragen: der Kontakt, das Grundstück, die Gebäude, amtliche Angaben, Baugesuche, Herkunft. */
+/** Alle Abschnitte unter den Antworten: der Kontakt, das Grundstück, die Gebäude, amtliche Angaben, Baugesuche, Herkunft. */
 export function abschnitte(p: LeadPaket): { titel: string; reihen: Reihe[] }[] {
   const { lead: l, v, ort, zusatz: z, gesuche, parzelle } = p;
   const a = l.angaben ?? {};
@@ -70,8 +70,8 @@ export function abschnitte(p: LeadPaket): { titel: string; reihen: Reihe[] }[] {
     if (['Kontakt', 'Weitere Angaben', 'Grundbuch'].includes(x.titel) || (!l.adresse && !l.egrid)) continue;
     const r: Reihe[] = [...x.zeilen];
     // Bei einem Haus in der Landwirtschaftszone stand einfach keine Zone: gerade das muss man vor dem Anruf wissen.
-    if (x.titel.startsWith('Grundstück') && parzelle && l.egrid && parzelle.egrid === l.egrid && !parzelle.zone && !a.zone) r.push(['Zone', 'in keiner Bauzone laut Karte des Bundes; im ÖREB-Auszug nachsehen, bevor von einem Neubau die Rede ist']);
-    if (x.titel.startsWith('Grundstück')) r.push(...(v.abschnitte.find(y => y.titel === 'Grundbuch')?.zeilen ?? []));
+    if (x.titel.startsWith('Grundstück') && parzelle && l.egrid && parzelle.egrid === l.egrid && !parzelle.zone && !a.zone) r.push(['Zone', 'in keiner Bauzone laut Karte des Bundes']);
+    if (x.titel.startsWith('Grundstück')) r.push(['Grundbuchauszug', 'nur beim Grundbuchamt']);
     aus.push({ titel: x.titel, reihen: r });
   }
   aus.push({ titel: 'Haus laut Angaben im Lead', reihen: reihen([['Gebäude', a.gebaeude], ['Wohnungen', a.wohnungen], ['Heizung', a.heizung], ['Bauperiode', a.bauperiode], ['Ältestes Baujahr', a.baujahr], ['Bauprojekt im Register', a.projekt ? 'ja' : null]]) });
@@ -169,14 +169,9 @@ function leadSetzen(s: Blatt, p: LeadPaket, nr: number, von: number, seite: stri
   s.titel('Wann und woher'); s.reihen(herkunft(l));
   // Was die Person selbst sagte, gehört vor die Fragen: niemand soll am Telefon nochmals danach fragen.
   if (v.antworten.length) { s.titel('Was die Person angegeben hat'); s.reihen(v.antworten); }
-  s.titel('Fragen fürs Gespräch');
-  // Ist die Parzelle nicht bestimmt, ist das die erste Frage: ohne sie gibt es weder Kataster noch Kalkulation.
-  const erste = zuerst(p);
-  (v.fragen.includes(erste) ? v.fragen : [erste, ...v.fragen]).forEach((f, i) => {
-    s.schrift(10.5); const t = s.teile(f, BREITE - 8); s.platz(t.length * 5 + 1.6);
-    s.schrift(10.5, true, ROT); d.text(`${i + 1}`, RAND, s.y); s.schrift(10.5);
-    for (const z of t) { d.text(z, RAND + 8, s.y); s.y += 5; } s.y += 1.6;
-  });
+  // Keine Gesprächstipps (31. Dezember, Julian: «Tipps braucht David nicht»). Nur was an der Adresse unklar ist, steht da: das ist eine Angabe.
+  const unklar = zuerst(p);
+  if (!v.fragen.includes(unklar)) { s.y += 2; s.absatz(unklar, 10, ROT, 4.8); }
 
   // Ausfüllbare Felder gehen nicht: jsPDF schreibt sie so, dass manche Programme die Eingabe nicht zeigen (30. Dezember,
   // ausgefüllt und gezeichnet nachgesehen). Die Notiz gehört ohnehin nach Aurora; die Linien sind für den Stift.

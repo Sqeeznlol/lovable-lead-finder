@@ -95,14 +95,15 @@ export function mailText(pakete: AnrufPaket[], name: string | null, seite: strin
       ...v.antworten.map(([t, w]): [string, string] => [t.replace(/[:?]\s*$/, ''), w]),
       ['Nachricht', l.nachricht?.trim() ? `«${l.nachricht.trim()}»` : null],
       ['Notiz', l.bemerkung?.trim()],
-      ['Zuerst klären', zuerst(p)],
+      // Keine Gesprächstipps, nur was an der Adresse unklar ist (31. Dezember).
+      ['Unklar', v.fragen.includes(zuerst(p)) ? null : zuerst(p)],
       ['In Aurora', `${seite}/leads?lead=${l.id}`],
     ];
     return `${i + 1}. ${l.name}${l.angaben?.prioritaet === 'heiss' ? ' (dringend)' : ''}\n${zeilen.filter(([, w]) => w).map(([t, w]) => `   ${t}: ${w}`).join('\n')}`;
   });
   return [
     `Hallo${name ? ` ${name}` : ''}`,
-    `${n === 1 ? 'Ein neuer Lead wartet' : `${n} neue Leads warten`} auf deinen Anruf${n === 1 ? '' : ', in dieser Reihenfolge'}. Im PDF steht alles dazu: Nummer, E-Mail, Karte und Kataster zum Antippen, die Fragen fürs Gespräch und der Weg zur Notiz in Aurora.`,
+    `${n === 1 ? 'Ein neuer Lead wartet' : `${n} neue Leads warten`} auf deinen Anruf${n === 1 ? '' : ', in dieser Reihenfolge'}. Im PDF steht alles dazu: Nummer, E-Mail, Karte und Kataster zum Antippen und alle Angaben der Person.`,
     ...teile,
     'Bitte nach jedem Anruf in Aurora kurz notieren, ob die Person verkaufen will, und den Lead auf «Erledigt» setzen.',
     'Freundliche Grüsse',

@@ -53,6 +53,8 @@ describe('PDF für den Anruf', () => {
     expect(roh).toContain('tel:+41790000000');
     // Die Übersicht springt auf drei verschiedene Seiten, und jede Seite führt zurück.
     expect((roh.match(/\/Dest \[/g) ?? []).length).toBeGreaterThanOrEqual(6);
+    // Keine Gesprächstipps (31. Dezember, Julian: «Tipps braucht David nicht»).
+    expect(roh).not.toMatch(/Fragen f|Preisvorstellung|Bei Verkauf: Wohnrecht/);
     // Keine Formularfelder: manche Programme zeigten die Eingabe nicht.
     expect(roh).not.toContain('/AcroForm');
     for (const n of [1, 2, 3]) expect(roh.split(`leads?lead=id-${n}`).length - 1).toBeGreaterThanOrEqual(2);

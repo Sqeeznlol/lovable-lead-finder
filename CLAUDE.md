@@ -168,8 +168,9 @@ Mail (`.eml`, auf dem Handy «Teilen»). Alles entsteht im Browser, verschickt
 wird nichts von selbst; Kontaktdaten der Leads stehen nur in Aurora und lassen
 sich von hier aus nicht lesen. Antwortet eine Quelle nicht, nennt das PDF sie
 beim Namen. Keine ausfüllbaren Felder: die von jsPDF zeigen die Eingabe nicht
-überall (`anruf-pdf.test.ts`, `lead-mail.test.ts`). Fragt ein Formular nicht
-nach Absicht oder Adresse, steht beides zuoberst bei den Fragen.
+überall (`anruf-pdf.test.ts`, `lead-mail.test.ts`). Keine Gesprächstipps in PDF
+und Mail (31. Dezember, Julian: «Tipps braucht David nicht»): keine Fragen, kein
+Einstiegssatz, nur Angaben. Die Fragen stehen weiter in der Lead-Ansicht.
 Seit dem 31. Dezember (Julian: «woher die Leads kommen, was sie ausgefüllt haben,
 wann, wo, von welcher Kampagne ... schick sie mir als Test») steht je Lead vorne
 «Wann und woher» (`herkunft` in `lead-mail.ts`; fehlt die Kampagne, steht «nicht

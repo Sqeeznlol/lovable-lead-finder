@@ -21,12 +21,13 @@ describe('Mail für den Anruf', () => {
     expect(anrufFolge([lead('a', '2026-12-29'), lead('b', '2026-12-26', { angaben: { prioritaet: 'heiss' } }), lead('c', '2026-12-30')]).map(l => l.id)).toEqual(['b', 'c', 'a']);
   });
 
-  it('nennt je Lead Nummer, Liegenschaft, Antworten und was zuerst zu klären ist', () => {
+  it('nennt je Lead Nummer, Liegenschaft und Antworten, ohne Gesprächstipps', () => {
     const t = mailText([paket(lead('a', '2026-12-29', { angaben: { absicht: 'verkaufen', eigentuemer: 'erbengemeinschaft' }, nachricht: 'Bitte abends.' })),
       paket(lead('b', '2026-12-28', { adresse: null, telefon: null }))], 'David', 'https://www.wohntraums.life');
-    for (const s of ['Hallo David', '2 neue Leads warten', '1. Muster A', 'Telefon: +41 79 000 00 00', 'Will: Verkaufen', '«Bitte abends.»', 'Zuerst klären: Erbengemeinschaft',
-      'Zuerst klären: Um welche Liegenschaft', '2. Muster B', 'keine Nummer angegeben', 'Liegenschaft: nicht angegeben', 'Um welche Liegenschaft geht es', 'https://www.wohntraums.life/leads?lead=a']) expect(t).toContain(s);
+    for (const s of ['Hallo David', '2 neue Leads warten', '1. Muster A', 'Telefon: +41 79 000 00 00', 'Will: Verkaufen', '«Bitte abends.»', '2. Muster B', 'keine Nummer angegeben', 'Liegenschaft: nicht angegeben', 'https://www.wohntraums.life/leads?lead=a']) expect(t).toContain(s);
     expect(t).not.toMatch(/undefined|null|ß/);
+    // Keine Gesprächstipps im Mail (31. Dezember).
+    expect(t).not.toMatch(/klären|Um welche Liegenschaft geht es|Preisvorstellung/);
     expect(mailText([paket(lead('a', '2026-12-29'))], null, '')).toContain('Hallo\n\nEin neuer Lead wartet auf deinen Anruf. Im PDF steht alles dazu');
   });
 
