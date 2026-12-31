@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 import { registerBau, vorbereitung } from '@/lib/lead-vorbereitung';
 import { abschnitte, anrufPdf, knoepfe, telUrl } from '@/lib/lead-vorbereitung-pdf';
+import { herkunft } from '@/lib/lead-mail';
 import type { LeadPaket } from '@/lib/lead-paket';
 import type { LeadOrt } from '@/lib/lead-ort';
 
@@ -40,8 +41,8 @@ describe('PDF für den Anruf', () => {
   });
 
   it('lässt keine Angabe weg, auch keine ohne eigene Zeile', () => {
-    const t = JSON.stringify([abschnitte(paket(1)), paket(1).v.antworten]);
-    for (const w of ['Verkaufen', 'In den nächsten 12 Monaten', 'gemeinsam', 'Einfamilienhaus', '1968', '812 m²', 'in keiner Bauzone', 'Ablagerung', 'https://example.com/kbs/12', 'Mittelmässige', 'sehr gut', 'Neubau Einfamilienhaus', 'nebenan', 'haus geerbt verkaufen', 'erbe', 'Gaeste wc', 'vorhanden', 'Abends besser.', EGRID, 'Grundbuchamt']) expect(t, w).toContain(w);
+    const t = JSON.stringify([abschnitte(paket(1)), paket(1).v.antworten, herkunft(paket(1).lead)]);
+    for (const w of ['Verkaufen', 'In den nächsten 12 Monaten', 'gemeinsam', 'Einfamilienhaus', '1968', '812 m²', 'in keiner Bauzone', 'Ablagerung', 'https://example.com/kbs/12', 'Mittelmässige', 'sehr gut', 'Neubau Einfamilienhaus', 'nebenan', 'haus geerbt verkaufen', '"Erbe"', 'Gaeste wc', 'vorhanden', 'Abends besser.', EGRID, 'Grundbuchamt']) expect(t, w).toContain(w);
   });
 
   it('Übersicht vorne, je Lead eigene Seiten, jede Verknüpfung im PDF und auf der richtigen Seite', async () => {

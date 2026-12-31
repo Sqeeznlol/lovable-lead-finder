@@ -170,6 +170,12 @@ sich von hier aus nicht lesen. Antwortet eine Quelle nicht, nennt das PDF sie
 beim Namen. Keine ausfüllbaren Felder: die von jsPDF zeigen die Eingabe nicht
 überall (`anruf-pdf.test.ts`, `lead-mail.test.ts`). Fragt ein Formular nicht
 nach Absicht oder Adresse, steht beides zuoberst bei den Fragen.
+Seit dem 31. Dezember (Julian: «woher die Leads kommen, was sie ausgefüllt haben,
+wann, wo, von welcher Kampagne ... schick sie mir als Test») steht je Lead vorne
+«Wann und woher» (`herkunft` in `lead-mail.ts`; fehlt die Kampagne, steht «nicht
+mitgegeben»), und «PDF an mich mailen» schickt das PDF mit einem Tipp über
+`api/anruf-mail.js` an MELDUNG_AN. Der Empfänger kommt nie aus der Anfrage, und
+senden kann nur, wer den Lead mit seiner Anmeldung sehen darf (`anruf-mail.test.ts`).
 Kataster und Grundbuch je Kanton (1. Dezember, Julian: «es kommt einfach
 Zürich GIS, was komplett falsch ist, der falsche Kataster»): Zürich und
 Thurgau öffnen ihren eigenen Kataster, jeder andere Kanton den des Bundes

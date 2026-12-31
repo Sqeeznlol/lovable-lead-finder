@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { kantonName } from '@/lib/lead-vorbereitung';
 import { lv95Von, paketHolen, type LeadPaket, type PaketLead } from '@/lib/lead-paket';
-import { zuerst } from '@/lib/lead-mail';
+import { herkunft, zuerst } from '@/lib/lead-mail';
 import { belege } from '@/lib/baugesuch-belege';
 import { grundbuchUrl } from '@/lib/grundbuch';
 import type { LeadOrt } from '@/lib/lead-ort';
@@ -61,7 +61,6 @@ const reihen = (z: [string, unknown, string?][]): Reihe[] => z.filter(([, w]) =>
 export function abschnitte(p: LeadPaket): { titel: string; reihen: Reihe[] }[] {
   const { lead: l, v, ort, zusatz: z, gesuche, parzelle } = p;
   const a = l.angaben ?? {};
-  const h = (a.herkunft && typeof a.herkunft === 'object' ? a.herkunft : {}) as Record<string, unknown>;
   const aus: { titel: string; reihen: Reihe[] }[] = [
     { titel: 'Kontakt', reihen: reihen([['Name', l.name], ['Telefon', l.telefon ?? 'keine Nummer angegeben', l.telefon ? telUrl(l.telefon) : undefined], ['E-Mail', l.email, l.email ? `mailto:${l.email}` : undefined], ['Notiz', l.bemerkung?.trim()]]) },
   ];
@@ -85,9 +84,8 @@ export function abschnitte(p: LeadPaket): { titel: string; reihen: Reihe[] }[] {
     const w = [g.egrid === l.egrid ? 'auf dieser Parzelle' : 'nebenan', g.adresse, g.beschreibung].filter(Boolean).join(', ');
     return url ? [tag(g.publiziert_am), w, url] : [tag(g.publiziert_am), w];
   }) : [['Baugesuche', 'keines geladen']] });
-  aus.push({ titel: 'Herkunft', reihen: reihen([
-    ['Webseite', a.domain], ['Quelle', a.utm_source ?? (a.fbclid ? 'facebook' : a.gclid ? 'google' : null)], ['Kampagne', a.utm_campaign ?? h.kampagne], ['Anzeigengruppe', h.gruppe], ['Anzeige', a.utm_content ?? h.anzeige],
-    ['Suchbegriff', a.utm_term], ['Verweis', a.referrer], ['Einstieg', a.thema === 'heizung' ? 'Heizungs-Check' : null], ['Priorität', a.prioritaet], ['Formular', a.meta_formular], ...(weitere(a) as [string, string][])]) });
+  // Quelle, Kampagne und Anzeige stehen vorne unter «Wann und woher»; hier nur, was dort keine Zeile hat.
+  aus.push({ titel: 'Weitere Angaben zum Lead', reihen: reihen([['Verweis', a.referrer], ['Priorität', a.prioritaet], ['Nummer des Formulars', /^\d+$/.test(String(a.meta_formular ?? '')) ? a.meta_formular : null], ...(weitere(a) as [string, string][])]) });
   return aus.filter(x => x.reihen.length);
 }
 
@@ -140,7 +138,9 @@ class Blatt {
   }
 }
 
-const eingang = (t: string) => new Date(t).toLocaleDateString('de-CH', { timeZone: 'Europe/Zurich', day: 'numeric', month: 'long' });
+const eingang = (t: string) => new Date(t).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+/** Für die Übersicht: Weg und Kampagne in einer halben Zeile. */
+const kurzHerkunft = (l: PaketLead) => { const h = Object.fromEntries(herkunft(l)); return [h['Gekommen über'].replace(', Werbung', ''), h.Kampagne === 'nicht mitgegeben' ? h.Anzeige && `«${h.Anzeige}»` : `«${h.Kampagne.replace(/ \(.*\)$/, '')}»`].filter(Boolean).join(' '); };
 const ortText = (p: LeadPaket) => p.lead.adresse ?? 'Adresse nicht angegeben';
 
 function leadSetzen(s: Blatt, p: LeadPaket, nr: number, von: number, seite: string) {
@@ -165,6 +165,8 @@ function leadSetzen(s: Blatt, p: LeadPaket, nr: number, von: number, seite: stri
   const satz = p.ort ? gefundenSatz(p.ort) as string | null : null;
   if (satz) { s.y += 1; s.absatz(satz, 9.5, p.ort?.hinweis ? ROT : GRAU, 4.6); }
 
+  // Wann und woher gehört vor das Gespräch: wer über «Erbe» kam, wird anders angesprochen als wer «Haus verkaufen» suchte.
+  s.titel('Wann und woher'); s.reihen(herkunft(l));
   // Was die Person selbst sagte, gehört vor die Fragen: niemand soll am Telefon nochmals danach fragen.
   if (v.antworten.length) { s.titel('Was die Person angegeben hat'); s.reihen(v.antworten); }
   s.titel('Fragen fürs Gespräch');
@@ -216,7 +218,7 @@ function uebersichtSetzen(s: Blatt, pakete: LeadPaket[], start: number[], heute:
     const eine = (t: string, b: number) => { const z = s.teile(t, b); return z.length > 1 ? `${z[0].replace(/[\s,.;:]+$/, '')} …` : z[0] ?? ''; };
     s.schrift(12.5, true, PETROL); d.text(eine(l.name, BREITE - bk - 14), RAND + 9, y + 7);
     s.schrift(9.5, false, TEXT); d.text(eine([ortText(p), v.objekt].filter(Boolean).join(' · '), BREITE - bk - 14), RAND + 9, y + 12.2);
-    s.schrift(9.5, false, GRAU); d.text(eine([`Eingegangen am ${eingang(l.erstellt_am)}`, l.angaben?.prioritaet === 'heiss' ? 'dringend' : null].filter(Boolean).join(' · '), BREITE - bk - 14), RAND + 9, y + 17);
+    s.schrift(9.5, false, GRAU); d.text(eine([l.angaben?.prioritaet === 'heiss' ? 'dringend' : null, eingang(l.erstellt_am), kurzHerkunft(l)].filter(Boolean).join(' · '), BREITE - bk - 14), RAND + 9, y + 17);
     d.link(RAND, y, BREITE - bk - 2, HOCH, { pageNumber: start[i] });
     const [k] = knoepfe(p, seite); s.y = y + 5; s.knopf({ ...k, titel: l.telefon ?? k.titel }, RAND + BREITE - bk, bk); s.y = y + HOCH;
   });

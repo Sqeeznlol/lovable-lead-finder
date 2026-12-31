@@ -2,6 +2,8 @@ import type { vorbereitung } from '@/lib/lead-vorbereitung';
 import type { LeadPaket } from '@/lib/lead-paket';
 import { eineStelle } from '../../api/_lib/lead-ort.js';
 import { istTest } from '@/lib/lead-auswertung';
+import { KAMPAGNEN } from '@/lib/werbung';
+import { supabase } from '@/integrations/supabase/client';
 
 /**
  * Das Mail an die Person, die die Leads anruft (30. Dezember, Julian: «Bereite
@@ -50,7 +52,32 @@ export function zuerst({ lead, v, ort }: AnrufPaket): string {
   return v.fragen[0];
 }
 
-const eingang = (t: string) => new Date(t).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const wort = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
+/**
+ * Wann und woher ein Lead kam (31. Dezember, Julian: «woher die Leads kommen, ... wann, wo, ... von welcher Kampagne»).
+ * Fehlt die Kampagne, steht das da: eine leere Stelle sähe aus wie vergessen. Geraten wird sie nie.
+ */
+export function herkunft(l: Pick<LeadDaten, 'angaben' | 'erstellt_am'>): [string, string][] {
+  const a = l.angaben ?? {};
+  const h = (a.herkunft && typeof a.herkunft === 'object' ? a.herkunft : {}) as Record<string, unknown>;
+  const formular = a.domain === 'Facebook-Formular';
+  const quelle = wort(a.utm_source).toLowerCase() || (a.gclid || a.gbraid || a.wbraid ? 'google' : a.fbclid ? 'facebook' : '');
+  const name = ({ google: 'Google', facebook: 'Facebook', fb: 'Facebook', ig: 'Instagram', instagram: 'Instagram' } as Record<string, string>)[quelle] ?? quelle;
+  const kampagne = wort(h.kampagne) || wort(a.utm_campaign);
+  const titel = KAMPAGNEN.find(k => k.id === kampagne)?.titel;
+  const nummer = /^\d+$/.test(wort(a.meta_formular));
+  let verweis = '';
+  try { verweis = new URL(wort(a.referrer)).hostname.replace(/^www\./, ''); } catch { /* kein Verweis */ }
+  return ([
+    ['Eingegangen', new Date(l.erstellt_am).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
+    ['Ausgefüllt', formular ? `Formular direkt in ${name === 'Instagram' ? name : 'Facebook'}${wort(a.meta_formular) && !nummer ? ` («${wort(a.meta_formular)}»)` : ''}` : wort(a.domain) ? `auf ${wort(a.domain)}${a.thema === 'heizung' ? ', Heizungs-Check' : ''}` : 'nicht festgehalten'],
+    ['Gekommen über', name ? `${name}${['google', 'facebook', 'fb', 'ig', 'instagram'].includes(quelle) ? ', Werbung' : ''}` : formular ? 'Facebook, Werbung' : verweis || 'nicht festgehalten'],
+    ['Kampagne', titel && titel.toLowerCase() !== kampagne.toLowerCase() ? `${titel} (${kampagne})` : titel ?? (kampagne || 'nicht mitgegeben')],
+    ['Anzeigengruppe', wort(h.gruppe)],
+    ['Anzeige', wort(h.anzeige) || wort(a.utm_content)],
+    ['Suchbegriff', wort(a.utm_term)],
+  ] as [string, string][]).filter(([, w]) => w);
+}
 
 export const mailBetreff = (n: number) => (n === 1 ? 'Ein neuer Lead zum Anrufen' : `${n} neue Leads zum Anrufen`);
 
@@ -64,7 +91,7 @@ export function mailText(pakete: AnrufPaket[], name: string | null, seite: strin
       ['E-Mail', l.email],
       ['Liegenschaft', l.adresse ? `${l.adresse}${lage ? ` (${lage})` : ''}` : 'nicht angegeben'],
       ['Objekt', v.objekt],
-      ['Eingegangen', eingang(l.erstellt_am)],
+      ...herkunft(l),
       ...v.antworten.map(([t, w]): [string, string] => [t.replace(/[:?]\s*$/, ''), w]),
       ['Nachricht', l.nachricht?.trim() ? `«${l.nachricht.trim()}»` : null],
       ['Notiz', l.bemerkung?.trim()],
@@ -111,4 +138,18 @@ export function eml(an: string, betreff: string, text: string, anhaenge: { name:
       `Content-Disposition: attachment; filename="${einfach(a.name)}";\r\n filename*=UTF-8''${prozent(a.name)}`, '', umbrochen(b64(a.daten))]),
     `--${grenze}--`, '',
   ].join('\r\n');
+}
+
+/**
+ * Schickt das fertige PDF an die eigenen Empfänger (bei Vercel hinterlegt, nie von hier bestimmt). Zum Probieren und zum
+ * Weiterleiten: an andere geht weiterhin nur, was ein Mensch in seinem Mailprogramm sendet.
+ */
+export async function anMich(p: { id: string; betreff: string; text: string; pdf: { name: string; daten: Uint8Array } }): Promise<void> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error('Bitte neu anmelden');
+  const r = await fetch('/api/anruf-mail', { method: 'POST', headers: { Authorization: `Bearer ${data.session.access_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: p.id, betreff: p.betreff, text: p.text, name: p.pdf.name, pdf: b64(p.pdf.daten) }) });
+  if (r.ok) return;
+  const j = await r.json().catch(() => null) as { fehler?: string } | null;
+  throw new Error(j?.fehler ?? (r.status === 413 ? 'Das PDF ist zu gross, bitte weniger Leads ankreuzen' : `Der Server antwortet mit ${r.status}`));
 }

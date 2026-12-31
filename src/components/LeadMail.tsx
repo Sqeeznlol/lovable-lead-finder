@@ -6,7 +6,7 @@ import { KNOPF, KNOPF_HAUPT, Marke } from '@/components/rahmen';
 import type { Lead } from '@/components/LeadDetail';
 import { ablaufPersonenLaden } from '@/lib/calc-ablauf';
 import { paketHolen, type LeadPaket } from '@/lib/lead-paket';
-import { anrufFolge, eml, mailAuswahl, mailBetreff, mailText, pdfName, vorname } from '@/lib/lead-mail';
+import { anMich, anrufFolge, eml, mailAuswahl, mailBetreff, mailText, pdfName, vorname } from '@/lib/lead-mail';
 
 const MERKEN = 'lead-mail-an';
 const gemerkt = () => { try { return localStorage.getItem(MERKEN) ?? ''; } catch { return ''; } };
@@ -18,7 +18,7 @@ function laden(name: string, daten: BlobPart, typ: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-interface Fertig { betreff: string; text: string; pdf: { name: string; daten: Uint8Array }; ohne: string[] }
+interface Fertig { betreff: string; text: string; pdf: { name: string; daten: Uint8Array }; ohne: string[]; id: string }
 
 /**
  * Das PDF für den Anruf (30. Dezember, Julian: «mache PDF für David ... alles, jede Info, dass er auch klicken kann»):
@@ -47,6 +47,7 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
   const [an, setAn] = useState(gemerkt);
   const [laeuft, setLaeuft] = useState(false);
   const [stand, setStand] = useState('');
+  const [post, setPost] = useState<'' | 'laeuft' | 'gesendet'>('');
   const [fehler, setFehler] = useState<string | null>(null);
   const [fertig, setFertig] = useState<Fertig | null>(null);
   const [kopiert, setKopiert] = useState(false);
@@ -56,8 +57,14 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
   const waehlen = (k: string) => { setFertig(null); setGewaehlt(alt => { const n = new Set(alt); if (!n.delete(k)) n.add(k); return n; }); };
   const setzen = (v: string) => { setAn(v); setFertig(null); };
 
-  const erstellen = async () => {
-    setLaeuft(true); setFehler(null); setFertig(null); setKopiert(false);
+  const senden = async (f: Fertig) => {
+    setPost('laeuft'); setFehler(null);
+    try { await anMich(f); setPost('gesendet'); } catch (x) { setPost(''); setFehler(`Das Mail ging nicht hinaus: ${(x as Error).message}. Das PDF ist erstellt und lässt sich laden.`); }
+  };
+
+  const erstellen = async (mailen: boolean) => {
+    setLaeuft(true); setFehler(null); setFertig(null); setKopiert(false); setPost('');
+    let neu: Fertig | null = null;
     try {
       const { anrufPdf } = await import('@/lib/lead-vorbereitung-pdf');
       const pakete: LeadPaket[] = [];
@@ -66,11 +73,13 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
       for (const l of folge) { setStand(`${pakete.length + 1} von ${folge.length}`); pakete.push(await paketHolen(l)); }
       const pdf = { name: pdfName(pakete), daten: new Uint8Array((await anrufPdf(pakete, window.location.origin)).output('arraybuffer')) };
       try { if (an.trim()) localStorage.setItem(MERKEN, an.trim()); } catch { /* Ohne Speicher tippt man die Adresse nochmals. */ }
-      setFertig({ betreff: mailBetreff(pakete.length), text: mailText(pakete, vorname(an, mitMail), window.location.origin), pdf, ohne: pakete.filter(p => p.fehlt?.length).map(p => `${p.lead.name} (${p.fehlt!.join(', ')})`) });
+      neu = { id: pakete[0].lead.id, betreff: mailBetreff(pakete.length), text: mailText(pakete, vorname(an, mitMail), window.location.origin), pdf, ohne: pakete.filter(p => p.fehlt?.length).map(p => `${p.lead.name} (${p.fehlt!.join(', ')})`) };
+      setFertig(neu);
     } catch (x) {
       setFehler(`Das PDF liess sich nicht erstellen: ${(x as Error).message}`);
     }
     setLaeuft(false);
+    if (neu && mailen) await senden(neu);
   };
 
   const alsDateien = (f: Fertig) => [new File([f.pdf.daten as BlobPart], f.pdf.name, { type: 'application/pdf' })];
@@ -90,11 +99,11 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
     <div className="space-y-6">
       <SheetHeader className="space-y-2 text-left">
         <SheetTitle className="text-2xl">PDF für den Anruf</SheetTitle>
-        <SheetDescription>Alle Angaben zu jedem Lead, mit Nummern, Karten und Kataster zum Antippen. Verschickt wird nichts von selbst.</SheetDescription>
+        <SheetDescription>Alle Angaben zu jedem Lead, mit Nummern, Karten und Kataster zum Antippen. «An mich» geht an dein eigenes Postfach, an andere sendest du selbst.</SheetDescription>
       </SheetHeader>
 
       <div className="space-y-2">
-        <label htmlFor={`${id}-an`} className="text-sm font-medium">Mail an (freiwillig)</label>
+        <label htmlFor={`${id}-an`} className="text-sm font-medium">Empfänger für den Entwurf (freiwillig)</label>
         <input id={`${id}-an`} type="email" inputMode="email" autoComplete="email" value={an} onChange={e => setzen(e.target.value)} placeholder="E-Mail der Person, die anruft"
                className="h-11 w-full rounded-[3px] border border-input bg-card px-3.5 text-base focus:border-foreground focus:outline-none" />
         {mitMail.length > 0 && (
@@ -125,16 +134,23 @@ function Inhalt({ auswahl }: { auswahl: { lead: Lead; neu: boolean }[] }) {
         </div>
       </fieldset>
 
-      {!fertig && <button type="button" className={KNOPF_HAUPT} disabled={laeuft || !gewaehlt.size} onClick={() => void erstellen()}>
-        {laeuft ? <><Loader2 className="h-4 w-4 animate-spin" /> Sammelt Lead {stand} …</> : `PDF mit ${gewaehlt.size} ${gewaehlt.size === 1 ? 'Lead' : 'Leads'} erstellen`}
-      </button>}
+      {!fertig && (laeuft
+        ? <p className="flex min-h-11 items-center gap-2 text-sm" role="status"><Loader2 className="h-4 w-4 animate-spin" /> Sammelt Lead {stand} …</p>
+        : <div className="flex flex-wrap gap-2">
+            {/* Senden geht an das eigene Postfach: von dort prüft und leitet ein Mensch weiter. */}
+            <button type="button" className={KNOPF_HAUPT} disabled={!gewaehlt.size} onClick={() => void erstellen(true)}>PDF an mich mailen</button>
+            <button type="button" className={KNOPF} disabled={!gewaehlt.size} onClick={() => void erstellen(false)}>Nur PDF erstellen</button>
+          </div>)}
 
       {fertig && (
         <section className="space-y-3" data-pruefung="lead-mail-fertig" aria-live="polite">
           <p className="break-words text-sm font-medium">{fertig.pdf.name}</p>
+          {post === 'laeuft' && <p className="flex items-center gap-2 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Mail geht hinaus …</p>}
+          {post === 'gesendet' && <p className="text-sm">Gesendet an dein Postfach, mit dem PDF im Anhang.</p>}
           {fertig.ohne.length > 0 && <p className="text-sm">Nicht jede Quelle antwortete: {fertig.ohne.join('; ')}. Nochmals erstellen holt sie nach.</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={KNOPF_HAUPT} onClick={() => laden(fertig.pdf.name, fertig.pdf.daten as BlobPart, 'application/pdf')}>PDF laden</button>
+            {post !== 'gesendet' && <button type="button" className={KNOPF} disabled={post === 'laeuft'} onClick={() => void senden(fertig)}>An mich mailen</button>}
             <button type="button" className={KNOPF} onClick={() => void oeffnen(fertig)}>{teilen ? 'An die Mail-App geben' : 'Mail als Entwurf öffnen'}</button>
             <button type="button" className={KNOPF} onClick={() => void kopieren(fertig)}>{kopiert ? 'Text kopiert' : 'Text kopieren'}</button>
           </div>
