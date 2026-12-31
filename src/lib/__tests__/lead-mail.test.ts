@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anrufFolge, eml, mailAuswahl, mailText, pdfName, vorname, zuerst } from '@/lib/lead-mail';
+import { anrufFolge, eml, mailAuswahl, mailText, pdfName, vorname } from '@/lib/lead-mail';
 import { vorbereitung } from '@/lib/lead-vorbereitung';
 
 /** Erfundene Leads: ihr Name trägt kein TEST, weil Testdaten nie in dieses Mail gehören (letzter Fall). */
@@ -24,20 +24,17 @@ describe('Mail für den Anruf', () => {
   it('nennt je Lead Nummer, Liegenschaft und Antworten, ohne Gesprächstipps', () => {
     const t = mailText([paket(lead('a', '2026-12-29', { angaben: { absicht: 'verkaufen', eigentuemer: 'erbengemeinschaft' }, nachricht: 'Bitte abends.' })),
       paket(lead('b', '2026-12-28', { adresse: null, telefon: null }))], 'David', 'https://www.wohntraums.life');
-    for (const s of ['Hallo David', '2 neue Leads warten', '1. Muster A', 'Telefon: +41 79 000 00 00', 'Will: Verkaufen', '«Bitte abends.»', '2. Muster B', 'keine Nummer angegeben', 'Liegenschaft: nicht angegeben', 'https://www.wohntraums.life/leads?lead=a']) expect(t).toContain(s);
+    for (const s of ['Hallo David', '2 Leads warten', '1. Muster A', 'Telefon: +41 79 000 00 00', 'Will: Verkaufen', '«Bitte abends.»', '2. Muster B', 'keine Nummer angegeben', 'Liegenschaft: nicht angegeben', 'https://www.wohntraums.life/leads?lead=a']) expect(t).toContain(s);
     expect(t).not.toMatch(/undefined|null|ß/);
     // Keine Gesprächstipps im Mail (31. Dezember).
     expect(t).not.toMatch(/klären|Um welche Liegenschaft geht es|Preisvorstellung/);
-    expect(mailText([paket(lead('a', '2026-12-29'))], null, '')).toContain('Hallo\n\nEin neuer Lead wartet auf deinen Anruf. Im PDF steht alles dazu');
+    expect(mailText([paket(lead('a', '2026-12-29'))], null, '')).toContain('Hallo\n\nEin Lead wartet auf deinen Anruf. Im PDF steht alles dazu');
   });
 
-  it('ein unsicherer Treffer der Adresse steht als Erstes da', () => {
-    const l = lead('a', '2026-12-29');
-    expect(zuerst({ ...paket(l), ort: { stand: 'unsicher', hinweis: 'Der Ort wurde nicht genannt.', kanton: null, anzahl: 1, stellen: [] } })).toContain('Der Ort wurde nicht genannt.');
-    const b = paket(lead('b', '2026-12-29', { adresse: 'Dorfstrasse' }));
-    expect(zuerst({ ...b, ort: { stand: 'nummer', kanton: null, anzahl: 0, stellen: [] } })).toContain('nur «Dorfstrasse»');
-    // Antwortete der Bund nicht, gilt die Adresse nicht als ungenau.
-    expect(zuerst(b)).not.toContain('Adresse');
+  it('ein unsicherer Treffer der Adresse steht als Angabe da', () => {
+    const t = mailText([{ ...paket(lead('a', '2026-12-29')), ort: { stand: 'unsicher', hinweis: 'Der Ort wurde nicht genannt.', kanton: null, anzahl: 1, stellen: [] } }], null, '');
+    expect(t).toContain('Adresse unklar: Der Ort wurde nicht genannt.');
+    expect(mailText([paket(lead('b', '2026-12-29'))], null, '')).not.toContain('unklar');
   });
 
   it('der Vorname kommt von der Person oder aus der Adresse, nie aus «info»', () => {

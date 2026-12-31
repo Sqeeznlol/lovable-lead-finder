@@ -29,7 +29,7 @@ describe('PDF für den Anruf, bedient', () => {
     fireEvent.click(screen.getByText('PDF laden'));
     fireEvent.click(screen.getByText('Mail als Entwurf öffnen'));
     expect(namen[0]).toMatch(/^2 Leads zum Anrufen \d{4}-\d\d-\d\d\.pdf$/);
-    expect(namen[1]).toBe('2 neue Leads zum Anrufen.eml');
+    expect(namen[1]).toBe('2 Leads zum Anrufen.eml');
     expect(blobs[0].size).toBeGreaterThan(5000);
     expect(blobs[1].size).toBeGreaterThan(blobs[0].size);
     klick.mockRestore();
@@ -50,7 +50,7 @@ describe('PDF für den Anruf, bedient', () => {
     gut = true;
     fireEvent.click(screen.getByText('An mich mailen'));
     await waitFor(() => expect(screen.getByText(/Gesendet an dein Postfach/)).toBeTruthy());
-    expect(posts[1]).toMatchObject({ schluessel: 'Bearer TEST', body: { id: 'A', betreff: 'Ein neuer Lead zum Anrufen' } });
+    expect(posts[1]).toMatchObject({ schluessel: 'Bearer TEST', body: { id: 'A', betreff: 'Ein Lead zum Anrufen' } });
     expect(posts[1].body.pdf.startsWith('JVBERi')).toBe(true);
     expect(posts[1].body.text).toMatch(/Kampagne: nicht mitgegeben/);
     vi.unstubAllGlobals();

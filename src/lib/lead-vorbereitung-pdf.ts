@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { kantonName } from '@/lib/lead-vorbereitung';
 import { lv95Von, paketHolen, type LeadPaket, type PaketLead } from '@/lib/lead-paket';
-import { herkunft, zuerst } from '@/lib/lead-mail';
+import { herkunft, telText } from '@/lib/lead-mail';
 import { belege } from '@/lib/baugesuch-belege';
 import { grundbuchUrl } from '@/lib/grundbuch';
 import type { LeadOrt } from '@/lib/lead-ort';
@@ -28,6 +28,9 @@ const base64 = (b: ArrayBuffer) => { const u = new Uint8Array(b); let s = ''; fo
 /** Nur Ziffern und das Plus: Leerzeichen, Klammern und Striche versteht nicht jedes Telefon. */
 export const telUrl = (t: string) => `tel:${t.replace(/\(0\)/g, '').replace(/[^\d+]/g, '')}`;
 
+/** Die Seite, von der jemand kam, ohne die Kennungen der Werbung; Google und Facebook selbst stehen schon unter «Gekommen über». */
+const verweisText = (v: unknown): string | null => { try { const u = new URL(String(v)); const h = u.hostname.replace(/^www\./, ''); return u.pathname === '/' ? null : `${h}${u.pathname}`; } catch { return null; } };
+
 export interface Knopf { titel: string; url: string; haupt?: boolean }
 /** Alles, was man zu diesem Lead antippen kann. Ein Link steht nur da, wo es ihn gibt. */
 export function knoepfe({ lead: l, ort }: LeadPaket, seite: string): Knopf[] {
@@ -38,7 +41,7 @@ export function knoepfe({ lead: l, ort }: LeadPaket, seite: string): Knopf[] {
   const grundbuch = kt ? grundbuchUrl(l.egrid, a.bfs as string | null, kt) : null;
   const wo = typeof a.gemeinde === 'string' ? a.gemeinde : s?.gemeinde ?? '';
   return ([
-    l.telefon ? { titel: `Anrufen  ${l.telefon}`, url: telUrl(l.telefon), haupt: true }
+    l.telefon ? { titel: `Anrufen  ${telText(l.telefon)}`, url: telUrl(l.telefon), haupt: true }
       : { titel: 'Nummer suchen', url: `https://tel.search.ch/?was=${encodeURIComponent(l.name)}${wo ? `&wo=${encodeURIComponent(wo)}` : ''}` },
     l.email && { titel: `E-Mail  ${l.email}`, url: `mailto:${encodeURIComponent(l.email).replace('%40', '@')}?subject=${encodeURIComponent('Ihre Anfrage zu Ihrer Liegenschaft')}`, haupt: !l.telefon },
     { titel: 'In Aurora öffnen', url: `${seite}/leads?lead=${l.id}` },
@@ -73,13 +76,13 @@ export function tafeln(p: LeadPaket): { eckdaten: Tafel; links: Tafel[]; rechts:
   if (haus.filter(([t]) => /^Gebäude \d+$/.test(t)).length > 1) {
     const je: [string, string][][] = [];
     for (const z of haus) { if (/^Gebäude \d+$/.test(z[0])) je.push([]); je[je.length - 1]?.push(z); }
-    const kurz = je.map((g): [string, string] => { const w = Object.fromEntries(g.slice(1)); return [g[0][0], [w.Adresse, g[0][1], w.Baujahr && `Baujahr ${w.Baujahr}`, w.Wohnungen && `${w.Wohnungen} Whg.`].filter(Boolean).join(', ')]; });
+    const kurz = je.map((g): [string, string] => { const w = Object.fromEntries(g.slice(1)); return [g[0][0], [w.Adresse?.trim(), g[0][1], w.Baujahr && `Baujahr ${w.Baujahr}`, w.Wohnungen && `${w.Wohnungen} Whg.`].filter(Boolean).join(', ')]; });
     haus.splice(0, haus.length, ...kurz.slice(0, 5), ...(kurz.length > 5 ? [['Weitere', `${kurz.length - 5} Gebäude`] as [string, string]] : []));
   }
   const eckdaten = { titel: 'Parzelle', reihen: reihen([
     ['Gemeinde', [grund.Gemeinde, grund.Kanton].filter(Boolean).join(', ')], ['Parzelle', grund.Parzelle], ['E-GRID', grund['E-GRID']], ['Fläche', grund['Fläche']],
     // Ein Haus in der Landwirtschaftszone: gerade das muss man vor dem Anruf wissen.
-    ['Zone', grund.Zone ?? (ausserhalb ? 'in keiner Bauzone laut Karte des Bundes' : null)], ['Boden-Richtwert', grund['Boden-Richtwert']], ...haus]) };
+    ['Zone', grund.Zone ?? (ausserhalb ? 'in keiner Bauzone laut Karte des Bundes' : null)], ['Boden-Richtwert', grund['Boden-Richtwert']?.replace(/^Boden /, '')], ...haus, ['Heizung', a.heizung], ['Bauperiode', haus.some(([t]) => t === 'Baujahr') ? null : a.bauperiode], ['Bauprojekt', a.projekt ? 'im Register eingetragen' : null]]) };
   if (!grund.Parzelle) eckdaten.reihen = reihen([['Adresse', l.adresse ?? 'nicht angegeben'], ['Parzelle', !l.adresse ? 'ohne Adresse nicht bestimmt' : ort ? 'mit dieser Adresse nicht eindeutig bestimmt' : 'nicht abgefragt, der Bund antwortete nicht'], ...haus]);
   const links: Tafel[] = [{ titel: 'Wann und woher', reihen: herkunft(l) }];
   // Kommen mehrere Adressen in Frage, stehen alle da, jede mit ihrem Kataster.
@@ -88,13 +91,12 @@ export function tafeln(p: LeadPaket): { eckdaten: Tafel; links: Tafel[]; rechts:
     const url = belege(g)[0]?.url, w = [g.egrid === l.egrid ? 'auf dieser Parzelle' : 'nebenan', g.adresse, g.beschreibung].filter(Boolean).join(', ');
     return url ? [tag(g.publiziert_am), w, url] : [tag(g.publiziert_am), w];
   }) });
-  const rechts: Tafel[] = [{ titel: 'Ausgefüllt', reihen: v.antworten.length ? v.antworten : [['Antworten', 'keine, nur die Kontaktangaben']] },
-    { titel: 'Haus laut Lead', reihen: reihen([['Gebäude', a.gebaeude], ['Wohnungen', a.wohnungen], ['Heizung', a.heizung], ['Bauperiode', a.bauperiode], ['Ältestes Baujahr', a.baujahr], ['Bauprojekt', a.projekt ? 'im Register eingetragen' : null]]) },
+  const rechts: Tafel[] = [{ titel: 'Ausgefüllt', reihen: v.antworten.length ? v.antworten.map(([t, w]): Reihe => [t, t === 'Kanton' && w.length === 2 ? w.toUpperCase() : w]) : [['Antworten', 'keine, nur die Kontaktangaben']] },
     { titel: 'Amtliche Angaben', reihen: z ? reihen([
       ...(z.belastet.length ? z.belastet.slice(0, 2).map((b): [string, string, string?] => ['Altlasten', [b.typ, b.nummer, b.status, b.behoerde].filter(Boolean).join(', '), b.link ?? undefined]) : [['Altlasten', 'kein Eintrag gefunden'] as [string, string]]),
-      ['ÖV-Anbindung', z.oev], ['Radon', z.radon != null ? `${z.radon} % über dem Referenzwert` : null], ['Baugrundklasse', z.baugrund],
+      ['ÖV-Anbindung', z.oev], ['Radonrisiko', z.radon != null ? `${z.radon} %` : null], ['Baugrundklasse', z.baugrund],
       ['Solar Dach', z.solar ? `${zahl(z.solar.kwh)} kWh im Jahr auf ${zahl(z.solar.flaeche)} m²` : null]]) : [] },
-    { titel: 'Weiteres', reihen: reihen([['Notiz', l.bemerkung?.trim()], ['Verweis', a.referrer], ['Nummer des Formulars', /^\d+$/.test(String(a.meta_formular ?? '')) ? a.meta_formular : null], ...(weitere(a) as [string, string][])]) }];
+    { titel: 'Weiteres', reihen: reihen([['Notiz', l.bemerkung?.trim()], ['Kam von der Seite', verweisText(a.referrer)], ...(weitere(a) as [string, string][])]) }];
   return { eckdaten, links: links.filter(x => x.reihen.length), rechts: rechts.filter(x => x.reihen.length) };
 }
 
@@ -145,7 +147,7 @@ class Blatt {
 
 const eingang = (t: string) => new Date(t).toLocaleString('de-CH', { timeZone: 'Europe/Zurich', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 /** Für die Übersicht: Weg und Kampagne in einer halben Zeile. */
-const kurzHerkunft = (l: PaketLead) => { const h = Object.fromEntries(herkunft(l)); return [h['Gekommen über'].replace(', Werbung', ''), h.Kampagne === 'nicht mitgegeben' ? h.Anzeige && `«${h.Anzeige}»` : `«${h.Kampagne.replace(/ \(.*\)$/, '')}»`].filter(Boolean).join(' '); };
+const kurzHerkunft = (l: PaketLead) => { const h = Object.fromEntries(herkunft(l)); return [h['Gekommen über'] === 'nicht festgehalten' ? 'Herkunft nicht festgehalten' : h['Gekommen über'].replace(', Werbung', ''), h.Kampagne === 'nicht mitgegeben' ? h.Anzeige && `«${h.Anzeige}»` : `«${h.Kampagne.replace(/ \(.*\)$/, '')}»`].filter(Boolean).join(' '); };
 const ortText = (p: LeadPaket) => p.lead.adresse ?? 'Adresse nicht angegeben';
 
 /** Setzt die Seite eines Kontakts mit dem Massstab `m` und gibt zurück, wo sie endet. */
@@ -162,9 +164,8 @@ function leadSetzen(s: Blatt, p: LeadPaket, nr: number, von: number, seite: stri
   s.y -= 1.6;
   s.schrift(11, false, GRAU); for (const z of s.teile([ortText(p), l.angaben?.prioritaet === 'heiss' ? 'dringend' : null].filter(Boolean).join(' · '), BREITE).slice(0, 2)) { d.text(z, RAND, s.y); s.y += 5; }
   s.y += 1; s.knoepfe(knoepfe(p, seite)); s.y += 2.5;
-  // Was an der Adresse unklar ist, steht als Angabe da; Gesprächstipps nicht (31. Dezember, Julian: «Tipps braucht David nicht»).
-  const unklar = zuerst(p);
-  if (l.adresse && !p.v.fragen.includes(unklar)) { s.schrift(9.5, false, ROT); s.y += 2; for (const z of s.teile(unklar, BREITE)) { d.text(z, RAND, s.y); s.y += 4.5; } }
+  // Ein Widerspruch in der Adresse steht als Angabe da; Gesprächstipps nicht (31. Dezember, Julian: «Tipps braucht David nicht»).
+  if (p.ort?.hinweis) { s.schrift(9.5, false, ROT); s.y += 2; for (const z of s.teile(`Adresse unklar: ${p.ort.hinweis}`, BREITE)) { d.text(z, RAND, s.y); s.y += 4.5; } }
 
   const { eckdaten, links, rechts } = tafeln(p), luft = 7, sp = (BREITE - luft) / 2, oben = s.y;
   let bildEnde = oben;
@@ -224,7 +225,7 @@ function uebersichtSetzen(s: Blatt, pakete: LeadPaket[], start: number[], heute:
     s.schrift(9.5, false, TEXT); d.text(eine([ortText(p), v.objekt].filter(Boolean).join(' · '), BREITE - bk - 14), RAND + 9, y + 12.2);
     s.schrift(9.5, false, GRAU); d.text(eine([l.angaben?.prioritaet === 'heiss' ? 'dringend' : null, eingang(l.erstellt_am), kurzHerkunft(l)].filter(Boolean).join(' · '), BREITE - bk - 14), RAND + 9, y + 17);
     d.link(RAND, y, BREITE - bk - 2, HOCH, { pageNumber: start[i] });
-    const [k] = knoepfe(p, seite); s.y = y + 5; s.knopf({ ...k, titel: l.telefon ?? k.titel }, RAND + BREITE - bk, bk); s.y = y + HOCH;
+    const [k] = knoepfe(p, seite); s.y = y + 5; s.knopf({ ...k, titel: l.telefon ? telText(l.telefon) : k.titel }, RAND + BREITE - bk, bk); s.y = y + HOCH;
   });
 }
 

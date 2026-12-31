@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 import { registerBau, vorbereitung } from '@/lib/lead-vorbereitung';
 import { tafeln, anrufPdf, knoepfe, telUrl } from '@/lib/lead-vorbereitung-pdf';
-import { herkunft } from '@/lib/lead-mail';
+import { herkunft, telText } from '@/lib/lead-mail';
 import type { LeadPaket } from '@/lib/lead-paket';
 import type { LeadOrt } from '@/lib/lead-ort';
 
@@ -34,6 +34,7 @@ describe('PDF für den Anruf', () => {
     expect(k).toEqual({ Anrufen: 'tel:+41790000000', 'E-Mail': expect.stringMatching(/^mailto:person1@example\.com\?subject=/), 'In Aurora öffnen': `${SEITE}/leads?lead=id-1`, 'Google Maps': expect.stringContaining('Musterweg%201'),
       'Karte des Bundes': expect.stringContaining('E=2690000&N=1215000'), 'ÖREB Schwyz': ORT.stellen[0].gis, 'ÖREB-Auszug (PDF)': ORT.stellen[0].pdf, 'Kalkulieren in CALC': `${SEITE}/calc?anfrage=id-1` });
     expect(telUrl('076 123-45 67')).toBe('tel:0761234567');
+    expect([telText('+41790000001'), telText('0790000001'), telText('+49 30 1234')]).toEqual(['+41 79 000 00 01', '+41 79 000 00 01', '+49 30 1234']);
     // Ohne Nummer steht der Weg zur Nummer da, ohne Adresse keine Karte. Ein Grundbuch-Link nur in Zürich und im Thurgau.
     const ohne = { ...paket(2, { telefon: null, adresse: null, egrid: null }, { lv95: null, kanton: null }), ort: null };
     expect(knoepfe(ohne, SEITE).map(x => x.titel.split('  ')[0])).toEqual(['Nummer suchen', 'E-Mail', 'In Aurora öffnen']);
@@ -73,6 +74,10 @@ describe('PDF für den Anruf', () => {
     const ohne = { ...paket(2, { telefon: null, adresse: null, egrid: null, nachricht: null }, { lv95: null, parzelle: null, gemeinde: null, kanton: null }), ort: null, zusatz: null, gesuche: null, parzelle: null };
     const doc = await anrufPdf([lang, ohne], SEITE, new Date('2026-12-30T12:00:00Z'), laden);
     expect(doc.getNumberOfPages()).toBe(3);
+    // Von einer langen Werbeadresse bleibt die Seite; die Startseite von Google sagt nichts Neues.
+    const kam = (referrer: string) => JSON.stringify(tafeln(paket(4, {}, { referrer })).rechts);
+    expect(kam('https://www.hauschecker.ch/ratgeber/liegenschaft-geerbt?utm_source=google&gbraid=0AAAA')).toContain('"hauschecker.ch/ratgeber/liegenschaft-geerbt"');
+    expect(kam('https://www.google.com/')).not.toContain('google');
     expect(tafeln(ohne).eckdaten.reihen).toContainEqual(['Parzelle', 'ohne Adresse nicht bestimmt']);
     expect(JSON.stringify(tafeln(ohne))).not.toMatch(/ahrscheinlich|undefined|null/);
     // Ein Areal mit sieben Gebäuden: je Gebäude eine Zeile, nie über die Seite hinaus.

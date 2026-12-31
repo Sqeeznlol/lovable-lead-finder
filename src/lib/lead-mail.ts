@@ -1,6 +1,5 @@
 import type { vorbereitung } from '@/lib/lead-vorbereitung';
 import type { LeadPaket } from '@/lib/lead-paket';
-import { eineStelle } from '../../api/_lib/lead-ort.js';
 import { istTest } from '@/lib/lead-auswertung';
 import { KAMPAGNEN } from '@/lib/werbung';
 import { supabase } from '@/integrations/supabase/client';
@@ -44,14 +43,8 @@ export const pdfName = (pakete: { lead: Pick<LeadDaten, 'name'> }[], heute = new
 
 export type AnrufPaket = Pick<LeadPaket, 'v' | 'ort'> & { lead: LeadDaten };
 
-/** Was zuerst zu klären ist: ohne eindeutige Adresse die Liegenschaft, sonst die wichtigste Frage aus den Antworten. */
-export function zuerst({ lead, v, ort }: AnrufPaket): string {
-  if (ort?.hinweis) return `Adresse der Liegenschaft: ${ort.hinweis}`;
-  // ohne `ort` hat nur der Bund nicht geantwortet: das sagt nichts über die Adresse.
-  if (ort && lead.adresse && !eineStelle(ort) && !lead.egrid) return `Adresse der Liegenschaft genau erfragen, angegeben ist nur «${lead.adresse}».`;
-  return v.fragen[0];
-}
-
+/** «+41790000001» aus dem Formular von Facebook liest niemand ab: in Gruppen wie auf einer Visitenkarte. Andere Schreibweisen bleiben. */
+export const telText = (t: string) => { const m = /^(?:\+41|0041|0)(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(t.replace(/\s/g, '')); return m ? `+41 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : t; };
 const wort = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 /**
  * Wann und woher ein Lead kam (31. Dezember, Julian: «woher die Leads kommen, ... wann, wo, ... von welcher Kampagne»).
@@ -80,7 +73,7 @@ export function herkunft(l: Pick<LeadDaten, 'angaben' | 'erstellt_am'>): [string
   ] as [string, string][]).filter(([, w]) => w);
 }
 
-export const mailBetreff = (n: number) => (n === 1 ? 'Ein neuer Lead zum Anrufen' : `${n} neue Leads zum Anrufen`);
+export const mailBetreff = (n: number) => (n === 1 ? 'Ein Lead zum Anrufen' : `${n} Leads zum Anrufen`);
 
 export function mailText(pakete: AnrufPaket[], name: string | null, seite: string): string {
   const n = pakete.length;
@@ -88,7 +81,7 @@ export function mailText(pakete: AnrufPaket[], name: string | null, seite: strin
     const { lead: l, v } = p;
     const lage = [l.angaben?.parzelle && `Parzelle ${l.angaben.parzelle}`, l.angaben?.gemeinde].filter(Boolean).join(' ');
     const zeilen: [string, string | null | undefined][] = [
-      ['Telefon', l.telefon ?? 'keine Nummer angegeben, bitte per E-Mail'],
+      ['Telefon', l.telefon ? telText(l.telefon) : 'keine Nummer angegeben, bitte per E-Mail'],
       ['E-Mail', l.email],
       ['Liegenschaft', l.adresse ? `${l.adresse}${lage ? ` (${lage})` : ''}` : 'nicht angegeben'],
       ['Objekt', v.objekt],
@@ -96,15 +89,15 @@ export function mailText(pakete: AnrufPaket[], name: string | null, seite: strin
       ...v.antworten.map(([t, w]): [string, string] => [t.replace(/[:?]\s*$/, ''), w]),
       ['Nachricht', l.nachricht?.trim() ? `«${l.nachricht.trim()}»` : null],
       ['Notiz', l.bemerkung?.trim()],
-      // Keine Gesprächstipps, nur was an der Adresse unklar ist (31. Dezember).
-      ['Unklar', v.fragen.includes(zuerst(p)) ? null : zuerst(p)],
+      // Keine Gesprächstipps, nur ein Widerspruch in der Adresse (31. Dezember).
+      ['Adresse unklar', p.ort?.hinweis],
       ['In Aurora', `${seite}/leads?lead=${l.id}`],
     ];
     return `${i + 1}. ${l.name}${l.angaben?.prioritaet === 'heiss' ? ' (dringend)' : ''}\n${zeilen.filter(([, w]) => w).map(([t, w]) => `   ${t}: ${w}`).join('\n')}`;
   });
   return [
     `Hallo${name ? ` ${name}` : ''}`,
-    `${n === 1 ? 'Ein neuer Lead wartet' : `${n} neue Leads warten`} auf deinen Anruf${n === 1 ? '' : ', in dieser Reihenfolge'}. Im PDF steht alles dazu: Nummer, E-Mail, Karte und Kataster zum Antippen und alle Angaben der Person.`,
+    `${n === 1 ? 'Ein Lead wartet' : `${n} Leads warten`} auf deinen Anruf${n === 1 ? '' : ', in dieser Reihenfolge'}. Im PDF steht alles dazu: Nummer, E-Mail, Karte und Kataster zum Antippen und alle Angaben der Person.`,
     ...teile,
     'Bitte nach jedem Anruf in Aurora kurz notieren, ob die Person verkaufen will, und den Lead auf «Erledigt» setzen.',
     'Freundliche Grüsse',

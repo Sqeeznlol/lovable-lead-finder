@@ -165,8 +165,8 @@ was Aurora weiss (`lead-paket.ts` sammelt es). Nummer, E-Mail, Karten,
 ÖREB-Kataster, CALC und die Notiz in Aurora sind Knöpfe. Dasselbe PDF, nur für
 einen Lead, gibt «Vorbereitung für den Anruf (PDF)». Dazu Text und Entwurf fürs
 Mail (`.eml`, auf dem Handy «Teilen»). Alles entsteht im Browser, verschickt
-wird nichts von selbst; Kontaktdaten der Leads stehen nur in Aurora und lassen
-sich von hier aus nicht lesen. Antwortet eine Quelle nicht, nennt das PDF sie
+wird nichts von selbst. Kontaktdaten der Leads stehen nur in Aurora; Claude liest
+sie nur auf Julians Wort (31. Dezember: «Ja, Leads lesen») und ändert dabei nichts. Antwortet eine Quelle nicht, nennt das PDF sie
 beim Namen. Keine ausfüllbaren Felder: die von jsPDF zeigen die Eingabe nicht
 überall (`anruf-pdf.test.ts`, `lead-mail.test.ts`). Keine Gesprächstipps in PDF
 und Mail (31. Dezember, Julian: «Tipps braucht David nicht»): keine Fragen, kein
