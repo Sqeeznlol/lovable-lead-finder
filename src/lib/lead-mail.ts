@@ -23,11 +23,8 @@ export function mailAuswahl<T extends LeadDaten>(leads: T[], heute = new Date())
     .map(lead => ({ lead, neu: new Date(lead.erstellt_am).getTime() >= seit && !lead.bemerkung?.trim() }));
 }
 
-/** Die Reihenfolge der Anrufe: heiss, dann warm, dann der Rest; darin das Neueste zuerst. */
-export function anrufFolge<T extends LeadDaten>(leads: T[]): T[] {
-  const rang = (l: T) => (l.angaben?.prioritaet === 'heiss' ? 0 : l.angaben?.prioritaet === 'warm' ? 1 : 2);
-  return [...leads].sort((x, y) => rang(x) - rang(y) || y.erstellt_am.localeCompare(x.erstellt_am));
-}
+/** Die Reihenfolge der Anrufe: das Neueste zuerst. Was dringend ist, entscheidet kein Programm (31. Dezember, Julian: «du entscheidest nicht, ob dringend oder nicht»). */
+export const anrufFolge = <T extends LeadDaten>(leads: T[]): T[] => [...leads].sort((x, y) => y.erstellt_am.localeCompare(x.erstellt_am));
 
 /** «david.muster@…» wird «David»; aus «info@…» wird kein Name. */
 export function vorname(email: string, personen: { name: string; email: string | null }[] = []): string | null {
@@ -93,13 +90,12 @@ export function mailText(pakete: AnrufPaket[], name: string | null, seite: strin
       ['Adresse unklar', p.ort?.hinweis],
       ['In Aurora', `${seite}/leads?lead=${l.id}`],
     ];
-    return `${i + 1}. ${l.name}${l.angaben?.prioritaet === 'heiss' ? ' (dringend)' : ''}\n${zeilen.filter(([, w]) => w).map(([t, w]) => `   ${t}: ${w}`).join('\n')}`;
+    return `${i + 1}. ${l.name}\n${zeilen.filter(([, w]) => w).map(([t, w]) => `   ${t}: ${w}`).join('\n')}`;
   });
   return [
     `Hallo${name ? ` ${name}` : ''}`,
     `${n === 1 ? 'Ein Lead wartet' : `${n} Leads warten`} auf deinen Anruf${n === 1 ? '' : ', in dieser Reihenfolge'}. Im PDF steht alles dazu: Nummer, E-Mail, Karte und Kataster zum Antippen und alle Angaben der Person.`,
     ...teile,
-    'Bitte nach jedem Anruf in Aurora kurz notieren, ob die Person verkaufen will, und den Lead auf «Erledigt» setzen.',
     'Freundliche Grüsse',
   ].join('\n\n');
 }

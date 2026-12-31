@@ -174,6 +174,8 @@ Einstiegssatz, nur Angaben. Die Fragen stehen weiter in der Lead-Ansicht. Pro
 Kontakt genau eine Seite («genaue Angaben pro Case, die Eckdaten von Parzelle,
 Luftbild, ÖREB, dann Nummer … pro Kontakt eine Seite», `tafeln`), und nie eine
 Vermutung wie «wahrscheinlich Facebook»: belegt oder «nicht mitgegeben».
+Auch kein Urteil: kein «dringend», Reihenfolge nach Datum, keine Aufforderung am
+Schluss («du entscheidest nicht, ob dringend oder nicht»).
 Seit dem 31. Dezember (Julian: «woher die Leads kommen, was sie ausgefüllt haben,
 wann, wo, von welcher Kampagne ... schick sie mir als Test») steht je Lead vorne
 «Wann und woher» (`herkunft` in `lead-mail.ts`; fehlt die Kampagne, steht «nicht

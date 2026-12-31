@@ -162,7 +162,7 @@ function leadSetzen(s: Blatt, p: LeadPaket, nr: number, von: number, seite: stri
   s.y += 10;
   s.schrift(21, true, PETROL); for (const z of s.teile(l.name, BREITE).slice(0, 2)) { d.text(z, RAND, s.y); s.y += 8.2; }
   s.y -= 1.6;
-  s.schrift(11, false, GRAU); for (const z of s.teile([ortText(p), l.angaben?.prioritaet === 'heiss' ? 'dringend' : null].filter(Boolean).join(' · '), BREITE).slice(0, 2)) { d.text(z, RAND, s.y); s.y += 5; }
+  s.schrift(11, false, GRAU); for (const z of s.teile(ortText(p), BREITE).slice(0, 2)) { d.text(z, RAND, s.y); s.y += 5; }
   s.y += 1; s.knoepfe(knoepfe(p, seite)); s.y += 2.5;
   // Ein Widerspruch in der Adresse steht als Angabe da; Gesprächstipps nicht (31. Dezember, Julian: «Tipps braucht David nicht»).
   if (p.ort?.hinweis) { s.schrift(9.5, false, ROT); s.y += 2; for (const z of s.teile(`Adresse unklar: ${p.ort.hinweis}`, BREITE)) { d.text(z, RAND, s.y); s.y += 4.5; } }
@@ -223,7 +223,7 @@ function uebersichtSetzen(s: Blatt, pakete: LeadPaket[], start: number[], heute:
     const eine = (t: string, b: number) => { const z = s.teile(t, b); return z.length > 1 ? `${z[0].replace(/[\s,.;:]+$/, '')} …` : z[0] ?? ''; };
     s.schrift(12.5, true, PETROL); d.text(eine(l.name, BREITE - bk - 14), RAND + 9, y + 7);
     s.schrift(9.5, false, TEXT); d.text(eine([ortText(p), v.objekt].filter(Boolean).join(' · '), BREITE - bk - 14), RAND + 9, y + 12.2);
-    s.schrift(9.5, false, GRAU); d.text(eine([l.angaben?.prioritaet === 'heiss' ? 'dringend' : null, eingang(l.erstellt_am), kurzHerkunft(l)].filter(Boolean).join(' · '), BREITE - bk - 14), RAND + 9, y + 17);
+    s.schrift(9.5, false, GRAU); d.text(eine([eingang(l.erstellt_am), kurzHerkunft(l)].join(' · '), BREITE - bk - 14), RAND + 9, y + 17);
     d.link(RAND, y, BREITE - bk - 2, HOCH, { pageNumber: start[i] });
     const [k] = knoepfe(p, seite); s.y = y + 5; s.knopf({ ...k, titel: l.telefon ? telText(l.telefon) : k.titel }, RAND + BREITE - bk, bk); s.y = y + HOCH;
   });
