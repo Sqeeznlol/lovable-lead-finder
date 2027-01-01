@@ -94,7 +94,7 @@ export const FORM_ANNAHMEN = { versatzVon: 1.5, versatzBis: 4, beruehrung: 4, te
   gastTiefen: [7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5, 15], gastMin: 7, gastBis: 15, laengen: [14, 16, 18, 20, 23, 26, 30, 35, 40, 48, 60], quelle: string };
 export const FORM_GRENZEN = { felder: 40, zellen: 8e6, kandidaten: 30, kuerzen: 40, proben: 30, plaene: 8, freigaben: 5 };
 export interface FormSuche extends FigurSuche { vorn: 1 | -1; kernBreiten: number[] }
-export interface FormKandidat { art: FormArt; rechtecke: [Rechteck, Rechteck]; kern: number; wert: number; gliederung: Gliederung }
+export interface FormKandidat { art: FormArt; rechtecke: Rechteck[]; kern: number; wert: number; gliederung: Gliederung }
 export function formenSuchen(o: FormSuche): { kandidaten: FormKandidat[]; felder: number; zellen: number; abgebrochen: boolean };
 ```
 
@@ -248,3 +248,19 @@ Tests: `hang-winkel.test.ts`, `aussenraum.test.ts`, `abnahme-achte-runde.test.ts
 
 Nicht geprüft: Browser und Handy, Planset und Bericht einer Form, Holz und Klinker, frische Parzellen, Tempo ausserhalb des Versuchs. Strasse auf
 eigenem Land ist nur an `s-uster-1` mit einer freigegebenen Form gerechnet; eine andere sperrte dort die Zufahrt, ob zu Recht, ist nicht nachgesehen.
+
+## 9. Ergänzung: die Fassade gehört zu Etappe 1 (G)
+
+Die Bilder des Versuchs sind angesehen: der Versatz allein reicht nicht. An der Lindengartenstrasse steht das Haus an der Strasse weiter in einer Flucht, mit verstreuten kleinen Fenstern, toten
+Wandstücken und aufgesetzten Balkonplatten; die Parzelle in Horgen ist mit Versatz immer noch eine 50 m lange Lochfassade. Langweilig ist auch das Kleid, nicht nur der Umriss. Darum arbeitet neben A
+und B ein Dritter, **G**, an allen Häusern, auch an denen, die ein Rechteck bleiben.
+
+- **Ordnung:** je Fassade höchstens drei Fensterformate, auf Achsen übereinander; die Fenster des Treppenhauses sind ein senkrechtes Band, kein verstreutes Loch. Keine tote Wand über 4 m ohne Gliederung.
+- **Tiefe:** Balkone und Loggien sind Bauteile des Hauses (Breite des Wohnraums, Ecke mit schlanker Stütze, Seitenwand oder Schirm), keine aufgesetzten Platten. Leibung, Fensterbank und Schatten sind gezeichnet.
+- **Kleid:** Erdgeschoss als Sockelgeschoss, Flügel in eigenem Stoff (B7 geht von B an G), Farben aus einer kleinen, aufeinander abgestimmten Reihe je Wandart; dieselbe Parzelle bekommt immer dasselbe Kleid.
+- **Dach:** Lukarnen auf den Achsen der Fenster darunter, gleich gross, als Reihe statt verstreut.
+
+G ändert weder Hauptnutzfläche noch Recht: kein Raum, keine Ziffer, kein Abstand, keine Fensterfläche unter § 302. Alles steht in der Liste der Bauteile, die Freigabe misst es wie bisher, und was erfunden ist
+(Farbe, Stoff), heisst Annahme. G hat `hausfenster.ts`, `aussenplatz.ts` (nur die Gestalt, nach B8), `wand.ts`, `kleid.ts` (neu), `AnsichtBild`, `Varianten.tsx`, `axonometrie.ts`, `gltf.ts` und die Ansichten im Planset.
+
+**Drei Flügel** (Wirt, Gast und Trakt) folgen gleich nach Etappe 1, vor dem Hang: der verlorene Bau hatte an der Lindengartenstrasse damit 546 m². Darum ist `rechtecke` eine Liste ohne feste Länge.
