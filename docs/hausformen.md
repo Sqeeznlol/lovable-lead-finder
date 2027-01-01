@@ -155,7 +155,7 @@ export function mitForm(e: SzenarienErgebnis, f: ReturnType<typeof formenPruefen
 - **Massstab (A5):** bringt «Maximal» mehr als die Empfehlung und hält es, zählt seine Fläche.
 - **Schranke für verlaufene Schnitte (`vite.config.ts`):** `polygon-clipping` verläuft sich an fast deckungsgleichen Kanten und gab erst nach zehn Sekunden auf, bis acht Mal in einem Plan. Jetzt nach zwei Zehnteln;
   das Ergebnis ist dasselbe, weil danach ohnehin gröber gerundet wird. Die Messprogramme brauchen dafür `POLYGON_CLIPPING_MAX_SWEEPLINE_SEGMENTS=20000`.
-- **Gemessen an allen 77 Lagen (1. Januar, mit B und G):** 58 empfohlen und freigegeben, 20 mit Form (11 versetzt, 9 mit Flügel), 38'270 statt 36'423 m², keine Lage mit weniger Fläche, bis alles steht im Median 12.6 s,
+- **Gemessen an allen 77 Lagen (1. Januar, mit B und G; Endstand unter C):** 58 empfohlen und freigegeben, 20 mit Form (11 versetzt, 9 mit Flügel), 38'270 statt 36'423 m², keine Lage mit weniger Fläche, bis alles steht im Median 12.6 s,
   Prozessorzeit 2'492 s. Verfehlt: höchstens 30 s zusätzlich je Lage; an zehn Lagen sind es 31 bis 54 s (grosse Häuser, vier davon ohne Form am Ende).
 - **Gleich gross (A3):** bis 1 % weniger Fläche gewinnt zuerst, was man von der Strasse aus gegliedert sieht, dann die Sonne am Wohnen, dann Teile in der Grösse der Nachbarhäuser.
 
@@ -203,6 +203,30 @@ Gebaut und geprüft an festen Körpern (Lindengartenstrasse 10.5 × 11.5 und 7.2
 - **C2** Messen an allen 77 Lagen gegen `live.jsonl`; `rechnen-stufen.test.ts` und `studie-stufen.test.tsx` um die Stufe «formen» erweitern.
 - **C3** Jedes gewonnene Haus ansehen (Lageplan, vier Ansichten, Axonometrie, Grundriss; hell, dunkel, 390 px), je eines als Planset und Bericht gedruckt.
 - **C4** Unabhängiger Leser mit 30 frischen Parzellen und eigener Messung.
+
+**C1 bis C3 sind gemacht (1. Januar 2027).** Was erreicht ist, an allen 77 Lagen gegen daaf821:
+
+| | Ziel Etappe 1 | erreicht |
+|---|---:|---:|
+| empfohlen und freigegeben | ≥ 58 | 58 |
+| davon mit Form nach Abschnitt 2 | ≥ 20 | 21 (11 versetzt, 10 mit Flügel) |
+| HNF der Empfehlungen, m² | ≥ 37'500 | 38'275 (heute 36'423) |
+| Lagen mit weniger HNF als heute | 0 | 0 |
+| erstes Haus später, im Browser | ≤ 3 s | höchstens 0.4 s (Median aus drei, sechs Lagen, abwechselnd alt und neu) |
+| Prozessorzeit, Summe | ≤ 3'048 s | 2'484 s |
+| bis alles steht, Median | ≤ 13 s | 11.0 s |
+| zusätzlich je Lage, höchstens 30 s | alle | **verfehlt** an 13 Lagen (31 bis 64 s Prozessorzeit; auf der Uhr acht Lagen, 31 bis 57 s) |
+
+- **Erstes Haus:** das Messprogramm meldet an `s-buelach-1` 43 statt 8 s und am Rainweg 13 statt 7 s. Im Browser sind es dort 9.7 bis 11.2 gegen 9.2 bis 11.0 s und 7.6 bis 8.3 gegen 7.2 bis 8.2 s: das Programm
+  rechnet die Programmteile nacheinander, sobald das erste Haus über acht Sekunden braucht, der Browser nebeneinander.
+- **Die Liste in Abschnitt 3:** fünf der sieben haben eine Form. Offen: `l-uster-6` (1'021 gegen 915 m², «eine Stützmauer bricht ab» in der Innenecke, Etappe 2) und `l-zuerich-7` (4 statt 2 Plätze offen).
+  `s-uster-1` kam mit dem letzten Nachstellen dazu: ist eine Wohnung bis 6 m² zu gross, rückt die Fuge um einen Viertel oder halben Meter.
+- **Meldungen «schlechter»** von `vergleichen`: Lindengartenstrasse (9 von 10 Plätzen statt 6 von 6) und `l-kloten-5` (19 von 20 statt 17 von 17), beide nach Abschnitt 4 zulässig; dazu die zwei Zeiten oben.
+- **Prüffälle:** Lindengartenstrasse 6 und Kehlhofstrasse 22 laufen mit ihrer Form durch `freigabe`, `schnitt-bauteile`, `hoehen`, `modell-bauteile`, `aussenraum`, `begehbar`, `bewohnbar`, `wirklichkeit`,
+  `modell-freigabe` (`mitForm` in `begehbar-faelle.ts`); `studie-stufen` und `rechnen-stufen` kennen die Stufe «formen», `druck` den Bericht mit Form.
+- **Beim Ansehen gefunden und behoben:** der Bericht zeigte vom Haus mit Flügel nur das Haupthaus (jetzt je Teil ein Blatt «Regelgeschoss»); sein Titel brauchte zwei Zeilen und schob die Fussnoten auf ein
+  leeres Blatt; «481 statt 439 m²» neben einer Karte mit 438 (der Satz nennt jetzt die Karte, der Massstab bleibt «Maximal»); «in 1 Haus», «Flügel B und Flügel A», «1 Plätze fehlen».
+- **Nicht gemacht:** C4 (dreissig frische Parzellen durch einen zweiten Leser).
 
 ## 4. Die Regel, wann eine Form gewinnt (`formErsetzt`)
 

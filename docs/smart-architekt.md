@@ -2325,3 +2325,22 @@ Drei Zweige rechneten nebeneinander. Was jetzt für alle gilt, und was offen ist
     die der Fuge in Stäfa in `anbau-lage.ts`. Das Flachdach der Stadt misst die Gebäudehöhe bis zur obersten Decke, die
     übrigen Gemeinden bis zur Dachfläche 0.20 m darüber (Annahme in `hoehe.ts`). Lachen 151 braucht rund 100 Sekunden
     Prozessorzeit (seit 7dca765, dort 136).
+
+## Häuser mit einer Form (1. Januar 2027)
+
+Julian: «warum sehen alle Häuser immer genau gleich langweilig aus wie ein Block», «die Form anpassen an Land, BZO, Nachbarn, Hang». Plan, Regeln und
+Messung stehen in `docs/hausformen.md`; hier nur, wo es in den Datenfluss greift:
+
+  * **Wann:** die Studie rechnet wie bisher. Steht fest, was empfohlen ist, sucht ein eigener Programmteil (`formenRechnen` in `plan.ts`) ein Haus mit
+    einer Form. Das erste Haus, der Vergleich und die Empfehlung warten nicht darauf; PDF, Planset und Bericht schon (`fehlt: 'formen'`).
+  * **Was:** zwei Arten, beide aus Rechtecken. `versatz`: zwei Teile Stirn an Stirn, quer versetzt, je mit Treppenhaus. `fluegel`: ein Haupthaus mit
+    Treppenhaus an der Fuge, daran ein Flügel ohne; seine Wohnungstüren gehen durch die Fuge auf das Podest (`projekt/gast.ts`).
+  * **Wahl:** `projekt/formen-wahl.ts`. Mindestens gleich viel Hauptnutzfläche, keine verletzte Regel, höchstens ein Parkplatz mehr offen, nicht mehr
+    Wohnungen ohne Aussenraum, Freigabe frei. Der Vorrat ist gezählt, nie nach der Uhr. Gewinnt keine, steht der Grund unter «Hier nicht erreichbar».
+  * **Wie es heisst:** «ein Haus mit zwei Flügeln», «ein Haus aus zwei versetzten Teilen» (`projekt/namen.ts`), nie «zwei Häuser». Der Bericht zeigt das
+    Regelgeschoss jedes Teils auf einem eigenen Blatt.
+  * **Fassade:** Fenster in vier Breiten auf gemeinsamen Achsen (`fassadenordnung.ts`), Treppenhaus als senkrechtes Band, Leibung, Bank und Schatten,
+    Balkone auf schlanken Stützen (nicht bemessen), Farben und Stoff aus einer abgestimmten Reihe (`kleid.ts`, Annahme, je Grundstück immer dieselbe).
+    Das gilt für alle Häuser, auch für die, die ein Rechteck bleiben.
+  * **Geprüft mit:** die Prüffälle Lindengartenstrasse 6 (Flügel) und Kehlhofstrasse 22 (versetzt) laufen mit ihrer Form durch jeden Test, der Zeichnungen,
+    Wege, Räume und Freigabe misst (`begehbar-faelle.ts`, `mitForm`).

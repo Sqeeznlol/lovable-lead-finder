@@ -224,6 +224,11 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(blaetter.filter(x => x.getAttribute('data-kapitel') === 'Regelgeschoss').map(x => x.querySelector('.aui-aussage')!.textContent)).toEqual(teile.map(t => `${t}, 1. Obergeschoss`));
     expect(blaetter[1].textContent).toMatch(satz);
     expect(d.textContent).not.toMatch(/in 1 Haus|1 Plätze/);
+    // Annahmen und offene Punkte meinen dieses Haus, nicht das Rechteck des Grundprojekts.
+    const nachweis = html(b, 'nachweise').textContent!, v = b.variante!;
+    expect(nachweis).not.toMatch(/keines kleiner als rund/);
+    expect(nachweis).toMatch(/zwei Rechtecke Stirn an Stirn, quer versetzt/);
+    for (const x of v.pruefen.filter(y => /überbaut sind/.test(y))) expect(x).toContain(`überbaut sind ${Math.round((100 * v.koerper.reduce((t, k) => t + k.laenge * k.tiefe, 0)) / v.grundstueckM2)} %`);
     // Auf jedem Blatt dieselbe Zahl Häuser: eines.
     expect(d.querySelector('[data-kapitel="Setzung"] [data-kennzahl]')?.textContent).toMatch(/Häuser1/);
   }, 300_000);

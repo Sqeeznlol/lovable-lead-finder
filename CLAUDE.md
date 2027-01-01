@@ -1208,7 +1208,7 @@ Entwicklungsdossier»): verbindlich ist `docs/aui-marke.md` (Wortzeichen «aui»
 Petrol #173F3F, Terrakotta #C8693C, Fraunces und Inter, A4 quer, eine Aussage
 je Blatt, höchstens 4 Kennzahlen, 60 Wörter, Tabellen bis 8 Zeilen, Herkunft
 als Fussnote, Nachweise im Anhang, Fuss «Studie, ersetzt kein Baugesuch»).
-Drei Fassungen per Knopf: «Investoren» 19 Blätter (mit Ansichten 20), «Nachweise» (der frühere
+Drei Fassungen per Knopf: «Investoren» 19 Blätter (mit Ansichten 20, je weiterem Teil eines Hauses mit Form eines mehr), «Nachweise» (der frühere
 Anhang als eigenes Dokument, gleiche Fussnotennummern), «Verkauf» 8 Blätter;
 die Preisliste im Verkauf nur nach Tims Freigabe (Kalkulation im Zustand
 «angebot» oder «gesendet»), sonst «Preise auf Anfrage». Nach der Jury vom
