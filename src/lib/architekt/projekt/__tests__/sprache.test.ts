@@ -86,17 +86,19 @@ describe('Fassadenordnung: Fenster aus den Räumen, in jeder Zeichnung dieselben
       expect(a.fenster.filter(f => !f.treppe).length).toBe(grundriss.length);
     }
   });
-  it('Wohnen raumhoch mit Geländer, Zimmer mit Brüstung, Bad klein', () => {
+  it('Wohnen raumhoch mit Geländer, Zimmer je Haus in einer Höhe, Bad klein', () => {
     const p = projektVon('lindengarten').szenarien[0].projekt, h = p.haeuser[0];
     const raeume = h.grundrisse.flatMap(g => g.wohnungen.flatMap(w => w.raeume));
     const hoehe = (art: string) => raeume.filter(r => r.art === art).flatMap(r => r.fenster.filter(f => f.seite !== 'loggia').map(f => f.flaeche / Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1])));
     for (const x of hoehe('wohnen')) expect(x).toBeCloseTo(FENSTER_ORDNUNG.wohnen, 5);
-    for (const x of hoehe('zimmer')) expect(x).toBeCloseTo(FENSTER_ORDNUNG.zimmer, 5);
+    // Seit dem 1. Januar 2027 je Haus eine Höhe in den Zimmern (kleid.ts): raumhoch mit Geländer, oder als Lochfenster nie niedriger als bisher.
+    const raumhoch = !!h.gestalt?.kleid?.zimmerRaumhoch;
+    for (const x of hoehe('zimmer')) if (raumhoch) expect(x).toBeCloseTo(FENSTER_ORDNUNG.wohnen, 5); else { expect(x).toBeGreaterThanOrEqual(FENSTER_ORDNUNG.zimmer - 1e-6); expect(x).toBeLessThan(FENSTER_ORDNUNG.wohnen - 0.5); }
     const alle = ansichten(h, p.wand ?? 0.4).flatMap(a => a.fenster);
     expect(alle.some(f => f.raumhoch)).toBe(true);
-    expect(alle.filter(f => f.raum === 'zimmer').every(f => !f.raumhoch)).toBe(true);
+    expect(alle.filter(f => f.raum === 'zimmer').every(f => !!f.raumhoch === raumhoch)).toBe(true);
   });
-  it('Stadthaus: Gesims an den Vollgeschossen in jeder Ansicht', () => {
+  it('Stadthaus: Gesims über dem Erdgeschoss in jeder Ansicht', () => {
     const p = projektVon('lindengarten').szenarien[0].projekt;
     for (const a of ansichten(p.haeuser[0], p.wand ?? 0.4)) expect(a.gesimse.length).toBeGreaterThan(0);
   });

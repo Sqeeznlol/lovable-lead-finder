@@ -253,6 +253,7 @@ function DachTeilBild({ t, id }: { t: AnsichtDachTeil; id: string }) {
     <g>
       <path d={d} fill={css(f.dach)} />
       <path d={d} data-teil="dachflaeche" fill={`url(#${id}-z)`} stroke={TINTE} strokeWidth="0.04" strokeLinejoin="round" />
+      {(t.naehte ?? []).map((q, i) => <path key={`n${i}`} d={linie(q)} stroke={css(f.dach)} strokeWidth="0.07" fill="none" />)}
       {/* Traufe: Rinne und Stirnbrett, 14 cm. */}
       {t.traufen.map((q, i) => <path key={i} data-teil="traufe" d={linie(q)} stroke={css(f.blech)} strokeWidth="0.14" strokeLinecap="butt" fill="none" />)}
     </g>

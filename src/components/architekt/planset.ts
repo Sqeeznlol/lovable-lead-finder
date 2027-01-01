@@ -15,7 +15,7 @@ import { eingangPunkt } from '@/lib/architekt/projekt/eingang';
 import { bodenkote, innenkette, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
 import { ausstattung, wohnungMoebel } from '@/lib/architekt/projekt/moebel';
 import { planfolge, plankopf, type Blatt, type BlattArt, type PlankopfFelder } from '@/lib/architekt/projekt/plankopf';
-import { dachaufsicht, VORDACH_DACH } from '@/lib/architekt/projekt/dach';
+import { dachaufsicht, dachNaehte, VORDACH_DACH } from '@/lib/architekt/projekt/dach';
 import { erdarbeiten, erdBeschriftung, mauerMasse } from '@/lib/architekt/projekt/gelaende-neu';
 import { MAUER, mauerKoerper, mauerLinien, mauerText } from '@/lib/architekt/projekt/stuetzmauer';
 import { DACHRAND } from '@/lib/architekt/projekt/hoehe';
@@ -487,6 +487,8 @@ function dachSeite(doc: jsPDF, { p, haus }: Kontext) {
   if (modell) {
     const m = modell;
     for (const t of m.teile.filter(t => t.normale[2] > 0.05 || t.art === 'einschnitt').filter(t => t.in == null)) { const kleid = kleidVon(gruppe[t.haus]), ton = dachFarbe({ art: t.art, kleid }); doc.setLineWidth(t.art === 'ziegel' ? 0.3 : 0.15); doc.setFillColor(...(t.art === 'ziegel' ? hellerTon(ton, 0.5) : ton)); vieleck(doc, t.punkte.map(q => P(quer([q[0], q[1]]))), 'FD'); }
+    // Wo das Dach über beide Hälften in einer Ebene durchläuft, steht kein Strich; die Aufbauten daneben reichen nie bis dorthin.
+    for (const n of dachNaehte(m.teile)) { const [a, b] = n.kante.map(q => P(quer([q[0], q[1]]))); doc.setDrawColor(...hellerTon(dachFarbe({ art: 'ziegel', kleid: kleidVon(gruppe[m.teile[n.teil].haus]) }), 0.5)); doc.setLineWidth(0.45); doc.line(a[0], a[1], b[0], b[1]); doc.setDrawColor(20); }
     const rel = (z: number) => `${z >= 0 ? '+' : '-'}${Math.abs(z).toFixed(2)}`;
     m.fluegel.forEach((f, i) => { const g = gruppe[f.haeuser[0]].gestalt!; doc.text(sauber(`${m.fluegel.length > 1 ? `${f.haeuser.map(k => gruppe[k].name).join(' und ')}: ` : ''}${f.art === 'walm' ? 'Walmdach' : 'Satteldach'} ${g.neigung}°, Traufe ${rel(f.traufe)}, First ${rel(f.first)}, Vorstand ${VORDACH_DACH.toFixed(2)} m`), x0, yt + i * 4); });
   } else doc.text(sauber(`Flachdach extensiv begrünt, Dachrand 0.30 m. OK Dachrand +${dachrand.toFixed(2)}.`), x0, yt);
@@ -659,7 +661,7 @@ function ansichtZeichnen(doc: jsPDF, a: Ansicht, [von, bis, tiefst]: [number, nu
     // Was man genau von der Seite sieht, hat keine Fläche.
     ...(a.dachTeile ?? []).filter(t => Math.max(...t.punkte.map(q => q[0])) - Math.min(...t.punkte.map(q => q[0])) > 0.05).map(t => ({ tiefe: t.tiefe - 1e-6, malen: () => { const mauer = t.art === 'giebel' || t.art === 'knie', [r, g, b] = dachFarbe(t); doc.setLineWidth(0.12); doc.setDrawColor(...(t.art === 'giebel' ? [r, g, b] as const : [20, 20, 20] as const)); doc.setFillColor(r, g, b); vieleck(doc, t.punkte.map(([u, z]) => [X(u), Z(z)] as Punkt), 'FD'); if (mauer) maserung(doc, t.kleid.stoff, t.kleid.toene.wand, t.punkte, X, Z);
       // Ziegel in Lagen von 0.35 m, und die Rinne an der Traufe.
-      if (t.art === 'ziegel') { ziegellagen(doc, t, X, Z); doc.setDrawColor(...t.kleid.toene.blech); doc.setLineWidth(0.14 * s); for (const [[u0, z0], [u1, z1]] of t.traufen) doc.line(X(u0), Z(z0), X(u1), Z(z1)); }
+      if (t.art === 'ziegel') { ziegellagen(doc, t, X, Z); doc.setDrawColor(...t.kleid.toene.dach); doc.setLineWidth(0.3); for (const [[u0, z0], [u1, z1]] of t.naehte ?? []) doc.line(X(u0), Z(z0), X(u1), Z(z1)); doc.setDrawColor(...t.kleid.toene.blech); doc.setLineWidth(0.14 * s); for (const [[u0, z0], [u1, z1]] of t.traufen) doc.line(X(u0), Z(z0), X(u1), Z(z1)); }
       doc.setDrawColor(20);
       // Loggia im Giebel: Glastür und Geländer wie an der Fassade; raumhohes Glas im Giebel trägt sein Geländer.
       const us = t.punkte.map(q => q[0]), zs = t.punkte.map(q => q[1]), z0 = Math.min(...zs), hoch = Math.max(...zs) - z0;

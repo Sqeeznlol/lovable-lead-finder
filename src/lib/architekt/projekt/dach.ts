@@ -55,6 +55,19 @@ export const DACH_QUELLE = 'Dach: Neigung aus den Nachbarn, Kniestock 0.90 m, 0.
 /** Bis zu dieser Dachneigung trägt eine Lukarne ein flaches Dach statt eines Satteldächleins, Grad, und dessen Dicke, Meter (Annahmen). */
 export { LUKARNE_FLACH_BIS };
 export type DachArt = 'einschnitt' | 'einschnittWand' | 'einschnittBoden' | 'einschnittGlas' | 'aufbau' | 'aufbauDach' | 'ziegel' | 'giebel' | 'knie' | 'giebelFenster' | 'giebelLoggia' | 'dachFenster' | 'lukarneWand' | 'lukarneFenster' | 'lukarneDach' | 'kamin';
+/**
+ * Kanten, an denen zwei Ziegelflächen verschiedener Häuser in derselben Ebene aneinanderliegen (Doppelhaus): das Dach läuft durch, dort steht kein Strich.
+ * Kehlen und Grate liegen in zwei Ebenen und bleiben. Jede Kante steht bei beiden Flächen: gemalt wird eine nach der anderen.
+ */
+export function dachNaehte(teile: Pick<DachTeil, 'punkte' | 'art' | 'haus' | 'normale'>[]): { teil: number; kante: [P3, P3] }[] {
+  const nah = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.05, aus: { teil: number; kante: [P3, P3] }[] = [], kanten = (r: P3[]) => r.map((a, i): [P3, P3] => [a, r[(i + 1) % r.length]]);
+  teile.forEach((t, i) => { if (t.art === 'ziegel') teile.forEach((x, j) => {
+    if (j <= i || x.art !== 'ziegel' || x.haus === t.haus || t.normale.reduce((s, n, k) => s + n * x.normale[k], 0) < 0.9999) return;
+    for (const [a, b] of kanten(t.punkte)) if (kanten(x.punkte).some(([c, d]) => (nah(a, d) && nah(b, c)) || (nah(a, c) && nah(b, d)))) aus.push({ teil: i, kante: [a, b] }, { teil: j, kante: [a, b] });
+  }); });
+  return aus;
+}
+
 export interface DachTeil {
   punkte: P3[];
   art: DachArt;

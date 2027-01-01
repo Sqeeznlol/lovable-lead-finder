@@ -41,7 +41,9 @@ function aufAchsen(h: Haus, wand: number, geordnet: Set<Fenster> = new Set()): v
       if (f.tuer && f.tuer !== 'balkon') return false;
       // Die Küche hat ihre Wand schon: raumhohes Glas rückt nicht hinter ihre Zeile (26. Dezember, Tägernhügel 7 mit Attika).
       if (hinterKueche(r, { ...f, a: i ? [f.a[0], f.a[1] + d] : [f.a[0] + d, f.a[1]], b: i ? [f.b[0], f.b[1] + d] : [f.b[0] + d, f.b[1]] }, wand)) return false;
-      return r.teile.some(t => a >= (i ? t.y0 : t.x0) + 0.05 && b <= (i ? t.y1 : t.x1) - 0.05) && !alle.some((y, k) => k !== n && y.g === g && Math.min(y.f.a[i], y.f.b[i]) < b + 0.1 && Math.max(y.f.a[i], y.f.b[i]) > a - 0.1);
+      // Nur Stücke des Raums, die an dieser Fassade liegen: in einem Raum um die Ecke stünde das Fenster sonst vor der Loggia daneben (Horgen, 1. Januar 2027).
+      const hier = r.teile.filter(t => Math.abs((s === 'vorn' ? t.y1 : s === 'hinten' ? t.y0 : s === 'ende' ? t.x1 : t.x0) - (s === 'vorn' ? g.band.y1 : s === 'hinten' ? g.band.y0 : s === 'ende' ? g.band.x1 : g.band.x0)) < 0.05);
+      return (hier.length ? hier : r.teile).some(t => a >= (i ? t.y0 : t.x0) + 0.05 && b <= (i ? t.y1 : t.x1) - 0.05) && !alle.some((y, k) => k !== n && y.g === g && Math.min(y.f.a[i], y.f.b[i]) < b + 0.1 && Math.max(y.f.a[i], y.f.b[i]) > a - 0.1);
     };
     // Die Mitte der Gruppe; kann eines nicht dorthin, rücken die anderen zu ihm. Geht auch das nicht, steht nur das Fenster für sich, das nicht
     // passt, und die übrigen suchen ihre Achse neu (sonst hielt ein Fenster im Erdgeschoss die ganze Fassade darüber neben der Achse).

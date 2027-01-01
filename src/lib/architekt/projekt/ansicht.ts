@@ -20,7 +20,7 @@ import { DACHRAND } from './hoehe';
 import { achsen, fugenVon } from './index';
 import { gelaendeAmHaus, GRUBE, himmelsrichtung, mitGelaende, type Gelaende } from './ort';
 import { erdarbeiten, tiefWo, type Erdarbeit } from './gelaende-neu';
-import { dachmodell, VORDACH_DACH, type DachArt, type Dachmodell } from './dach';
+import { dachmodell, dachNaehte, VORDACH_DACH, type DachArt, type Dachmodell } from './dach';
 import { gruppenVon, versatzVon } from './sprache';
 import { mauernImSchnitt, mauernVon, mitSpruengen, type MauerImSchnitt } from './stuetzmauer';
 import { kniestockVon, LUKARNE } from './dachgeschoss';
@@ -187,7 +187,7 @@ export interface Ansicht {
   nebenan?: { a: Ansicht; du: number; tiefe: number }[];
 }
 
-export interface AnsichtDachTeil { punkte: [number, number][]; art: DachArt; tiefe: number; /** Das Kleid seines Hauses: Ziegel, Blech und Giebelwand. */ kleid: Kleid; /** Index des Hauses in der Figur (die Freigabe misst das Dach je Haus, freigabe.ts). */ haus: number; traufen: [[number, number], [number, number]][]; giebelKanten?: [[number, number], [number, number]][]; /** Nur Loggia im Giebel: die Glastür in ihrer Rückwand. */ glas?: AnsichtRechteck }
+export interface AnsichtDachTeil { punkte: [number, number][]; art: DachArt; tiefe: number; /** Das Kleid seines Hauses: Ziegel, Blech und Giebelwand. */ kleid: Kleid; /** Index des Hauses in der Figur (die Freigabe misst das Dach je Haus, freigabe.ts). */ haus: number; traufen: [[number, number], [number, number]][]; giebelKanten?: [[number, number], [number, number]][]; /** Kanten zum Dach des angebauten Hauses in derselben Ebene: dort läuft das Dach ohne Strich durch. */ naehte?: [[number, number], [number, number]][]; /** Nur Loggia im Giebel: die Glastür in ihrer Rückwand. */ glas?: AnsichtRechteck }
 
 /** Höhe des Geländes am Fuss dieser Fassade an der Stelle u. */
 export function bodenBei(a: Pick<Ansicht, 'boden' | 'gelaende' | 'breite'>, u: number): number {
@@ -523,7 +523,7 @@ export function fassadeLage(h: Haus, seite: Seite) {
 function dachInAnsicht(m: Dachmodell, f: ReturnType<typeof fassadeLage>, eg: number, kleider: Kleid[]): AnsichtDachTeil[] {
   const U = (q: number[]) => (q[0] - f.o[0]) * f.d[0] + (q[1] - f.o[1]) * f.d[1];
   const Ti = (q: number[]) => (f.o[0] - q[0]) * f.n[0] + (f.o[1] - q[1]) * f.n[1];
-  const aus: (AnsichtDachTeil & { i: number; auf?: number })[] = [];
+  const aus: (AnsichtDachTeil & { i: number; auf?: number })[] = [], naht = dachNaehte(m.teile);
   m.teile.forEach((t, i) => {
     // Den Kniestock zeichnet die Fassade: ihre oberste Wand reicht bis zur Traufe.
     if (t.art === 'knie') return;
@@ -544,7 +544,8 @@ function dachInAnsicht(m: Dachmodell, f: ReturnType<typeof fassadeLage>, eg: num
       return;
     }
     const g = t.glas?.map(q => [U(q), q[2] - eg]), glas = g && { u0: Math.min(...g.map(q => q[0])), u1: Math.max(...g.map(q => q[0])), z0: Math.min(...g.map(q => q[1])), z1: Math.max(...g.map(q => q[1])) };
-    aus.push({ punkte, art: t.art, tiefe: Math.min(...t.punkte.map(Ti)), kleid: kleider[t.haus], haus: t.haus, traufen, ...(glas ? { glas } : {}), ...(giebelKanten.length ? { giebelKanten } : {}), i, ...(t.auf != null ? { auf: t.auf } : {}) });
+    const naehte = naht.filter(q => q.teil === i).map(q => q.kante.map(z => [U(z), z[2] - eg]) as [[number, number], [number, number]]);
+    aus.push({ punkte, art: t.art, tiefe: Math.min(...t.punkte.map(Ti)), ...(naehte.length ? { naehte } : {}), kleid: kleider[t.haus], haus: t.haus, traufen, ...(glas ? { glas } : {}), ...(giebelKanten.length ? { giebelKanten } : {}), i, ...(t.auf != null ? { auf: t.auf } : {}) });
   });
   // Ein Aufbau steht auf seiner Dachfläche: gleich nach ihr malen.
   for (const x of aus) if (x.auf != null) { const host = aus.find(y => y.i === x.auf); if (host) x.tiefe = host.tiefe - 1e-3; }
