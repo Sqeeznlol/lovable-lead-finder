@@ -44,7 +44,8 @@ export function planfolge(p: Bauprojekt): Blatt[] {
   });
   p.haeuser.forEach((h, i) => {
     if (i === 0) add({ art: 'schnitt', inhalt: `${h.name} Schnitt A–A`, massstab: '1:200', haus: i, schnitt: 'A', gruppe: 'Architektur' });
-    add({ art: 'schnitt', inhalt: `${h.name} Schnitt B–B durch das Treppenhaus`, massstab: '1:200', haus: i, schnitt: 'B', gruppe: 'Architektur' });
+    // Der Flügel hat kein eigenes Treppenhaus: sein B–B ist der des Haupthauses, ein Blatt dafür wäre leer.
+    if (h.koerper.erschliessung?.rolle !== 'gast') add({ art: 'schnitt', inhalt: `${h.name} Schnitt B–B durch das Treppenhaus`, massstab: '1:200', haus: i, schnitt: 'B', gruppe: 'Architektur' });
   });
   if (frei) p.haeuser.forEach((_, i) => gruppen[i][0] === i && add({ art: 'ansicht', inhalt: `${gebaeude(i)} Ansichten`, massstab: '1:200', haus: i, gruppe: 'Architektur' }));
   add({ art: 'detail', inhalt: 'Fassadenschnitt mit Aufbauten', massstab: '1:20', haus: 0, gruppe: 'Details' });

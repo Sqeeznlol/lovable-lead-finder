@@ -13,6 +13,7 @@ import { glb } from '../gltf';
 import { schnittA, schnittB } from '../schnitt-b';
 import { balkon, sitzplatz, type PlatzOrt } from '../aussenplatz';
 import { gebaeudeText, hausName, namenZusammen } from '../namen';
+import { planfolge } from '../plankopf';
 import { raum } from '../raum';
 import { wohnenTeilen } from '../teilen';
 import type { WohnungsPlan } from '../raeume';
@@ -82,6 +83,13 @@ describe('Haupthaus und Flügel um ein Treppenhaus', () => {
     expect(freigabe(ohne, { ...V, koerper: [V.koerper[1]] }).gruende.some(g => /der Schnitt B–B durch das Treppenhaus fehlt/.test(g.satz))).toBe(true);
   });
 
+  it('im Planset hat nur das Haupthaus ein Blatt B–B; das des Flügels wäre leer (so gesehen im ersten Druck)', () => {
+    const bb = planfolge(P).filter(b => b.schnitt === 'B');
+    expect(bb.map(b => b.haus)).toEqual([0]);
+    for (const b of bb) expect(schnittB(P.haeuser[b.haus!], GEL, undefined, P.haeuser)).not.toBeNull();
+    expect(schnittB(P.haeuser[1], GEL, undefined, P.haeuser)).toBeNull();
+  });
+
   it('ist freigegeben: Dach, Schnitte, Ansichten, Axonometrie und 3D-Modell zeigen dasselbe Haus', () => expect(freigabe(P, V).gruende).toEqual([]));
 
   it('3D-Modell: die Tür durch die Fuge ist durch beide Mauern offen; zugemauert oder 10 cm daneben fällt auf', () => {
@@ -143,7 +151,7 @@ describe('Wohnungen neben der Fuge', () => {
   const EX = [Math.cos(LINDENGARTEN.richtung), Math.sin(LINDENGARTEN.richtung)], M = LINDENGARTEN.teile[0].mitte;
   /** Zwei versetzte Teile von 14 × 11 und 13 × 13 m mit je einem Treppenhaus; die Bauordnung nennt keinen Dacheinschnitt. */
   const versetzt = gebaut({ zwei: true, teile: [{ mitte: M, laenge: 14, tiefe: 11, oben: 7 }, { mitte: [M[0] + 13.5 * EX[0], M[1] + 13.5 * EX[1]], laenge: 13, tiefe: 13, oben: 9 }],
-    regeln: { dachaufbau: { wert: 1 / 3, einschnitt: false, herkunft: { art: 'annahme', text: 'Annahme für den Test' } } } });
+    regeln: { dachaufbau: { wert: 1 / 3, einschnitt: false, herkunft: { art: 'annahme', quelle: 'Annahme für den Test' } } } });
 
   it('kein Fenster und kein Aussenraum liegt an der Fuge, auch unter dem Dach nicht; Gegenfall: eines hineingesetzt', () => {
     expect(inDerFuge(P)).toEqual([]);
