@@ -10,7 +10,8 @@
  * durchgesteckt oder einbündig; Winkelhäuser, Laubengänge und Dreispänner
  * kennt das Projekt noch nicht. Es ersetzt kein Baugesuch.
  */
-import { architektursprache, dachWahlJeHaus } from './sprache';
+import { kleiderSetzen } from './kleid';
+import { architektursprache, dachWahlJeHaus, gruppenVon } from './sprache';
 import { balkon, doppelteWeg, loggia, loggiaSchneiden, platzText, sitzplatz, terrasse, TERRASSE_MIN, type PlatzOrt } from './aussenplatz';
 import { begehbarBefund, wegeImHaus, wohnungBegehbar } from './begehbar';
 import { DURCHGANG_MIT_WAND, durchgang, eingaengeVon, eingangStirn, eingangTuer, vorEingang, vorTuer } from './eingang';
@@ -836,6 +837,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   // die Höhe nach Recht misst bis zur Traufe dieses Dachs.
   const sprache = architektursprache(haeuser, recht ?? null, v.ort ?? null, recht?.hausform ?? null, dachJeHaus);
   haeuser.forEach((h, i) => { h.gestalt = sprache.haeuser[i]; });
+  kleiderSetzen(haeuser, gruppenVon(haeuser), v.baufeld.grundstueck, w, lochfenster);
   for (const h of haeuser) hausFensterSetzen(h, w, v.ort?.gelaende);
   for (const h of haeuser) { const b = schnittBStelle(h, haeuser); h.koerper = { ...h.koerper, schnittA: schnittAStelle(h, haeuser), ...(b != null ? { schnittB: b } : {}) }; }
   erdeAmEingang(haeuser, aussen, w, v.ort?.gelaende);

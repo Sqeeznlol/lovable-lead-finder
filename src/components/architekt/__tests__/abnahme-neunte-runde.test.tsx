@@ -212,7 +212,7 @@ describe('Die Seite spricht nicht aus der Werkstatt', () => {
   it('Massstab und Abgrabung sind in den Ansichten auf 390 px mindestens 10 px hoch', () => {
     let masse = 0, balken = 0;
     for (const { p, v } of varianten(rechne('horgen')).slice(0, 2)) for (const a of ansichtenVon(p, p.haeuser[0], v.ort!.gelaende)) {
-      const { container, unmount } = render(<AnsichtBild a={a} wand={WANDAUFBAUTEN.putz} />), svg = container.querySelector('svg[viewBox]')!, breite = Number(svg.getAttribute('viewBox')!.split(' ')[2]), px = (t: Element) => (Number(t.getAttribute('font-size')) / breite) * 340;
+      const { container, unmount } = render(<AnsichtBild a={a} />), svg = container.querySelector('svg[viewBox]')!, breite = Number(svg.getAttribute('viewBox')!.split(' ')[2]), px = (t: Element) => (Number(t.getAttribute('font-size')) / breite) * 340;
       for (const t of svg.querySelectorAll('.sm\\:hidden [data-teil="erdarbeit"] text')) { masse++; expect(px(t), t.textContent!).toBeGreaterThanOrEqual(10); }
       const schmal = [...svg.querySelectorAll('text')].filter(t => t.textContent === '5 m' && !t.closest('.hidden') && t.getAttribute('class') !== 'hidden sm:inline');
       expect(schmal).toHaveLength(1); balken++;

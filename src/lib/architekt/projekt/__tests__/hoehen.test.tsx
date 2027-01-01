@@ -112,7 +112,7 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
     if (ab >= 0.05) expect(Math.max(...texte)).toBeCloseTo(ab, 1.99); else expect(texte).toEqual([]);
     // Neben der Haustür höchstens 1.00 m abgegraben; über dem Boden liegt das Gelände nur, wo mehr abzugraben wäre.
     for (const x of ansichten(h, p.wand ?? 0.4, g, [h])) {
-      const bild = render(<AnsichtBild a={x} wand={WANDAUFBAUTEN.putz} />).container;
+      const bild = render(<AnsichtBild a={x} />).container;
       expect(!!bild.querySelector('[data-teil="gewachsen"]')).toBe(!!x.erdarbeit?.length);
     }
   }, 900000);

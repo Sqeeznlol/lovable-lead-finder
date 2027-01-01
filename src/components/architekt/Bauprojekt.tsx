@@ -85,7 +85,7 @@ function FlaechenTafel({ f }: { f: Flaechen }) {
   );
 }
 
-export function Bauprojekt({ projekt, variante, name, kanton, wandArt, folgt = false }: { /** Es rechnet noch etwas: Planset und 3D-Modell gibt es erst danach. */ folgt?: boolean; projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined; /** Die gewählte Aussenwand, für das 3D-Modell. */ wandArt?: WandArt }) {
+export function Bauprojekt({ projekt, variante, name, kanton, folgt = false }: { /** Es rechnet noch etwas: Planset und 3D-Modell gibt es erst danach. */ folgt?: boolean; projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined }) {
   const [hausNr, setHausNr] = useState(0);
   const [geschossWahl, setGeschossWahl] = useState<string | null>(null);
   const [laedt, setLaedt] = useState<'pdf' | null>(null);
@@ -121,7 +121,7 @@ export function Bauprojekt({ projekt, variante, name, kanton, wandArt, folgt = f
       )}
       <div className="flex flex-wrap gap-2 print:hidden">
         <button type="button" className={KNOPF} onClick={pdf} disabled={folgt || laedt === 'pdf'}><FileDown className="h-4 w-4" aria-hidden /> {folgt ? 'Planset folgt' : laedt === 'pdf' ? 'Wird erstellt …' : 'Planset als PDF'}</button>
-        <ModellKnopf folgt={folgt} projekt={p} variante={variante} wandArt={wandArt} name={name} />
+        <ModellKnopf folgt={folgt} projekt={p} variante={variante} name={name} />
       </div>
 
       {/* 24. Dezember, Julian zu den Bildern «Vom Garten auf Augenhöhe»: dieselbe Kiste mit Flachdach wie in den

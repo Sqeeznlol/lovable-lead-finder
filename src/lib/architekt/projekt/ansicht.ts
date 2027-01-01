@@ -24,6 +24,7 @@ import { dachmodell, VORDACH_DACH, type DachArt, type Dachmodell } from './dach'
 import { gruppenVon, versatzVon } from './sprache';
 import { mauernImSchnitt, mauernVon, mitSpruengen, type MauerImSchnitt } from './stuetzmauer';
 import { kniestockVon, LUKARNE } from './dachgeschoss';
+import { gesimsUeber, kleidVon, type Kleid } from './kleid';
 import { ringMass, gemeinsam, type Punkt } from '@/lib/architekt/geometrie';
 import { terrassenGelaender } from './aussenplatz';
 import type { Aussenplatz, Bauprojekt, Fenster, Haus, Seite } from './typen';
@@ -31,7 +32,7 @@ import type { Aussenplatz, Bauprojekt, Fenster, Haus, Seite } from './typen';
 export const ANSICHT_QUELLE = {
   gelaender: 'SIA 358 Ziff. 3.2.1: Schutzhöhe von Geländern 1.00 m',
   annahme: 'Annahme: Fenster im Wohnen raumhoch vom Boden, im Zimmer 1.40 m, Sturz 0.50 m unter der Decke, Dachrand und Sockel je 0.30 m',
-  zeichnung: 'Fenster auf gemeinsamen Achsen, Storenkasten 0.20 m im Sturz, Flügel bis 1.20 m, Sockel 0.30 m über dem Gelände, Attika heller (zurückversetzt), Untergeschoss gestrichelt; Bäume und Figur 1.75 m als Massstab',
+  zeichnung: 'Fenster auf gemeinsamen Achsen, Storenblende 0.20 m im Sturz, Flügel bis 1.20 m, Glas 0.14 m tief in der Öffnung, Schatten unter 45°, Sockel 0.30 m über dem Gelände, Attika heller (zurückversetzt), Untergeschoss gestrichelt; Bäume und Figur 1.75 m als Massstab',
   eingang: 'Haustür 1.00 m (HFA-Richtlinie WHA), Vordach 2.40 m breit (Annahme); Treppenhausfenster am Zwischenpodest, an der Stirnseite am Geschosspodest, zwischen den Decken, ohne Storen',
 };
 const TUER = 1.0, TUER_H = 2.3;
@@ -154,8 +155,14 @@ export interface Ansicht {
   /** Bäume und eine Figur (1.75 m) als Massstab, neben dem Haus. */
   baeume: { u: number; hoehe: number; krone: number }[];
   figur: { u: number; hoehe: number };
-  /** Gesims und Deckenbänder (z), aus der Architektursprache (sprache.ts); leer ohne. */
+  /** Gesimse (z): über dem Sockelgeschoss, an hohen Holzfassaden die Brandriegel (kleid.ts, `gesimsUeber`). */
   gesimse: number[];
+  /** Farbe und Stoff dieser Fassade (kleid.ts). */
+  kleid: Kleid;
+  /** Oberkante des Sockelgeschosses, wo das Erdgeschoss abgesetzt ist. */
+  sockelgeschoss?: number;
+  /** Das senkrechte Feld, in dem die Fenster des Treppenhauses übereinander liegen: vom untersten bis zum obersten. */
+  treppenfelder: AnsichtRechteck[];
   /** Dach: flach mit Dachrand, oder Satteldach mit First über der Traufe (Giebel an den Stirnseiten). */
   /** Lukarnen im Dachgeschoss (nur an Längsseiten eines Satteldachs), auf den Achsen der Fenster darunter; zusammen
    * höchstens ein Drittel der Fassadenlänge (LUKARNEN_ANTEIL, Annahme bis zur Bauordnung). */
@@ -175,7 +182,7 @@ export interface Ansicht {
   nebenan?: { a: Ansicht; du: number; tiefe: number }[];
 }
 
-export interface AnsichtDachTeil { punkte: [number, number][]; art: DachArt; tiefe: number; /** Index des Hauses in der Figur (die Freigabe misst das Dach je Haus, freigabe.ts). */ haus: number; traufen: [[number, number], [number, number]][]; giebelKanten?: [[number, number], [number, number]][]; /** Nur Loggia im Giebel: die Glastür in ihrer Rückwand. */ glas?: AnsichtRechteck }
+export interface AnsichtDachTeil { punkte: [number, number][]; art: DachArt; tiefe: number; /** Das Kleid seines Hauses: Ziegel, Blech und Giebelwand. */ kleid: Kleid; /** Index des Hauses in der Figur (die Freigabe misst das Dach je Haus, freigabe.ts). */ haus: number; traufen: [[number, number], [number, number]][]; giebelKanten?: [[number, number], [number, number]][]; /** Nur Loggia im Giebel: die Glastür in ihrer Rückwand. */ glas?: AnsichtRechteck }
 
 /** Höhe des Geländes am Fuss dieser Fassade an der Stelle u. */
 export function bodenBei(a: Pick<Ansicht, 'boden' | 'gelaende' | 'breite'>, u: number): number {
@@ -264,7 +271,7 @@ function sockelObenVon(h: Haus, gel: Pick<Gelaende, 'neigung' | 'fall' | 'raster
   return versatz + Math.max(0, Math.max(...([[0, 0], [L, 0], [L, T], [0, T]] as [number, number][]).map(q => g(inLandesnetz(q)))) + SOCKEL);
 }
 
-function ansichtRoh(h: Haus, seite: Seite, wand: number, gel: Pick<Gelaende, 'neigung' | 'fall' | 'raster' | 'ebene'> | null | undefined, versatz: number): Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur' | 'gesimse' | 'dachform'> {
+function ansichtRoh(h: Haus, seite: Seite, wand: number, gel: Pick<Gelaende, 'neigung' | 'fall' | 'raster' | 'ebene'> | null | undefined, versatz: number): Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur' | 'gesimse' | 'dachform' | 'kleid' | 'treppenfelder'> {
   const k = h.koerper, { winkel } = achsen(k);
   const L = k.laenge, T = k.tiefe;
   const laengs = seite === 'vorn' || seite === 'hinten';
@@ -431,7 +438,7 @@ export function achsLage(mitten: number[]): number[] {
  * Was eine Ansicht zur Zeichnung macht (Lücke 5): Fenster auf gemeinsamen Achsen, Storenkasten und Flügel, Sockel dem
  * Gelände nach, Untergeschoss gestrichelt, Koten, Bäume und Figur als Massstab.
  */
-function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur' | 'gesimse' | 'dachform'>, h: Haus, sockelOben: number | null): Ansicht {
+function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | 'sockel' | 'verdeckt' | 'koten' | 'baeume' | 'figur' | 'gesimse' | 'dachform' | 'kleid' | 'treppenfelder'>, h: Haus, sockelOben: number | null): Ansicht {
   // Die Fenster stehen, wo der Grundriss sie zeichnet: auf ihre Achsen rückt sie hausfenster.ts, dort für Plan und Ansicht.
   const fenster = a.fenster, balkone = a.balkone, achsen = [...new Set(fenster.map(f => Math.round(((f.u0 + f.u1) / 2) * 1000) / 1000))].sort((x, y) => x - y);
   const storen = fenster.map(f => (f.treppe ? null : { u0: f.u0 - 0.05, u1: f.u1 + 0.05, z0: f.z1, z1: f.z1 + STOREN }));
@@ -441,10 +448,9 @@ function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | '
   const rel = (z: number) => (Math.abs(z) < 0.005 ? '±0.00' : `${z > 0 ? '+' : '−'}${Math.abs(z).toFixed(2)}`);
   const text = (z: number) => (kote == null ? rel(z) : `${rel(z)} = ${(kote + eg + z).toFixed(2)}`);
   const baeume = [{ u: -4.5, hoehe: Math.min(12, Math.max(7, a.dach * 0.8)), krone: 2.6 }, { u: a.breite + 4.5, hoehe: Math.min(10, Math.max(6, a.dach * 0.65)), krone: 2.2 }];
-  // Gesims über dem Erdgeschoss und Deckenbänder der Vollgeschosse (Fassade und Ansicht 3): an der Oberkante jedes
-  // Vollgeschosses unter dem obersten, wo die Sprache es verlangt.
   const g = h.gestalt;
-  const gesimse = g?.gesims ? a.geschosse.filter(x => !x.zurueck && x.z0 >= a.eg - 0.01 && x.z1 < a.dach - 0.5).map(x => Math.round(x.z1 * 100) / 100) : [];
+  const kleid = kleidVon(h), hoehe = (z: number) => Math.round((z - eg) * 100) / 100, gesimse = h.koerper.geschosse.filter(x => gesimsUeber(h, x)).map(x => hoehe(x.bis));
+  const erd = h.koerper.geschosse.find(x => x.name === 'Erdgeschoss'), sockelgeschoss = kleid.sockelgeschoss && erd ? hoehe(erd.bis) : undefined;
   // Satteldach: First längs des Hauses; an den Stirnseiten (anfang, ende) steht der Giebel.
   const giebel = a.seite === 'anfang' || a.seite === 'ende';
   const dachform: Ansicht['dachform'] = (g?.dach === 'sattel' || g?.dach === 'walm') && g.neigung
@@ -454,7 +460,18 @@ function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | '
   const koten = [...[...new Set(a.geschosse.map(g => Math.round(g.z0 * 100) / 100))].map(z => ({ z, text: text(z) })),
     ...(dachform.art === 'sattel' ? [{ z: Math.round((a.dach - DACHRAND) * 100) / 100, name: 'Traufe ' }, { z: dachform.first, name: 'First ' }] : [{ z: Math.round(a.dach * 100) / 100, name: '' }]).map(({ z, name }) => ({ z, text: name + text(z) }))]
     .sort((x, y) => x.z - y.z);
-  return { ...a, ...(balkone ? { balkone } : {}), fuss: a.unten, fenster, achsen, storen, fluegel, sockel, verdeckt, ...(treppen.length ? { treppen } : {}), ...(kellerfenster.length ? { kellerfenster } : {}), koten, baeume, figur: { u: -1.5, hoehe: FIGUR }, gesimse, dachform };
+  return { ...a, ...(balkone ? { balkone } : {}), fuss: a.unten, fenster, achsen, storen, fluegel, sockel, verdeckt, ...(treppen.length ? { treppen } : {}), ...(kellerfenster.length ? { kellerfenster } : {}), koten, baeume, figur: { u: -1.5, hoehe: FIGUR }, gesimse, dachform, kleid, ...(sockelgeschoss != null ? { sockelgeschoss } : {}), treppenfelder: treppenfelder(fenster, a.eingaenge) };
+}
+
+/** Fenster des Treppenhauses, die übereinander liegen, als ein Feld; über einer Haustür beginnt es auf ihrem Vordach. */
+function treppenfelder(fenster: AnsichtRechteck[], eingaenge: Ansicht['eingaenge']): AnsichtRechteck[] {
+  const aus: AnsichtRechteck[] = [];
+  for (const f of fenster) if (f.treppe) {
+    const da = aus.find(q => Math.abs(q.u0 + q.u1 - f.u0 - f.u1) < 0.1);
+    if (da) { da.z0 = Math.min(da.z0, f.z0); da.z1 = Math.max(da.z1, f.z1); da.u0 = Math.min(da.u0, f.u0); da.u1 = Math.max(da.u1, f.u1); } else aus.push({ u0: f.u0, u1: f.u1, z0: f.z0, z1: f.z1 });
+  }
+  for (const q of aus) for (const e of eingaenge) if (e.vordach.u0 < q.u1 && e.vordach.u1 > q.u0) q.z0 = Math.min(q.z0, e.vordach.z1);
+  return aus.filter(q => q.z1 - q.z0 > 1.5);
 }
 
 /** Wie eine Fassade im Landesnetz liegt: Aussennormale, Richtung von u und der Punkt mit u = 0 in ihrer Ebene. */
@@ -472,7 +489,7 @@ export function fassadeLage(h: Haus, seite: Seite) {
  * Das Dach aus dem Modell in die Ansicht der Fassade (Lage `f`): nur Flächen, die zum Betrachter schauen, mit ihrer
  * Tiefe hinter der Fassade (Aufbauten gleich nach ihrer Dachfläche) und den Traufkanten (waagrecht, unten).
  */
-function dachInAnsicht(m: Dachmodell, f: ReturnType<typeof fassadeLage>, eg: number): AnsichtDachTeil[] {
+function dachInAnsicht(m: Dachmodell, f: ReturnType<typeof fassadeLage>, eg: number, kleider: Kleid[]): AnsichtDachTeil[] {
   const U = (q: number[]) => (q[0] - f.o[0]) * f.d[0] + (q[1] - f.o[1]) * f.d[1];
   const Ti = (q: number[]) => (f.o[0] - q[0]) * f.n[0] + (f.o[1] - q[1]) * f.n[1];
   const aus: (AnsichtDachTeil & { i: number; auf?: number })[] = [];
@@ -492,11 +509,11 @@ function dachInAnsicht(m: Dachmodell, f: ReturnType<typeof fassadeLage>, eg: num
     // Was in einem Dacheinschnitt liegt, sieht man nur durch seine Öffnung.
     if (t.in != null) {
       const loch = m.teile[t.in], sicht = loch.normale[0] * f.n[0] + loch.normale[1] * f.n[1] > 1e-6 ? gemeinsam([[punkte]], [[loch.punkte.map(q => [U(q), q[2] - eg] as Punkt)]]).map(v => v[0]).filter(r => Math.abs(ringMass(r)) > 0.01) : [];
-      for (const r of sicht) aus.push({ punkte: r as [number, number][], art: t.art, tiefe: 0, haus: t.haus, traufen: [], i, auf: t.auf });
+      for (const r of sicht) aus.push({ punkte: r as [number, number][], art: t.art, tiefe: 0, kleid: kleider[t.haus], haus: t.haus, traufen: [], i, auf: t.auf });
       return;
     }
     const g = t.glas?.map(q => [U(q), q[2] - eg]), glas = g && { u0: Math.min(...g.map(q => q[0])), u1: Math.max(...g.map(q => q[0])), z0: Math.min(...g.map(q => q[1])), z1: Math.max(...g.map(q => q[1])) };
-    aus.push({ punkte, art: t.art, tiefe: Math.min(...t.punkte.map(Ti)), haus: t.haus, traufen, ...(glas ? { glas } : {}), ...(giebelKanten.length ? { giebelKanten } : {}), i, ...(t.auf != null ? { auf: t.auf } : {}) });
+    aus.push({ punkte, art: t.art, tiefe: Math.min(...t.punkte.map(Ti)), kleid: kleider[t.haus], haus: t.haus, traufen, ...(glas ? { glas } : {}), ...(giebelKanten.length ? { giebelKanten } : {}), i, ...(t.auf != null ? { auf: t.auf } : {}) });
   });
   // Ein Aufbau steht auf seiner Dachfläche: gleich nach ihr malen.
   for (const x of aus) if (x.auf != null) { const host = aus.find(y => y.i === x.auf); if (host) x.tiefe = host.tiefe - 1e-3; }
@@ -536,7 +553,7 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
     a.haus = gruppe.indexOf(ref.k);
     const eg = ref.k.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0;
     if (modell) {
-      a.dachTeile = dachInAnsicht(modell, ref.f, eg);
+      a.dachTeile = dachInAnsicht(modell, ref.f, eg, gruppe.map(x => kleidVon(x)));
       // Lukarnen und Kamin dieser Ansicht aus dem Modell (dieselben wie in der Axonometrie).
       const ri = gruppe.indexOf(ref.k);
       a.lukarnen = modell.lukarnen.filter(l => l.haus === ri && l.seite === ref.sk).map(l => {

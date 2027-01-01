@@ -7,7 +7,8 @@ import { platzName, wohnungPlatz } from '@/lib/architekt/projekt/aussenplatz';
 import { kernRaeume, letztesGeschoss, treppenZug } from '@/lib/architekt/projekt/kern';
 import { eckstuetze, ringe } from '@/lib/architekt/projekt/raum';
 import type { Variante } from '@/lib/architekt/typen';
-import { profilBei, ansichtenVon as bilderVon, dachUmriss, type Ansicht } from '@/lib/architekt/projekt/ansicht';
+import { FLUEGEL, profilBei, ansichtenVon as bilderVon, dachUmriss, type Ansicht, type AnsichtDachTeil } from '@/lib/architekt/projekt/ansicht';
+import { hellerTon, imSchatten, kleidVon, type Kleid, type Ton } from '@/lib/architekt/projekt/kleid';
 import { aufbauSatz, fassadenOptionen, fassadenschnitt, kotenStapeln, schraegVon } from '@/lib/architekt/projekt/fassadenschnitt';
 import { eingangPunkt } from '@/lib/architekt/projekt/eingang';
 import { bodenkote, innenkette, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
@@ -483,7 +484,7 @@ function dachSeite(doc: jsPDF, { p, haus }: Kontext) {
   const yt = P([0, y1])[1] + 9;
   if (modell) {
     const m = modell;
-    for (const t of m.teile.filter(t => t.normale[2] > 0.05 || t.art === 'einschnitt').filter(t => t.in == null)) { const [r, g, b] = DACHFARBE[t.art]; doc.setLineWidth(t.art === 'ziegel' ? 0.3 : 0.15); doc.setFillColor(...(t.art === 'ziegel' ? [205, 170, 155] as const : [r, g, b] as const)); vieleck(doc, t.punkte.map(q => P(quer([q[0], q[1]]))), 'FD'); }
+    for (const t of m.teile.filter(t => t.normale[2] > 0.05 || t.art === 'einschnitt').filter(t => t.in == null)) { const kleid = kleidVon(gruppe[t.haus]), ton = dachFarbe({ art: t.art, kleid }); doc.setLineWidth(t.art === 'ziegel' ? 0.3 : 0.15); doc.setFillColor(...(t.art === 'ziegel' ? hellerTon(ton, 0.5) : ton)); vieleck(doc, t.punkte.map(q => P(quer([q[0], q[1]]))), 'FD'); }
     const rel = (z: number) => `${z >= 0 ? '+' : '-'}${Math.abs(z).toFixed(2)}`;
     m.fluegel.forEach((f, i) => { const g = gruppe[f.haeuser[0]].gestalt!; doc.text(sauber(`${m.fluegel.length > 1 ? `${f.haeuser.map(k => gruppe[k].name).join(' und ')}: ` : ''}${f.art === 'walm' ? 'Walmdach' : 'Satteldach'} ${g.neigung}°, Traufe ${rel(f.traufe)}, First ${rel(f.first)}, Vorstand ${VORDACH_DACH.toFixed(2)} m`), x0, yt + i * 4); });
   } else doc.text(sauber(`Flachdach extensiv begrünt, Dachrand 0.30 m. OK Dachrand +${dachrand.toFixed(2)}.`), x0, yt);
@@ -614,23 +615,28 @@ function ansichtSeite(doc: jsPDF, { p, v, haus }: Kontext) {
     y += abstand + hoehen[z];
     const breit = r.reduce((t, i) => t + (R[i][1] - R[i][0]) * s + ANSICHT_BLATT.koten, 0), platzB = B - 2 * RAND - (frei && z === reihen.length - 1 ? 132 : 0), dx = Math.max(ANSICHT_BLATT.luecke, (platzB - breit) / (r.length + 1));
     let x = RAND + (platzB - breit - dx * (r.length - 1)) / 2;
-    for (const i of r) { ansichtZeichnen(doc, bilder[i], R[i], x - R[i][0] * s, y - ANSICHT_BLATT.titel + R[i][2] * s, wandVon(p).art); x += (R[i][1] - R[i][0]) * s + ANSICHT_BLATT.koten + dx; }
+    for (const i of r) { ansichtZeichnen(doc, bilder[i], R[i], x - R[i][0] * s, y - ANSICHT_BLATT.titel + R[i][2] * s); x += (R[i][1] - R[i][0]) * s + ANSICHT_BLATT.koten + dx; }
   });
   massstab(doc, RAND, H - 20);
 }
 
-/** Farben des Dachs im Druck. */
-const DACHFARBE: Record<string, readonly [number, number, number]> = { ziegel: [150, 105, 90], giebel: [232, 232, 232], knie: [232, 232, 232], lukarneWand: [165, 168, 172], lukarneDach: [100, 104, 108], aufbau: [165, 168, 172], aufbauDach: [100, 104, 108], einschnitt: [70, 72, 78], einschnittWand: [200, 200, 200], einschnittBoden: [190, 180, 160], einschnittGlas: [60, 70, 85], lukarneFenster: [60, 70, 85], giebelLoggia: [95, 98, 104], giebelFenster: [60, 70, 85], dachFenster: [60, 70, 85], kamin: [120, 120, 120] };
+/** Glas im Druck, und der Schatten auf einem Ton: deckend gemischt, im PDF liegt nichts durchscheinend. */
+const GLAS_DRUCK: Ton = [98, 113, 123];
+const schattiert = (t: Ton) => imSchatten(t, 0.84);
+/** Farben des Dachs im Druck, wie auf der Seite aus dem Kleid des Hauses (kleid.ts). */
+function dachFarbe(t: Pick<AnsichtDachTeil, 'art' | 'kleid'>): Ton {
+  const f = t.kleid.toene;
+  return t.art === 'ziegel' ? f.dach : t.art === 'giebel' || t.art === 'knie' ? f.wand : t.art === 'lukarneWand' || t.art === 'aufbau' ? f.blech : t.art === 'lukarneDach' || t.art === 'aufbauDach' || t.art === 'kamin' ? imSchatten(f.blech, 0.82)
+    : t.art === 'einschnitt' ? imSchatten(f.loggia, 0.5) : t.art === 'einschnittWand' ? imSchatten(f.loggia, 0.86) : t.art === 'einschnittBoden' ? [206, 194, 174] : t.art === 'giebelLoggia' ? imSchatten(f.loggia, 0.66) : GLAS_DRUCK;
+}
 
 /** Der Wandaufbau des Projekts, an seiner Dicke erkannt. */
 const wandVon = (p: Bauprojekt) => Object.values(WANDAUFBAUTEN).find(w => Math.abs(wandDicke(w) - (p.wand ?? 0)) < 0.005) ?? WANDAUFBAUTEN.putz;
-/** Farbe der Aussenwand im Druck, wie auf der Seite (Varianten.tsx, `TON`): Verputz hell, Holz und Klinker in ihrem Ton (sechste Abnahme: die Holzfassade war grau). */
-const WANDFARBE: Record<WandArt, readonly [number, number, number]> = { putz: [232, 232, 232], holz: [209, 184, 158], klinker: [175, 108, 90] };
 /** Die Oberfläche der Wand auf einem Vieleck in Metern: Schalung stehend alle 0.30 m, Klinker in Lagen von 0.30 m. */
-function maserung(doc: jsPDF, art: WandArt, pk: Punkt[], X: (u: number) => number, Z: (z: number) => number) {
+function maserung(doc: jsPDF, art: WandArt, ton: Ton, pk: Punkt[], X: (u: number) => number, Z: (z: number) => number) {
   if (art === 'putz') return;
   const i = art === 'holz' ? 0 : 1, von = Math.min(...pk.map(q => q[i])), bis = Math.max(...pk.map(q => q[i]));
-  doc.setDrawColor(...WANDFARBE[art].map(c => Math.round(c * 0.82)) as [number, number, number]); doc.setLineWidth(0.06);
+  doc.setDrawColor(...imSchatten(ton, 0.91)); doc.setLineWidth(0.05);
   for (let c = Math.ceil(von / 0.3 + 0.01) * 0.3; c < bis - 0.01; c += 0.3) {
     const ts = pk.flatMap((a, n) => { const b = pk[(n + 1) % pk.length]; return (a[i] > c) !== (b[i] > c) ? [a[1 - i] + ((b[1 - i] - a[1 - i]) * (c - a[i])) / (b[i] - a[i])] : []; }).sort((p, q) => p - q);
     for (let n = 0; n + 1 < ts.length; n += 2) if (i) doc.line(X(ts[n]), Z(c), X(ts[n + 1]), Z(c)); else doc.line(X(c), Z(ts[n]), X(c), Z(ts[n + 1]));
@@ -639,25 +645,29 @@ function maserung(doc: jsPDF, art: WandArt, pk: Punkt[], X: (u: number) => numbe
 }
 
 /** Eine Ansicht wie auf der Seite (AnsichtBild): Fassaden, Hang und Dach von hinten nach vorn, dann Erdreich, Masse und Koten. `ox`, `base`: u = 0 und z = 0. */
-function ansichtZeichnen(doc: jsPDF, a: Ansicht, [von, bis, tiefst]: [number, number, number, number], ox: number, base: number, wand: WandArt) {
+function ansichtZeichnen(doc: jsPDF, a: Ansicht, [von, bis, tiefst]: [number, number, number, number], ox: number, base: number) {
   const s = MM, X = (u: number) => ox + u * s, Z = (z: number) => base - z * s;
   const zug = (l: [number, number][]) => { const q = stueckVon(l, von, bis); q.slice(1).forEach((r, n) => doc.line(X(q[n][0]), Z(q[n][1]), X(r[0]), Z(r[1]))); };
   const unterHang = (l: [number, number][]) => vieleck(doc, [...stueckVon(l, von, bis).map(([u, z]): Punkt => [X(u), Z(z)]), [X(bis), Z(tiefst)], [X(von), Z(tiefst)]], 'F');
   const teile = [{ du: 0, tiefe: 0, a }, ...(a.nebenan ?? [])], profil: [number, number][] = a.profil ?? [von, 0, a.breite, bis].map(u => [u, profilBei(a, u)]);
   const stuecke: { tiefe: number; malen: () => void }[] = [
-    ...teile.map(t => ({ tiefe: t.tiefe, malen: () => fassadeZeichnen(doc, t.a, u => X(u + t.du), Z, wand) })),
+    ...teile.map(t => ({ tiefe: t.tiefe, malen: () => fassadeZeichnen(doc, { ...t.a, dachTeile: a.dachTeile }, u => X(u + t.du), Z) })),
     ...teile.map(t => ({ tiefe: t.tiefe - VORDACH_DACH - 0.1, malen: () => balkoneZeichnen(doc, t.a, u => X(u + t.du), Z) })),
     ...(a.schichten ?? []).map(x => ({ tiefe: x.tiefe, malen: () => { doc.setFillColor(240, 240, 240); unterHang(x.punkte); doc.setDrawColor(170); doc.setLineWidth(0.1); zug(x.punkte); doc.setDrawColor(20); } })),
     // Was man genau von der Seite sieht, hat keine Fläche.
-    ...(a.dachTeile ?? []).filter(t => Math.max(...t.punkte.map(q => q[0])) - Math.min(...t.punkte.map(q => q[0])) > 0.05).map(t => ({ tiefe: t.tiefe - 1e-6, malen: () => { const mauer = t.art === 'giebel' || t.art === 'knie', [r, g, b] = mauer ? WANDFARBE[wand] : DACHFARBE[t.art]; doc.setLineWidth(0.15); doc.setDrawColor(...(t.art === 'giebel' ? [r, g, b] as const : [20, 20, 20] as const)); doc.setFillColor(r, g, b); vieleck(doc, t.punkte.map(([u, z]) => [X(u), Z(z)] as Punkt), 'FD'); if (mauer) maserung(doc, wand, t.punkte, X, Z); doc.setDrawColor(20);
+    ...(a.dachTeile ?? []).filter(t => Math.max(...t.punkte.map(q => q[0])) - Math.min(...t.punkte.map(q => q[0])) > 0.05).map(t => ({ tiefe: t.tiefe - 1e-6, malen: () => { const mauer = t.art === 'giebel' || t.art === 'knie', [r, g, b] = dachFarbe(t); doc.setLineWidth(0.12); doc.setDrawColor(...(t.art === 'giebel' ? [r, g, b] as const : [20, 20, 20] as const)); doc.setFillColor(r, g, b); vieleck(doc, t.punkte.map(([u, z]) => [X(u), Z(z)] as Punkt), 'FD'); if (mauer) maserung(doc, t.kleid.stoff, t.kleid.toene.wand, t.punkte, X, Z);
+      // Ziegel in Lagen von 0.35 m, und die Rinne an der Traufe.
+      if (t.art === 'ziegel') { ziegellagen(doc, t, X, Z); doc.setDrawColor(...t.kleid.toene.blech); doc.setLineWidth(0.14 * s); for (const [[u0, z0], [u1, z1]] of t.traufen) doc.line(X(u0), Z(z0), X(u1), Z(z1)); }
+      doc.setDrawColor(20);
       // Loggia im Giebel: Glastür und Geländer wie an der Fassade; raumhohes Glas im Giebel trägt sein Geländer.
       const us = t.punkte.map(q => q[0]), zs = t.punkte.map(q => q[1]), z0 = Math.min(...zs), hoch = Math.max(...zs) - z0;
-      if (t.glas) { doc.setFillColor(60, 70, 85); doc.rect(X(t.glas.u0), Z(t.glas.z1), (t.glas.u1 - t.glas.u0) * s, (t.glas.z1 - t.glas.z0) * s, 'F'); }
-      if (t.art === 'giebelLoggia' || (t.art === 'giebelFenster' && hoch > 1.9)) { doc.setDrawColor(235); doc.setLineWidth(0.2); doc.line(X(Math.min(...us)), Z(z0 + 1), X(Math.max(...us)), Z(z0 + 1)); doc.setDrawColor(20); } } })),
-    ...(a.dachTeile ?? []).filter(t => t.giebelKanten?.length).map(t => ({ tiefe: t.tiefe - VORDACH_DACH - 2e-6, malen: () => { doc.setDrawColor(70, 45, 40); doc.setLineWidth(0.16 * s); for (const [[u0, z0], [u1, z1]] of t.giebelKanten!) { const l = Math.hypot(u1 - u0, z1 - z0) || 1, du = ((u1 - u0) / l) * VORDACH_DACH, dz = ((z1 - z0) / l) * VORDACH_DACH; doc.line(X(u0 - du), Z(z0 - dz), X(u1 + du), Z(z1 + dz)); } doc.setDrawColor(20); } })),
+      if (t.glas) fensterZeichnen(doc, t.glas, t.kleid, X, Z, false);
+      if ((t.art === 'giebelFenster' || t.art === 'lukarneFenster' || t.art === 'dachFenster') && Math.max(...us) - Math.min(...us) > 0.3) fensterZeichnen(doc, { u0: Math.min(...us), u1: Math.max(...us), z0, z1: z0 + hoch }, t.kleid, X, Z, t.art === 'giebelFenster');
+      if (t.art === 'giebelLoggia' || (t.art === 'giebelFenster' && hoch > 1.9)) gelaenderZeichnen(doc, { u0: Math.min(...us), u1: Math.max(...us), z0, z1: z0 + 1 }, t.kleid, X, Z); } })),
+    ...(a.dachTeile ?? []).filter(t => t.giebelKanten?.length).map(t => ({ tiefe: t.tiefe - VORDACH_DACH - 2e-6, malen: () => { doc.setDrawColor(...imSchatten(t.kleid.toene.dach, 0.72)); doc.setLineWidth(0.14 * s); for (const [[u0, z0], [u1, z1]] of t.giebelKanten!) { const l = Math.hypot(u1 - u0, z1 - z0) || 1, du = ((u1 - u0) / l) * VORDACH_DACH, dz = ((z1 - z0) / l) * VORDACH_DACH; doc.line(X(u0 - du), Z(z0 - dz), X(u1 + du), Z(z1 + dz)); } doc.setDrawColor(20); } })),
   ];
   stuecke.sort((p, q) => q.tiefe - p.tiefe).forEach(t => t.malen());
-  if (!a.dachTeile?.length) { const du = dachUmriss(a); if (du) { doc.setLineWidth(0.15); doc.setFillColor(150, 105, 90); vieleck(doc, du.map(([u, z]) => [X(u), Z(z)] as Punkt), 'FD'); } }
+  if (!a.dachTeile?.length) { const du = dachUmriss(a); if (du) { doc.setLineWidth(0.15); doc.setFillColor(...a.kleid.toene.dach); vieleck(doc, du.map(([u, z]) => [X(u), Z(z)] as Punkt), 'FD'); } }
   // Das Erdreich deckt, was unter dem Gelände liegt; das Untergeschoss steht darin gestrichelt.
   doc.setDrawColor(20); doc.setFillColor(255, 255, 255); doc.rect(X(von) - 0.4, Z(profilBei({ ...a, profil }, von)), 0.8, Z(tiefst) - Z(profilBei({ ...a, profil }, von)) + 0.4, 'F'); doc.rect(X(bis) - 0.4, Z(profilBei({ ...a, profil }, bis)), 0.8, Z(tiefst) - Z(profilBei({ ...a, profil }, bis)) + 0.4, 'F'); doc.rect(X(von), Z(tiefst) - 0.2, (bis - von) * s, 0.6, 'F'); unterHang(profil);
   doc.setLineWidth(0.2); doc.setLineDashPattern([1.5, 1], 0);
@@ -691,35 +701,68 @@ export function weissUnter(doc: jsPDF, zeilen: string[], x: number, y: number, z
   // Die Füllung vor jeder Zeile: der Text setzt sie auf seine Farbe, und ab der zweiten Zeile lag ein schwarzer Balken über der Legende (29. Dezember 2026).
   zeilen.forEach((t, i) => { doc.setFillColor(255, 255, 255); doc.rect(x - 0.3, y + i * zeile - 2.1, doc.getTextWidth(t) + 0.6, 2.7, 'F'); doc.text(t, x, y + i * zeile); });
 }
-function fassadeZeichnen(doc: jsPDF, a: Ansicht, X: (u: number) => number, Z: (z: number) => number, wand: WandArt) {
-  const s = MM, schraeg = a.dachform.art === 'sattel', kasten = (q: { u0: number; u1: number; z0: number; z1: number }, stil: 'F' | 'FD' = 'F') => doc.rect(X(q.u0), Z(q.z1), (q.u1 - q.u0) * s, (q.z1 - q.z0) * s, stil), glas = () => doc.setFillColor(60, 70, 85);
-  doc.setDrawColor(20); doc.setLineWidth(0.2);
-  for (const g of a.geschosse) {
-    // Das Attika liegt zurück und ist heller.
-    const [r, gr, bl] = WANDFARBE[wand].map(c => (g.zurueck ? Math.round(c + (255 - c) * 0.55) : c)), q = { ...g, z0: g.z0 <= a.unten + 0.01 ? Math.min(g.z0, a.fuss) : g.z0 };
-    doc.setFillColor(r, gr, bl); kasten(q, 'FD'); maserung(doc, wand, [[q.u0, q.z0], [q.u1, q.z0], [q.u1, q.z1], [q.u0, q.z1]], X, Z); doc.setLineWidth(0.2);
-  }
-  doc.setFillColor(200, 200, 200); vieleck(doc, a.sockel.map(([u, z]) => [X(u), Z(z)] as Punkt), 'F');
-  for (const l of a.loggien) { doc.setFillColor(95, 98, 104); kasten(l); if (l.glas) { glas(); kasten(l.glas); } doc.setDrawColor(235); doc.setLineWidth(0.2); doc.line(X(l.u0), Z(l.gelaender), X(l.u1), Z(l.gelaender)); doc.setDrawColor(20); }
-  a.fenster.forEach((f, j) => {
-    glas(); kasten(f);
-    const st = a.storen[j]; if (st) { doc.setFillColor(140, 140, 140); kasten(st); }
-    if (f.mitGelaender) { doc.setDrawColor(235); doc.setLineWidth(0.2); doc.line(X(f.u0), Z(f.z0 + 1), X(f.u1), Z(f.z0 + 1)); doc.setDrawColor(20); }
-  });
-  glas(); for (const k of a.kellerfenster ?? []) kasten(k);
-  for (const e of a.eingaenge) { doc.setFillColor(95, 70, 55); kasten(e); doc.setFillColor(20, 20, 20); kasten(e.vordach); }
-  doc.setLineWidth(0.15);
-  for (const t of a.treppen ?? []) { doc.setFillColor(185, 185, 185); kasten(t, 'FD'); }
-  for (const t of a.aufbauten ?? []) { doc.setFillColor(...WANDFARBE[wand]); kasten({ ...t, z1: t.z1 + DACHRAND }, 'FD'); }
-  doc.setFillColor(110, 110, 110); for (const z of a.gesimse) doc.rect(X(0), Z(z) - 0.04 * s, a.breite * s, 0.08 * s, 'F');
-  if (!schraeg) for (const d of a.dachraender ?? []) { doc.setFillColor(232, 232, 232); kasten(d, 'FD'); doc.setLineWidth(0.4); doc.line(X(d.u0), Z(d.z1), X(d.u1), Z(d.z1)); doc.setLineWidth(0.15); }
-  for (const t of a.gelaender ?? []) { doc.line(X(t.u0), Z(t.z1), X(t.u1), Z(t.z1)); for (let i = 0, n = Math.max(1, Math.round((t.u1 - t.u0) / 1.5)); i <= n; i++) { const x = X(t.u0 + ((t.u1 - t.u0) * i) / n); doc.line(x, Z(t.z0), x, Z(t.z1)); } }
-  for (const q of a.sitzplaetze ?? []) { doc.setFillColor(200, 185, 160); kasten(q, 'FD'); }
+/** Ein Fenster in seiner Öffnung: Rahmen, Flügel bis 1.20 m, der Schatten der Leibung oben und links. */
+function fensterZeichnen(doc: jsPDF, f: { u0: number; u1: number; z0: number; z1: number }, k: Kleid, X: (u: number) => number, Z: (z: number) => number, leibung = true) {
+  const s = MM, w = f.u1 - f.u0, h = f.z1 - f.z0, r = Math.min(0.07, w / 8), n = Math.max(1, Math.ceil(w / FLUEGEL - 1e-9)), b = (w - r) / n;
+  doc.setFillColor(...k.toene.rahmen); doc.rect(X(f.u0), Z(f.z1), w * s, h * s, 'F');
+  doc.setFillColor(...GLAS_DRUCK); for (let j = 0; j < n; j++) doc.rect(X(f.u0 + r + b * j), Z(f.z1 - r), (b - r) * s, (h - 2 * r) * s, 'F');
+  if (!leibung) return;
+  doc.setFillColor(...imSchatten(GLAS_DRUCK, 0.62)); doc.rect(X(f.u0), Z(f.z1), w * s, 0.13 * s, 'F'); doc.rect(X(f.u0), Z(f.z1), 0.13 * s, h * s, 'F');
 }
-/** Balkone vor der Fassade: Platte und Geländer. */
+/** Staketengeländer: Handlauf und Stäbe alle 0.24 m (jeder zweite: im Druck 1:200 wären 0.12 m eine Fläche). */
+function gelaenderZeichnen(doc: jsPDF, g: { u0: number; u1: number; z0: number; z1: number }, k: Kleid, X: (u: number) => number, Z: (z: number) => number) {
+  doc.setDrawColor(...k.toene.gelaender); doc.setLineWidth(0.25); doc.line(X(g.u0), Z(g.z1), X(g.u1), Z(g.z1)); doc.setLineWidth(0.07);
+  for (let i = 0, n = Math.max(1, Math.round((g.u1 - g.u0) / 0.24)); i <= n; i++) { const x = X(g.u0 + ((g.u1 - g.u0) * i) / n); doc.line(x, Z(g.z0), x, Z(g.z1)); }
+  doc.setDrawColor(20);
+}
+/** Waagrechte Lagen auf einer Dachfläche. */
+function ziegellagen(doc: jsPDF, t: { punkte: [number, number][]; kleid: Kleid }, X: (u: number) => number, Z: (z: number) => number) {
+  const zs = t.punkte.map(q => q[1]), lo = Math.min(...zs), hi = Math.max(...zs);
+  doc.setDrawColor(...imSchatten(t.kleid.toene.dach, 0.82)); doc.setLineWidth(0.06);
+  for (let z = lo + 0.35; z < hi - 0.05; z += 0.35) {
+    const us = t.punkte.flatMap((a, i) => { const b = t.punkte[(i + 1) % t.punkte.length]; return (a[1] > z) !== (b[1] > z) ? [a[0] + ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1])] : []; }).sort((p, q) => p - q);
+    for (let i = 0; i + 1 < us.length; i += 2) doc.line(X(us[i]), Z(z), X(us[i + 1]), Z(z));
+  }
+}
+/** Eine Fassade wie auf der Seite (Varianten.tsx, `FassadeBild`), in denselben Farben (kleid.ts). */
+function fassadeZeichnen(doc: jsPDF, a: Ansicht, X: (u: number) => number, Z: (z: number) => number) {
+  const s = MM, schraeg = a.dachform.art === 'sattel', k = a.kleid, t = k.toene, sg = a.sockelgeschoss, kasten = (q: { u0: number; u1: number; z0: number; z1: number }, stil: 'F' | 'FD' | 'S' = 'F') => doc.rect(X(q.u0), Z(q.z1), (q.u1 - q.u0) * s, (q.z1 - q.z0) * s, stil), farbe = (c: Ton) => doc.setFillColor(...c);
+  const tonBei = (z: number): Ton => (sg != null && z < sg ? t.basis : t.wand);
+  doc.setDrawColor(20);
+  for (const g of a.geschosse) {
+    // Das Attika liegt zurück und ist heller; das Sockelgeschoss hat seinen eigenen Ton.
+    const basis = sg != null && g.z1 <= sg + 0.01, ton = g.zurueck ? hellerTon(t.wand, 0.3) : basis ? t.basis : t.wand, q = { ...g, z0: g.z0 <= a.unten + 0.01 ? Math.min(g.z0, a.fuss) : g.z0 };
+    farbe(ton); doc.setLineWidth(0.1); doc.setDrawColor(...ton); kasten(q, 'FD');
+    if (!basis || k.stoff === 'klinker') maserung(doc, k.stoff, ton, [[q.u0, q.z0], [q.u1, q.z0], [q.u1, q.z1], [q.u0, q.z1]], X, Z);
+    doc.setDrawColor(20); doc.setLineWidth(0.18); doc.line(X(q.u0), Z(q.z0), X(q.u0), Z(q.z1)); doc.line(X(q.u1), Z(q.z0), X(q.u1), Z(q.z1));
+  }
+  farbe(t.sockel); vieleck(doc, a.sockel.map(([u, z]) => [X(u), Z(z)] as Punkt), 'F');
+  for (const q of a.treppenfelder) { farbe(t.feld); kasten(q); }
+  for (const z of a.gesimse) { farbe(schattiert(t.wand)); doc.rect(X(0), Z(z) + 0.05 * s, a.breite * s, 0.1 * s, 'F'); farbe(sg != null && Math.abs(z - sg) < 0.01 ? hellerTon(t.basis, 0.35) : t.blech); doc.rect(X(-0.05), Z(z) - 0.05 * s, (a.breite + 0.1) * s, 0.1 * s, 'F'); }
+  const oben = Math.max(...a.geschosse.filter(g => !g.zurueck).map(g => g.z1));
+  if (schraeg && !a.dachTeile?.some(d => d.haus === (a.haus ?? 0) && d.giebelKanten?.length)) { farbe(schattiert(t.wand)); doc.rect(X(0), Z(oben), a.breite * s, 0.5 * s, 'F'); }
+  for (const l of a.loggien) { farbe(imSchatten(t.loggia, 0.74)); kasten(l); farbe(imSchatten(t.loggia, 0.5)); doc.rect(X(l.u0), Z(l.z1), (l.u1 - l.u0) * s, 0.5 * s, 'F'); if (l.glas) fensterZeichnen(doc, l.glas, k, X, Z, false); gelaenderZeichnen(doc, { ...l, z1: l.gelaender }, k, X, Z); }
+  a.fenster.forEach((f, j) => {
+    const st = a.storen[j]; if (st) { farbe(hellerTon(t.rahmen, 0.12)); kasten({ ...st, u0: f.u0, u1: f.u1 }); }
+    fensterZeichnen(doc, f, k, X, Z);
+    if (!f.raumhoch && !f.treppe) { farbe(t.blech); doc.rect(X(f.u0 - 0.03), Z(f.z0), (f.u1 - f.u0 + 0.06) * s, 0.05 * s, 'F'); }
+    if (f.mitGelaender) gelaenderZeichnen(doc, { u0: f.u0, u1: f.u1, z0: f.z0, z1: f.z0 + 1 }, k, X, Z);
+  });
+  farbe([74, 82, 90]); for (const q of a.kellerfenster ?? []) kasten(q);
+  for (const e of a.eingaenge) { farbe(schattiert(tonBei(e.z0 + 1))); doc.rect(X(e.vordach.u0), Z(e.vordach.z0), (e.vordach.u1 - e.vordach.u0) * s, 0.5 * s, 'F'); farbe(t.tuer); kasten(e); farbe(GLAS_DRUCK); doc.rect(X(e.u1 - 0.3), Z(e.z1 - 0.35), 0.14 * s, 1.5 * s, 'F'); farbe(t.blech); kasten(e.vordach); }
+  doc.setLineWidth(0.15);
+  for (const q of a.treppen ?? []) { farbe([196, 192, 185]); kasten(q, 'FD'); }
+  for (const q of a.aufbauten ?? []) { farbe(t.wand); kasten({ ...q, z1: q.z1 + DACHRAND }, 'FD'); }
+  if (!schraeg) for (const d of a.dachraender ?? []) { farbe(t.wand); kasten(d); farbe(t.blech); doc.rect(X(d.u0 - 0.05), Z(d.z1), (d.u1 - d.u0 + 0.1) * s, 0.09 * s, 'F'); doc.line(X(d.u0), Z(d.z0), X(d.u0), Z(d.z1)); doc.line(X(d.u1), Z(d.z0), X(d.u1), Z(d.z1)); }
+  for (const q of a.gelaender ?? []) gelaenderZeichnen(doc, q, k, X, Z);
+  for (const q of a.sitzplaetze ?? []) { farbe([188, 174, 152]); kasten(q, 'FD'); }
+}
+/** Balkone vor der Fassade: ihr Schatten auf der Wand, Platte und Geländer. */
 function balkoneZeichnen(doc: jsPDF, a: Ansicht, X: (u: number) => number, Z: (z: number) => number) {
-  doc.setDrawColor(20); doc.setLineWidth(0.15); doc.setFillColor(200, 200, 200);
-  for (const b of a.balkone ?? []) { doc.rect(X(b.u0), Z(b.z1), (b.u1 - b.u0) * MM, (b.z1 - b.z0) * MM, 'FD'); doc.line(X(b.u0), Z(b.gelaender), X(b.u1), Z(b.gelaender)); for (let i = 0, n = Math.max(1, Math.round((b.u1 - b.u0) / 0.24)); i <= n; i++) { const x = X(b.u0 + ((b.u1 - b.u0) * i) / n); doc.line(x, Z(b.z1), x, Z(b.gelaender)); } }
+  for (const b of a.balkone ?? []) {
+    doc.setDrawColor(20); doc.setLineWidth(0.12); doc.setFillColor(206, 202, 195);
+    doc.rect(X(b.u0), Z(b.z1), (b.u1 - b.u0) * MM, (b.z1 - b.z0) * MM, 'FD'); gelaenderZeichnen(doc, { u0: b.u0, u1: b.u1, z0: b.z1, z1: b.gelaender }, a.kleid, X, Z);
+  }
 }
 
 /** Der Fassadenschnitt, am Bruch in zwei Teile zerlegt: Erdgeschoss links, oberstes Geschoss rechts, so füllt er das Blatt. */

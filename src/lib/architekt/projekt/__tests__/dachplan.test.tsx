@@ -124,7 +124,7 @@ describe('Eine Zeichnung wie die andere', () => {
   }, 900_000);
   it('der Schachtkopf steht in der Ansicht der Traufseite', () => {
     const { p } = holen(NEU)[0], a = ansichten(p.haeuser[0], p.wand ?? 0.4, null, p.haeuser);
-    const { container } = render(<>{a.map(q => <AnsichtBild key={q.seite} a={q} wand={WANDAUFBAUTEN.putz} />)}</>);
+    const { container } = render(<>{a.map(q => <AnsichtBild key={q.seite} a={q} />)}</>);
     expect(container.querySelectorAll('[data-teil="schachtkopf"]').length).toBeGreaterThan(0);
     expect(container.querySelectorAll('[data-teil="dacheinschnitt"]').length).toBeGreaterThan(0);
   }, 900_000);

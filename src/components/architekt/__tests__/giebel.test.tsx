@@ -22,7 +22,7 @@ describe('Ansicht: Giebel ist Wand', () => {
     const stirn = an.filter(a => a.dachform.art === 'sattel' && a.dachform.giebel);
     expect(stirn.length).toBeGreaterThan(0);
     for (const a of stirn) {
-      const { container } = render(<AnsichtBild a={a} wand={wand} />);
+      const { container } = render(<AnsichtBild a={a} />);
       expect(container.querySelectorAll(`[data-teil="${dach === 'sattel' ? 'giebelwand' : 'dachflaeche'}"]`).length).toBe(1);
     }
   });
