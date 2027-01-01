@@ -177,6 +177,21 @@ Gebaut und geprüft an festen Körpern (Lindengartenstrasse 10.5 × 11.5 und 7.2
 - **B9 Namen:** «Flügel A, Flügel B» statt «Haus A» (`index.ts:140`), dazu `gebaeudeText(koerper)` für `Studie.tsx` (418, 444, 627 bis 630), `Schnitt.tsx` (563, 589),
   `Seiten.tsx` (261, 262, 442, 476), `bericht/index.ts:170`, `zusammenfassung.ts` (144, 205), `wohnanteil.ts:49`. Bei einer Form nie «rechteckige Häuser».
 
+**Gebaut (1. Januar 2027), Schritte B1 bis B6, B8, B9 und die Tiefgarage:** `projekt/gast.ts` (wer an welcher Treppe hängt, wo die Tür durch die Fuge sitzt), `projekt/namen.ts`
+(wie ein gegliedertes Haus heisst), der Rest in den genannten Dateien. Was dabei anders wurde als geplant:
+- Der Flügel wird zuerst geplant, dann das Haupthaus: die Lage seiner Wohnungstür bestimmt die Öffnung. Beide lesen dieselbe Zahl.
+- Fährt der Lift nicht bis unter das Dach (neun Wohnungen und mehr), rechnet der Planer drei Fälle und nimmt den mit der meisten Fläche: Lift ins Dachgeschoss, Flügel ohne
+  Dachwohnung, oder kein oberstes Geschoss.
+- Stirn an Stirn gebaute Dächer verschiedener Tiefe behalten je ihren First und ihren ganzen Giebel. An der Fuge steht keines vor.
+- An einer versetzten Stirn ist nur das Stück angebaut, vor dem das andere Haus steht. Nennt die Bauordnung keinen Dacheinschnitt (Uster, Winterthur) und ist die eine Stirn zu,
+  liegt die Loggia der Dachwohnung im Giebel am Treppenhaus. Geht auch das nicht, bleibt sie ohne Aussenraum, und die Regel zählt sie.
+- Eine Wohnung über 150 m² bekommt ein Reduit, geteilt wird sie nur, wo vor dem Treppenhaus eine Kleinwohnung Platz hat. Ein Haupthaus soll darum neben dem Treppenhaus
+  höchstens rund 11 m lang sein (bei 15 m Tiefe).
+- Der Flügel hat im Planset kein Blatt B–B: sein Treppenhaus ist das des Haupthauses.
+- Tiefgarage: steht ein Haus tiefer als das erste, liegt das Gelände neben ihm nachher tiefer, als die Decke der Garage rechnete (0.07 bis 0.28 m zu hoch). Die Sohle rechnet jetzt
+  mit dem Gelände, wie es gezeichnet wird, und die Rampe endet auf ihr. Dieselbe Abweichung fällt damit an den Villen in Lachen weg (0.19 m); sie bleiben wegen zu grosser Wohnräume gesperrt.
+- Je Messung ein Gegenfall in `fluegel.test.ts`; die Tiefgarage in `aussenraum.test.ts`.
+
 ### C: Zusammen
 
 - **C1** A und B verbinden; `freigabe.test.ts`, `schnitt-bauteile.test.tsx`, `hoehen.test.tsx`, `modell-bauteile.test.ts`, `aussenraum.test.ts` rechnen je ein `versatz` und ein `fluegel` mit.

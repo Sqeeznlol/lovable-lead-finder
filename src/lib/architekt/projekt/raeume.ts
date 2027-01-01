@@ -328,7 +328,8 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     const yZ1 = ya + zb, yF0 = yZ1 + WL;
     const eingang = eingangBei(yF0, yb);
     if (eingang == null) return { grund: 'Wohnen/Essen liegt nicht am Vorplatz des Treppenhauses.' };
-    const badB = 2.2;
+    // Was neben dem Bad für ein Reduit zu schmal ist (unter 1.00 m), gehört im gegliederten Haus zum Bad, sonst stand dort 0.50 m Mauer.
+    const schmal = B - c >= 2.2 && B - c - 2.2 - WL < 1.0, badB = lage.knappesBad && schmal ? B - c : 2.2;
     const badHinten = B - c >= badB + WL + MASSE.zimmerBreiteMin;
     // Schmaler Streifen: hinten nur Bad und Reduit, das Zimmer liegt vor dem Treppenhaus.
     const nurNass = !badHinten && B - c >= badB && vkR && zimmerMax >= 1 && vk >= MASSE.zimmerBreiteMin && vkTief >= 2.8 && rechteckM2(vkR) >= 10;

@@ -185,9 +185,16 @@ describe('Wohnungen neben der Fuge', () => {
 
   it('das Bad an der Rückseite ist nicht tiefer als nötig; was davor bleibt, gehört zum Wohnen', () => {
     const w = P.haeuser[0].grundrisse.find(x => x.kurz === 'EG')!.wohnungen[0], bad = w.raeume.find(r => r.art === 'bad')!;
-    expect(bad.m2).toBeLessThanOrEqual(6);
+    expect(bad.teile[0].y1 - bad.teile[0].y0).toBeLessThanOrEqual(2.55);
     const t = bad.teile[0], wohnen = w.raeume.find(r => r.art === 'wohnen')!;
     expect(wohnen.teile.some(q => q.x0 < t.x1 && q.x1 > t.x0 && q.y0 > t.y1 && q.y0 - t.y1 < 0.2)).toBe(true);
+  });
+
+  it('neben dem Bad bleibt keine halbe Mauer: ist der Rest für ein Reduit zu schmal, gehört er zum Bad (10.75 m langes Haupthaus)', () => {
+    const t = LINDENGARTEN.teile, d = [t[0].mitte[0] - t[1].mitte[0], t[0].mitte[1] - t[1].mitte[1]], s = Math.sign(d[0] * EX[0] + d[1] * EX[1]) * 0.125;
+    const { p } = gebaut({ teile: [{ ...t[0], laenge: 10.75, mitte: [t[0].mitte[0] + s * EX[0], t[0].mitte[1] + s * EX[1]] }, t[1]] }), g = p.haeuser[0].grundrisse.find(x => x.kurz === 'EG')!, bad = g.wohnungen[0].raeume.find(r => r.art === 'bad')!;
+    // Gegenfall im ersten Druck: das Bad 2.20 m breit und 0.50 m Mauer bis zur Fassade.
+    expect(Math.min(Math.abs(bad.teile[0].x0 - g.band.x0), Math.abs(g.band.x1 - bad.teile[0].x1))).toBeLessThan(0.01);
   });
 
   it('eine Wohnung über 150 m² bekommt im gegliederten Haus ein Reduit, auch wo es überall hell ist; sonst bleibt sie, wie sie ist', () => {
@@ -208,6 +215,8 @@ describe('Wohnungen neben der Fuge', () => {
     // Gegenfall: gleich tief in einer Flucht bleibt es ein Doppelhaus, zwei Häuser wie bisher.
     expect(gebaeudeText([ve[0], { ...ve[0], mitte: [M[0] + 14 * EX[0], M[1] + 14 * EX[1]], geschosse: ve[0].geschosse }])).toBe('2 Häuser');
     expect([hausName(fl, 1), hausName(ve, 1), hausName([fl[0]], 0)]).toEqual(['Flügel B', 'Haus B', 'Haus']);
+    expect(P.sprache?.ausnahme).toContain('Die Flügel teilen sich ein Treppenhaus');
+    expect(versetzt.p.sprache?.ausnahme).toContain('versetzt zusammengebaut');
     expect(namenZusammen(['Flügel A', 'Flügel B', 'Haus C'])).toBe('Flügel A und B und Haus C');
   });
 

@@ -9,7 +9,7 @@
  */
 import { flaecheMass, ringMass, ringUmfang } from '@/lib/architekt/geometrie';
 import type { Variante } from '@/lib/architekt/typen';
-import { gebaeudeText } from '@/lib/architekt/projekt/namen';
+import { gebaeudeText, gebaeudeVon } from '@/lib/architekt/projekt/namen';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import type { KostenTafel } from './kostentafel';
@@ -151,7 +151,7 @@ export function zusammenfassung(a: {
   const ziele: Ziel[] = [];
   if (v && v.ziffer.zulaessig > 0) {
     const q = v.ziffer.erreicht / v.ziffer.zulaessig;
-    ziele.push({ titel: 'Ziffer ausschöpfen', erfuellt: q >= 0.97, satz: `${de(q * 100)} % der zulässigen ${v.ziffer.art === 'BMZ' ? 'Baumasse' : 'Ausnützung'}${q < 0.97 && v.begrenzt === 'baufeld' ? `; ${hangGrund(v) ?? 'mehr bringt die Studie mit rechteckigen Häusern nicht unter'}` : ''}` });
+    ziele.push({ titel: 'Ziffer ausschöpfen', erfuellt: q >= 0.97, satz: `${de(q * 100)} % der zulässigen ${v.ziffer.art === 'BMZ' ? 'Baumasse' : 'Ausnützung'}${q < 0.97 && v.begrenzt === 'baufeld' ? `; ${hangGrund(v) ?? `mehr bringt die Studie ${gebaeudeVon(v.koerper).some(g => g.art !== 'haus') ? 'zwischen den Abständen' : 'mit rechteckigen Häusern'} nicht unter`}` : ''}` });
   }
   if (p) {
     ziele.push({ titel: 'Regeln der Studie', erfuellt: p.befunde.every(b => b.ok), satz: befundSatz(p.befunde) });

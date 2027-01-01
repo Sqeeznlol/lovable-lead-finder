@@ -20,6 +20,7 @@ import type { Haus, Quelle } from './typen';
 import type { Baurecht } from '../typen';
 import { dachFuerHaus, hausformAusUmgebung, neigungNachRecht, type Hausform } from './hausform';
 import { fugenVon } from './index';
+import { gebaeudeVon } from './namen';
 import { platzText } from './aussenplatz';
 
 export type Haustyp = 'villa' | 'stadthaus' | 'zeile';
@@ -115,7 +116,11 @@ export function architektursprache(haeuser: Haus[], recht?: Parameters<typeof fo
   const figur = gruppe.some(g => g.length > 1);
   if (figur) {
     for (const g of gruppe) for (const j of g.slice(1)) Object.assign(gestalten[j], { typ: gestalten[g[0]].typ, typName: gestalten[g[0]].typName, dach: gestalten[g[0]].dach, neigung: gestalten[g[0]].neigung, gesims: gestalten[g[0]].gesims, wohnenRaumhoch: gestalten[g[0]].wohnenRaumhoch });
-    ausnahme = 'Die Häuser sind zusammengebaut (Brandmauer): ein Gebäude mit einem Dach und einer Fassade, darum ein Typ.';
+    // Ein gegliedertes Haus hat je Teil ein Dach und darf zwei Oberflächen haben (namen.ts, kleid.ts).
+    const art = gebaeudeVon(haeuser.map(h => h.koerper)).find(g => g.art !== 'haus')?.art;
+    ausnahme = art === 'fluegel' ? 'Die Flügel teilen sich ein Treppenhaus: ein Gebäude, darum ein Typ; jeder Flügel hat sein eigenes Dach.'
+      : art === 'versatz' ? 'Die Teile sind versetzt zusammengebaut (Brandmauer): ein Gebäude, darum ein Typ; jeder Teil hat sein eigenes Dach.'
+        : 'Die Häuser sind zusammengebaut (Brandmauer): ein Gebäude mit einem Dach und einer Fassade, darum ein Typ.';
   } else if (gestalten.length > 1 && new Set(gestalten.map(g => g.typ)).size < 2) {
     // Unter dem Schrägdach gibt es keine Villa mit Flachdach daneben: der Grundriss ist mit der Schräge geplant (Abnahme 25.
     // Dezember, Winterthur: das kleinere Haus wurde hier zur Villa, sein Dachgeschoss hatte im Plan Schrägen und in Ansicht,

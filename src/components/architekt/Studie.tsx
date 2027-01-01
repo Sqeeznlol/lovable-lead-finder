@@ -420,7 +420,9 @@ export function Studie({ wert, onZurueck }: {
   const zeileVon = (x: Variante) => { const z = meine?.zeilen?.find(y => y?.variante === x.art) ?? null; return z && !('grund' in z) ? z : null; };
   const hnfSeite = (x: Variante) => { const z = zeileVon(x); return hnfFuerSeite(x, z ? wohnHnf(z) : x === v ? fertigesProjekt?.flaechen.HNF ?? null : null, z?.laden); };
   const flaecheText = (x: Variante) => { const h = hnfSeite(x); return h.laden ? `${m2(h.wert)} Hauptnutzfläche in Wohnungen und ${m2(h.laden)} Laden oder Büro` : `${m2(h.wert)} Hauptnutzfläche`; };
-  const satzVon = (x: Variante) => x.koerper.length && x.koerper.every(k => k.hofgebaeude) ? `${flaecheText(x)} in ${x.koerper.length === 1 ? 'einem Hofgebäude' : `${x.koerper.length} Hofgebäuden`} mit ${geschossText(x)}` : `${flaecheText(x)} in ${gebaeudeVon(x.koerper).length < x.koerper.length ? gebaeudeText(x.koerper, { dativ: true }) : haeuser(x.koerper.filter(k => !k.hofgebaeude).length)} mit ${geschossText(x)}${x.planKoerper && x.koerper.some(k => k.hofgebaeude) ? ', dazu im Hof' : ''}`;
+  // «1 Haus mit zwei Flügeln und 4 Vollgeschossen», nicht zweimal «mit».
+  const formText = (x: Variante) => { const t = gebaeudeText(x.koerper, { dativ: true }); return `${t}${t.includes(', ') ? ', mit' : t.includes(' mit ') ? ' und' : ' mit'}`; };
+  const satzVon = (x: Variante) => x.koerper.length && x.koerper.every(k => k.hofgebaeude) ? `${flaecheText(x)} in ${x.koerper.length === 1 ? 'einem Hofgebäude' : `${x.koerper.length} Hofgebäuden`} mit ${geschossText(x)}` : `${flaecheText(x)} in ${gebaeudeVon(x.koerper).length < x.koerper.length ? formText(x) : `${haeuser(x.koerper.filter(k => !k.hofgebaeude).length)} mit`} ${geschossText(x)}${x.planKoerper && x.koerper.some(k => k.hofgebaeude) ? ', dazu im Hof' : ''}`;
   const bestandGf = kern.bezeichnet && kern.bestand?.geschosse ? kern.bestand.m2 * kern.bestand.geschosse : null;
   // Bezeichnetes Gebäude: oben steht der Bestand (schutz.ts).
   const titel = kern.bezeichnet ? `Bezeichnetes Gebäude: Umbau oder Ersatz im Profil${bestandGf ? `, rund ${m2(bestandGf)} Geschossfläche` : ''}`
