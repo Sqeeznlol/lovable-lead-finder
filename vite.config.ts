@@ -51,6 +51,23 @@ function cesiumDateien(): Plugin {
   };
 }
 
+// polygon-clipping verläuft sich an fast deckungsgleichen Kanten (1. Januar, zwei versetzte Häuser in Bülach) und gibt erst nach
+// einer Million Strecken auf: rund zehn Sekunden je Schnitt, acht Mal in einem Plan. Danach rundet `mitRundung` gröber, und derselbe
+// Schnitt kostet nichts. Mit dieser Schranke gibt es nach zwei Zehnteln auf; das Ergebnis ist dasselbe. Im Browser liest die
+// Bibliothek keine Umgebung, darum steht die Zahl beim Bauen darin, auch im Nebenprozess; in den Tests setzt sie vitest.config.ts.
+const STRECKEN_HOECHSTENS = 20000;
+function schnittSchranke(): Plugin {
+  return {
+    name: "schnitt-schranke",
+    transform(code, id) {
+      if (!/[\\/]node_modules[\\/]polygon-clipping[\\/]/.test(id) || !code.includes("MAX_SWEEPLINE_SEGMENTS")) return null;
+      const neu = code.replace(/(MAX_SWEEPLINE_SEGMENTS = [^;]*?\|\| )(?:1000000|1e6)/, `$1${STRECKEN_HOECHSTENS}`);
+      if (neu === code) this.error("polygon-clipping ist anders gebaut: die Schranke für Strecken passt nicht mehr");
+      return { code: neu, map: null };
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -60,7 +77,8 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react(), cesiumDateien(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [react(), cesiumDateien(), schnittSchranke(), mode === "development" && componentTagger()].filter(Boolean),
+  worker: { plugins: () => [schnittSchranke()] },
   define: {
     __FASSUNG__: JSON.stringify(fassung),
     __CESIUM_BASIS__: JSON.stringify(`/${CESIUM_PFAD}`),

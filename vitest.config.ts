@@ -7,6 +7,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // Dieselbe Schranke wie im Bau (vite.config.ts, schnittSchranke): Tests laden die Bibliothek unverändert.
+    env: { POLYGON_CLIPPING_MAX_SWEEPLINE_SEGMENTS: "20000" },
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
   },
