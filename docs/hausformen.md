@@ -226,6 +226,7 @@ Gebaut und geprüft an festen Körpern (Lindengartenstrasse 10.5 × 11.5 und 7.2
   `modell-freigabe` (`mitForm` in `begehbar-faelle.ts`); `studie-stufen` und `rechnen-stufen` kennen die Stufe «formen», `druck` den Bericht mit Form.
 - **Beim Ansehen gefunden und behoben:** der Bericht zeigte vom Haus mit Flügel nur das Haupthaus (jetzt je Teil ein Blatt «Regelgeschoss»); sein Titel brauchte zwei Zeilen und schob die Fussnoten auf ein
   leeres Blatt; «481 statt 439 m²» neben einer Karte mit 438 (der Satz nennt jetzt die Karte, der Massstab bleibt «Maximal»); «in 1 Haus», «Flügel B und Flügel A», «1 Plätze fehlen».
+- **Ganze Testreihe** am Endstand: 220 Dateien, 2'476 Tests bestanden. Sie braucht `--testTimeout=90000`: mit der Vorgabe von 5 Sekunden laufen 24 lange Tests in die Frist, auf daaf821 dieselben 24.
 - **Nicht gemacht:** C4 (dreissig frische Parzellen durch einen zweiten Leser).
 
 ## 4. Die Regel, wann eine Form gewinnt (`formErsetzt`)
