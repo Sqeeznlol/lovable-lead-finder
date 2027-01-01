@@ -142,7 +142,8 @@ export function nachgestellt(figur: FormFigur, f: Fassade, m: Massstab): { figur
   if (!f.rot.length && groessteWohnung(f) > Math.max(WOHNUNG_GROSS, m.groessteWohnung)) {
     // Ein, zwei Meter zu viel (Uster: 152 m²) nimmt die Fuge: der Teil mit der grossen Wohnung wird kürzer, der andere länger, die Stirnen bleiben stehen.
     const gross = f.projekt.wohnungen.reduce((a, w) => (w.hnf > a.hnf ? w : a)).haus, h = f.projekt.haeuser.find(x => x.name === gross), teil = figur.koerper.slice(0, figur.rechtecke.length).findIndex(k => h && Math.hypot(h.koerper.mitte[0] - k.mitte[0], h.koerper.mitte[1] - k.mitte[1]) < 0.01);
-    const kuerzer = teil < 0 || figur.rechtecke.length > 2 ? [] : [0.25, 0.5].flatMap(um => { const g = formMitMassen(figur, fugeRuecken(figur.rechtecke, teil ? um : -um)); return g ? [{ figur: g }] : []; });
+    // Ein halber Meter Haus sind rund sechs Quadratmeter Wohnung; fehlt mehr, lohnen die Pläne nicht.
+    const zuviel = groessteWohnung(f) - Math.max(WOHNUNG_GROSS, m.groessteWohnung), kuerzer = teil < 0 || figur.rechtecke.length > 2 || zuviel > 6 ? [] : [0.25, 0.5].flatMap(um => { const g = formMitMassen(figur, fugeRuecken(figur.rechtecke, teil ? um : -um)); return g ? [{ figur: g }] : []; });
     return [{ figur, mix: { ...SZENARIEN[0], mixGewicht: 3, kernKosten: 0.1 } }, ...kuerzer];
   }
   const gelaende = f.rot.length > 0 && f.rot.every(b => AM_GELAENDE.test(b.regel));
