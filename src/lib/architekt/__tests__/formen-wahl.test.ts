@@ -59,7 +59,7 @@ describe('Maur, Kehlhofstrasse 22: ein versetztes Haus statt des Blocks', () => 
     expect(x.fassaden[0].projekt.freigabe).toEqual({ frei: true, gruende: [] });
     expect(x.fassaden[0].variante.bewertung!.unter).toEqual([]);
     expect(formErsetzt(x, m)).toEqual({ ja: true, warum: null });
-    expect(e.gezaehlt.plaene).toBeLessThanOrEqual(FORM_GRENZEN.plaene);
+    expect(e.gezaehlt.plaene).toBeLessThanOrEqual(FORM_GRENZEN.plaene + FORM_GRENZEN.nachgestellt);
     expect(e.gezaehlt.freigaben).toBeLessThanOrEqual(FORM_GRENZEN.freigaben);
     const mitWaenden = formWaende(v, recht, e).szenario!;
     expect(mitWaenden.fassaden.map(y => y.art).sort()).toEqual(['holz', 'klinker', 'putz']);

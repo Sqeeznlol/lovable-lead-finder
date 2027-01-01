@@ -29,10 +29,12 @@ export const FORM_ANNAHMEN = {
   gastMin: 7, gastBis: 15, wohnungMin: 3.25, wohnungBis: 14.25,
   /** Längen und Tiefen der ganzen Figur, für die das Baufeld gerechnet wird (Mehrlängenzuschlag). */
   laengen: [14, 16, 18, 20, 23, 26, 30, 35, 40, 48, 60], querMasse: [13, 15, 17, 19],
+  /** So weit rückt die Fuge beim Feinabstimmen, Meter. */
+  rucke: [-1, -0.5, -0.25, 0.25, 0.5, 1],
   quelle: 'Annahme der Volumenstudie: zwei Teile Stirn an Stirn, quer um mindestens 1.5 m an beiden oder 2.5 m an einer Längsseite versetzt, je ab 9 m lang, der Flügel ohne Treppenhaus ab 7 m',
 };
 /** Der gezählte Vorrat einer Lage: Felder und Zellen der Suche, Schritte beim Kürzen, Pläne und Freigaben (volumen.ts, projekt/formen-wahl.ts). */
-export const FORM_GRENZEN = { felder: 40, zellen: 8e6, kandidaten: 30, kuerzen: 40, proben: 30, genauer: 14, plaene: 8, freigaben: 5 };
+export const FORM_GRENZEN = { felder: 40, zellen: 8e6, kandidaten: 30, kuerzen: 40, proben: 30, feiner: 5, genauer: 14, plaene: 14, geschosse: 96, nachgestellt: 4, freigaben: 8 };
 
 export interface FormSuche extends FigurSuche {
   /** Breiten des Treppenhauses, die in Frage kommen, Meter. */
@@ -252,6 +254,13 @@ export function formenSuchen(auftraege: FormSuche[], vorrat: { felder: number; z
   const kandidaten: FormKandidat[] = [];
   for (let i = 0; gruppen.some(g => g[i]); i++) for (const g of gruppen) if (g[i]) kandidaten.push(g[i]);
   return { kandidaten, felder, zellen, abgebrochen };
+}
+
+/** Dieselbe Figur mit verschobener Fuge: der erste Teil um `um` Meter länger, der zweite kürzer; die äusseren Stirnen bleiben stehen. */
+export function fugeRuecken(rs: Rechteck[], um: number): Rechteck[] {
+  const [a, b] = rs, c = Math.cos(a.richtung), s = Math.sin(a.richtung), zu = (b.mitte[0] - a.mitte[0]) * c + (b.mitte[1] - a.mitte[1]) * s > 0 ? 1 : -1;
+  const neu = (x: Rechteck, laenger: number): Rechteck => rechteckMit(x, x.laenge + laenger, x.tiefe, [x.mitte[0] + (c * zu * um) / 2, x.mitte[1] + (s * zu * um) / 2]);
+  return [neu(a, um), neu(b, -um), ...rs.slice(2)];
 }
 
 /** Aus vielen Funden höchstens `anzahl`, möglichst verschiedene: je Gruppe (Art, Treppenhaus, Richtung) reihum, und je ähnliche Masse nur einer. */

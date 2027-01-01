@@ -318,7 +318,7 @@ function ersteRechnen(a: Auftrag, melden: (m: Meldung) => void): void {
  * heutige Haus ersetzt (`a.formen`). Wirft nie: fällt etwas aus, bleibt das heutige Haus, ohne Satz.
  */
 export function formenRechnen(a: Auftrag, zwischen?: (e: FormenErgebnis) => void): FormenErgebnis {
-  const keine: FormenErgebnis = { szenario: null, nicht: [], gezaehlt: { formen: 0, proben: 0, plaene: 0, freigaben: 0 } };
+  const keine: FormenErgebnis = { szenario: null, nicht: [], gezaehlt: { formen: 0, proben: 0, plaene: 0, geschosse: 0, freigaben: 0 } };
   try {
     const hausform = a.volumen?.hausform;
     if (!a.formen || !hausform || a.lage.kanton === 'SZ') return keine;

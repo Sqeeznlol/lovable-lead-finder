@@ -36,7 +36,7 @@ import {
   type Flaeche, type Punkt, type Rechteck, type Vieleck,
 } from '@/lib/architekt/geometrie';
 import { baulinieText } from '@/lib/architekt/baulinien';
-import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, OhneHaus, Variante } from '@/lib/architekt/typen';
+import type { Annahme, Baukoerper, Baurecht, FormFigur, Geschoss, Herkunft, Lage, OhneHaus, Variante } from '@/lib/architekt/typen';
 import { KERNZONE_BEFUND } from '@/lib/architekt/zuerich-q';
 import { variantePerHuelle } from '@/lib/architekt/huelle-q';
 import { FIGUR_ANNAHMEN, FIGUR_MINDEST, FIGUR_NAME, figurenSuchen } from '@/lib/architekt/figuren';
@@ -169,6 +169,13 @@ const HANGHAUS: [number, number][] = [[16, 12], [14, 12], [14, 10], [12, 10], [1
 const UEBER = new WeakMap<Variante, number>();
 /** Um wie viel der Keller einer Variante talseitig zu weit aus dem Boden steht, Meter (§ 293 Abs. 1 PBG). */
 const KELLER = new WeakMap<Variante, number>();
+/**
+ * Dieselbe Form mit anderen Massen, im Baufeld, unter der Ziffer und am Hang geprüft wie die gefundenen; null, wo sie nicht hält. Welche Breite
+ * gute Wohnungen gibt, weiss erst der Plan (projekt/formen-wahl.ts): ein halber Meter an der Fuge war an der Lindengartenstrasse 6 eine Wohnung
+ * mehr oder weniger.
+ */
+const FORM_MASSE = new WeakMap<FormFigur, (rechtecke: Rechteck[]) => FormFigur | null>();
+export const formMitMassen = (f: FormFigur, rechtecke: Rechteck[]): FormFigur | null => FORM_MASSE.get(f)?.(rechtecke) ?? null;
 /** Kürzester Abstand eines Punkts zu einem Ring, Meter. */
 const abstandRing = (p: Punkt, r: Punkt[]) => Math.min(...r.map((a, i) => abstandPunktStrecke(p, a, r[(i + 1) % r.length])));
 /** So viel vom Umfang bleibt über die Grenze der Bauordnung hinaus ohne Abgrabung, für Weg und Parkfeld am Haus (Anteil, Annahme). */
@@ -1244,12 +1251,25 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       }));
       const funde = formenSuchen(auftraege, { felder: FORM_GRENZEN.felder - felder, zellen: FORM_GRENZEN.zellen - zellen });
       felder += funde.felder; zellen += funde.zellen;
-      return { h0, andere, kandidaten: funde.kandidaten };
+      return { h0, andere, auftraege, kandidaten: funde.kandidaten };
     });
-    for (const { h0, andere, kandidaten } of jeHaus) {
+    for (const { h0, andere, kandidaten, auftraege } of jeHaus) {
       for (const k of formenMischen(kandidaten, Math.ceil(FORM_GRENZEN.kandidaten / jeHaus.length))) {
         const f = formSetzen(k, h0, andere);
-        if ('grund' in f) { if (!formenNicht.some(x => x.art === k.art && x.grund === f.grund)) formenNicht.push(f); } else formen.push(f);
+        if ('grund' in f) { if (!formenNicht.some(x => x.art === k.art && x.grund === f.grund)) formenNicht.push(f); continue; }
+        const c = Math.cos(k.rechtecke[0].richtung), s = Math.sin(k.rechtecke[0].richtung), spanne = (rs: Rechteck[], x: number, y: number) => { const w = rs.flatMap(q => q.ring.map(p => p[0] * x + p[1] * y)); return Math.max(...w) - Math.min(...w); };
+        const auftrag = auftraege.find(o => o.richtung === k.rechtecke[0].richtung && o.hoehe === k.hoehe)!;
+        const mitMassen = (rs: Rechteck[]): FormFigur | null => {
+          if (!gliederung(rs).ok) return null;
+          const feld = auftrag.feldFuer(spanne(rs, c, s), spanne(rs, -s, c));
+          if (rs.some(x => flaecheMass(ohne([[x.ring]], feld)) > UEBERSTAND)) return null;
+          const g = formSetzen({ ...k, rechtecke: rs, gliederung: gliederung(rs, ort.laerm) }, h0, andere);
+          if ('grund' in g) return null;
+          FORM_MASSE.set(g, mitMassen);
+          return g;
+        };
+        FORM_MASSE.set(f, mitMassen);
+        formen.push(f);
       }
     }
     for (const x of ['versatz', 'fluegel'] as const) if (!formen.some(f => f.art === x) && !formenNicht.some(f => f.art === x)) formenNicht.push({ art: x, grund: `im Baufeld haben keine zwei Teile Platz, die sichtbar versetzt sind und zusammen ${de(mindest)} ${az ? 'm²' : 'm³'} erreichen` });
@@ -1354,8 +1374,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   return aus;
 }
 
-/** Ein Rechteck um `um` Meter kürzer; `anker` +1: der Anfang bleibt stehen, −1: das Ende, 0: die Mitte. */
-function kuerzen(r: Rechteck, anker: number, um: number): Rechteck {
+/** Ein Rechteck um `um` Meter kürzer (negativ: länger); `anker` +1: der Anfang bleibt stehen, −1: das Ende, 0: die Mitte. */
+export function kuerzen(r: Rechteck, anker: number, um: number): Rechteck {
   const L = r.laenge - um, d = (-anker * um) / 2;
   return rechteckMit(r, L, r.tiefe, [r.mitte[0] + Math.cos(r.richtung) * d, r.mitte[1] + Math.sin(r.richtung) * d]);
 }

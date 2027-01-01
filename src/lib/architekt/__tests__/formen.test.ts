@@ -1,6 +1,6 @@
 /** Die Suche nach Häusern mit einer Form (formen.ts) und ihr Körper (volumen.ts): an erfundenen Feldern und an den Prüffällen. */
 import { describe, expect, it } from 'vitest';
-import { FORM_ANNAHMEN, FORM_GRENZEN, formenMischen, formenSuchen, gliederung, type FormSuche } from '@/lib/architekt/formen';
+import { FORM_ANNAHMEN, FORM_GRENZEN, formenMischen, formenSuchen, fugeRuecken, gliederung, type FormSuche } from '@/lib/architekt/formen';
 import { baufeldVorbereiten } from '@/lib/architekt/baufeld';
 import { drehen, flaecheMass, ohne, rechteckMit, verschieben, type Flaeche, type Punkt, type Rechteck } from '@/lib/architekt/geometrie';
 import { variante } from '@/lib/architekt/volumen';
@@ -68,6 +68,25 @@ describe('Die Suche im Feld', () => {
     expect(e.kandidaten.length).toBeGreaterThan(0);
     for (const k of e.kandidaten) { expect(k.wert).toBeLessThanOrEqual(900.5); expect(k.rechtecke[0].laenge + k.rechtecke[1].laenge).toBeLessThanOrEqual(30 + 1e-6); }
     expect(formenSuchen([auftrag(L)], { felder: 0, zellen: 1e6 })).toEqual({ kandidaten: [], felder: 0, zellen: 0, abgebrochen: true });
+  });
+  it('hält vor jeder Fassade den Abstand, der rechtwinklig vor ihr gilt, auch zu einer schrägen Grenze', () => {
+    // Die Grenze läuft unter dem Feld schräg von 9 auf 1 m heran; verlangt sind 8 m vor der Längsseite.
+    const feld: Punkt[] = [[0, 0], [40, 0], [40, 19], [0, 19]], g = (v: number, x: number) => -9 + (8 * x) / 40 + v, netz = (p: Punkt): Punkt => verschieben(drehen([[[p, p, p]]], W), 2_000_000, 1_000_000)[0][0][0];
+    const e = formenSuchen([auftrag(feld, { vorFassade: [{ a: netz([0, g(0, 0)]), b: netz([40, g(0, 40)]), abstand: seite => (seite === 1 ? 8 : 0) }] })]);
+    const im = (q: Punkt): Punkt => { const x = q[0] - 2_000_000, y = q[1] - 1_000_000; return [x * Math.cos(W) + y * Math.sin(W), y * Math.cos(W) - x * Math.sin(W)]; };
+    expect(e.kandidaten.length).toBeGreaterThan(10);
+    for (const k of e.kandidaten) for (const x of k.rechtecke) for (const q of x.ring.map(im)) expect(q[1] - g(0, q[0])).toBeGreaterThanOrEqual(8 - 0.01);
+    // Ohne diese Grenze steht das eine oder andere näher.
+    expect(formenSuchen([auftrag(feld)]).kandidaten.some(k => k.rechtecke.some(x => x.ring.map(im).some(q => q[1] - g(0, q[0]) < 7)))).toBe(true);
+  });
+  it('rückt die Fuge, und die äusseren Stirnen bleiben stehen', () => {
+    for (const rs of [[r(0, 15, 0, 12), r(15, 30, 3, 12)], [r(15, 30, 3, 12), r(0, 15, 0, 12)]]) {
+      const neu = fugeRuecken(rs, 0.5), us = (xs: Rechteck[]) => xs.flatMap(x => x.ring.map(p => p[0]));
+      expect(neu[0].laenge).toBeCloseTo(15.5, 6);
+      expect(neu[1].laenge).toBeCloseTo(14.5, 6);
+      expect([Math.min(...us(neu)), Math.max(...us(neu))].map(x => Math.round(x * 1000) / 1000)).toEqual([0, 30]);
+      expect(Math.abs(neu[1].mitte[0] - neu[0].mitte[0])).toBeCloseTo(15, 6);
+    }
   });
   it('im schmalen Streifen hat keine Form Platz, und gemischt bleiben verschiedene', () => {
     expect(formenSuchen([auftrag([[0, 0], [40, 0], [40, 10.4], [0, 10.4]])]).kandidaten).toEqual([]);

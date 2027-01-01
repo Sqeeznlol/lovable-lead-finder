@@ -143,6 +143,17 @@ export function mitForm(e: SzenarienErgebnis, f: ReturnType<typeof formenPruefen
 **A6 Nachstellen (`formen-wahl.ts`):** scheitert eine Form mit genug HNF an einem einzigen Punkt, höchstens zwei Versuche, im Vorrat der 8 Pläne gezählt: niedrigere Geschosse bis
 2.93 m, Wohnseite und Treppenhaus vertauscht, Mix mit grösseren Wohnungen, wo Parkplätze fehlen.
 
+**A ist gebaut (1. Januar 2027).** Abweichungen vom Plan oben, jede gemessen:
+
+- **Abstand vor der Fassade (A1):** das Baufeld misst jede Grenze nur gegen die Fassade, der sie am meisten zugewandt ist. Vor einer langen Fassade fehlten so an einer schrägen Grenze bis 4.5 m
+  (das war die Ursache an `l-buelach-6`). Die Suche sperrt dazu den Streifen rechtwinklig vor jeder Fassade, und wo ein Zuschlag erst ab einer Höhe gilt (Bülach, 10.5 m), sucht sie mit beiden Höhen.
+- **Am Hang (A2):** zuerst niedrigere Geschosse (bis 2.93 m, unter dem Flachdach 2.70 m), dann kürzer. Hat der Kniestock nur mit mehr als einem Zehntel weniger Fläche Platz, bleibt das Dach niedriger.
+- **Fuge rücken (A3):** ein Viertelmeter an der Fuge ist an der Lindengartenstrasse 422 oder 443 m². Bei den fünf besten rückt sie um bis zu einem Meter, gemessen mit der Probe (`formMitMassen`).
+- **Vorrat (A3, A6):** höchstens 14 Pläne, aber nur, solange alle zusammen unter 96 Geschossen bleiben; dazu höchstens 4 nachgestellte und 5 Freigaben. Wie viel vom Probeplan im ganzen Haus bleibt, lernt die Wahl je Art
+  aus den Plänen derselben Parzelle. Woran eine Form am Gelände scheitert, das stellt ihre fast gleichen Nachbarn hinten an.
+- **Massstab (A5):** bringt «Maximal» mehr als die Empfehlung und hält es, zählt seine Fläche.
+- **Gleich gross (A3):** bis 1 % weniger Fläche gewinnt zuerst, was man von der Strasse aus gegliedert sieht, dann die Sonne am Wohnen, dann Teile in der Grösse der Nachbarhäuser.
+
 ### B: Der Flügel ohne Treppenhaus (`fluegel`) in Plan, Zeichnung und Prüfung
 
 Gebaut und geprüft an festen Körpern (Lindengartenstrasse 10.5 × 11.5 und 7.25 × 8.5 m), ohne auf A zu warten. Test `fluegel.test.ts`.

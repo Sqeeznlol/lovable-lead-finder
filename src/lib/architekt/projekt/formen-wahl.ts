@@ -10,7 +10,8 @@
  * Alles ist gezählt (`FORM_GRENZEN`), nichts hängt an der Uhr. Gewinnt keine, bleibt das heutige Haus, und jede Form steht mit ihrem Grund da.
  */
 import type { FormFigur, Variante } from '@/lib/architekt/typen';
-import { FORM_ANNAHMEN, FORM_GRENZEN, gliederung } from '@/lib/architekt/formen';
+import { FORM_ANNAHMEN, FORM_GRENZEN, fugeRuecken, gliederung } from '@/lib/architekt/formen';
+import { formMitMassen, hauptseiteFuer } from '@/lib/architekt/volumen';
 import { FIGUR_NAME, type FormArt } from '@/lib/architekt/figuren';
 import { unterMindestwert } from '@/lib/architekt/bewertung';
 import { bauprojekt } from './index';
@@ -84,11 +85,13 @@ export function probeplan(v: Variante, f: FormFigur, recht: SzenarienRecht | und
   return p.haeuser.reduce((t, h) => t + h.grundrisse.reduce((u, g) => u + (g.geschoss.art === 'attika' ? 1 : voll) * g.wohnungen.reduce((x, w) => x + w.hnf, 0), 0), 0);
 }
 
+/** Die Form zu einem Sieger: sie steht nicht immer in `Variante.formen`, weil ihre Masse nachgestellt sein können. */
+const FIGUR = new WeakMap<Szenario, Planung>();
 export interface FormenErgebnis {
   /** Die Form, die das heutige Haus ersetzt; null, wo keine alles hält. */
   szenario: Szenario | null;
   nicht: NichtErreicht[];
-  gezaehlt: { formen: number; proben: number; plaene: number; freigaben: number };
+  gezaehlt: { formen: number; proben: number; plaene: number; /** Geschosse in allen Plänen zusammen: ein hohes Haus kostet mehr als ein kleines. */ geschosse: number; freigaben: number };
 }
 
 /** Ab wann zwei Formen gleich viel Fläche haben (Anteil, Julian: dann entscheidet, was man von der Strasse aus sieht). */
@@ -105,11 +108,39 @@ function reihenfolge(v: Variante, recht: SzenarienRecht | undefined): (a: Planun
   const koernung = (x: Planung) => (nachbar == null ? 0 : x.figur.rechtecke.reduce((t, r) => t + Math.abs(r.laenge - nachbar), 0) / x.figur.rechtecke.length);
   return (a, b) => sieht(b) - sieht(a) || sonne(b) - sonne(a) || Math.round(koernung(a) - koernung(b)) || b.f.hnf - a.f.hnf;
 }
-interface Planung { figur: FormFigur; f: Fassade }
+interface Planung { figur: FormFigur; f: Fassade; mix: Vorgabe }
+
+/** Dieselben Teile an derselben Stelle. */
+const gleich = (a: FormFigur, b: FormFigur) => a.art === b.art && a.rechtecke.every((r, i) => { const q = b.rechtecke[i]; return Math.abs(r.laenge - q.laenge) + Math.abs(r.tiefe - q.tiefe) + Math.hypot(r.mitte[0] - q.mitte[0], r.mitte[1] - q.mitte[1]) < 0.05; });
+
+/** Hauptnutzfläche der Teile der Form, ohne die übrigen Häuser der Parzelle. */
+const teileHnf = (x: FormFigur, f: Fassade): number => f.projekt.haeuser.filter(h => x.koerper.slice(0, x.rechtecke.length).some(k => Math.hypot(h.koerper.mitte[0] - k.mitte[0], h.koerper.mitte[1] - k.mitte[1]) < 0.01)).reduce((t, h) => t + h.grundrisse.reduce((u, g) => u + g.wohnungen.reduce((y, w) => y + w.hnf, 0), 0), 0);
+/** So nah an die nötige Fläche muss die Erwartung kommen, damit sich ein ganzer Plan lohnt (sie irrt sich um einige Hundertstel). */
+const KNAPP = 0.96;
+
+/** Was sich am Hang und am Zugang löst, wenn Treppenhaus und Wohnen die Seite wechseln. */
+const AM_GELAENDE = /^(Erdarbeit am Zugang|Stufenloser Zugang|Zugang zum Haus|Loggien und Fenster über dem Erdreich|Wohnung ohne Sonne)/;
+/**
+ * Höchstens zwei Arten, dieselbe Form anders zu planen: liegt es am Gelände oder am Aussenraum, mit dem Treppenhaus auf der anderen Seite (erst im
+ * Teil, an dem es liegt, dann in beiden); fehlen Parkplätze, mit grösseren Wohnungen, die weniger davon brauchen; ist eine Wohnung zu gross, mit mehr
+ * Gewicht auf dem Wohnungsmix.
+ */
+function nachgestellt(figur: FormFigur, f: Fassade, m: Massstab): { figur: FormFigur; mix?: Vorgabe }[] {
+  if (!f.rot.length && offenePlaetze(f) > m.offenePlaetze + 1) return ['familien', 'zimmer'].map(id => ({ figur, mix: SZENARIEN.find(s => s.id === id)! }));
+  if (!f.rot.length && groessteWohnung(f) > Math.max(WOHNUNG_GROSS, m.groessteWohnung)) return [{ figur, mix: { ...SZENARIEN[0], mixGewicht: 3, kernKosten: 0.1 } }];
+  const namen = f.rot.map(b => b.ist).join(' '), anders = (welche: (i: number) => boolean): FormFigur => ({ ...figur, koerper: figur.koerper.map((k, i) => (i < figur.rechtecke.length && welche(i) ? { ...k, vorn: (k.vorn ?? hauptseiteFuer(k.richtung)) + Math.PI } : k)) });
+  const gelaende = f.rot.length > 0 && f.rot.every(b => AM_GELAENDE.test(b.regel));
+  if (!gelaende && !(f.rot.length === 0 && ohneAussenraum(f) > m.ohneAussenraum)) return [];
+  const einer = figur.art === 'versatz' && f.rot.length ? ['A', 'B'].findIndex((n, i) => new RegExp(`\\b(Haus )?${n}\\b`).test(namen) && i < figur.rechtecke.length) : -1;
+  return [...(einer >= 0 ? [{ figur: anders(i => i === einer) }] : []), { figur: anders(() => true) }];
+}
+
+/** Fast dieselbe Form: gleiche Tiefen, jeder Teil höchstens 1.5 m daneben. */
+const aehnlich = (a: FormFigur, b: FormFigur) => a.art === b.art && a.rechtecke.every((r, i) => Math.abs(r.tiefe - b.rechtecke[i].tiefe) < 0.05 && Math.hypot(r.mitte[0] - b.rechtecke[i].mitte[0], r.mitte[1] - b.rechtecke[i].mitte[1]) < 1.5);
 
 /** Sucht unter den Formen der Variante die, die das heutige Haus ersetzt. */
 export function formenPruefen(v: Variante, recht: SzenarienRecht | undefined, m: Massstab, nachher?: Nachher): FormenErgebnis {
-  const G = FORM_GRENZEN, gezaehlt = { formen: v.formen?.length ?? 0, proben: 0, plaene: 0, freigaben: 0 }, grund0 = SZENARIEN[0];
+  const G = FORM_GRENZEN, gezaehlt = { formen: v.formen?.length ?? 0, proben: 0, plaene: 0, geschosse: 0, freigaben: 0 }, grund0 = SZENARIEN[0];
   const warum = new Map<FormArt, { rang: number; grund: string }>();
   // Je Art bleibt der Grund der Form stehen, die am weitesten kam.
   const merken = (art: FormArt, rang: number, grund: string) => { const da = warum.get(art); if (!da || rang > da.rang) warum.set(art, { rang, grund }); };
@@ -117,44 +148,94 @@ export function formenPruefen(v: Variante, recht: SzenarienRecht | undefined, m:
   const versuch = <T,>(tun: () => T): T | null => { try { return tun(); } catch { return null; } };
   const formen = (v.formen ?? []).slice(0, G.proben).map(f => { gezaehlt.proben++; return { f, wert: versuch(() => probeplan(v, f, recht, m.wand)) ?? 0 }; });
   for (const x of formen) if (!x.wert) merken(x.f.art, 1, `${x.f.satz.split(';')[0]}: kein Grundriss, der alle Mindestmasse hält`);
+  // Die Suche misst Flächen, der Plan braucht Breiten: bei den besten rückt die Fuge, und die Probe zeigt, wo die Wohnungen aufgehen.
+  for (const x of [...formen].sort((a, b) => b.wert - a.wert).slice(0, G.feiner)) for (const um of FORM_ANNAHMEN.rucke) {
+    const f = versuch(() => formMitMassen(x.f, fugeRuecken(x.f.rechtecke, um)));
+    if (!f || formen.some(y => gleich(y.f, f))) continue;
+    gezaehlt.proben++;
+    formen.push({ f, wert: versuch(() => probeplan(v, f, recht, m.wand)) ?? 0 });
+  }
   // Das Regelgeschoss allein verwechselt Häuser, unter deren Dach viel oder nichts Platz hat: die besten einmal mit Dach.
-  const mitDach = formen.filter(x => x.wert > 0).sort((a, b) => b.wert - a.wert).slice(0, G.genauer).map(x => { gezaehlt.proben++; return { f: x.f, wert: versuch(() => probeplan(v, x.f, recht, m.wand, true)) ?? 0 }; }).sort((a, b) => b.wert - a.wert);
+  const arten = new Set(formen.filter(x => x.wert > 0).map(x => x.f.art)), jeArt = [...arten].map(art => formen.filter(x => x.wert > 0 && x.f.art === art).sort((a, b) => b.wert - a.wert));
+  const mitDach = jeArt.flatMap(x => x.slice(0, Math.ceil(G.genauer / jeArt.length))).map(x => { gezaehlt.proben++; return { f: x.f, wert: versuch(() => probeplan(v, x.f, recht, m.wand, true)) ?? 0 }; }).sort((a, b) => b.wert - a.wert);
   const geplant: Planung[] = [];
   const vorbehaltVon = (f: Fassade) => abstandVorbehalt(recht) ?? f.projekt.vorbehalt ?? null;
-  const plane = (figur: FormFigur, s: Vorgabe = grund0): Fassade | null => {
-    gezaehlt.plaene++;
+  const plane = (figur: FormFigur, s: Vorgabe = grund0): { f: Fassade; fehlt: string | null } | null => {
+    gezaehlt.plaene++; gezaehlt.geschosse += figur.koerper.reduce((t, k) => t + k.geschosse.length, 0);
     const f = versuch(() => hausPlanen(v, recht, s, m.wand, figur, { nachher }));
     // Der Flügel hat kein eigenes Treppenhaus; ein Plan, der ihm eines gibt, ist ein anderes Haus als das gesuchte.
     const eigene = f && figur.art === 'fluegel' && f.projekt.haeuser.some(h => h.koerper.erschliessung?.rolle === 'gast' && h.grundrisse.some(g => g.kerne.length > 0));
     if (!f || eigene || f.projekt.haeuser.length < figur.koerper.length) { merken(figur.art, 2, `${figur.satz.split(';')[0]}: kein Grundriss, der alle Mindestmasse hält`); return null; }
     const fehlt = woranEsFehlt(f, m, vorbehaltVon(f));
-    if (fehlt) merken(figur.art, f.hnf >= m.hnf - 0.05 ? 4 + f.hnf / 1e5 : 3 + f.hnf / 1e5, `${figur.satz.split(';')[0]}: ${fehlt}`); else geplant.push({ figur, f });
-    return f;
+    if (fehlt) merken(figur.art, f.hnf >= m.hnf - 0.05 ? 4 + f.hnf / 1e5 : 3 + f.hnf / 1e5, `${figur.satz.split(';')[0]}: ${fehlt}`); else geplant.push({ figur, f, mix: s });
+    return { f, fehlt };
   };
-  for (const x of mitDach) { if (gezaehlt.plaene >= G.plaene) break; plane(x.f); }
-  // Die grösste zuerst; was bis ein Hundertstel weniger hat, gilt als gleich gross, dann entscheidet der Ort.
-  const offen = [...geplant].sort((a, b) => b.f.hnf - a.f.hnf), ordnung = reihenfolge(v, recht);
+  // Wie viel vom Probeplan im ganzen Haus bleibt (Eingang, Lift, Dach), lernt die Suche je Art aus den Plänen dieser Parzelle: so nimmt eine Art, deren
+  // Probe zu viel verspricht, der anderen nicht die Pläne weg.
+  const bleibt = new Map<FormArt, number[]>(), anteil = (art: FormArt) => { const x = bleibt.get(art); return x ? Math.max(...x) : 1; };
+  /** Was die übrigen Häuser der Parzelle beitragen, m². */
+  let feste = 0;
+  const wartend = mitDach.filter(x => x.wert > 0), knapp: { figur: FormFigur; f: Fassade }[] = [], beste = () => Math.max(m.hnf, ...geplant.map(y => y.f.hnf));
+  const planen = () => {
+    while (gezaehlt.plaene < G.plaene && gezaehlt.geschosse < G.geschosse) {
+      // Drei Pläne je Art, danach nur, was das heutige Haus und die beste bisher erreichen kann.
+      const lohnt = wartend.filter(x => (bleibt.get(x.f.art)?.length ?? 0) < 3 || x.wert * anteil(x.f.art) + feste >= KNAPP * beste());
+      if (!lohnt.length) return;
+      const x = lohnt.reduce((p, q) => { const np = bleibt.has(p.f.art), nq = bleibt.has(q.f.art); return np !== nq ? (np ? q : p) : q.wert * anteil(q.f.art) > p.wert * anteil(p.f.art) ? q : p; });
+      wartend.splice(wartend.indexOf(x), 1);
+      const erst = plane(x.f);
+      if (erst) feste = erst.f.hnf - teileHnf(x.f, erst.f);
+      bleibt.set(x.f.art, [...(bleibt.get(x.f.art) ?? []), erst ? teileHnf(x.f, erst.f) / x.wert : 0.7]);
+      if (erst?.fehlt && erst.f.hnf >= m.hnf - 0.05) knapp.push({ figur: x.f, f: erst.f });
+      if (erst?.f.rot.length) hintan(x.f);
+    }
+  };
+  // Woran eine Form am Gelände oder an den Wegen scheitert, scheitern auch die, die fast gleich dastehen: erst kommen andere.
+  const gescheitert: FormFigur[] = [], hintan = (figur: FormFigur) => { gescheitert.push(figur); for (const y of wartend) if (aehnlich(figur, y.f)) y.wert *= 0.93; };
+  // Genug Fläche, aber eine Sache fehlt: nachgestellt, statt verworfen, wo es mehr brächte als die beste bisher.
+  let nachgeplant = 0;
+  const nachstellen = () => {
+    for (const x of knapp.splice(0).sort((p, q) => q.f.hnf - p.f.hnf)) for (const w of nachgestellt(x.figur, x.f, m)) {
+      if (nachgeplant >= G.nachgestellt || gezaehlt.geschosse >= 1.25 * G.geschosse || (geplant.length && x.f.hnf <= beste())) break;
+      nachgeplant++;
+      if (plane(w.figur, w.mix)?.fehlt === null) break;
+    }
+  };
+  // Die grösste zuerst; was bis ein Hundertstel weniger hat, gilt als gleich gross, dann entscheidet der Ort. Hält keine die Freigabe, plant die Suche
+  // mit dem Rest ihres Vorrats weiter, diesmal nur am heutigen Haus gemessen.
+  const ordnung = reihenfolge(v, recht);
   let sieger: Planung | null = null;
-  while (!sieger && offen.length && gezaehlt.freigaben < G.freigaben) {
-    const gleich = offen.filter(x => x.f.hnf >= offen[0].f.hnf * (1 - GLEICH_VIEL)).sort(ordnung), x = gleich[0];
-    offen.splice(offen.indexOf(x), 1);
-    gezaehlt.freigaben++;
-    versuch(() => freigabeMessen(x.f, recht));
-    if (x.f.projekt.freigabe?.frei) sieger = x; else merken(x.figur.art, 5, `${x.figur.satz.split(';')[0]}: ${x.f.projekt.freigabe?.gruende[0]?.satz ?? 'die Zeichnungen liessen sich nicht prüfen'}`);
+  for (let neu = true; neu && !sieger;) {
+    const vorher = gezaehlt.plaene;
+    planen(); nachstellen();
+    while (!sieger && geplant.length && gezaehlt.freigaben < G.freigaben) {
+      const scheu = (x: Planung) => gescheitert.some(y => aehnlich(x.figur, y)), da = geplant.some(x => !scheu(x)) ? geplant.filter(x => !scheu(x)) : geplant, max = Math.max(...da.map(x => x.f.hnf));
+      const x = da.filter(y => y.f.hnf >= max * (1 - GLEICH_VIEL)).sort(ordnung)[0];
+      geplant.splice(geplant.indexOf(x), 1);
+      gezaehlt.freigaben++;
+      versuch(() => freigabeMessen(x.f, recht));
+      if (x.f.projekt.freigabe?.frei) { sieger = x; break; }
+      hintan(x.figur);
+      merken(x.figur.art, 5, `${x.figur.satz.split(';')[0]}: ${x.f.projekt.freigabe?.gruende[0]?.satz ?? 'die Zeichnungen liessen sich nicht prüfen'}`);
+    }
+    neu = gezaehlt.plaene > vorher;
   }
   const nicht = [...warum].filter(([art]) => art !== sieger?.figur.art).map(([art, x]): NichtErreicht => ({ id: art, name: FIGUR_NAME[art], grund: x.grund.replace(/\.$/, '') }));
   if (!sieger) return { szenario: null, nicht, gezaehlt };
-  const { figur, f } = sieger;
+  const { figur, f }: Planung = sieger;
   // Die Zahl der gezeichneten Häuser, nicht die Schätzung, mit der gesucht wurde.
   const ziel = figur.satz.replace(/; [\d’']+ statt [\d’']+ m[²³] \(/, `; ${de(f.hnf)}${m.hnf ? ` statt ${de(m.hnf)}` : ''} m² Hauptnutzfläche (`);
-  return { szenario: szenarioAus(v, { id: figur.art, name: figur.name, ziel, figur: { art: figur.art, name: figur.name } }, [f]), nicht, gezaehlt };
+  const szenario = szenarioAus(v, { id: figur.art, name: figur.name, ziel, figur: { art: figur.art, name: figur.name } }, [f]);
+  FIGUR.set(szenario, sieger);
+  return { szenario, nicht, gezaehlt };
 }
 
 /** Dieselbe Form in den beiden anderen Aussenwänden: sie ändern nichts an der Wahl und kommen zuletzt. */
 export function formWaende(v: Variante, recht: SzenarienRecht | undefined, e: FormenErgebnis, nachher?: Nachher): FormenErgebnis {
-  const s = e.szenario, figur = s && v.formen?.find(f => f.koerper.every((k, i) => { const h = s.fassaden[0].variante.koerper[i]; return h && Math.hypot(h.mitte[0] - k.mitte[0], h.mitte[1] - k.mitte[1]) < 0.01 && Math.abs(h.laenge - k.laenge) < 0.01 && Math.abs(h.tiefe - k.tiefe) < 0.01; }));
-  if (!s || !figur) return e;
-  const andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== s.fassaden[0].art).flatMap(a => { try { const f = hausPlanen(v, recht, SZENARIEN[0], a, figur, { nachher }); return f && f.projekt.haeuser.length === figur.koerper.length ? [freigabeMessen(f, recht)] : []; } catch { return []; } });
+  const s = e.szenario, da = s && FIGUR.get(s);
+  if (!s || !da) return e;
+  const { figur, mix } = da;
+  const andere = (Object.keys(WANDAUFBAUTEN) as WandArt[]).filter(a => a !== s.fassaden[0].art).flatMap(a => { try { const f = hausPlanen(v, recht, mix, a, figur, { nachher }); return f && f.projekt.haeuser.length === figur.koerper.length ? [freigabeMessen(f, recht)] : []; } catch { return []; } });
   return { ...e, szenario: { ...s, fassaden: [...s.fassaden, ...andere] } };
 }
 
