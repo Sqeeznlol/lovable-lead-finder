@@ -215,8 +215,9 @@ export function formenPruefen(v: Variante, recht: SzenarienRecht | undefined, m:
     }
   };
   // Woran eine Form am Gelände, an den Wegen oder an den Parkplätzen scheitert, scheitern meist auch die, die fast gleich dastehen: erst kommen andere.
-  // Scheitern fünf Formen einer Art an derselben Regel, liegt es an der Parzelle, nicht an der Form: dann sucht diese Art nicht weiter.
-  const jeRegel = new Map<string, number>(), zaehlen = (art: FormArt, f: Fassade) => { for (const b of f.rot) { const n = `${art}|${b.regel}`, z = (jeRegel.get(n) ?? 0) + 1; jeRegel.set(n, z); if (z === 5 && !geplant.some(y => y.figur.art === art)) for (const y of wartend.splice(0)) if (y.f.art !== art) wartend.push(y); } };
+  // Scheitern fünf Formen einer Art an derselben Regel (am stufenlosen Zugang drei: die Strasse liegt für alle gleich hoch), liegt es an der Parzelle,
+  // nicht an der Form: dann sucht diese Art nicht weiter.
+  const jeRegel = new Map<string, number>(), zaehlen = (art: FormArt, f: Fassade) => { for (const b of f.rot) { const n = `${art}|${b.regel}`, z = (jeRegel.get(n) ?? 0) + 1; jeRegel.set(n, z); if (z === (b.regel === 'Stufenloser Zugang' ? 3 : 5) && !geplant.some(y => y.figur.art === art)) for (const y of wartend.splice(0)) if (y.f.art !== art) wartend.push(y); } };
   const gescheitert: FormFigur[] = [], hintan = (figur: FormFigur) => { gescheitert.push(figur); for (const y of wartend) if (aehnlich(figur, y.f)) y.wert *= 0.92; };
   // Genug Fläche, aber eine Sache fehlt: nachgestellt, statt verworfen, wo es mehr brächte als die beste bisher.
   let nachgeplant = 0, nachGeschosse = 0;

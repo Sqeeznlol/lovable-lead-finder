@@ -34,7 +34,7 @@ export const FORM_ANNAHMEN = {
   quelle: 'Annahme der Volumenstudie: zwei Teile Stirn an Stirn, quer um mindestens 1.5 m an beiden oder 2.5 m an einer Längsseite versetzt, je ab 9 m lang, der Flügel ohne Treppenhaus ab 7 m',
 };
 /** Der gezählte Vorrat einer Lage: Felder und Zellen der Suche, Schritte beim Kürzen, Pläne und Freigaben (volumen.ts, projekt/formen-wahl.ts). */
-export const FORM_GRENZEN = { felder: 40, zellen: 8e6, kandidaten: 30, kuerzen: 40, proben: 30, feiner: 5, genauer: 24, plaene: 14, geschosse: 96, nachgestellt: 5, nachGeschosse: 40, freigaben: 8 };
+export const FORM_GRENZEN = { felder: 40, zellen: 8e6, kandidaten: 30, kuerzen: 40, proben: 30, feiner: 3, genauer: 12, plaene: 14, geschosse: 96, nachgestellt: 5, nachGeschosse: 40, freigaben: 8 };
 
 export interface FormSuche extends FigurSuche {
   /** Breiten des Treppenhauses, die in Frage kommen, Meter. */
