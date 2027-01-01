@@ -75,6 +75,18 @@ describe('Maur, Kehlhofstrasse 22: ein versetztes Haus statt des Blocks', () => 
   const f = fall('maur'), s = volumenstudie(f.lage, f.zone, 'ZH', f.zone.gemeinde, { nur: 'realistisch', formen: true }), v = s.varianten[0] as Variante;
   const recht = { ...s.recht, kanton: 'ZH', rechtPruefen: (p: Parameters<typeof rechtMessen>[0], x: Variante) => rechtMessen(p, x, { ...s.recht, kanton: 'ZH' }, s.lage) };
   const m: Massstab = { ...heute, hnf: 390, offenePlaetze: 0 };
+  it('eine Wohnung, die um ein, zwei Meter zu gross ist, nimmt die Fuge: ihr Teil wird kürzer, die Stirnen bleiben stehen', () => {
+    const teile = (x: FormFigur) => x.koerper.slice(0, 2);
+    for (const gross of [0, 1]) {
+      const wege = v.formen!.map(x => ({ x, w: nachgestellt(x, { ...fassade(), projekt: { ...fassade().projekt, haeuser: teile(x).map((koerper, i) => ({ name: `Haus ${'AB'[i]}`, koerper, grundrisse: [] })), wohnungen: [{ haus: `Haus ${'AB'[gross]}`, hnf: 152, aussenplatz: {}, balkon: 0 }] } } as unknown as Fassade, m) }));
+      for (const { w } of wege) expect(w[0].mix?.mixGewicht).toBe(3);
+      const { x, w } = wege.find(y => y.w.length > 1)!, neu = w[1].figur, laenge = (q: FormFigur) => teile(q).map(k => k.laenge);
+      expect(laenge(neu)[gross]).toBeLessThanOrEqual(laenge(x)[gross] - 0.24);
+      expect(laenge(neu)[gross]).toBeGreaterThan(laenge(x)[gross] - 1.5);
+      // Der andere wird länger, soweit die Ziffer es trägt; nie mehr, als die Fuge rückte.
+      expect(laenge(neu)[1 - gross]).toBeLessThanOrEqual(laenge(x)[1 - gross] + 0.26);
+    }
+  });
   it('hält Recht und Freigabe, der Vorrat ist gezählt, und gegen ein grösseres Haus gewinnt es nicht', () => {
     const e = formenPruefen(v, recht, m), x = e.szenario!;
     expect(x.hnf).toBeGreaterThanOrEqual(390);

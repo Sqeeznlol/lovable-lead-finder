@@ -135,11 +135,16 @@ function bodenRuck(f: Fassade): number | null {
 /**
  * Dieselbe Form anders geplant, höchstens drei Arten: liegt es am Gelände, mit dem Boden höher oder tiefer (alle Teile gleich viel), dann mit dem
  * Treppenhaus auf der anderen Seite (erst im Teil, an dem es liegt, dann in beiden); fehlen Parkplätze, mit grösseren Wohnungen, die weniger davon
- * brauchen; ist eine Wohnung zu gross, mit mehr Gewicht auf dem Wohnungsmix.
+ * brauchen; ist eine Wohnung zu gross, mit mehr Gewicht auf dem Wohnungsmix, dann mit einer Fuge, die bis 0.5 m rückt.
  */
 export function nachgestellt(figur: FormFigur, f: Fassade, m: Massstab): { figur: FormFigur; mix?: Vorgabe }[] {
   if (!f.rot.length && offenePlaetze(f) > m.offenePlaetze + 1) return ['familien', 'zimmer'].map(id => ({ figur, mix: SZENARIEN.find(s => s.id === id)! }));
-  if (!f.rot.length && groessteWohnung(f) > Math.max(WOHNUNG_GROSS, m.groessteWohnung)) return [{ figur, mix: { ...SZENARIEN[0], mixGewicht: 3, kernKosten: 0.1 } }];
+  if (!f.rot.length && groessteWohnung(f) > Math.max(WOHNUNG_GROSS, m.groessteWohnung)) {
+    // Ein, zwei Meter zu viel (Uster: 152 m²) nimmt die Fuge: der Teil mit der grossen Wohnung wird kürzer, der andere länger, die Stirnen bleiben stehen.
+    const gross = f.projekt.wohnungen.reduce((a, w) => (w.hnf > a.hnf ? w : a)).haus, h = f.projekt.haeuser.find(x => x.name === gross), teil = figur.koerper.slice(0, figur.rechtecke.length).findIndex(k => h && Math.hypot(h.koerper.mitte[0] - k.mitte[0], h.koerper.mitte[1] - k.mitte[1]) < 0.01);
+    const kuerzer = teil < 0 || figur.rechtecke.length > 2 ? [] : [0.25, 0.5].flatMap(um => { const g = formMitMassen(figur, fugeRuecken(figur.rechtecke, teil ? um : -um)); return g ? [{ figur: g }] : []; });
+    return [{ figur, mix: { ...SZENARIEN[0], mixGewicht: 3, kernKosten: 0.1 } }, ...kuerzer];
+  }
   const gelaende = f.rot.length > 0 && f.rot.every(b => AM_GELAENDE.test(b.regel));
   if (!gelaende && !(f.rot.length === 0 && ohneAussenraum(f) > m.ohneAussenraum)) return [];
   const mit = (tun: (k: Baukoerper, i: number) => Baukoerper): FormFigur => ({ ...figur, koerper: figur.koerper.map((k, i) => (i < figur.rechtecke.length ? tun(k, i) : k)) }), wenden = (k: Baukoerper) => ({ ...k, vorn: (k.vorn ?? hauptseiteFuer(k.richtung)) + Math.PI });
