@@ -3,6 +3,7 @@
  * Dachgeschosses, leere Vollgeschosse, die Loggia im Giebel, Böschungen ohne Mauer, der Wegrand, der Schnitt durch das Vordach einer Lukarne,
  * Eingangspfeil, Estrich, Blick der Axonometrie, 390 px, Holzfassade im Planset und der Satz der Empfehlung.
  */
+import { kleidAus, wandArtVon } from '@/lib/architekt/projekt/kleid';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { render } from '@testing-library/react';
@@ -111,8 +112,12 @@ describe('Kehlhofstrasse 22, Maur', () => {
 
   it('Planset: die Holzfassade ist aus Holz', () => {
     const { p, v } = doppel();
-    // jsPDF schreibt Farben als Anteile: 209, 184, 158 von 255.
-    const farbe = (wand: number) => /0\.82 0\.72\d? 0\.62 rg/.test(planset({ ...p, wand }, v, 'Test').output());
+    // Seit dem 1. Januar 2027 trägt jedes Haus sein Kleid (kleid.ts), gesetzt beim Planen: die Ansichten im Planset malen dessen Wandton (jsPDF schreibt Farben
+    // als Anteile von 255).
+    const holz = kleidAus('holz', 0, 2), farbe = (wand: number) => {
+      const haeuser = p.haeuser.map(h => ({ ...h, gestalt: h.gestalt && { ...h.gestalt, kleid: kleidAus(wandArtVon(wand), 0, 2) } }));
+      return [...planset({ ...p, haeuser, wand }, v, 'Test').output().matchAll(/([\d.]+) ([\d.]+) ([\d.]+) rg/g)].some(m => holz.toene.wand.every((c, i) => Math.abs(Number(m[i + 1]) - c / 255) < 0.006));
+    };
     expect(farbe(0.479)).toBe(true);
     expect(farbe(0.47)).toBe(false);
   }, 600_000);
