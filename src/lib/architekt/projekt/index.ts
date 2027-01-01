@@ -10,6 +10,7 @@
  * durchgesteckt oder einbündig; Winkelhäuser, Laubengänge und Dreispänner
  * kennt das Projekt noch nicht. Es ersetzt kein Baugesuch.
  */
+import { stuetzenSetzen } from './balkonstuetzen';
 import { kleiderSetzen } from './kleid';
 import { architektursprache, dachWahlJeHaus, gruppenVon } from './sprache';
 import { balkon, doppelteWeg, loggia, loggiaSchneiden, platzText, sitzplatz, terrasse, TERRASSE_MIN, type PlatzOrt } from './aussenplatz';
@@ -934,7 +935,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   const sprache = architektursprache(haeuser, recht ?? null, v.ort ?? null, recht?.hausform ?? null, dachJeHaus);
   haeuser.forEach((h, i) => { h.gestalt = sprache.haeuser[i]; });
   kleiderSetzen(haeuser, gruppenVon(haeuser), v.baufeld.grundstueck, w, lochfenster);
-  for (const h of haeuser) hausFensterSetzen(h, w, v.ort?.gelaende);
+  for (const h of haeuser) hausFensterSetzen(h, w, v.ort?.gelaende, haeuser);
+  stuetzenSetzen(haeuser, aussen, v.baufeld.grundstueck, v.ort?.gelaende);
   for (const h of haeuser) { const b = schnittBStelle(h, haeuser); h.koerper = { ...h.koerper, schnittA: schnittAStelle(h, haeuser), ...(b != null ? { schnittB: b } : {}) }; }
   erdeAmEingang(haeuser, aussen, w, v.ort?.gelaende);
   dachplaeneSetzen(haeuser);
@@ -945,7 +947,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     { titel: 'Treppenhaus', wert: `${de(KERN_BREITE, 2)} × ${de(KERN_TIEFE, 2)} m mit Lift ab ${LIFT_AB_WOHNUNGEN} Wohnungen, sonst ${de(KERN_BREITE_OHNE_LIFT, 2)} m ohne Lift`, herkunft: { art: 'annahme', quelle: `Annahme: zwei Läufe 1.20 m, Lift 1.60 × 2.10 m im Schacht, Vorplatz 1.60 m; Lift erst ab fünf Wohnungen (${kr.lift})` } },
     { titel: 'Wohnen/Essen/Küche', wert: '28, 32, 36 m² für 2.5, 3.5, 4.5 Zimmer', herkunft: { art: 'annahme', quelle: WEK_QUELLE.text } },
     { titel: 'Mix', wert: '20 % 2.5, 45 % 3.5, 35 % 4.5 Zimmer', herkunft: { art: 'annahme', quelle: MIX_QUELLE.text } },
-    { titel: 'Fenster', wert: 'Wohnen raumhoch 2.50 m, Zimmer 1.40 m', herkunft: { art: 'annahme', quelle: FENSTER_QUELLE.text } },
+    { titel: 'Fenster', wert: 'Wohnen raumhoch 2.50 m, Zimmer raumhoch oder 1.40 m; 0.90, 1.80, 2.70 oder 3.60 m breit', herkunft: { art: 'annahme', quelle: FENSTER_QUELLE.text } },
     ...(garage ? [{ titel: 'Parkplätze', wert: `Felder 2.50 × 5.00 m an einer Fahrgasse von 6.50 m, 2.80 m breit an einer von 5.00 m; längs 2.30 × 6.00 m; Zufahrt 3.50 m breit, höchstens 35 m lang, innen 3.20 m Radius; 1.50 m vor jedem Haus; an der Strasse über die halbe Front, wo es sonst nicht reicht über vier Fünftel`, herkunft: { art: 'annahme' as const, quelle: 'Felder, Gasse und Kurven nach VSS 40 291 Tab. 4 und 11; Längsfeld, Anteil der Front und Länge der Zufahrt: Annahme; ob Plätze im Strassenabstand oder im Bereich der Baulinie zulässig sind und ob die Strasse direkte Ausfahrten erlaubt, ist nicht gelesen' } }] : []),
     { titel: 'Aussenraum', wert: `${platzText(wohnungen) || 'keiner'}; 2.00 m tief, mindestens 1.40 m`, herkunft: { art: 'annahme', quelle: 'Annahme: Balkone nur mit gelesenen Abständen, ganz im Baufeld und mit vollem Gebäudeabstand, sonst Loggia im Haus; die Regeln für vorspringende Bauteile sind nicht gerechnet' } },
   ];

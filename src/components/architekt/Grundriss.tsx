@@ -7,6 +7,7 @@ import { kernRaeume, letztesGeschoss, treppenloch, treppenZug } from '@/lib/arch
 import { bodenkote, innenkette, kettenTexte, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
 import { umbrechen } from '@/lib/architekt/projekt/gelaende-neu';
 import { eingangPunkt } from '@/lib/architekt/projekt/eingang';
+import { STUETZE } from '@/lib/architekt/projekt/balkonstuetzen';
 import { eckstuetze, ringe } from '@/lib/architekt/projekt/raum';
 import { ausstattung, wohnungMoebel, type Moebel } from '@/lib/architekt/projekt/moebel';
 import type { Schnittmarke } from '@/lib/architekt/projekt/schnitt-b';
@@ -150,6 +151,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
           </pattern>
         </defs>
         {plaetze.map(p => <path key={p.nr} data-teil={p.art} d={rechteckPfad(p.rechteck)} fill={AUSSENRAUM} className="stroke-foreground" strokeWidth={1.25} />)}
+        {plaetze.flatMap(p => (p.stuetzen ?? []).map((q, i) => { const d = STUETZE.dick / 2; return <path key={`${p.nr} ${i}`} data-teil="balkonstuetze" d={rechteckPfad({ x0: q.x - d, x1: q.x + d, y0: q.y - d, y1: q.y + d })} className="fill-foreground" />; }))}
         {(sitze.length > 0 || eingaenge.length > 0) && (
           // Sitzplätze der Erdgeschosswohnungen vor der Wohnseite, so breit wie die Wohnung, 2.00 m tief (aussen.ts).
           <g data-teil="sitzplatz">

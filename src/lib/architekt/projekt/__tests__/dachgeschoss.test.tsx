@@ -99,6 +99,8 @@ for (const s of e.szenarien.filter(x => x.figur.art === 'studie')) describe(`Klo
     const tr = as.flatMap(a => a.fenster.filter(x => x.treppe).map(x => ({ x, a })));
     expect(tr.length).toBeGreaterThan(0);
     for (const { x, a } of tr) {
+      // Unter dem Zwischenpodest liegt das zweite Glas des Bands (hausfenster.ts): 0.10 bis 1.25 m über dem Geschossboden.
+      if (!x.geschosspodest && x.z0 % 3 < 1) { expect(x.z0 % 3).toBeCloseTo(0.1, 6); expect(x.z1 % 3).toBeCloseTo(1.25, 6); continue; }
       expect(3 - (x.z1 % 3), a.richtung).toBeCloseTo(0.5, 6);
       expect(!!x.geschosspodest).toBe(a.seite !== 'hinten');
       if (!x.geschosspodest) expect(x.z0 % 3).toBeCloseTo(1.7, 6);

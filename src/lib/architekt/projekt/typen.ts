@@ -47,7 +47,7 @@ export interface Fenster {
 }
 
 /** Der private Aussenraum einer Wohnung (aussenplatz.ts), im Achssystem: ein Sitzplatz oder Balkon liegt vor der Fassade `seite`. */
-export interface Aussenplatz { nr: string; art: 'sitzplatz' | 'balkon' | 'terrasse' | 'loggia'; seite: Seite; rechteck: Rechteck; m2: number }
+export interface Aussenplatz { nr: string; art: 'sitzplatz' | 'balkon' | 'terrasse' | 'loggia'; seite: Seite; rechteck: Rechteck; m2: number; /** Nur Balkone übereinander: die Stützen unter der Platte, Mitte im Achssystem, Fuss über dem Erdgeschossboden (balkonstuetzen.ts). */ stuetzen?: { x: number; y: number; unten: number }[] }
 
 /** Der Raum unter einem Schrägdach (dachgeschoss.ts), Meter: `rand` von der Fassade bis zur Innenkante der Räume. */
 export interface Dachraum {

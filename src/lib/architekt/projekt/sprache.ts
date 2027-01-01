@@ -213,12 +213,12 @@ function gestaltFuer(h: Haus, kern: boolean, ort: Pick<Ort, 'laerm' | 'aussicht'
   const strasseLaengs = ort?.laerm != null && (winkelZwischen(ort.laerm, h.vorn) < Math.PI / 4 || winkelZwischen(ort.laerm, h.vorn + Math.PI) < Math.PI / 4);
   if (L >= 30) return {
     haus: h.name, typ: 'zeile', typName: 'Zeile', dach: 'flach', neigung: null, attika: strasseLaengs ? 'ueberEck' : 'gestaffelt', aussenraum, wohnenRaumhoch: true, gesims: true,
-    grund: `${Math.round(L)} m lang: Zeile mit Gesims an den Vollgeschossen und raumhohem Glas am Wohnen.${satz}`,
+    grund: `${Math.round(L)} m lang: Zeile mit Fenstern auf gemeinsamen Achsen und raumhohem Glas am Wohnen.${satz}`,
     quellen: [SPRACHE_QUELLEN.laubengang, SPRACHE_QUELLEN.balkone, SPRACHE_QUELLEN.baender, SPRACHE_QUELLEN.attika],
   };
   return {
     haus: h.name, typ: 'stadthaus', typName: 'Stadthaus', dach: 'flach', neigung: null, attika: strasseLaengs ? 'ueberEck' : 'gestaffelt', aussenraum, wohnenRaumhoch: true, gesims: true,
-    grund: `${zahl(n)}: Stadthaus mit Gesims an den Vollgeschossen und Fensterachsen aus den Räumen.${satz}`,
+    grund: `${zahl(n)}: Stadthaus mit Fenstern auf gemeinsamen Achsen.${satz}`,
     quellen: [SPRACHE_QUELLEN.balkone, SPRACHE_QUELLEN.achsen, SPRACHE_QUELLEN.baender, SPRACHE_QUELLEN.attika],
   };
 }

@@ -44,7 +44,7 @@ const linear = (t: Ton): Farbton => [...t.map(c => { const x = c / 255; return M
 function stoffe(b: Bauteil, keller: boolean, basis = false): { seite: Stoff; oben: Stoff; unten: Stoff } {
   const g = (s: Stoff) => ({ seite: s, oben: s, unten: s });
   if (b.von === 'garage' || b.von === 'rampe') return g(b.art === 'gelaender' ? 'gelaender' : 'beton');
-  const je: Partial<Record<BauteilArt, Stoff>> = { aussenwand: keller ? 'sockel' : basis ? 'basis' : 'fassade', tragwand: 'innen', wand: 'innen', abseite: 'innen', fundament: 'sockel', treppe: 'beton', podest: 'beton', balkon: 'beton', sitzplatz: 'belag', vordach: 'blech', dachrand: 'blech', dach: 'ziegel', lukarneWand: 'blech', lukarneDach: 'blech', aufbau: 'blech', kamin: 'blech', glas: 'glas', tuerblatt: 'tuer', gelaender: 'gelaender' };
+  const je: Partial<Record<BauteilArt, Stoff>> = { aussenwand: keller ? 'sockel' : basis ? 'basis' : 'fassade', tragwand: 'innen', wand: 'innen', abseite: 'innen', fundament: 'sockel', treppe: 'beton', podest: 'beton', balkon: 'beton', stuetze: 'blech', sitzplatz: 'belag', vordach: 'blech', dachrand: 'blech', dach: 'ziegel', lukarneWand: 'blech', lukarneDach: 'blech', aufbau: 'blech', kamin: 'blech', glas: 'glas', tuerblatt: 'tuer', gelaender: 'gelaender' };
   if (b.art === 'decke' || b.art === 'dachplatte') return { seite: keller ? 'sockel' : basis ? 'basis' : 'fassade', oben: b.art === 'dachplatte' ? 'flachdach' : 'boden', unten: 'innen' };
   if (b.art === 'dach') return { seite: 'ziegel', oben: 'ziegel', unten: 'innen' };
   return g(je[b.art] ?? 'fassade');

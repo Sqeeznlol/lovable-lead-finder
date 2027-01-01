@@ -24,7 +24,7 @@ const EPS = 0.005;
 /** Grösser wird kein Zimmer, m²; bis `hell`, wo sein Fenster mindestens `licht` der Bodenfläche hat (Annahme). */
 export const ZIMMER_BIS = { m2: 24, hell: 28, licht: 0.15 } as const;
 export const SAAL_REGEL = 'Wohnen höchstens anderthalbmal so gross wie üblich';
-export const FENSTER_QUELLE = { art: 'Annahme' as const, text: 'Annahme: Fenster im Wohnen raumhoch 2.50 m (Kernzone 1.60 m), im Zimmer 1.40 m, 0.30 m Leibung je Seite, im Bad 0.80 × 1.00 m' };
+export const FENSTER_QUELLE = { art: 'Annahme' as const, text: 'Annahme: Fenster im Wohnen raumhoch 2.50 m (Kernzone 1.60 m), im Zimmer raumhoch oder 1.40 m je nach Oberfläche des Hauses, Breiten 0.90, 1.80, 2.70 und 3.60 m auf gemeinsamen Achsen, 0.30 m Leibung je Seite, im Bad 0.80 × 1.00 m' };
 
 /** Setzt Fassaden und Fenster eines Raums: an jeder Kante, die auf dem Rand des Geschosses oder an einer Loggia liegt. */
 export function fensterSetzen(r: Raum, band: Rechteck, loggien: Rechteck[], nord?: (s: Seite) => boolean, lochfenster = false): void {

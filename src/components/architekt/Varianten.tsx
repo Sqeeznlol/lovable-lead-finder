@@ -87,12 +87,15 @@ function Material({ id, art }: { id: string; art: WandArt }) {
     </pattern>
   ) : (
     <pattern id={id} patternUnits="userSpaceOnUse" width="0.5" height="0.25">
-      <path d="M0,0H0.5M0,0.125H0.5" stroke="hsl(30 20% 92% / 0.28)" strokeWidth="0.014" /><path d="M0.125,0V0.125M0.375,0.125V0.25" stroke="hsl(30 20% 92% / 0.2)" strokeWidth="0.012" />
+      <rect width="0.25" height="0.125" x="0.125" fill="hsl(15 30% 20% / 0.07)" /><rect width="0.125" height="0.125" x="0.375" y="0.125" fill="hsl(40 40% 95% / 0.08)" />
+      <path d="M0,0.007H0.5M0,0.132H0.5" stroke="hsl(25 20% 18% / 0.22)" strokeWidth="0.016" /><path d="M0.125,0V0.125M0.375,0V0.125M0,0.125V0.25M0.25,0.125V0.25" stroke="hsl(25 20% 18% / 0.16)" strokeWidth="0.012" />
     </pattern>
   );
 }
 /** Schatten auf der Fassade, und wie weit er unter einem Vorsprung fällt: Sonne unter 45° (Annahme fürs Bild). */
 const SCHATTEN = 'hsl(230 18% 14% / 0.2)';
+/** Abstand der waagrechten Rillen in einem Ruhefeld (ansicht.ts): Kammputz, waagrechte Schalung oder vorstehende Schichten im Klinker, Meter. */
+const RILLE = 0.2;
 
 /** Aussenumriss gestapelter Geschosse (u0, u1, z0, z1) als Pfad: links hinauf, rechts hinunter, ohne innere Kanten. */
 function umrissPfad(gs: { u0: number; u1: number; z0: number; z1: number }[], Y: (z: number) => number): string {
@@ -149,8 +152,9 @@ function FassadeBild({ a, id, schraeg }: { a: Ansicht; id: string; schraeg: bool
       })}
       {/* Sockel über dem Gelände, unter Fenstern und Türen. */}
       <path data-teil="sockel" d={`M${sockel.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`} fill={css(t.sockel)} />
+      {a.ruhefelder.map((q, i) => <g key={`rf${i}`} data-teil="ruhefeld"><R q={q} fill={css(t.wand)} /><R q={q} fill={css(t.feld)} opacity={0.35} /><path d={Array.from({ length: Math.floor((q.z1 - q.z0) / RILLE - 1e-9) }, (_, n) => `M${r2(q.u0)},${r2(Y(q.z0 + (n + 1) * RILLE))}H${r2(q.u1)}`).join('')} fill="none" stroke={css(t.feld)} strokeWidth="0.035" /><path d={`M${r2(q.u0)},${r2(Y(q.z0))}V${r2(Y(q.z1))}H${r2(q.u1)}`} fill="none" stroke={SCHATTEN} strokeWidth="0.06" /></g>)}
       {/* Das Feld des Treppenhauses, 6 cm zurück: es fasst die Fenster an den Podesten zu einem Band. */}
-      {a.treppenfelder.map((q, i) => <g key={`tf${i}`} data-teil="treppenfeld"><R q={q} fill={css(t.feld)} /><path d={`M${r2(q.u0)},${r2(Y(q.z1))}h${r2(q.u1 - q.u0)}v0.06h${r2(-(q.u1 - q.u0 - 0.06))}V${r2(Y(q.z0))}h-0.06Z`} fill={SCHATTEN} /></g>)}
+      {a.treppenfelder.map((q, i) => <g key={`tf${i}`} data-teil="treppenfeld"><R q={q} fill={css(q.band ? hellerTon(t.rahmen, 0.12) : t.feld)} /><path d={`M${r2(q.u0)},${r2(Y(q.z1))}h${r2(q.u1 - q.u0)}v0.06h${r2(-(q.u1 - q.u0 - 0.06))}V${r2(Y(q.z0))}h-0.06Z`} fill={SCHATTEN} /></g>)}
       <path data-teil="umriss" d={umrissPfad(flucht, Y)} fill="none" stroke={TINTE} strokeWidth="0.045" strokeLinejoin="miter" />
       {a.geschosse.filter(g => g.zurueck).map(g => <R key={`z${g.name}`} q={g} fill="none" stroke="hsl(240 3% 10% / 0.6)" strokeWidth="0.03" />)}
       {a.gesimse.map(z => <g key={`g${z}`} data-teil="gesims"><rect x={-0.05} y={r2(Y(z) - 0.05)} width={r2(a.breite + 0.1)} height={0.1} fill={css(sg != null && Math.abs(z - sg) < 0.01 ? hellerTon(t.basis, 0.35) : t.blech)} /><rect x={0} y={r2(Y(z) + 0.05)} width={r2(a.breite)} height={0.1} fill={SCHATTEN} /></g>)}
@@ -231,7 +235,7 @@ function GelaenderBild({ u0, u1, z0, z1, farbe }: { u0: number; u1: number; z0: 
 /** Die Balkone einer Fassade, vor allem anderen (sie liegen bis 2.00 m davor): Platte und Geländer, auf der Wand darunter ihr Schatten; von der Seite neben der Fassade. */
 function BalkoneBild({ a }: { a: Ansicht }) {
   const t = a.kleid.toene;
-  return <g>{(a.balkone ?? []).map((b, i) => (
+  return <g>{(a.stuetzen ?? []).map((q, i) => <rect key={`s${i}`} data-teil="balkonstuetze" x={r2(q.u0)} y={r2(-q.z1)} width={r2(q.u1 - q.u0)} height={r2(q.z1 - q.z0)} fill={css(t.gelaender)} />)}{(a.balkone ?? []).map((b, i) => (
     <g key={i} data-teil="balkon" data-profil={b.profil ? 'ja' : undefined}>
       {!b.profil && <path d={`M${r2(b.u0)},${r2(-b.z0)}H${r2(b.u1)}l0.35,0.35V${r2(-b.z0 + 1.1)}H${r2(b.u0 + 0.35)}V${r2(-b.z0 + 0.35)}Z`} fill={SCHATTEN} />}
       <rect x={r2(b.u0)} y={r2(-b.z1)} width={r2(b.u1 - b.u0)} height={r2(b.z1 - b.z0)} fill="rgb(206 202 195)" stroke={TINTE} strokeWidth="0.03" />

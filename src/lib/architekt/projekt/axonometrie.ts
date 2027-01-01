@@ -35,13 +35,14 @@ import { gemeinsam, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { rasterVon, stufenRinge } from '@/lib/architekt/gelaende-raster';
 import { ansicht, fassadeLage, FLUEGEL, STOREN, VORDACH } from './ansicht';
 import { anFassade, bauteile, kasten, type Bauteilliste } from './bauteile';
+import { STUETZE } from './balkonstuetzen';
 import { eingaengeVon } from './eingang';
 import { band } from './garage';
 import { fahrbahnHoehe, GARAGE_BAU, garageTeile } from './garage-teile';
 import { achsen, fugenVon } from './index';
-import { gesimsUeber, hellerTon, imSchatten, kleidVon, type Ton } from './kleid';
+import { gesimsUeber, hellerTon, imSchatten, kleidVon, mischTon, type Ton } from './kleid';
 import { gelaendeAmHaus, GRUBE, mitGelaende, type Gelaende } from './ort';
-import { versatzVon } from './sprache';
+import { gruppenVon, versatzVon } from './sprache';
 import { MAUER, mauernVon } from './stuetzmauer';
 import { stueckHoehe } from './weg';
 import type { DachTeil, P3 } from './dach';
@@ -71,7 +72,22 @@ export function blickWahl(p: Pick<Bauprojekt, 'haeuser'>): Blick {
       + raeume.filter(r => r.art === 'loggia').reduce((t, r) => t + (r.einschnitt ? 2 : 0.5) * Number((r.offen ?? []).some(da)), 0) + 0.5 * h.grundrisse.flatMap(g => g.plaetze ?? []).filter(q => da(q.seite)).length;
   }, 0);
   const alle = blicke(p);
-  return alle.reduce((a, b) => (wert(b) > wert(a) + 1e-9 ? b : a), alle[0]);
+  // Wie weit die Häuser einer Figur auf dieser Seite gegeneinander vor- und zurückspringen, 5 Punkte je Meter: das Bild zeigt die gegliederte Seite.
+  const sprung = (b: Blick) => {
+    if (p.haeuser.length < 2) return 0;
+    const lagen = p.haeuser.map(h => h.koerper.geschosse[0].umriss), spanne = (r: Punkt[], e: Punkt): [number, number] => { const w = r.map(q => q[0] * e[0] + q[1] * e[1]); return [Math.min(...w), Math.max(...w)]; }, gruppen = gruppenVon(p.haeuser);
+    let summe = 0;
+    for (const [i, h] of p.haeuser.entries()) for (const x of ['vorn', 'hinten', 'anfang', 'ende'] as Seite[]) {
+      const n = fassadeLage(h, x).n; if (n[0] * b.e + n[1] * b.n <= 0.1) continue;
+      for (const j of gruppen[i]) if (j > i) {
+        // Steht das eine hinter dem anderen, ist das kein Versatz dieser Seite: er zeigt sich nur, wo sie nebeneinander liegen.
+        const a = spanne(lagen[i], [-n[1], n[0]]), c = spanne(lagen[j], [-n[1], n[0]]), deckt = Math.min(a[1], c[1]) - Math.max(a[0], c[0]), d = Math.abs(spanne(lagen[i], n)[1] - spanne(lagen[j], n)[1]);
+        if (deckt < 0.5 * Math.min(a[1] - a[0], c[1] - c[0]) && d > 0.3) summe += 5 * Math.min(d, 6);
+      }
+    }
+    return summe;
+  };
+  return alle.reduce((a, b) => (wert(b) + sprung(b) > wert(a) + sprung(a) + 1e-9 ? b : a), alle[0]);
 }
 /** Sonne aus Süden, steil: Dachflächen und Wände, die nach Süden schauen, sind hell (Annahme fürs Bild). */
 const hell = (n: readonly number[]) => -n[1] * 0.8 + n[2] * 0.6 + 0.15 * -n[0] > 0.35;
@@ -156,6 +172,8 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
       const lage = fassadeLage(h, seite), D = (u: number, z: number, vor = 0) => bild(lage.o[0] + u * lage.d[0] + vor * lage.n[0] - m[0], lage.o[1] + u * lage.d[1] + vor * lage.n[1] - m[1], z);
       for (const b of liste.teile) if (b.geschoss === geschoss && b.seite === seite && (b.art === 'balkon' || b.art === 'sitzplatz')) {
         const r = kasten(b.flaeche), [u0, u1] = an(r, seite), tiefe = lang(seite) ? r.y1 - r.y0 : r.x1 - r.x0, zo = (b.oben as number) + vs, boden = (u: number, vor: number) => (hang ? zB([lage.o[0] + u * lage.d[0] + vor * lage.n[0] - m[0], lage.o[1] + u * lage.d[1] + vor * lage.n[1] - m[1]]) : zo);
+        // Die Stützen stehen an der Aussenkante, vor der Wand und unter der Platte.
+        if (b.art === 'balkon') for (const x of liste.teile) if (x.art === 'stuetze' && x.geschoss === geschoss && x.nr === b.nr) { const q = kasten(x.flaeche), [s0, s1] = an(q, seite), vor = tiefe - STUETZE.innen + STUETZE.dick / 2, sonne = sonnig(lage.n[0], lage.n[1]), z0 = Math.max((x.unten as number) + vs, boden((s0 + s1) / 2, vor)), z1 = (x.oben as number) + vs; f.push({ punkte: [D(s0, z0, vor), D(s1, z0, vor), D(s1, z1, vor), D(s0, z1, vor)], art: 'bank', ton: licht(toene.gelaender, sonne) }); }
         platte(f, D, u0, u1, b.art === 'balkon' ? (b.unten as number) + vs : Math.min((b.unten as number) + vs, ...[u0, u1].flatMap(u => [boden(u, 0), boden(u, tiefe)])), zo, tiefe, b.art === 'balkon' ? 'balkon' : 'platz');
         for (const x of liste.teile) if (x.art === 'gelaender' && x.von === 'balkon' && x.geschoss === geschoss && x.nr === b.nr) f.push(gelaenderBild(x));
       }
@@ -269,7 +287,8 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
           }
         }
         // Das Feld des Treppenhauses fasst seine Fenster zu einem Band, und das Gesims über dem Sockelgeschoss (wie die Ansicht).
-        for (const q of bildSeite.treppenfelder) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(toene.feld, sonne) }); }
+        for (const q of bildSeite.ruhefelder) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(mischTon(toene.wand, mischTon(toene.wand, toene.feld)), sonne) }); }
+        for (const q of bildSeite.treppenfelder) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(q.band ? hellerTon(toene.rahmen, 0.12) : toene.feld, sonne) }); }
         if (gesimsUeber(h, g.geschoss)) f.push({ punkte: [bild(A[0], A[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 + GESIMS / 2), bild(A[0], A[1], z1 + GESIMS / 2)], art: 'gesims', ton: licht(istEG && kleid.sockelgeschoss ? hellerTon(toene.basis, 0.35) : toene.blech, sonne) });
         // Was in dieser Fassade sitzt und vor ihr steht, aus der Liste der Bauteile. Das Attika liegt zurück.
         const zurueck = seite === 'vorn' ? y1 - h.koerper.tiefe : seite === 'hinten' ? -y0 : seite === 'ende' ? x1 - h.koerper.laenge : -x0;

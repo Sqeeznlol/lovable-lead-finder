@@ -33,6 +33,8 @@ export interface Kleid {
   toene: Toene;
   /** Ab drei Vollgeschossen ist das Erdgeschoss abgesetzt: eigener Ton, darüber ein Gesims. */
   sockelgeschoss: boolean;
+  /** Auch in den Zimmern Fenster bis zum Boden, mit Geländer; sonst Lochfenster mit Brüstung (fassadenordnung.ts). */
+  zimmerRaumhoch?: true;
 }
 export const KLEID_QUELLE = { art: 'Annahme' as const, text: 'Annahme: Farbe und Oberfläche der Fassade sind ein Vorschlag, je Grundstück aus einer abgestimmten Reihe' };
 
@@ -79,6 +81,8 @@ export function kleidAus(stoff: WandArt, nr = 0, vollgeschosse = 1, dorf = false
 
 /** Der Schatten auf einer Fläche: dunkler und etwas kühler (Annahme fürs Bild). */
 export const imSchatten = (t: Ton, f = 0.8): Ton => [Math.round(t[0] * f), Math.round(t[1] * (f + 0.005)), Math.round(t[2] * (f + 0.03))];
+/** Die Mitte zweier Töne. */
+export const mischTon = (a: Ton, b: Ton): Ton => a.map((c, i) => Math.round((c + b[i]) / 2)) as unknown as Ton;
 export const hellerTon = (t: Ton, um: number): Ton => t.map(c => Math.round(c + (255 - c) * um)) as unknown as Ton;
 export const css = (t: Ton, deckt = 1) => (deckt === 1 ? `rgb(${t[0]} ${t[1]} ${t[2]})` : `rgb(${t[0]} ${t[1]} ${t[2]} / ${deckt})`);
 
@@ -99,6 +103,9 @@ function eigenerTeil(k: Haus['koerper'], k0: Haus['koerper']): boolean {
  */
 export function kleiderSetzen(haeuser: Haus[], gruppen: number[][], grund: Flaeche, dicke: number | undefined, dorf: boolean): void {
   const art = wandArtVon(dicke), nr = kennzahl(grund), gebaeude = [...new Set(gruppen.map(g => g[0]))];
+  // Lochfenster am kleinen Haus mit Schrägdach und in Klinker, der eine Mauer zeigt; bis zum Boden in Holz und am Flachdach; verputzt je nach Grundstück.
+  const klein = haeuser.every(h => h.koerper.geschosse.filter(g => g.art === 'voll').length <= 2), schraeg = haeuser.some(h => h.gestalt && h.gestalt.dach !== 'flach');
+  const raumhoch = !dorf && !(klein && schraeg) && art !== 'klinker' && (art === 'holz' || !schraeg || nr % 3 > 0);
   haeuser.forEach((h, i) => {
     if (!h.gestalt) return;
     const voll = h.koerper.geschosse.filter(g => g.art === 'voll').length, erstes = kleidAus(art, nr, voll, dorf), g = gruppen[i].map(n => haeuser[n].koerper);
@@ -111,7 +118,7 @@ export function kleiderSetzen(haeuser: Haus[], gruppen: number[][], grund: Flaec
       const gross = g.reduce((a, b) => (b.laenge * b.tiefe > a.laenge * a.tiefe + 0.01 ? b : a)), klein = h.koerper !== gross && eigenerTeil(h.koerper, gross);
       if (klein) { const z = kleidAus(art === 'putz' ? 'holz' : 'putz', nr, voll, dorf); k = { ...z, toene: { ...z.toene, sockel: erstes.toene.sockel, dach: erstes.toene.dach, blech: erstes.toene.blech } }; }
     }
-    h.gestalt.kleid = k;
+    h.gestalt.kleid = raumhoch ? { ...k, zimmerRaumhoch: true } : k;
   });
 }
 

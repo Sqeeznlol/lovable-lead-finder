@@ -5,10 +5,11 @@ import { HINWEIS } from '@/lib/architekt/studie';
 import type { Bauprojekt, Grundriss, Haus, Raum, Seite } from '@/lib/architekt/projekt/typen';
 import { platzName, wohnungPlatz } from '@/lib/architekt/projekt/aussenplatz';
 import { kernRaeume, letztesGeschoss, treppenZug } from '@/lib/architekt/projekt/kern';
+import { STUETZE } from '@/lib/architekt/projekt/balkonstuetzen';
 import { eckstuetze, ringe } from '@/lib/architekt/projekt/raum';
 import type { Variante } from '@/lib/architekt/typen';
 import { FLUEGEL, profilBei, ansichtenVon as bilderVon, dachUmriss, type Ansicht, type AnsichtDachTeil } from '@/lib/architekt/projekt/ansicht';
-import { hellerTon, imSchatten, kleidVon, type Kleid, type Ton } from '@/lib/architekt/projekt/kleid';
+import { hellerTon, imSchatten, kleidVon, mischTon, type Kleid, type Ton } from '@/lib/architekt/projekt/kleid';
 import { aufbauSatz, fassadenOptionen, fassadenschnitt, kotenStapeln, schraegVon } from '@/lib/architekt/projekt/fassadenschnitt';
 import { eingangPunkt } from '@/lib/architekt/projekt/eingang';
 import { bodenkote, innenkette, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
@@ -116,9 +117,10 @@ function grundrissZeichnen(doc: jsPDF, haus: Haus, g: Grundriss, x0: number, y0:
     for (const s of sd) { const [a, b] = kante[s].map(P); doc.line(a[0], a[1], b[0], b[1]); }
   }
   // Balkone, Dachterrassen und Sitzplätze der Wohnungen (aussenplatz.ts).
-  for (const p of [...(g.plaetze ?? []), ...(g.garten ?? []).map(x => ({ art: 'sitzplatz' as const, rechteck: x.sitzplatz }))]) {
+  for (const p of [...(g.plaetze ?? []), ...(g.garten ?? []).map(x => ({ art: 'sitzplatz' as const, rechteck: x.sitzplatz, stuetzen: undefined }))]) {
     const r = p.rechteck, a = P([r.x0, r.y0]), b = P([r.x1, r.y1]);
     doc.setFillColor(248, 240, 214); doc.setLineWidth(p.art === 'sitzplatz' ? 0.12 : 0.3); doc.rect(a[0], a[1], b[0] - a[0], b[1] - a[1], 'FD');
+    doc.setFillColor(20, 20, 20); for (const q of p.stuetzen ?? []) { const d = STUETZE.dick / 2, m = P([q.x - d, q.y - d]), n = P([q.x + d, q.y + d]); doc.rect(Math.min(m[0], n[0]), Math.min(m[1], n[1]), Math.abs(n[0] - m[0]), Math.abs(n[1] - m[1]), 'F'); }
     doc.setFontSize(6.5); doc.setTextColor(20); doc.text(platzName(p.art), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.8, { align: 'center' });
   }
   // Fenster: Leibung weiss, Glas als Linie.
@@ -737,7 +739,8 @@ function fassadeZeichnen(doc: jsPDF, a: Ansicht, X: (u: number) => number, Z: (z
     doc.setDrawColor(20); doc.setLineWidth(0.18); doc.line(X(q.u0), Z(q.z0), X(q.u0), Z(q.z1)); doc.line(X(q.u1), Z(q.z0), X(q.u1), Z(q.z1));
   }
   farbe(t.sockel); vieleck(doc, a.sockel.map(([u, z]) => [X(u), Z(z)] as Punkt), 'F');
-  for (const q of a.treppenfelder) { farbe(t.feld); kasten(q); }
+  for (const q of a.ruhefelder) { farbe(mischTon(t.wand, mischTon(t.wand, t.feld))); kasten(q); doc.setDrawColor(...t.feld); doc.setLineWidth(0.05); for (let z = q.z0 + 0.2; z < q.z1 - 0.05; z += 0.2) doc.line(X(q.u0), Z(z), X(q.u1), Z(z)); }
+  for (const q of a.treppenfelder) { farbe(q.band ? hellerTon(t.rahmen, 0.12) : t.feld); kasten(q); }
   for (const z of a.gesimse) { farbe(schattiert(t.wand)); doc.rect(X(0), Z(z) + 0.05 * s, a.breite * s, 0.1 * s, 'F'); farbe(sg != null && Math.abs(z - sg) < 0.01 ? hellerTon(t.basis, 0.35) : t.blech); doc.rect(X(-0.05), Z(z) - 0.05 * s, (a.breite + 0.1) * s, 0.1 * s, 'F'); }
   const oben = Math.max(...a.geschosse.filter(g => !g.zurueck).map(g => g.z1));
   if (schraeg && !a.dachTeile?.some(d => d.haus === (a.haus ?? 0) && d.giebelKanten?.length)) { farbe(schattiert(t.wand)); doc.rect(X(0), Z(oben), a.breite * s, 0.5 * s, 'F'); }
@@ -759,6 +762,7 @@ function fassadeZeichnen(doc: jsPDF, a: Ansicht, X: (u: number) => number, Z: (z
 }
 /** Balkone vor der Fassade: ihr Schatten auf der Wand, Platte und Geländer. */
 function balkoneZeichnen(doc: jsPDF, a: Ansicht, X: (u: number) => number, Z: (z: number) => number) {
+  doc.setFillColor(...a.kleid.toene.gelaender); for (const q of a.stuetzen ?? []) doc.rect(X(q.u0), Z(q.z1), (q.u1 - q.u0) * MM, (q.z1 - q.z0) * MM, 'F');
   for (const b of a.balkone ?? []) {
     doc.setDrawColor(20); doc.setLineWidth(0.12); doc.setFillColor(206, 202, 195);
     doc.rect(X(b.u0), Z(b.z1), (b.u1 - b.u0) * MM, (b.z1 - b.z0) * MM, 'FD'); gelaenderZeichnen(doc, { u0: b.u0, u1: b.u1, z0: b.z1, z1: b.gelaender }, a.kleid, X, Z);
