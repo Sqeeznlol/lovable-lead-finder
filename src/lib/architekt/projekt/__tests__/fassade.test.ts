@@ -11,7 +11,7 @@ import { variante } from '@/lib/architekt/volumen';
 import { enthaelt, rechteckMit } from '@/lib/architekt/geometrie';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import { stuetzenSetzen } from '@/lib/architekt/projekt/balkonstuetzen';
-import { ansichten } from '@/lib/architekt/projekt/ansicht';
+import { ansichten, ruhefelderFrei } from '@/lib/architekt/projekt/ansicht';
 import { achsen } from '@/lib/architekt/projekt';
 import { bauteile } from '@/lib/architekt/projekt/bauteile';
 import { blickWahl } from '@/lib/architekt/projekt/axonometrie';
@@ -62,6 +62,13 @@ describe('Ordnung', () => {
       expect(leer, `${n} ${a.richtung}`).toBeLessThanOrEqual(4.01);
       for (const q of a.ruhefelder) expect(a.fenster.some(f => f.u0 < q.u1 && f.u1 > q.u0 && f.z0 < q.z1 && f.z1 > q.z0), `${n} ${a.richtung}: Feld über einem Fenster`).toBe(false);
     }
+  });
+  it('kein Feld, wo ein anderes Haus der Figur angebaut ist', () => {
+    const [h] = P.lindengarten[0].haeuser, k = h.koerper, { ex } = achsen(k), a = ansichten(h, 0.4).find(x => x.ruhefelder.length && (x.seite === 'anfang' || x.seite === 'ende'))!, s = a.seite === 'ende' ? 1 : -1;
+    expect(a).toBeDefined(); expect(ruhefelderFrei(a, h, [])).toEqual(a.ruhefelder);
+    const mitte: [number, number] = [k.mitte[0] + s * ex[0] * k.laenge, k.mitte[1] + s * ex[1] * k.laenge], b = structuredClone(h);
+    b.koerper.mitte = mitte; b.koerper.geschosse = k.geschosse.map(g => ({ ...g, umriss: rechteckMit({ ...k, mitte, ring: [] }, k.laenge, k.tiefe).ring }));
+    expect(ruhefelderFrei(a, h, [b])).toEqual([]);
   });
   it('Lukarnen auf den Achsen der Fenster darunter (Lindengarten: alle)', () => {
     let da = 0;

@@ -33,7 +33,7 @@
  */
 import { gemeinsam, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { rasterVon, stufenRinge } from '@/lib/architekt/gelaende-raster';
-import { ansicht, fassadeLage, FLUEGEL, STOREN, VORDACH } from './ansicht';
+import { ansicht, fassadeLage, FLUEGEL, ruhefelderFrei, STOREN, VORDACH } from './ansicht';
 import { anFassade, bauteile, kasten, type Bauteilliste } from './bauteile';
 import { STUETZE } from './balkonstuetzen';
 import { eingaengeVon } from './eingang';
@@ -287,7 +287,7 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
           }
         }
         // Das Feld des Treppenhauses fasst seine Fenster zu einem Band, und das Gesims über dem Sockelgeschoss (wie die Ansicht).
-        for (const q of bildSeite.ruhefelder) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(mischTon(toene.wand, mischTon(toene.wand, toene.feld)), sonne) }); }
+        for (const q of ruhefelderFrei(bildSeite, h, p.haeuser.filter(x => x !== h))) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(mischTon(toene.wand, mischTon(toene.wand, toene.feld)), sonne) }); }
         for (const q of bildSeite.treppenfelder) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(q.band ? hellerTon(toene.rahmen, 0.12) : toene.feld, sonne) }); }
         if (gesimsUeber(h, g.geschoss)) f.push({ punkte: [bild(A[0], A[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 + GESIMS / 2), bild(A[0], A[1], z1 + GESIMS / 2)], art: 'gesims', ton: licht(istEG && kleid.sockelgeschoss ? hellerTon(toene.basis, 0.35) : toene.blech, sonne) });
         // Was in dieser Fassade sitzt und vor ihr steht, aus der Liste der Bauteile. Das Attika liegt zurück.

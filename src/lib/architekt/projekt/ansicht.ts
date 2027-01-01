@@ -505,6 +505,13 @@ function ruhefelder(a: Pick<Ansicht, 'geschosse' | 'fenster' | 'loggien' | 'eing
   return aus;
 }
 
+/** Die Felder ohne das Stück, an dem ein anderes Haus der Figur angebaut ist: dort ist keine Fassade. */
+export function ruhefelderFrei(a: Pick<Ansicht, 'ruhefelder' | 'seite' | 'breite'>, h: Haus, andere: Haus[]): AnsichtRechteck[] {
+  if (!a.ruhefelder.length || !andere.length) return a.ruhefelder;
+  const fugen = fugenVon(h.koerper, andere.map(x => x.koerper)).filter(f => f.seite === a.seite).map(f => (a.seite === 'hinten' || a.seite === 'ende' ? [a.breite - f.bis, a.breite - f.von] : [f.von, f.bis]));
+  return fugen.reduce((l, [v, b]) => l.flatMap(q => (b <= q.u0 || v >= q.u1 ? [q] : [{ ...q, u1: v - FELD_RAND }, { ...q, u0: b + FELD_RAND }].filter(x => x.u1 - x.u0 > WAND_LEER - 2 * FELD_RAND))), a.ruhefelder);
+}
+
 /** Wie eine Fassade im Landesnetz liegt: Aussennormale, Richtung von u und der Punkt mit u = 0 in ihrer Ebene. */
 export function fassadeLage(h: Haus, seite: Seite) {
   const { inLandesnetz, ex, ey } = achsen(h.koerper);
@@ -583,6 +590,7 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
     const ref = kand.reduce((a, b) => (b.vor > a.vor + 0.05 || (Math.abs(b.vor - a.vor) <= 0.05 && b.k === h) ? b : a));
     const a = ansicht(ref.k, ref.sk, wand, gel, versatz[gruppe.indexOf(ref.k)]);
     a.haus = gruppe.indexOf(ref.k);
+    a.ruhefelder = ruhefelderFrei(a, ref.k, gruppe.filter(x => x !== ref.k));
     const eg = ref.k.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0;
     if (modell) {
       a.dachTeile = dachInAnsicht(modell, ref.f, eg, gruppe.map(x => kleidVon(x)));
@@ -605,6 +613,7 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
       const b = ansicht(x.k, x.sk, wand, gel, versatz[gruppe.indexOf(x.k)]);
       b.dachTeile = [];
       b.haus = gruppe.indexOf(x.k);
+      b.ruhefelder = ruhefelderFrei(b, x.k, gruppe.filter(y => y !== x.k));
       return { a: b, du: (x.f.o[0] - ref.f.o[0]) * ref.f.d[0] + (x.f.o[1] - ref.f.o[1]) * ref.f.d[1], tiefe: ref.vor - x.vor };
     });
     // Die Koten aller Teile, die diese Ansicht zeigt: versetzte Geschosse haben eigene Böden und Dachränder.

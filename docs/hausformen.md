@@ -294,4 +294,16 @@ und B ein Dritter, **G**, an allen Häusern, auch an denen, die ein Rechteck ble
 G ändert weder Hauptnutzfläche noch Recht: kein Raum, keine Ziffer, kein Abstand, keine Fensterfläche unter § 302. Alles steht in der Liste der Bauteile, die Freigabe misst es wie bisher, und was erfunden ist
 (Farbe, Stoff), heisst Annahme. G hat `hausfenster.ts`, `aussenplatz.ts` (nur die Gestalt, nach B8), `wand.ts`, `kleid.ts` (neu), `AnsichtBild`, `Varianten.tsx`, `axonometrie.ts`, `gltf.ts` und die Ansichten im Planset.
 
+**Gebaut (1. Januar 2027):**
+
+- **Ordnung** in `fassadenordnung.ts`: Wohnen und Zimmer bekommen Fenster von 0.90, 1.80, 2.70 oder 3.60 m, gleiche Räume übereinander dieselben an derselben Stelle, die Pfeiler sind gleich breit. Kein
+  Raum verliert Glas, keiner wird zum Nordzimmer; wo Hang, Stützmauer oder Küche es nicht zulassen, bleibt das alte Fenster. Türen zu Balkon und Garten, Küchen- und Badfenster haben ihre eigene Breite:
+  darum zeigen einzelne Fassaden weiter mehr als drei Breiten.
+- **Treppenhaus**: über und unter dem Zwischenpodest ein Glas, dazwischen Blech: ein senkrechtes Band. Wandstücke über 4 m ohne Öffnung (Lift, Schacht, Bäder dahinter) tragen ein flaches, gerilltes Feld.
+- **Tiefe**: Leibung, Bank und Schatten in Ansicht, Axonometrie und Planset; Balkone übereinander stehen auf zwei schlanken Stützen (`balkonstuetzen.ts`, nicht bemessen), nie auf einem Weg oder fremdem Land.
+- **Kleid** in `kleid.ts`: dreizehn abgestimmte Reihen für Putz, Holz und Klinker, gewählt aus der Form des Grundstücks; ab drei Vollgeschossen ein Sockelgeschoss; der kleinere, versetzte Teil in anderem Stoff.
+- **Dach**: Lukarnen rücken höchstens 1.60 m auf die Achse des Fensters darunter, wo Raum und Nachbarn es zulassen. Die Axonometrie zählt den Versatz mit (`blickWahl`).
+
+Wer daran etwas ändert, lässt `fassade.test.ts` laufen und malt die Bilder neu.
+
 **Drei Flügel** (Wirt, Gast und Trakt) folgen gleich nach Etappe 1, vor dem Hang: der verlorene Bau hatte an der Lindengartenstrasse damit 546 m². Darum ist `rechtecke` eine Liste ohne feste Länge.
