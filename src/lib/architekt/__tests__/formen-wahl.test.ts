@@ -61,6 +61,8 @@ describe('Die Suche', () => {
     expect(koten[0][0]).toBeCloseTo(400.42, 2);
     expect(koten[0][1]).toBe(koten[0][0]);
     expect(vorn).toEqual([[0, 0], [0, 3], [3, 3]]);
+    (f.projekt as unknown as { aussen: object }).aussen = { eingaenge: [{ erde: { ab: 2.4, auf: 0 } }] };
+    expect(nachgestellt(figur(), f, heute), 'mehr, als der Boden rücken darf').toEqual([]);
     expect(nachgestellt(figur(), fassade({ rot: [{ regel: 'Grenzabstand', ist: '3 m' }] }), heute)).toEqual([]);
     expect(nachgestellt(figur(), fassade({ park: [2, 9] }), heute).map(x => x.mix?.id)).toEqual(['familien', 'zimmer']);
   });

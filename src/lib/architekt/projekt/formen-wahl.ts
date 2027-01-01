@@ -122,13 +122,13 @@ const KNAPP = 0.96;
 
 /** Was sich am Hang und am Zugang löst, wenn der Boden höher oder tiefer liegt oder Treppenhaus und Wohnen die Seite wechseln. */
 const AM_GELAENDE = /^(Erdarbeit am Zugang|Stufenloser Zugang|Zugang zum Haus|Loggien und Fenster über dem Erdreich|Untergeschoss)/;
-/** So weit müsste der Boden höher (positiv) oder tiefer liegen, damit Keller, Erdarbeit und Stufen aufgehen, Meter; 0: daran liegt es nicht, oder es ist zu viel. */
-function bodenRuck(f: Fassade): number {
+/** So weit müsste der Boden höher (positiv) oder tiefer liegen, damit Keller, Erdarbeit und Stufen aufgehen, Meter; 0: daran liegt es nicht; null: es ist mehr, als er rücken darf. */
+function bodenRuck(f: Fassade): number | null {
   const keller = f.projekt.recht?.find(x => x.regel === 'Untergeschoss' && !x.ok), ein = f.projekt.aussen?.eingaenge ?? [];
   const tief = Math.max(0, ...ein.map(e => (e.erde?.ab ?? 0) - WEG.ab)), hoch = Math.max(0, ...ein.map(e => (e.erde?.auf ?? 0) - WEG.auf));
   const stufen = ein.map(e => { const q = e.profil?.punkte; return q?.length ? e.profil!.treppen.reduce((t, x) => t + x.hoehe, 0) * Math.sign(q[q.length - 1].z - q[0].z) : 0; }).reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0);
   const um = keller ? -(keller.ist - keller.soll) - 0.03 : Math.max(tief, hoch) > ERDE_GENAU ? (tief > hoch ? tief + 0.02 : -hoch - 0.02) : stufen;
-  return Math.abs(um) <= BODEN_RUECKEN ? um : 0;
+  return Math.abs(um) <= BODEN_RUECKEN ? um : null;
 }
 /**
  * Dieselbe Form anders geplant, höchstens drei Arten: liegt es am Gelände, mit dem Boden höher oder tiefer (alle Teile gleich viel), dann mit dem
@@ -141,7 +141,9 @@ export function nachgestellt(figur: FormFigur, f: Fassade, m: Massstab): { figur
   const gelaende = f.rot.length > 0 && f.rot.every(b => AM_GELAENDE.test(b.regel));
   if (!gelaende && !(f.rot.length === 0 && ohneAussenraum(f) > m.ohneAussenraum)) return [];
   const mit = (tun: (k: Baukoerper, i: number) => Baukoerper): FormFigur => ({ ...figur, koerper: figur.koerper.map((k, i) => (i < figur.rechtecke.length ? tun(k, i) : k)) }), wenden = (k: Baukoerper) => ({ ...k, vorn: (k.vorn ?? hauptseiteFuer(k.richtung)) + Math.PI });
-  const um = gelaende && figur.koerper.every(k => k.kote != null) ? bodenRuck(f) : 0, namen = f.rot.map(b => b.ist).join(' ');
+  const um = gelaende && figur.koerper.every(k => k.kote != null) ? bodenRuck(f) : 0;
+  if (um == null) return [];
+  const namen = f.rot.map(b => b.ist).join(' ');
   const einer = figur.art === 'versatz' && f.rot.length ? ['A', 'B'].findIndex((n, i) => new RegExp(`\\b(Haus )?${n}\\b`).test(namen) && i < figur.rechtecke.length) : -1;
   return [...(um ? [{ figur: mit(k => bodenVersetzt(k, um)) }] : []), ...(einer >= 0 ? [{ figur: mit((k, i) => (i === einer ? wenden(k) : k)) }] : []), { figur: mit(wenden) }];
 }
