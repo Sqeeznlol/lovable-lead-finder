@@ -7,7 +7,7 @@
  * Von oben dasselbe gegen Geschosse und Dachmodell. Wie das Modell entsteht (gltf.ts, bauteile.ts), wird hier nicht gefragt.
  *
  *   Fenster, Glas im Giebel, in Lukarne und Dachfläche: Glas · Haustür: Tür, darüber das Vordach · Loggia: offen bis hinter die Fassade,
- *   mit Glas und Geländer · Lukarne: Giebel und Wangen geschlossen · Balkon: Platte und Handlauf auf ihrer Höhe · sonst Wand bis unter das Gelände, oben der Dachrand · Dach
+ *   mit Glas und Geländer · Tür durch die Fuge zu einem Flügel: offen durch beide Mauern, höchstens ihr Blatt · Lukarne: Giebel und Wangen geschlossen · Balkon: Platte und Handlauf auf ihrer Höhe · sonst Wand bis unter das Gelände, oben der Dachrand · Dach
  *   geschlossen, auf der Höhe des Dachs, First wie gezeichnet · Gelände vor keiner Öffnung höher als in der Ansicht · jede Fläche schaut nach
  *   aussen · Stützmauern, wo der Lageplan sie zeichnet, mit ihrer Höhe
  *
@@ -16,6 +16,7 @@
  */
 import { enthaelt, type Punkt } from './geometrie';
 import { achsen } from './projekt';
+import { fugenTueren, wirtVon } from './projekt/gast';
 import { mauernVon } from './projekt/stuetzmauer';
 import { bodenBei, fassadeLage, profilBei, type Ansicht, type AnsichtRechteck } from './projekt/ansicht';
 import { DACH_AUFBAU } from './anbau-raeume';
@@ -71,6 +72,8 @@ class Blickrichtung {
   }
 }
 
+/** So hoch ist eine Tür durch die Fuge mindestens offen, Meter: unter dem Sturz der Innentüren (2.10 m, hier nochmals). */
+const FUGENTUER = 2.05;
 const SEITEN: Seite[] = ['vorn', 'hinten', 'anfang', 'ende'], z2 = (n: number) => n.toFixed(2);
 const GELAENDER = 'Geländer', NAH = 0.05, DAVOR = ['balkon', 'sitzplatz', 'vordach', 'aussentreppe'];
 /** Ein Punkt in einem Vieleck (u, z), mindestens `rand` von jeder Kante entfernt. */
@@ -92,6 +95,8 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
   const aus = new Map<string, number>(), nein = (s: string) => aus.set(s, (aus.get(s) ?? 0) + 1), mitte = p.haeuser[0].koerper.mitte, k0 = p.haeuser[0].koerper.kote;
   const BODEN = ['gelaende', 'weg', 'zufahrt', 'parkfeld', 'stufen'], grund = new Blickrichtung(alle.filter(d => BODEN.includes(d.art)), q => [q[0], -q[2], q[1]], 1);
   if (alle.some(d => d.p.some(q => !q.every(Number.isFinite)))) nein('das Modell enthält Punkte ohne Ort');
+  /** Je Haus und Stirn: was ein Strahl durch die Fassade dieses Hauses trifft, entlang der Ansicht und über seinem Erdgeschossboden. */
+  const durch = new Map<string, (welt: Punkt, z: number) => Treffer[]>();
   p.haeuser.forEach((h, hi) => {
     const eigene = alle.filter(d => d.haus === hi), dz = h.koerper.kote != null && k0 != null ? h.koerper.kote - k0 : 0;
     if (!eigene.length) { nein(`${h.name} fehlt im Modell`); return; }
@@ -99,6 +104,8 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
     for (const s of SEITEN) {
       const a = m.ansicht(h, s), l = fassadeLage(h, s), o = [l.o[0] - mitte[0], l.o[1] - mitte[1]], wo = `${h.name}, Ansicht ${a.richtung}`;
       const strahl = new Blickrichtung(eigene, ([x, y, z]) => [(x - o[0]) * l.d[0] + (-z - o[1]) * l.d[1], y - dz, (x - o[0]) * l.n[0] + (-z - o[1]) * l.n[1]], 1);
+      durch.set(`${hi}${s}`, (q, z) => strahl.an((q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1], z));
+      const fuge = fugenTueren(h, s).map(t => { const m = (t.wand[0] + t.wand[1]) / 2, us = [t.bei - 0.45, t.bei + 0.45].map(y => achsen(h.koerper).inLandesnetz([m, y])).map(q => (q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1]), z = t.g.geschoss.von - eg; return { u0: Math.min(...us), u1: Math.max(...us), z0: z, z1: z + FUGENTUER + 0.05 }; });
       // `d` läuft in der Ansicht nach rechts, `n` zum Betrachter, z nach oben: ein Rechtssystem (d × z = −n im Modell mit z = −Nord).
       const treffer = (u: number, z: number) => strahl.an(u, z), 
         // Die Fassade ohne das, was vor ihr steht.
@@ -145,6 +152,8 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
       const dachBei = (u: number) => (m.dach.hoehe([l.o[0] + u * l.d[0] - 0.05 * l.n[0], l.o[1] + u * l.d[1] - 0.05 * l.n[1]], hi) ?? -Infinity) - m.versatz[hi] - eg;
       const kaesten = oeffnung.map(x => { const us = x.r.map(q => q[0]), zs = x.r.map(q => q[1]); return { x, u0: Math.min(...us) - NAH, u1: Math.max(...us) + NAH, z0: Math.min(...zs) - NAH, z1: Math.max(...zs) + NAH }; });
       for (let u = 0.23; u < a.breite; u += 0.5) for (let z = a.unten + 0.17; z < hoch; z += 0.41) {
+        // Die Tür durch die Fuge hat ihre eigene Messung (unten, durch beide Mauern).
+        if (fuge.some(t => u > t.u0 - NAH && u < t.u1 + NAH && z > t.z0 - NAH && z < t.z1 + NAH)) continue;
         const q: Punkt = [u, z], oeffnung = kaesten.filter(k => u > k.u0 && u < k.u1 && z > k.z0 && z < k.z1).map(k => k.x);
         if (oeffnung.some(x => tiefIn(x.r, q))) { const x = oeffnung.find(y => tiefIn(y.r, q, NAH)); if (x && !raender.some(r => tiefIn(rect(r), [u, z]) || tiefIn(rect(r), [u, z - NAH])) && !(x.wort === 'ein Fenster' && a.gelaender?.length)) pruefe(u, z, x); continue; }
         if (oeffnung.some(x => tiefIn(x.r, [u - NAH, z]) || tiefIn(x.r, [u + NAH, z]) || tiefIn(x.r, [u, z - NAH]) || tiefIn(x.r, [u, z + NAH])) || a.gelaender?.some(g => tiefIn(rect(g), q)) || a.fenster.some(f => f.u0 - NAH < u && f.u1 + NAH > u && a.gelaender?.some(g => g.z1 > z && g.z0 - 0.35 < z && f.z0 >= g.z1 - 0.01))) continue;
@@ -210,6 +219,18 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
     }
     if (dach.some(t => t.art === 'kamin') && !eigene.some(d => d.art === 'kamin')) nein(`${h.name}: im Modell fehlt der Kamin`);
   });
+  // ---- Jede Tür durch die Fuge ist durch beide Mauern offen: fünf Strahlen durch die Öffnung des Flügels, gegen sein Haus und gegen das
+  // Haupthaus. So fällt auch eine Öffnung auf, die in der anderen Mauer daneben liegt.
+  for (const [hi, h] of p.haeuser.entries()) {
+    const ks = p.haeuser.map(x => x.koerper), w = wirtVon(h.koerper, ks), wi = w ? ks.indexOf(w) : -1;
+    if (!w) continue;
+    for (const s of ['anfang', 'ende'] as const) for (const t of fugenTueren(h, s)) {
+      const wand = t.wand[1] - t.wand[0], eg = h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0, z = t.g.geschoss.von - eg, x = s === 'anfang' ? 0 : h.koerper.laenge, netz = achsen(h.koerper).inLandesnetz;
+      const gegen = (['anfang', 'ende'] as const).find(q => { const l = fassadeLage(p.haeuser[wi], q), m = netz([x, t.bei]); return Math.abs((m[0] - l.o[0]) * l.n[0] + (m[1] - l.o[1]) * l.n[1]) < NAH; });
+      const zu = (i: number, seite: Seite, blatt: boolean) => [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => (durch.get(`${i}${seite}`)?.(netz([x, t.bei - 0.45 + NAH + (0.9 - 2 * NAH) * a]), z + NAH + (FUGENTUER - 2 * NAH) * b) ?? []).some(q => q.t < 0.02 && q.t > -wand - 0.02 && !(blatt && q.stoff === 'Tür')));
+      if (!gegen || zu(wi, gegen, false) || zu(hi, s, true)) nein(`${h.name}: im Modell ist die Wohnungstür zum Treppenhaus zugemauert|${t.g.kurz}`);
+    }
+  }
   // ---- Stützmauern: über der Mitte jedes Stücks ihre Krone, am höheren Boden.
   if (gel && k0 != null) {
     const mauer = new Blickrichtung(alle.filter(d => d.art === 'stuetzmauer'), q => [q[0], -q[2], q[1]], 1);

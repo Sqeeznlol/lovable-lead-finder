@@ -307,7 +307,7 @@ export function szenarien(v: Variante, recht?: SzenarienRecht, nachher?: Nachher
     if (!eigen) {
       // Der Grund aus dem Projekt, ohne den Namen des Hauses (beide Häuser einer Figur scheitern gleich).
       const p0 = bauprojekt({ ...v, koerper: f.koerper }, recht, { wand: wandDicke(WANDAUFBAUTEN[frei]) });
-      const g = 'grund' in p0 ? p0.grund.split(/(?<=\.) /)[0].replace(/^Haus [A-Z]: /, '').replace(/\.$/, '') : 'kein Grundriss, der alle Mindestmasse hält';
+      const g = 'grund' in p0 ? p0.grund.split(/(?<=\.) /)[0].replace(/^(?:Haus|Flügel) [A-Z]: /, '').replace(/\.$/, '') : 'kein Grundriss, der alle Mindestmasse hält';
       nichtErreicht.push({ id: f.art, name: f.name, grund: `${f.satz.split(';')[0]}: ${g}` });
       continue;
     }

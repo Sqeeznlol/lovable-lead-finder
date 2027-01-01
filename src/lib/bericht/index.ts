@@ -13,6 +13,7 @@ import { weiterbauen as weiterbauenRechnen, type Weiterbauen } from './weiterbau
 import { bewerten, type Bewertung, type CalcEingabe } from '@/lib/calc';
 import { HINWEIS, type Volumenstudie } from '@/lib/architekt/studie';
 import { rechtTitel } from '@/lib/architekt/recht-satz';
+import { hausName } from '@/lib/architekt/projekt/namen';
 import { empfohleneVariante, standVon } from '@/lib/architekt/projekt/stand';
 import { kernzoneLesen, neubauGesperrt, SCHUTZ_SATZ } from '@/lib/architekt/schutz';
 import type { Herkunft, Variante } from '@/lib/architekt/typen';
@@ -167,7 +168,7 @@ export function nachweisJeGeschoss(v: Variante): GeschossZeile[] {
   const hier = v.ziffer.jeGeschoss;
   return v.koerper.flatMap((k, i) => [...k.geschosse].sort((a, b) => a.von - b.von).map(g => {
     const teile = hier?.filter(x => x.haus === i && (x.geschoss === g.name || (g.art === 'attika' && /^(Attika|Dachgeschoss)/.test(x.geschoss)))), m = teile?.length ? teile.reduce((t, x) => t + x.m2, 0) : null;
-    return { haus: v.koerper.length === 1 ? 'Haus' : `Haus ${String.fromCharCode(65 + i)}`,
+    return { haus: hausName(v.koerper, i),
       geschoss: g.name, art: g.art, gf: g.gf, innen: g.art === 'voll' && m != null ? m : g.innen, anrechenbar: hier ? m ?? 0 : g.anrechenbar };
   }));
 }

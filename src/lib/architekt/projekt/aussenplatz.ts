@@ -45,6 +45,8 @@ export interface PlatzOrt {
   andere: { umriss: Punkt[]; figur: boolean }[];
   /** Gebäudeabstand, den ein Balkon zu den anderen Häusern hält, Meter; null: Bauordnung nicht gelesen, kein Balkon. */
   abstand: number | null;
+  /** Im Haus mit Flügel: der Sitzplatz darf auch vor den eigenen Zimmern daneben liegen. Ein schmaler Flügel hat selten 3.00 m Wohnen an einer Fassade (Lindengartenstrasse 6: 2.20 und 2.40 m), und die Gartenwohnung bekam statt des Gartens eine Loggia zur Strasse. */
+  auchZimmer?: boolean;
   /** Die Seiten nach Güte: ruhig vor laut, dann nach Sonne. */
   seiten: Seite[];
 }
@@ -87,7 +89,7 @@ function spannen(st: [number, number] | null, f: [number, number]): [number, num
 /** Sitzplatz vor dem Wohnen: ebenerdig, auf dem Grundstück, mindestens 6 m² frei von Häusern und Hauseingängen. */
 export function sitzplatz(w: Wohnung, band: Rechteck, o: PlatzOrt, eingaenge: Rechteck[]): Aussenplatz | null {
   const wohnen = w.raeume.filter(r => r.art === 'wohnen');
-  for (const sd of o.seiten) for (const { f, s } of tuerFenster(w, sd)) for (const [a, b] of spannen(fassadenstueck(wohnen, sd, band), s)) {
+  for (const vor of o.auchZimmer ? [wohnen, w.raeume.filter(r => r.art === 'wohnen' || r.art === 'zimmer')] : [wohnen]) for (const sd of o.seiten) for (const { f, s } of tuerFenster(w, sd)) for (const [a, b] of spannen(fassadenstueck(vor, sd, band), s)) {
     const r = vorFassade(sd, a, b, TIEFEN[0], o.L, o.T);
     const punkte: Punkt[] = [0, 0.5, 1].flatMap(u => [0, 1].map(v => [r.x0 + (r.x1 - r.x0) * (lang(sd) ? u : v), r.y0 + (r.y1 - r.y0) * (lang(sd) ? v : u)] as Punkt));
     if (punkte.some(p => { const z = o.gelaende(o.netz(p)); return z < -EBEN.tiefer || z > EBEN.hoeher || o.gewachsen(o.netz(p)) > (o.tief ?? GRUBE.tief) - 0.02; })) continue;

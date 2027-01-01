@@ -89,8 +89,8 @@ export function treppenZug(c: Kern, letztes: boolean): { linien: Punkt[][]; gela
   const linie = [...[...b.lauflinie].reverse(), ...[...a.lauflinie].reverse()];
   return { linien: [linie], gelaender: [[Math.min(...xs), y], [Math.max(...xs), y]], ab: [linie[0][0], Math.min(linie[0][1] + 0.35, loch.y1 + 0.5)] };
 }
-/** Ob über diesem Geschoss keines mit Treppenhaus mehr liegt. */
-export const letztesGeschoss = (h: { grundrisse: { geschoss: { von: number }; kerne: Kern[] }[] }, g: { geschoss: { von: number } }) => !h.grundrisse.some(x => x.geschoss.von > g.geschoss.von + 0.01 && x.kerne.length);
+/** Ob über diesem Geschoss keines mit Treppenhaus mehr liegt; im Flügel ohne Treppenhaus (gast.ts): keines mehr. */
+export const letztesGeschoss = (h: { grundrisse: { geschoss: { von: number }; kerne: Kern[] }[] }, g: { geschoss: { von: number } }) => !h.grundrisse.some(x => x.geschoss.von > g.geschoss.von + 0.01 && (x.kerne.length || !h.grundrisse.some(y => y.kerne.length)));
 
 /** Die Räume eines Kerns: Treppenhaus, Lift (wo einer ist), Schacht und Technik. */
 export const kernRaeume = (c: Kern): Raum[] => [c.treppenhaus, ...(c.lift ? [c.lift] : []), ...c.nebenraeume];

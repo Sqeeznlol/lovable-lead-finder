@@ -6,6 +6,7 @@ import { bauteile, bauteileAusKoerper } from '@/lib/architekt/projekt/bauteile';
 import type { Ort } from '@/lib/architekt/projekt/ort';
 import { garageFelder, mitGarage } from '@/lib/architekt/projekt/garage-teile';
 import { bisBodenplatte, bodenOffen, schnittbild, type Schnittbild } from '@/lib/architekt/projekt/schnittbild';
+import { hausName, namenZusammen } from '@/lib/architekt/projekt/namen';
 import { platzImDach } from '@/lib/architekt/projekt/zeile-bild';
 import type { Flaeche } from '@/lib/architekt/geometrie';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
@@ -560,9 +561,9 @@ function Zeichnung({ schnitt, koerper, projekt, lage, recht, wand, grenze, dazu,
       </svg>
       <figcaption className="space-y-1 text-xs text-muted-foreground">
         <p>
-          Schnitt A–A quer durch {koerper.length > 1 ? 'Haus A' : 'das Haus'}, {blickText(achse.blick)}.
+          Schnitt A–A quer durch {koerper.length > 1 ? hausName(koerper, 0) : 'das Haus'}, {blickText(achse.blick)}.
           {null0 != null && <> ±0.00 = {null0.toFixed(2)} m ü. M., der Erdgeschossboden in allen Zeichnungen{!recht.bauweise ? '' : erstes.hofgebaeude ? ', auf dem Gelände in der Mitte des Hofgebäudes (Annahme: eine Strassenseite, an der Art. 24cbis BZO misst, gibt es hier nicht)' : ', auf dem Gelände an der Strassenseite (Art. 24cbis Abs. 1 BZO)'}.</>}
-          {ansicht.length > 0 && <> Dahinter in Ansicht: {ansicht.length === 1 ? `Haus ${hausBuchstabe(ansicht[0].index)}` : `die Häuser ${ansicht.map(h => hausBuchstabe(h.index)).join(' und ')}`} der Variante.</>}
+          {ansicht.length > 0 && <> Dahinter in Ansicht: {ansicht.length === 1 ? hausName(koerper, ansicht[0].index) : namenZusammen(ansicht.map(h => hausName(koerper, h.index)))} der Variante.</>}
         </p>
         <p>
           Gelände: {profil?.quelle === 'bund' ? 'swissALTI3D (Raster 4 m), © swisstopo, dasselbe wie in Ansichten und Axonometrie'

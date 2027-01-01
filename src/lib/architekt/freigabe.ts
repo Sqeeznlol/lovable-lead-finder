@@ -49,6 +49,7 @@ import { mauernPruefen } from './mauerpruefung';
 import { modellWidersprueche } from './modellpruefung';
 import { glb } from './projekt/gltf';
 import { schnittbild } from './projekt/schnittbild';
+import { treppenVon } from './projekt/gast';
 import { gruppenVon, versatzVon } from './projekt/sprache';
 import { saalAb } from './projekt/teilen';
 import type { Bauprojekt, Haus } from './projekt/typen';
@@ -234,7 +235,7 @@ export function oeffnungen(bilder: Ansicht[]): { erde: { was: string; um: number
 export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean } = {}): Freigabe {
   const gruende: FreigabeGrund[] = [], nein = (regel: FreigabeRegel, satz: string) => { if (!gruende.some(g => g.satz === satz)) gruende.push({ regel, satz }); };
   if (o.bezeichnet) nein('schutz', SCHUTZ_SATZ);
-  const gel = v.ort?.gelaende ?? null, hs = p.haeuser, gruppen = gruppenVon(hs), wand = p.wand ?? 0.4, listen = bauteillisten(hs, gel);
+  const gel = v.ort?.gelaende ?? null, hs = p.haeuser, gruppen = gruppenVon(hs), wand = p.wand ?? 0.4, listen = bauteillisten(hs, gel), treppen = treppenVon(hs);
   if (hs.length < v.koerper.length) nein('schnitt', `Für ${v.koerper.length - hs.length === 1 ? 'ein Haus' : `${v.koerper.length - hs.length} Häuser`} der Variante ist kein Grundriss gezeichnet.`);
 
   // ---- j) das Recht, am gezeichneten Haus gemessen
@@ -262,7 +263,8 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
       arten.add(inAnsicht.geneigt);
       for (const b of alle) { const s = b && dachUnterschied(h.name, inAnsicht, b); if (s) nein('dach', s); }
       if (auf.modell) for (const [s, name] of [[sb, 'Schnitt B–B'], [sa, 'Schnitt A–A des Plansets']] as const) if (s?.dach) { const d = dachNeben(h, s, auf.modell.hoehe, versatz[gi] + egVon(h)); if (d > 2 * FREIGABE.hoehe) nein('dach', `${h.name}: im ${name} liegt das Dach bis ${zahl(d)} m neben dem der Dachaufsicht.`); }
-      if (!sb) nein('schnitt', `${h.name}: der Schnitt B–B durch das Treppenhaus fehlt.`);
+      // Je Treppe ein Schnitt: ein Flügel am Treppenhaus des Haupthauses hat keinen eigenen, sein Haupthaus muss ihn haben.
+      if (!sb && treppen.some(t => t[0] === h)) nein('schnitt', `${h.name}: der Schnitt B–B durch das Treppenhaus fehlt.`);
       // ---- f) Decken und Wände in beiden Schnitten
       for (const [s, name] of [[sb, 'Schnitt B–B'], [sa, 'Schnitt A–A']] as const) if (s) for (const t of schnittLuecken(s)) nein('schnitt', `${h.name}, ${name}: ${t}.`);
     });
@@ -308,7 +310,7 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
 
   // ---- d) und e) Wohnungen
   for (const h of hs) {
-    const wege = wegeImHaus(h, wand, v, achsen(h.koerper).inLandesnetz);
+    const wege = wegeImHaus(h, wand, v, achsen(h.koerper).inLandesnetz, hs);
     if (wege.length) nein('wege', `${h.name}, ${wege[0].geschoss}, ${wege[0].ziel}: ${wege[0].grund}${wege.length > 1 ? ` (${wege.length} Stellen)` : ''}.`);
     for (const g of h.grundrisse) for (const w of g.wohnungen) {
       if (!w.raeume.some(r => r.kuecheZeilen?.length)) nein('wege', `${h.name}, ${g.kurz}, ${w.nr}: keine Küche gezeichnet.`);

@@ -5,7 +5,7 @@
  */
 export interface SetzungZeile { haeuser: string; text: string; zahlen: { haus: string; werte: string[] }[] }
 
-const KOPF = /^((?:[\wÄÖÜäöü]+\d*, )?(?:Haus [A-Z]|Das Haus)): (.*)$/s;
+const KOPF = /^((?:[\wÄÖÜäöü]+\d*, )?(?:(?:Haus|Flügel) [A-Z]|Das Haus)): (.*)$/s;
 const ZAHL = /\d+(?:[.,']\d+)*\s?%?/g;
 
 function haeuserText(namen: string[]): string {

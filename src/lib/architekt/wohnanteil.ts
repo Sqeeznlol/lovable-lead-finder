@@ -8,6 +8,7 @@
  * darum an der anrechenbaren Fläche (§ 255 PBG): Wohnen in Attika- und Dachgeschossen, die nicht zur Ausnützung zählen, steht daneben und
  * ist mit dem Bauamt zu klären. Der Rest der Ziffer darf Gewerbe sein; der maximale Gewerbeanteil entfällt dort (Abs. 5).
  */
+import { hausName } from './projekt/namen';
 import type { Bzo } from '@/lib/bzo';
 import type { Baukoerper, Baurecht, Festlegung, Nutzung } from '@/lib/architekt/typen';
 
@@ -33,7 +34,7 @@ export function wohnanteilLesen(festlegungen: Pick<Festlegung, 'text' | 'anteil'
  * Was die Variante davon braucht und wo das Gewerbe steht: im Erdgeschoss, und reicht es nicht, im Geschoss darüber. Null ohne Grenze.
  * `zulaessig`: die höchstens mögliche Ausnützung mit dem Bonus, der gerechnet ist, m².
  */
-export function nutzungFuer(recht: Pick<Baurecht, 'wohnanteil' | 'ziffer'>, zulaessig: number, erreicht: number, koerper: Pick<Baukoerper, 'geschosse'>[]): Nutzung | null {
+export function nutzungFuer(recht: Pick<Baurecht, 'wohnanteil' | 'ziffer'>, zulaessig: number, erreicht: number, koerper: Pick<Baukoerper, 'geschosse' | 'erschliessung'>[]): Nutzung | null {
   const w = recht.wohnanteil;
   if (w?.max == null || recht.ziffer?.art !== 'AZ' || recht.ziffer.grundflaeche) return null;
   const wohnenHoechstens = w.max * zulaessig, gewerbe = Math.max(0, erreicht - wohnenHoechstens), jeGeschoss: Nutzung['jeGeschoss'] = [];
@@ -46,7 +47,7 @@ export function nutzungFuer(recht: Pick<Baurecht, 'wohnanteil' | 'ziffer'>, zula
     jeGeschoss.push({ haus, geschoss: g.name, m2, ganz: m2 > g.anrechenbar - 0.5 });
     rest -= m2;
   });
-  const wo = jeGeschoss.map(x => `${de(x.m2)} m² im ${x.geschoss}${koerper.length > 1 ? ` von Haus ${'ABCDEFGHIJ'[x.haus]}` : ''}`).join(' und ');
+  const wo = jeGeschoss.map(x => `${de(x.m2)} m² im ${x.geschoss}${koerper.length > 1 ? ` von ${hausName(koerper, x.haus)}` : ''}`).join(' und ');
   return {
     wohnenHoechstens, wohnen: erreicht - gewerbe, gewerbe, jeGeschoss, herkunft: w.herkunft,
     satz: `Zum Wohnen höchstens ${de(w.max * 100)} % der möglichen Ausnützung: ${de(wohnenHoechstens)} von ${de(zulaessig)} m².${gewerbe > 0.5 ? ` Der Rest ist Gewerbe oder Büro: mindestens ${wo}.` : ''}`,

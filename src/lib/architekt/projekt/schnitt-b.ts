@@ -45,7 +45,7 @@ export interface SchnittB {
   laeufe: { geschnitten: boolean; punkte: Punkt[] }[];
   /** Zwischenpodeste als geschnittene Platte (Jury 19. Dezember: «die Läufe enden ohne Zwischenpodest»): t von, bis, Oberkante z. */
   podeste: { t0: number; t1: number; z: number }[];
-  /** Wände des Treppenhauses (t von, bis). */
+  /** Wände des Treppenhauses (t von, bis); beide null, wo das Haus keines hat. */
   kern: [number, number];
   wand: number;
   decke: number;
@@ -172,7 +172,8 @@ function gespiegelt(d: SchnittDach, T: number): SchnittDach {
  * sie schon gerechnet sind (`bauteillisten`).
  */
 export function schnittB(h: Haus, gel?: Ort['gelaende'], bei?: number, alle: Haus[] = [h], listen?: Bauteillisten, blickRichtung?: -1 | 1): SchnittB | null {
-  const stelle = stelleB(h);
+  // Ein Flügel ohne Treppenhaus hat keinen Schnitt B–B: den zeichnet sein Haupthaus. A–A geht durch jedes Haus.
+  const stelle = stelleB(h) ?? (bei != null ? { x: bei, blick: 1 as const } : null);
   if (!stelle) return null;
   const x = bei ?? stelle.x, blick = blickRichtung ?? (bei == null ? stelle.blick : 1), T = h.koerper.tiefe, { ex, ey, inLandesnetz } = achsen(h.koerper);
   const Y = (t: number) => (blick < 0 ? T - t : t), spanne = (a: number, b: number): [number, number] => (blick < 0 ? [T - b, T - a] : [a, b]);
@@ -193,7 +194,7 @@ export function schnittB(h: Haus, gel?: Ort['gelaende'], bei?: number, alle: Hau
     };
   });
   const roh = dachSchnitt(h, x), dach = roh && blick < 0 ? gespiegelt(roh, T) : roh, inKern = (r: { x0: number; x1: number }) => r.x0 <= x && r.x1 >= x;
-  const c0 = folge.find(g => g.kerne.length)!.kerne[0], t0 = Math.min(0, ...da.map(t => t.t0)), t1 = Math.max(T, ...da.map(t => t.t1));
+  const c0 = folge.find(g => g.kerne.length)?.kerne[0], t0 = Math.min(0, ...da.map(t => t.t0)), t1 = Math.max(T, ...da.map(t => t.t1));
   // Die Tiefgarage und ihre offene Rampe, so weit das Bild reicht.
   const bild = mitGarage(amBildrand(roh0, t0 - SCHNITT_B_RAND, t1 + SCHNITT_B_RAND), h.koerper, gel, haeuser.map(k => k.koerper.geschosse[0].umriss), ebene, (h.koerper.kote ?? 0) + eg, [t0 - SCHNITT_B_RAND, t1 + SCHNITT_B_RAND]);
   // Dieselbe Höhe an jedem Punkt wie in Schnitt A–A, Ansichten und Axonometrie.
@@ -206,7 +207,7 @@ export function schnittB(h: Haus, gel?: Ort['gelaende'], bei?: number, alle: Hau
     x, blick, tiefe: T, t0, t1, bild, haus, geschosse,
     laeufe: eigene.laeufe.filter(l => inKern(l.kern) && (geschosse.find(g => g.name === l.geschoss)?.kern ?? false)).map(l => ({ geschnitten: x > l.x0 - 1e-6 && x < l.x1 + 1e-6, punkte: l.punkte.map(([y, z]): Punkt => [Y(y), z]) })),
     podeste: eigene.podeste.filter(p => inKern(p.r)).map(p => { const [a, b] = spanne(p.r.y0, p.r.y1); return { t0: a, t1: b, z: p.z }; }),
-    kern: spanne(c0.rahmen.y0, c0.rahmen.y1), wand, decke: DECKE_DICKE, eg, kote: h.koerper.kote, ...(dach ? { dach } : {}),
+    kern: c0 ? spanne(c0.rahmen.y0, c0.rahmen.y1) : [0, 0], wand, decke: DECKE_DICKE, eg, kote: h.koerper.kote, ...(dach ? { dach } : {}),
     ...(neu ? { gelaende: { neu, gewachsen: neu.map(([t]): [number, number] => [t, zRoh(netz(t)) - eg]), wo: neu.map(([t]) => tiefWo(h.koerper, netz(t))), tief: h.koerper.abgraben, mauern: mauernImSchnitt(neu).filter(m => m.t < t0 - 0.02 || m.t > t1 + 0.02) } } : {}),
   };
 }

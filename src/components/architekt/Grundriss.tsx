@@ -102,7 +102,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
   // Die Zeile mit Kote und Raumhöhe bricht an ihren Punkten um: im obersten Geschoss war sie am Bildrand abgeschnitten.
   const kote0 = bodenkote(geschoss, haus), letztes = letztesGeschoss(haus, geschoss), estrich = letztes && !geschoss.dachraum && !!haus.gestalt && haus.gestalt.dach !== 'flach';
   const dg = geschoss.dachraum, rhText = `RH ${dg ? `${de(dg.lichtRand, 2)} bis ${de(dg.lichtFirst, 2)} m, ${de(dg.raumhoehe, 2)} m über ${de(dg.anteilHoch * 100)} % der Fläche` : `${de(geschoss.geschoss.bis - geschoss.geschoss.von - 0.3, 2)} m`}${quer && !dg ? ` ≥ ${de(RH_MIN, 2)} m (${rhQuelle(kanton)})` : ''}`;
-  const kotenZeilen = [...(seiteDaneben ? [] : [seite]), `${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''}`, ...(estrich ? ['Estrich über Klappe im Treppenhaus (gestrichelt)'] : []), rhText].reduce<string[]>((z, t) => {
+  const kotenZeilen = [...(seiteDaneben ? [] : [seite]), `${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''}`, ...(estrich ? [`Estrich über Klappe ${geschoss.vomPodest ? 'in der Wohnung' : 'im Treppenhaus'} (gestrichelt)`] : []), rhText].reduce<string[]>((z, t) => {
     const v = z[z.length - 1];
     return v != null && RAND.l + (v.length + t.length + 3) * SCHRIFT * 0.56 <= breiteBild - 48 ? [...z.slice(0, -1), `${v} · ${t}`] : [...z, t];
   }, []).flatMap(t => umbrechen(t, Math.floor((breiteBild - 48 - RAND.l) / (SCHRIFT * 0.56))));
@@ -212,6 +212,8 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
         <g data-teil="fenster">
           {raeume.flatMap(r => r.fenster).filter(f => f.dach !== 'lukarne' && f.dach !== 'dachfenster').map((f, i) => <Fenster key={i} f={f} P={P} />)}
         </g>
+        {/* Der Flügel ohne Treppenhaus: die Klappe in seinen Estrich gleich hinter der Wohnungstür, wo nie ein Möbel steht (Annahme, gleich gross). */}
+        {estrich && geschoss.vomPodest && ((t: NonNullable<typeof geschoss.vomPodest>) => <path data-teil="estrichklappe" d={rechteckPfad(t.seite === 'anfang' ? { x0: t.wand[1] + 0.1, x1: t.wand[1] + 1.3, y0: t.bei - 0.35, y1: t.bei + 0.35 } : { x0: t.wand[0] - 1.3, x1: t.wand[0] - 0.1, y0: t.bei - 0.35, y1: t.bei + 0.35 })} className="stroke-foreground" fill="none" strokeWidth={0.8} strokeDasharray="4 2" />)(geschoss.vomPodest)}
         {/* Luke aus dem Geschoss darunter, wo in einen Estrich keine Tür führt (estrich.ts). */}
         {geschoss.frei.filter(r => r.luke).map((r, i) => { const l = r.luke!, m = P([(l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2]); return <g key={i} data-teil="luke"><path d={rechteckPfad(l)} fill="hsl(var(--card))" className="stroke-foreground" strokeWidth={0.8} strokeDasharray="4 2" /><text x={r2(m[0])} y={r2(m[1] + 3)} textAnchor="middle" fontSize={SCHRIFT - 2} className="fill-foreground" style={SAUM}>Luke</text></g>; })}
         {/* Türen: Öffnung, Blatt, Schwenkbogen. */}

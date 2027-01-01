@@ -152,9 +152,9 @@ export function vomGrat(dr: Pick<Dachraum, 'neigung' | 'kniestock'>, art: 'lukar
 
 /**
  * Die Fenster eines Raums unter dem Dach, statt der Fenster in einer senkrechten Aussenwand (regeln.ts `fensterSetzen`):
- * im Giebel mit beiden oberen Ecken unter der Schräge, an der Traufseite Lukarnen auf den Achsen der Fenster darunter.
+ * im Giebel mit beiden oberen Ecken unter der Schräge und nur neben einer Fuge (`fugen`: dort steht das andere Haus davor), an der Traufseite Lukarnen auf den Achsen der Fenster darunter.
  */
-export function dachFenster(r: Raum, dr: Dachraum, band: Rechteck, haus: { laenge: number; tiefe: number }, bel: DachBelegung, achsen: Record<'vorn' | 'hinten', number[]>): void {
+export function dachFenster(r: Raum, dr: Dachraum, band: Rechteck, haus: { laenge: number; tiefe: number }, bel: DachBelegung, achsen: Record<'vorn' | 'hinten', number[]>, fugen: { seite: Seite; von: number; bis: number }[] = []): void {
   const wohn = r.art === 'wohnen' || r.art === 'zimmer', treppe = r.art === 'treppenhaus';
   // Das Glas zur Loggia im Giebel bleibt, so hoch, wie die Schräge es dort lässt.
   const aus: Fenster[] = r.fenster.filter(f => f.seite === 'loggia').map(f => {
@@ -171,7 +171,7 @@ export function dachFenster(r: Raum, dr: Dachraum, band: Rechteck, haus: { laeng
     const wand = stuecke(r.teile.filter(t => Math.abs((seite === 'anfang' ? t.x0 : t.x1) - x) < 0.01).map(t => [t.y0, t.y1]));
     // Wo das Haus an ein anderes stösst, hat der Raum hier kein Fenster (index.ts, Fuge).
     if (!r.fenster.some(f => f.seite === seite)) continue;
-    for (const [y0, y1] of wand) {
+    for (const [y0, y1] of fugen.filter(f => f.seite === seite).reduce((l, f) => l.flatMap(([a, b]): [number, number][] => ([[a, Math.min(b, f.von - 0.1)], [Math.max(a, f.bis + 0.1), b]] as [number, number][]).filter(q => q[1] - q[0] > 1e-6)), wand)) {
       // Unter dem First breit, daneben höchstens 1.40 m: ein breites Glas stiesse dort an die Schräge.
       const first = y0 < haus.tiefe / 2 - 0.5 && y1 > haus.tiefe / 2 + 0.5;
       const breit = wohn ? (first ? 2.4 : 1.4) : treppe ? 0.9 : 0.6;

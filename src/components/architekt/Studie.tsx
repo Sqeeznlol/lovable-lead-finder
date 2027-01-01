@@ -26,6 +26,7 @@ import { pruefliste } from '@/lib/architekt/pruefliste';
 import { bestandKennzahl, kernzoneLesen, kernzoneWarnung, neubauGesperrt, ortsbilderNah, schutzOffen, zweiWege } from '@/lib/architekt/schutz';
 import { bestandMitAnbauFuer } from '@/lib/architekt/bestand-anbau';
 import { hausformAusUmgebung, type Hausform } from '@/lib/architekt/projekt/hausform';
+import { gebaeudeText, gebaeudeVon } from '@/lib/architekt/projekt/namen';
 import { dachWort, mitAttika as hatAttika } from '@/lib/architekt/projekt/dach-eintragen';
 import { DAECHER_LAEDT, useUmgebung } from '@/components/architekt/umgebung-am-ort';
 import { bauweiseZuerich } from '@/lib/architekt/zuerich-q';
@@ -419,7 +420,7 @@ export function Studie({ wert, onZurueck }: {
   const zeileVon = (x: Variante) => { const z = meine?.zeilen?.find(y => y?.variante === x.art) ?? null; return z && !('grund' in z) ? z : null; };
   const hnfSeite = (x: Variante) => { const z = zeileVon(x); return hnfFuerSeite(x, z ? wohnHnf(z) : x === v ? fertigesProjekt?.flaechen.HNF ?? null : null, z?.laden); };
   const flaecheText = (x: Variante) => { const h = hnfSeite(x); return h.laden ? `${m2(h.wert)} Hauptnutzfläche in Wohnungen und ${m2(h.laden)} Laden oder Büro` : `${m2(h.wert)} Hauptnutzfläche`; };
-  const satzVon = (x: Variante) => x.koerper.length && x.koerper.every(k => k.hofgebaeude) ? `${flaecheText(x)} in ${x.koerper.length === 1 ? 'einem Hofgebäude' : `${x.koerper.length} Hofgebäuden`} mit ${geschossText(x)}` : `${flaecheText(x)} in ${haeuser(x.koerper.filter(k => !k.hofgebaeude).length)} mit ${geschossText(x)}${x.planKoerper && x.koerper.some(k => k.hofgebaeude) ? ', dazu im Hof' : ''}`;
+  const satzVon = (x: Variante) => x.koerper.length && x.koerper.every(k => k.hofgebaeude) ? `${flaecheText(x)} in ${x.koerper.length === 1 ? 'einem Hofgebäude' : `${x.koerper.length} Hofgebäuden`} mit ${geschossText(x)}` : `${flaecheText(x)} in ${gebaeudeVon(x.koerper).length < x.koerper.length ? gebaeudeText(x.koerper, { dativ: true }) : haeuser(x.koerper.filter(k => !k.hofgebaeude).length)} mit ${geschossText(x)}${x.planKoerper && x.koerper.some(k => k.hofgebaeude) ? ', dazu im Hof' : ''}`;
   const bestandGf = kern.bezeichnet && kern.bestand?.geschosse ? kern.bestand.m2 * kern.bestand.geschosse : null;
   // Bezeichnetes Gebäude: oben steht der Bestand (schutz.ts).
   const titel = kern.bezeichnet ? `Bezeichnetes Gebäude: Umbau oder Ersatz im Profil${bestandGf ? `, rund ${m2(bestandGf)} Geschossfläche` : ''}`
@@ -628,10 +629,10 @@ export function Studie({ wert, onZurueck }: {
                       )}
                       {!v.ziffer.huelle && <Zeile titel={`${az ? 'Ausnützung' : 'Baumasse'} genutzt`} wert=""
                         herkunft={`berechnet · ${fnz ? `Flächennutzungsziffer ${(recht.ziffer?.wert ?? 0).toFixed(2)} auf die projizierte Innengrundfläche aller oberirdischen Baukörper (Art. 11 Abs. 1 PBR)` : az ? `Ausnützungsziffer ${de((recht.ziffer?.wert ?? 0) * 100)} %` : `Baumassenziffer ${de(recht.ziffer?.wert ?? 0, 2)} m³/m²`} mal ${m2(v.ziffer.flaeche)} Grundstück${v.ziffer.flaeche < v.grundstueckM2 - 0.5 ? ' in dieser Zone' : ''}${v.ziffer.bonusText ? `, ${v.ziffer.bonusText}` : ''}`} />}
-                      <Zeile titel={v.koerper.length === 1 ? 'Haus' : `${v.koerper.length} Häuser`} wert={aufzaehlen(v.koerper.map(k => (v.planKoerper ? `${m2(k.geschosse.find(g => g.art === 'voll')?.gf ?? 0)} Grundfläche${k.hofgebaeude ? ' (Hofgebäude)' : ''}` : `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`)))}
-                        herkunft={v.planKoerper ? 'berechnet · das ganze Baufeld, je Geschoss mit dem Abstand für seine Höhe' : `berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${v.koerper.length > 1 ? ', je Haus' : ''}` : v.begrenzt === 'wohnanteil' ? 'so gross, wie der Wohnanteil es zulässt' : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
+                      <Zeile titel={v.koerper.length === 1 ? 'Haus' : gebaeudeText(v.koerper)} wert={aufzaehlen(v.koerper.map(k => (v.planKoerper ? `${m2(k.geschosse.find(g => g.art === 'voll')?.gf ?? 0)} Grundfläche${k.hofgebaeude ? ' (Hofgebäude)' : ''}` : `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`)))}
+                        herkunft={v.planKoerper ? 'berechnet · das ganze Baufeld, je Geschoss mit dem Abstand für seine Höhe' : `berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${gebaeudeVon(v.koerper).length > 1 ? ', je Haus' : ''}` : v.begrenzt === 'wohnanteil' ? 'so gross, wie der Wohnanteil es zulässt' : gebaeudeVon(v.koerper).some(g => g.art !== 'haus') ? 'die grösste gegliederte Form, die die Studie im Baufeld findet' : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
                       <Zeile titel="Überbaute Fläche" wert={m2(v.grundflaeche)}
-                        herkunft={`berechnet · Grundfläche ${v.koerper.length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
+                        herkunft={`berechnet · Grundfläche ${gebaeudeVon(v.koerper).length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
                       <Zeile titel="Geschossfläche über Boden nach SIA 416" wert={m2(v.gf)} herkunft={`berechnet · Vollgeschosse${dachText(v) ? ' und Dachgeschosse ab 1.50 m Höhe' : mitAttika ? ' und Attika' : v.koerper.some(k => k.schraegdach) ? ' und ein Geschoss unter dem Dach, geschätzt wie ein Attika,' : ''} mit Aussenwand`} />
                       <Zeile titel="Fläche innerhalb der Aussenwand" wert={m2(v.innen)}
                         herkunft={`berechnet · alle bewohnten Geschosse ohne Aussenwand${az && lage.kanton === 'ZH' && v.innenFrei >= 0.5 ? `; davon ${m2(v.innenFrei)} frei von der Ausnützung im Attika- und Untergeschoss (§ 255 PBG)` : ''}`} />

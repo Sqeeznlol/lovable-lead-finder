@@ -9,6 +9,7 @@ import { freiTitel } from '@/lib/architekt/projekt/stempel';
 import { geschosseText } from '@/lib/bericht/geschosse';
 import { parkText } from '@/lib/architekt/projekt/garage';
 import { fassadenOptionen } from '@/lib/architekt/projekt/fassadenschnitt';
+import { gebaeudeText, gebaeudeVon } from '@/lib/architekt/projekt/namen';
 import { mitAttika } from '@/lib/architekt/projekt/dach-eintragen';
 import { AnsichtBild, Axonometrie } from '@/components/architekt/Varianten';
 import { css, imSchatten, kleidVon } from '@/lib/architekt/projekt/kleid';
@@ -259,8 +260,8 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   // Hält das gezeichnete Haus ein Mass nicht, ist das die Aussage, nicht seine Wohnungen.
   const unzulaessig = rechtTitel(p, b.szenarien?.empfohlen == null);
   const kurzAussage = unzulaessig ? unzulaessig : v && p
-    ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}${attika ? ' mit Attika' : dachgeschoss ? ' mit Dachgeschoss' : ''}`
-    : v ? `${flaecheText(b.gezeichnet[v.art] ?? { wohnungen: v.hnf, laden: 0 })} in ${HAUS_WORT[v.koerper.length] ?? de(v.koerper.length)} ${v.koerper.length === 1 ? 'Haus' : 'Häusern'}` : 'Hier lässt die Studie kein Haus zu';
+    ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${gebaeudeText(v.koerper, { dativ: true, zahl: n => HAUS_WORT[n] ?? de(n) })}${attika || dachgeschoss ? `${gebaeudeVon(v.koerper).some(g => g.art !== 'haus') ? ' und' : ' mit'} ${attika ? 'Attika' : 'Dachgeschoss'}` : ''}`
+    : v ? `${flaecheText(b.gezeichnet[v.art] ?? { wohnungen: v.hnf, laden: 0 })} in ${gebaeudeText(v.koerper, { dativ: true, zahl: n => HAUS_WORT[n] ?? de(n) })}` : 'Hier lässt die Studie kein Haus zu';
   /** Luftbild mit der Parzelle; `voll` füllt das ganze Feld (Titel), Bild und Umriss gleich beschnitten, die Parzelle in der Mitte. */
   const luftbild = (bildLabel: string, voll = false) => (
     <figure className={`relative overflow-hidden bg-muted ${voll ? 'h-full w-full' : 'rounded-[3px]'}`}>
@@ -440,7 +441,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
         <div className="aui-spalten aui-7-5">
           <div className="aui-bild"><Lageplan lage={lage} feld={feld} koerper={v?.koerper ?? []} dazu={s.dazu} schnitt={schnittLinie} titel="Baufeld und Häuser, Schnittlinie A–A" /></div>
           <div className="space-y-3">
-            <Zahl titel="Häuser" wert={v ? de(v.koerper.length) : '–'} unter={v ? geschosseText(v.koerper) : undefined} />
+            <Zahl titel="Häuser" wert={v ? de(gebaeudeVon(v.koerper).length) : '–'} unter={v ? geschosseText(v.koerper) : undefined} />
             {saetze.map((t, i) => <p key={i} className="aui-text">{druckText(t)}</p>)}
           </div>
         </div>
@@ -474,7 +475,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const variantenBlatt = () => {
     const x = blatt('Varianten');
     const zeilen: ReactNode[][] = [
-      ...volumen.map(y => [`${y.titel}${y === v ? ` · ${wort}` : ''}${b.gezeichnet[y.art]?.gesperrt ? ' · gesperrt' : ''}`, flaecheKurz(b.gezeichnet[y.art], y.hnf), String(y.koerper.length), y.ziffer.huelle ? `${proz(y.ziffer.erreicht / Math.max(1, y.ziffer.flaeche))} (Ergebnis)` : y.ziffer.zulaessig > 0 ? proz(y.ziffer.erreicht / y.ziffer.zulaessig) : '–']),
+      ...volumen.map(y => [`${y.titel}${y === v ? ` · ${wort}` : ''}${b.gezeichnet[y.art]?.gesperrt ? ' · gesperrt' : ''}`, flaecheKurz(b.gezeichnet[y.art], y.hnf), String(gebaeudeVon(y.koerper).length), y.ziffer.huelle ? `${proz(y.ziffer.erreicht / Math.max(1, y.ziffer.flaeche))} (Ergebnis)` : y.ziffer.zulaessig > 0 ? proz(y.ziffer.erreicht / y.ziffer.zulaessig) : '–']),
       ...projektVarianten.filter(y => y !== empfohlen).map(y => [`Projekt «${y.name}»${y.projekt.freigabe?.frei === false ? ' · gesperrt' : ''}`, m2(y.hnf), `${y.wohnungen} Whg.`, y.gegen || '–']),
     ].slice(0, ZEILEN_HAUPT);
     // Eine gesperrte Variante steht nur mit ihrem Grund da.

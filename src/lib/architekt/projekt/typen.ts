@@ -191,6 +191,8 @@ export interface Grundriss {
    * `wand` wie bei `Tuer`, im Achssystem dieses Hauses. Der Wirt zeichnet dieselbe Öffnung in seinem eigenen Achssystem.
    */
   vomPodest?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number] };
+  /** Nur beim Wirt: dieselben Türen, je Gast eine, in seinem Achssystem (gast.ts, `imWirt`); ohne Blatt, das hängt beim Gast. */
+  zuGaesten?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number] }[];
   /** Nur im Erdgeschoss: die Haustüren (eingang.ts), auch als Tür in `tueren`. */
   eingaenge?: Hauseingang[];
   /** Attika: Treppenhausaufbau über dem Rücksprung, mit Aussenwand (Ansicht, Axonometrie und Schnitt zeichnen ihn). */

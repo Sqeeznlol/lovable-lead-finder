@@ -9,6 +9,7 @@
  */
 import { flaecheMass, ringMass, ringUmfang } from '@/lib/architekt/geometrie';
 import type { Variante } from '@/lib/architekt/typen';
+import { gebaeudeText } from '@/lib/architekt/projekt/namen';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import type { KostenTafel } from './kostentafel';
@@ -141,7 +142,7 @@ export function zusammenfassung(a: {
   const typen = p?.sprache?.haeuser.map(g => g.typName) ?? [];
   const typText = [...new Set(typen)].join(' und ');
   const steckbrief = [
-    { titel: 'Objektart', wert: p ? `Wohnbau, ${p.wohnungen.length} ${p.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'} in ${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häusern'}${typText ? ` (${typText})` : ''}` : v ? `Wohnbau, ${v.koerper.length} ${v.koerper.length === 1 ? 'Haus' : 'Häuser'}, ohne Bauprojekt` : 'kein Haus zulässig' },
+    { titel: 'Objektart', wert: p ? `Wohnbau, ${p.wohnungen.length} ${p.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'} in ${gebaeudeText(p.haeuser.map(h => h.koerper), { dativ: true })}${typText ? ` (${typText})` : ''}` : v ? `Wohnbau, ${gebaeudeText(v.koerper)}, ohne Bauprojekt` : 'kein Haus zulässig' },
     { titel: 'Konstruktion', wert: s ? `${s.wand.name}, U ${de(s.u, 2)} W/m²K; Tragwerk nicht bemessen` : 'nicht gewählt; Tragwerk nicht bemessen' },
     { titel: 'Standard', wert: 'nicht festgelegt; Baukosten nach den Vorgaben von CALC' },
     { titel: 'Konzept', wert: a.leitidee ?? '–' },
@@ -202,7 +203,7 @@ export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean, vorbehal
   const rot = s.rot.length;
   const zugang = zugangOrt(v), zimmer = s.zimmerStrasse ? `${s.zimmerStrasse} Zimmer an der Strasse` : 'alle Zimmer ruhig';
   const punkte: Wuerdigung['punkte'] = [
-    { titel: 'Setzung', text: `${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häuser'}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : v.begrenzt === 'wohnanteil' ? 'der Wohnanteil begrenzt' : hangGrund(v) ? 'der Hang begrenzt' : 'das Baufeld begrenzt'}`, schwach: false },
+    { titel: 'Setzung', text: `${gebaeudeText(p.haeuser.map(h => h.koerper))}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : v.begrenzt === 'wohnanteil' ? 'der Wohnanteil begrenzt' : hangGrund(v) ? 'der Hang begrenzt' : 'das Baufeld begrenzt'}`, schwach: false },
     { titel: 'Zugang', text: `${zugang ? `${zugang}; ` : ''}${zimmer}`, schwach: s.zimmerStrasse > 0 },
     { titel: 'Nutzungen', text: `${s.wohnungen} Wohnungen, ${s.mixText}`, schwach: false },
     { titel: 'Fassade', text: `${s.wand.name}, U ${de(s.u, 2)}${s.sonne != null ? `; Sonne ${de(s.sonne * 100)} % am 20. März` : ''}`, schwach: s.sonne != null && s.sonne < 0.5 },
