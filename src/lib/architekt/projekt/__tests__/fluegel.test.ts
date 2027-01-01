@@ -11,6 +11,11 @@ import { dachmodell } from '../dach';
 import { imWirt, insHaus, podestFuer, treppenVon, wohnungenJeTreppe } from '../gast';
 import { glb } from '../gltf';
 import { schnittA, schnittB } from '../schnitt-b';
+import { balkon, sitzplatz, type PlatzOrt } from '../aussenplatz';
+import { gebaeudeText, hausName, namenZusammen } from '../namen';
+import { raum } from '../raum';
+import { wohnenTeilen } from '../teilen';
+import type { WohnungsPlan } from '../raeume';
 import { gebaut, LINDENGARTEN } from './form-hilfe';
 import type { Bauprojekt } from '../typen';
 
@@ -120,5 +125,87 @@ describe('Haupthaus und Flügel um ein Treppenhaus', () => {
     expect(P.befunde.filter(b => b.hart && !b.ok).map(b => b.regel)).toEqual([]);
     expect(P.wohnungen.every(w => w.aussenplatz)).toBe(true);
     expect(F.adresse).toMatch(/Lindengartenstrasse/);
+  });
+});
+
+/** Fenster, Loggien und Balkone, die an einer Fuge liegen: dort steht das andere Haus davor. Eigene Rechnung, nicht die des Planers. */
+function inDerFuge(p: Bauprojekt): string[] {
+  const alle = p.haeuser.map(h => h.koerper), aus: string[] = [];
+  for (const h of p.haeuser) for (const f of fugenVon(h.koerper, alle.filter(k => k !== h.koerper))) for (const g of h.grundrisse) {
+    const i = f.seite === 'vorn' || f.seite === 'hinten' ? 0 : 1, trifft = (a: number, b: number) => Math.min(b, f.bis) - Math.max(a, f.von) > 0.05;
+    for (const r of [...g.wohnungen.flatMap(w => w.raeume), ...g.frei]) for (const x of r.fenster) if (x.seite === f.seite && trifft(Math.min(x.a[i], x.b[i]), Math.max(x.a[i], x.b[i]))) aus.push(`${h.name} ${g.kurz} ${r.name}`);
+    for (const w of g.wohnungen) { const a = w.aussenplatz; if (a && a.seite === f.seite && trifft(i ? a.rechteck.y0 : a.rechteck.x0, i ? a.rechteck.y1 : a.rechteck.x1)) aus.push(`${h.name} ${w.nr} ${a.art}`); }
+  }
+  return aus;
+}
+
+describe('Wohnungen neben der Fuge', () => {
+  const EX = [Math.cos(LINDENGARTEN.richtung), Math.sin(LINDENGARTEN.richtung)], M = LINDENGARTEN.teile[0].mitte;
+  /** Zwei versetzte Teile von 14 × 11 und 13 × 13 m mit je einem Treppenhaus; die Bauordnung nennt keinen Dacheinschnitt. */
+  const versetzt = gebaut({ zwei: true, teile: [{ mitte: M, laenge: 14, tiefe: 11, oben: 7 }, { mitte: [M[0] + 13.5 * EX[0], M[1] + 13.5 * EX[1]], laenge: 13, tiefe: 13, oben: 9 }],
+    regeln: { dachaufbau: { wert: 1 / 3, einschnitt: false, herkunft: { art: 'annahme', text: 'Annahme für den Test' } } } });
+
+  it('kein Fenster und kein Aussenraum liegt an der Fuge, auch unter dem Dach nicht; Gegenfall: eines hineingesetzt', () => {
+    expect(inDerFuge(P)).toEqual([]);
+    expect(inDerFuge(versetzt.p)).toEqual([]);
+    const q = kopie(P), b = q.haeuser[1], f = fugenVon(b.koerper, [q.haeuser[0].koerper])[0], x = f.seite === 'anfang' ? 0 : b.koerper.laenge, m = (f.von + f.bis) / 2;
+    b.grundrisse[1].wohnungen[0].raeume[0].fenster.push({ a: [x, m - 0.5], b: [x, m + 0.5], seite: f.seite, flaeche: 1.5 });
+    expect(inDerFuge(q)).toHaveLength(1);
+  });
+
+  it('ist die eine Stirn angebaut, hat die Dachwohnung ihre Loggia im Giebel am Treppenhaus (Uster: ohne Aussenraum)', () => {
+    const b = versetzt.p.haeuser[1], dach = b.grundrisse.find(g => g.dachraum)!, fuge = fugenVon(b.koerper, [versetzt.p.haeuser[0].koerper])[0];
+    const a = dach.wohnungen[0].aussenplatz!;
+    expect(a.art).toBe('loggia');
+    expect(a.seite).toBe(fuge.seite === 'anfang' ? 'ende' : 'anfang');
+    // Unter der Schräge ist die Öffnung mindestens 2.10 m hoch.
+    expect(dach.wohnungen[0].raeume.find(r => r.art === 'loggia')!.oben!).toBeGreaterThanOrEqual(2.1);
+    expect(freigabe(versetzt.p, versetzt.v).gruende).toEqual([]);
+  });
+
+  it('die Gartenwohnung im Flügel hat ihren Sitzplatz vor Wohnen und Zimmer; nur vor dem Wohnen hätte er keinen Platz', () => {
+    const b = P.haeuser[1], g = b.grundrisse.find(x => x.kurz === 'EG')!, w = g.wohnungen[0], k = b.koerper;
+    expect(w.aussenplatz?.art).toBe('sitzplatz');
+    const netz = achsen(k).inLandesnetz;
+    const ort: PlatzOrt = { L: k.laenge, T: k.tiefe, netz, gelaende: () => 0, gewachsen: () => 0, grund: V.baufeld.grundstueck, baufeld: V.baufeld.flaeche, andere: [], abstand: null, seiten: [w.aussenplatz!.seite] };
+    const neu = () => { const q = structuredClone(w); for (const r of q.raeume) for (const f of r.fenster) delete f.tuer; return q; };
+    expect(sitzplatz(neu(), g.band, ort, [])).toBeNull();
+    expect(sitzplatz(neu(), g.band, { ...ort, auchZimmer: true }, [])?.m2).toBeGreaterThanOrEqual(6);
+    // Ohne gelesene Abstände gibt es keinen Balkon, auch im Flügel nicht.
+    expect(balkon(neu(), g.band, ort)).toBeNull();
+  });
+
+  it('das Bad an der Rückseite ist nicht tiefer als nötig; was davor bleibt, gehört zum Wohnen', () => {
+    const w = P.haeuser[0].grundrisse.find(x => x.kurz === 'EG')!.wohnungen[0], bad = w.raeume.find(r => r.art === 'bad')!;
+    expect(bad.m2).toBeLessThanOrEqual(6);
+    const t = bad.teile[0], wohnen = w.raeume.find(r => r.art === 'wohnen')!;
+    expect(wohnen.teile.some(q => q.x0 < t.x1 && q.x1 > t.x0 && q.y0 > t.y1 && q.y0 - t.y1 < 0.2)).toBe(true);
+  });
+
+  it('eine Wohnung über 150 m² bekommt im gegliederten Haus ein Reduit, auch wo es überall hell ist; sonst bleibt sie, wie sie ist', () => {
+    // Ein Wohnen über Eck, 13 × 10 m ohne das Feld der Zimmer, mit Fenstern nach allen Seiten.
+    const band = { x0: 0, y0: 0, x1: 13, y1: 10 }, plan = (): WohnungsPlan => ({ raeume: [raum('wohnen', 'Wohnen/Essen/Küche', [{ x0: 0, x1: 13, y0: 5, y1: 10 }, { x0: 8, x1: 13, y0: 0, y1: 5 }], 'HNF')],
+      tueren: [{ achse: 'y', bei: 8, wand: [-0.25, 0], breite: 0.9, auf: 1 }], zimmer: 3, muster: 'korridor', eingang: [-0.12, 8], hinweise: [] });
+    const ohne = plan(), mit = plan();
+    wohnenTeilen(ohne, band, () => 1, 3, undefined, 1);
+    wohnenTeilen(mit, band, () => 1, 3, undefined, 1, () => false, true);
+    expect(ohne.raeume.some(r => r.art === 'reduit')).toBe(false);
+    expect(mit.raeume.find(r => r.art === 'reduit')?.m2).toBeGreaterThanOrEqual(4);
+  });
+
+  it('heisst für den Leser ein Haus mit zwei Flügeln, versetzt ein Haus aus zwei Teilen, nie zwei Häuser', () => {
+    const fl = V.koerper, ve = versetzt.v.koerper;
+    expect(gebaeudeText(fl)).toBe('1 Haus mit zwei Flügeln');
+    expect(gebaeudeText(ve)).toBe('1 Haus aus zwei versetzten Teilen');
+    // Gegenfall: gleich tief in einer Flucht bleibt es ein Doppelhaus, zwei Häuser wie bisher.
+    expect(gebaeudeText([ve[0], { ...ve[0], mitte: [M[0] + 14 * EX[0], M[1] + 14 * EX[1]], geschosse: ve[0].geschosse }])).toBe('2 Häuser');
+    expect([hausName(fl, 1), hausName(ve, 1), hausName([fl[0]], 0)]).toEqual(['Flügel B', 'Haus B', 'Haus']);
+    expect(namenZusammen(['Flügel A', 'Flügel B', 'Haus C'])).toBe('Flügel A und B und Haus C');
+  });
+
+  it('unter dem Flachdach geht die Form ebenso auf und ist freigegeben', () => {
+    const flach = gebaut({ flach: true });
+    expect(flach.p.haeuser.every(h => h.grundrisse.filter(g => g.geschoss.art === 'voll').every(g => g.wohnungen.every(w => w.aussenplatz)))).toBe(true);
+    expect(freigabe(flach.p, flach.v).gruende).toEqual([]);
   });
 });

@@ -169,9 +169,9 @@ export function loggia(w: Wohnung): Aussenplatz | null {
  * mitten im Raum; dahinter bleiben 1.20 m. Der Raum hält 85 % seiner Fläche (WEK_MIN, wie regeln.ts). `art` 'zimmer': notfalls aus dem
  * grössten Zimmer, dem 12 m² und 2.40 m Tiefe bleiben. null, wenn es nirgends geht.
  * `giebel` (Dachgeschoss): so nah am First wie möglich und nur, wo die Öffnung unter der Schräge 2.10 m hoch ist
- * (`oben`). `frei`: ob vor dem Stück Fassade kein Erdreich liegt (glas-gelaende.ts). Gibt die Räume neu zurück, die alten bleiben, wie sie sind.
+ * (`oben`). `neben`: wie breit ein Rest neben der Loggia mindestens bleibt. `frei`: ob vor dem Stück Fassade kein Erdreich liegt (glas-gelaende.ts). Gibt die Räume neu zurück, die alten bleiben, wie sie sind.
  */
-export function loggiaSchneiden(raeume: Raum[], tueren: Tuer[], zimmer: number, band: Rechteck, seiten: Seite[], art: 'wohnen' | 'zimmer', giebel?: { first: number; oben: (y0: number, y1: number) => number }, frei: (s: Seite, a: number, b: number) => boolean = () => true): Raum[] | null {
+export function loggiaSchneiden(raeume: Raum[], tueren: Tuer[], zimmer: number, band: Rechteck, seiten: Seite[], art: 'wohnen' | 'zimmer', giebel?: { first: number; oben: (y0: number, y1: number) => number }, frei: (s: Seite, a: number, b: number) => boolean = () => true, neben = 1.2): Raum[] | null {
   const wek = raeume.filter(r => r.art === art).sort((a, b) => b.m2 - a.m2)[0];
   if (!wek || raeume.some(r => r.art === 'loggia')) return null;
   const WL = MASSE.wandLeicht, min = art === 'zimmer' ? 12 : 0.85 * (WEK_MIN[Math.min(5.5, zimmer + 1.5)] ?? 36), dahinter = art === 'zimmer' ? 2.4 : 1.2;
@@ -185,7 +185,7 @@ export function loggiaSchneiden(raeume: Raum[], tueren: Tuer[], zimmer: number, 
     for (const br of [...voll, 3.6, 3.3, 3.0, 2.7, 2.4]) for (const u0 of giebel ? raster(a, b - br, giebel.first - br / 2) : [b - br, a]) {
       // An der Trennwand oder Hausecke (dort beginnt und endet `st`); im Giebel unter dem First.
       const u1 = u0 + br, vor = u0 - a, nach = b - u1;
-      if (br < 2.4 - 1e-6 || [vor, nach].some(x => x < -1e-6 || (x > 0.01 && x < 1.2 + WL)) || wek.m2 - (br + WL) * (tiefe + WL) < min) continue;
+      if (br < 2.4 - 1e-6 || [vor, nach].some(x => x < -1e-6 || (x > 0.01 && x < neben + WL)) || wek.m2 - (br + WL) * (tiefe + WL) < min) continue;
       if (giebel && giebel.oben(u0, u1) < 2.1) continue;
       // Vor der Öffnung liegt kein Erdreich, auch nicht vor der Stirn, zu der eine Loggia in der Hausecke offen ist.
       if (!frei(sd, u0, u1)) continue;

@@ -28,7 +28,7 @@
  */
 import { abstandPunktStrecke, enthaelt, fastGanzIn, flaecheMass, gemeinsam, groesstesRechteck, kaumGemeinsam, nachInnen, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import type { Variante, Wegstueck } from '@/lib/architekt/typen';
-import { gelaendeHoehe } from './ort';
+import { gelaendeHoehe, GRUBE } from './ort';
 import type { Haus, Rampenkoerper, Rechteck, Tiefgarage, Wohnung } from './typen';
 import { FAHRT, fahrspur, rampenLaenge, rampenTiefe } from './fahrt';
 import { LAENGSFELD_NEIGUNG, QUERFELD_NEIGUNG, wegGelaende, wegprofil, ZUFAHRT, type Wegprofil } from './weg';
@@ -145,6 +145,21 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const q: Punkt = [A[0] + ((B[0] - A[0]) * i) / nx + ((D[0] - A[0]) * j) / ny, A[1] + ((B[1] - A[1]) * i) / nx + ((D[1] - A[1]) * j) / ny], z = zBei(q); if (z != null && (t == null || z < t) && !enthaelt(haeuserF, q)) t = z; }
     return t;
   };
+  /**
+   * So tief wird das Gelände über einer Garage höchstens abgegraben: neben einem Haus liegt es nachher unter dessen Erdgeschossboden. Steht
+   * ein anderes Haus tiefer als das erste, schaute die Decke dort sonst aus dem Boden (Kloten, 1. Januar 2027: 0.07 und 0.23 m).
+   */
+  const tiefstesNebenHaus = (r: Punkt[]): number => {
+    const [A, B, , D] = r, nx = Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / 2), ny = Math.ceil(Math.hypot(D[0] - A[0], D[1] - A[1]) / 2);
+    let t = Infinity;
+    for (const k of v.koerper) {
+      const boden = (k.kote ?? kote0) - GRUBE.unterBoden, u = k.geschosse[0].umriss;
+      // Nur ein Haus, das tiefer steht als das erste: unter den übrigen reicht der Boden über der Decke immer.
+      if (boden >= kote0 - RAMPE.hoehe + hoch) continue;
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const q: Punkt = [A[0] + ((B[0] - A[0]) * i) / nx + ((D[0] - A[0]) * j) / ny, A[1] + ((B[1] - A[1]) * i) / nx + ((D[1] - A[1]) * j) / ny]; if (u.some((a, n) => abstandPunktStrecke(q, a, u[(n + 1) % u.length]) < GRUBE.breit + 1)) t = Math.min(t, boden); }
+    }
+    return t;
+  };
   const kote0 = v.koerper[0]?.kote ?? 0, hoch = FAHRT.licht + DECKEL.platte;
   let sohleG: number = kote0 - RAMPE.hoehe;
   // 1. Sind viele Plätze verlangt, zuerst unter den Hof (Parkfelder an der Strasse verstellten in Lachen ihre Zufahrt): das grösste Rechteck neben den Häusern, die Rampe darin, ihre Zufahrt gesucht.
@@ -158,7 +173,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
     if (!r) warum ||= `neben den Häusern hat keine Tiefgarage mit Fahrgasse Platz (mindestens ${mind.toFixed(1)} m breit)`;
     else {
       const e: Punkt = [Math.cos(r.richtung), Math.sin(r.richtung)], n: Punkt = [-e[1], e[0]], ecke = auf(r.mitte, e, -r.laenge / 2, n, -r.tiefe / 2);
-      const tief = tiefstesUeber(r.ring), sohle = Math.min(kote0 - RAMPE.hoehe, tief == null ? Infinity : tief - DECKEL.erde - hoch);
+      const tief = tiefstesUeber(r.ring), sohle = Math.min(kote0 - RAMPE.hoehe, tief == null ? Infinity : tief - DECKEL.erde - hoch, tiefstesNebenHaus(r.ring) - hoch);
       let best: { ring: Punkt[]; weg: Fahrt; laenge: number; h: number; kopf: Punkt; fuss: Punkt } | null = null, ohneWeg = false;
       // Jede Lage entlang der beiden Längsseiten, in beide Richtungen; die nächste zur Strasse zuerst.
       const lagen: { y: number; x: number; ende: boolean; laenge: number; h: number; kopf: Punkt; d: number }[] = [];
@@ -215,7 +230,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
         const laenge = r.laenge - t, mitte = auf(r.mitte, e, (sd * t) / 2, q, (oben * (r.tiefe - tiefe)) / 2), ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => auf(mitte, e, (x * laenge) / 2, q, (y * tiefe) / 2));
         return { r: { laenge, tiefe, mitte, ring }, w, e, q, n: felder(laenge, tiefe, 2).plaetze };
       }))));
-    }).filter(k => k.r.laenge >= 15 && k.n > unter && (t => t == null || t >= sohle + hoch)(tiefstesUeber(k.r.ring))).sort((x, y) => Math.min(y.n, noetig) - Math.min(x.n, noetig) || x.r.laenge * x.r.tiefe - y.r.laenge * y.r.tiefe);
+    }).filter(k => k.r.laenge >= 15 && k.n > unter && (t => t == null || t >= sohle + hoch)(tiefstesUeber(k.r.ring)) && tiefstesNebenHaus(k.r.ring) >= sohle + hoch).sort((x, y) => Math.min(y.n, noetig) - Math.min(x.n, noetig) || x.r.laenge * x.r.tiefe - y.r.laenge * y.r.tiefe);
     const meist = Math.max(0, ...kand.map(k => k.n));
     for (const { r, e, q, n } of kand) {
       if (best) break;
@@ -228,6 +243,8 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
         const fuss = auf(r.mitte, a, x, b, halb);
         let h: number = RAMPE.hoehe, laenge = rampenLaenge(h);
         for (let i = 0; i < 3; i++) { h = Math.max(1, (zKopf(auf(fuss, b, laenge, a, 0)) ?? sohle + RAMPE.hoehe) - sohle); laenge = rampenLaenge(h); }
+        // Wo das Gelände am Kopf fällt, verschiebt jede neue Länge den Kopf: weiter, bis die Rampe auf dem Boden der Garage endet (gemessen wird auf 5 cm).
+        for (let i = 0; i < 12 && Math.abs((zKopf(auf(fuss, b, laenge, a, 0)) ?? sohle + h) - sohle - h) > 0.04; i++) { h = Math.max(1, (zKopf(auf(fuss, b, laenge, a, 0)) ?? sohle + RAMPE.hoehe) - sohle); laenge = rampenLaenge(h); }
         const eck = (w: number) => [auf(fuss, a, -w, b, 0), auf(fuss, a, w, b, 0), auf(fuss, a, w, b, laenge), auf(fuss, a, -w, b, laenge)], ring = eck(RAMPE.breite / 2);
         const kopf = auf(fuss, b, laenge, a, 0);
         // Das Schnelle zuerst: liegt schon eine Ecke auf einem Haus, oder die Strasse zu weit weg, lohnt der genaue Schnitt nicht.

@@ -31,13 +31,17 @@ export const LINDENGARTEN: { richtung: number; teile: Teil[] } = { richtung: 2.1
 /** Satteldachquartier wie an der Lindengartenstrasse gemessen, ohne die Umgebung zu laden. */
 export const SATTEL = { ...hausformAusUmgebung(null, true), satz: 'Annahme für den Test: Satteldach 30°.', neigung: 30 };
 
-/** Haupthaus und Flügel als Variante, und das Bauprojekt dazu. `flach`: mit Attika unter dem Flachdach. */
-export function fluegelhaus(o: { flach?: boolean; teile?: Teil[]; richtung?: number } = {}) {
+type Regeln = NonNullable<Parameters<typeof bauprojekt>[1]>;
+/**
+ * Haupthaus und Flügel als Variante, und das Bauprojekt dazu. `flach`: mit Attika unter dem Flachdach. `zwei`: jeder Teil mit eigenem
+ * Treppenhaus (versetztes Haus). `regeln`: was die Bauordnung im Test anders sagt.
+ */
+export function fluegelhaus(o: { flach?: boolean; zwei?: boolean; teile?: Teil[]; richtung?: number; regeln?: Partial<Regeln> } = {}) {
   const f = fall('lindengarten'), v0 = variante(f.lage, f.recht, 'realistisch', o.flach ? {} : { schraegdach: true });
   if ('grund' in v0) throw new Error(v0.grund);
   const teile = o.teile ?? LINDENGARTEN.teile, ks = teile.map(t => koerperWie(v0.koerper[0], t, o.richtung ?? LINDENGARTEN.richtung));
-  const koerper = ks.map((k, i): Baukoerper => ({ ...k, erschliessung: i ? { rolle: 'gast', wirt: ks[0].mitte } : { rolle: 'wirt' } }));
-  const v: Variante = { ...v0, koerper }, recht = { ...f.recht, kanton: 'ZH', hausform: o.flach ? null : SATTEL };
+  const koerper = ks.map((k, i): Baukoerper => ({ ...k, ...(o.zwei ? {} : { erschliessung: i ? { rolle: 'gast', wirt: ks[0].mitte } : { rolle: 'wirt' } }) }));
+  const v: Variante = { ...v0, koerper }, recht = { ...f.recht, kanton: 'ZH', hausform: o.flach ? null : SATTEL, ...o.regeln };
   const ergebnis = bauprojekt(v, recht, { wand: wandDicke(WANDAUFBAUTEN.putz) });
   return { f, v, recht, ergebnis };
 }

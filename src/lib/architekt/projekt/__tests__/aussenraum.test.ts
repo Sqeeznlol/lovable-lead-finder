@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { auftragRechnen, type Ergebnis } from '@/components/architekt/plan';
+import { aussenPruefen } from '@/lib/architekt/aussenpruefung';
 import { baufeld } from '@/lib/architekt/baufeld';
 import { enthaelt, flaecheMass, gemeinsam, ohne, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { regelnAusZh } from '@/lib/machbarkeit-daten';
@@ -19,6 +20,7 @@ import { bodenOffen, ohneStrecken } from '../schnittbild';
 import { FAHRT, fahrspur, rampenLaenge, rampenTiefe } from '../fahrt';
 import { band, gassenMitten } from '../garage';
 import { gelaendeAmHaus, gelaendeHoehe } from '../ort';
+import { varianteZu } from '../stand';
 import { szenarien } from '../szenarien';
 import { WEG, wegprofil, ZUFAHRT } from '../weg';
 import { wegLand, wegSuchen } from '../wegnetz';
@@ -228,3 +230,23 @@ it('Horgen, Rainweg 3: 1.80 m breit, stufenweise begehbar, vom Rainweg her (vorh
     const z = e.profil!.punkte, ende = z[z.length - 1]; expect(Math.abs(ende.z - gelaendeHoehe(v.ort!.gelaende, ende.p)!)).toBeLessThan(0.02);
   }
 }, 900000);
+
+describe('Die Tiefgarage', () => {
+  // Kloten, 1. Januar 2027, ein versetztes Haus neben einem anderen, das 0.37 m tiefer steht: das Gelände neben dem tieferen Haus wird bis unter seinen Boden
+  // abgegraben, und die Decke der Garage schaute 0.07 bis 0.23 m heraus. Am Hang endete die Rampe zudem bis 0.21 m unter dem Boden der Garage.
+  it('ihre Decke bleibt auch neben einem tiefer stehenden Haus im Boden, und die Rampe endet auf ihrem Boden', () => {
+    const boden = (v: Variante, x: number, y: number, laenge: number, tiefe: number, kote: number, um: number): Variante['koerper'][number] => {
+      const k = v.koerper[0], umriss = q(x - laenge / 2, y - tiefe / 2, x + laenge / 2, y + tiefe / 2);
+      return { ...k, mitte: [x, y], laenge, tiefe, richtung: 0, vorn: Math.PI / 2, kote: kote - um, gelaendeUeberEg: um, geschosse: k.geschosse.filter(g => g.art !== 'attika').map(g => ({ ...g, umriss, gf: laenge * tiefe })) };
+    };
+    for (const [b, t, hang, tiefer, neben] of [[70, 48, 0, 0.4, true], [60, 42, 0.08, 0, false], [52, 46, -0.05, 0, false]] as const) {
+      const r = kloten(), z = (x: number) => 450 + hang * x, l = lage(q(0, 0, b, t), { hang: p => z(p[0]), boden: [['strasse', q(-60, -12, 140, 0)]] }), v0 = variante(l, r, 'realistisch');
+      if ('grund' in v0) throw new Error(v0.grund);
+      const orte = neben ? [[b / 4, t - 13, b / 2 - 9, 14], [(3 * b) / 4, t - 13, b / 2 - 9, 14]] : [[b / 2 - 4, 15, b / 2, 12], [b / 2, t - 11, b / 2, 12]], v = { ...v0, koerper: orte.map(([x, y, la, ti], i) => boden(v0, x, y, la, ti, z(x), i ? tiefer : 0)) };
+      const p = bauprojekt(v, r);
+      if ('grund' in p) throw new Error(p.grund);
+      expect(p.garage!.unterirdisch, `${b} × ${t} m`).toBeGreaterThan(5);
+      expect(aussenPruefen(p, varianteZu(v, p)).map(x => x.satz).filter(x => /Decke der Tiefgarage|Rampe endet/.test(x)), `${b} × ${t} m`).toEqual([]);
+    }
+  });
+});
