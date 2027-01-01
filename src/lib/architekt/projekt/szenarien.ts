@@ -131,6 +131,8 @@ function zielVerfehlt(id: SzenarioId, p: Bauprojekt, basis: Bauprojekt | undefin
  * Häuser bleiben, wie sie stehen: ihre Böden gehören zusammen.
  */
 export const BODEN_RUECKEN = 1.0;
+/** Ein Haus mit seinem Erdgeschossboden um `d` Meter höher (negativ: tiefer). */
+export const bodenVersetzt = (k: Baukoerper, d: number): Baukoerper => ({ ...k, kote: k.kote! + d, gelaendeUeberEg: (k.gelaendeUeberEg ?? 0) - d, ...(k.gelaendeSpanne ? { gelaendeSpanne: [k.gelaendeSpanne[0] - d, k.gelaendeSpanne[1] - d] as [number, number] } : {}), ...(k.graben ? { graben: k.graben.map(g => ({ ...g, boden: g.boden + d })) } : {}) });
 /** Regeln am Zugang, die ein anderer Boden des Hauses lösen kann. */
 const AM_ZUGANG = ['Stufenloser Zugang', 'Erdarbeit am Zugang', 'Zugang zum Haus'];
 function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => ProjektErgebnis, erlaubt: (p: Bauprojekt) => boolean): Bauprojekt {
@@ -152,7 +154,7 @@ function stufenlosGestellt(v: Variante, p: Bauprojekt, plane: (v: Variante) => P
   if (um.some(Boolean) && !(weit && nurStufen)) for (const f of weit ? [0.4, 0.7, 1] : [1, 0.6, 1.4]) {
     const koerper = v.koerper.map((k, i): Baukoerper => {
       const d = weit ? Math.sign(um[i]) * Math.min(Math.abs(um[i]), BODEN_RUECKEN * f) : um[i] * f;
-      return !d ? k : { ...k, kote: k.kote! + d, gelaendeUeberEg: (k.gelaendeUeberEg ?? 0) - d, ...(k.gelaendeSpanne ? { gelaendeSpanne: [k.gelaendeSpanne[0] - d, k.gelaendeSpanne[1] - d] as [number, number] } : {}), ...(k.graben ? { graben: k.graben.map(g => ({ ...g, boden: g.boden + d })) } : {}) };
+      return !d ? k : bodenVersetzt(k, d);
     });
     const n = plane({ ...v, koerper });
     if (!('grund' in n) && !n.befunde.some(b => b.hart && !b.ok) && erlaubt(n)) return n;

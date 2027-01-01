@@ -1,11 +1,11 @@
 /** Wann ein Haus mit einer Form das heutige ersetzt (formen-wahl.ts): je Bedingung ein Gegenfall, und einmal ganz an der Kehlhofstrasse 22. */
 import { describe, expect, it } from 'vitest';
 import { FORM_GRENZEN } from '@/lib/architekt/formen';
-import { formenPruefen, formErsetzt, formWaende, massstabVon, mitForm, woranEsFehlt, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
+import { formenPruefen, formErsetzt, formWaende, massstabVon, mitForm, nachgestellt, verschiedene, woranEsFehlt, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
 import type { Fassade, Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { rechtMessen } from '@/lib/architekt/rechtspruefung';
 import { volumenstudie } from '@/lib/architekt/studie';
-import type { Variante } from '@/lib/architekt/typen';
+import type { FormFigur, Variante } from '@/lib/architekt/typen';
 import { fall } from './faelle';
 
 const heute: Massstab = { hnf: 400, offenePlaetze: 1, ohneAussenraum: 0, unterMindestwert: 0, groessteWohnung: 120, wand: 'putz', vorbehalt: false, wahl: 'realistisch.ruhig' };
@@ -44,6 +44,25 @@ describe('Die Regel', () => {
     expect(massstabVon(e(fassade({ hnf: 300, park: [3, 5] }), fassade({ hnf: 290 })))).toMatchObject({ hnf: 300, offenePlaetze: 2, wahl: 'realistisch.ruhig', wand: 'putz' });
     expect(massstabVon(e(fassade({ hnf: 300 }), fassade({ hnf: 320 }))).hnf).toBe(320);
     expect(massstabVon(e(fassade({ hnf: 300, rot: [{ regel: 'x' }] }), fassade({ hnf: 320, rot: [{ regel: 'x' }] }), false))).toMatchObject({ hnf: 0, offenePlaetze: Infinity, wahl: null });
+  });
+});
+
+describe('Die Suche', () => {
+  const figur = (x = 0, tiefe = 12): FormFigur => ({ art: 'versatz', satz: '', rechtecke: [{ mitte: [x, 0], laenge: 15, tiefe }, { mitte: [x + 15, 2], laenge: 15, tiefe }], koerper: [0, 1].map(() => ({ richtung: 0, vorn: 1, kote: 400, geschosse: [] })) }) as unknown as FormFigur;
+  it('nimmt von fast gleichen Formen erst je eine, und keine, die nicht aufgeht', () => {
+    const xs = [[0, 12, 9], [0.5, 12, 8], [4, 12, 7], [0, 13, 6], [0, 12, 0]].map(([x, t, wert]) => ({ f: figur(x, t), wert }));
+    expect(verschiedene(xs).map(x => x.wert)).toEqual([9, 7, 6, 8]);
+  });
+  it('stellt nur nach, was sich so löst: Boden und Treppenhausseite am Gelände, grössere Wohnungen bei Parkplätzen', () => {
+    const tief = { regel: 'Erdarbeit am Zugang', ist: 'Haus B: 1.40 m' }, f = fassade({ rot: [tief] });
+    (f.projekt as unknown as { aussen: object }).aussen = { eingaenge: [{ erde: { ab: 1.4, auf: 0 } }] };
+    const w = nachgestellt(figur(), f, heute), koten = w.map(x => x.figur.koerper.map(k => k.kote)), vorn = w.map(x => x.figur.koerper.map(k => Math.round(k.vorn! - 1)));
+    // Der Boden rückt an beiden Teilen gleich viel: eine Figur hat ein ±0.00.
+    expect(koten[0][0]).toBeCloseTo(400.42, 2);
+    expect(koten[0][1]).toBe(koten[0][0]);
+    expect(vorn).toEqual([[0, 0], [0, 3], [3, 3]]);
+    expect(nachgestellt(figur(), fassade({ rot: [{ regel: 'Grenzabstand', ist: '3 m' }] }), heute)).toEqual([]);
+    expect(nachgestellt(figur(), fassade({ park: [2, 9] }), heute).map(x => x.mix?.id)).toEqual(['familien', 'zimmer']);
   });
 });
 

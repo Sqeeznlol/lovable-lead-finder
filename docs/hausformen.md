@@ -149,7 +149,8 @@ export function mitForm(e: SzenarienErgebnis, f: ReturnType<typeof formenPruefen
   (das war die Ursache an `l-buelach-6`). Die Suche sperrt dazu den Streifen rechtwinklig vor jeder Fassade, und wo ein Zuschlag erst ab einer Höhe gilt (Bülach, 10.5 m), sucht sie mit beiden Höhen.
 - **Am Hang (A2):** zuerst niedrigere Geschosse (bis 2.93 m, unter dem Flachdach 2.70 m), dann kürzer. Hat der Kniestock nur mit mehr als einem Zehntel weniger Fläche Platz, bleibt das Dach niedriger.
 - **Fuge rücken (A3):** ein Viertelmeter an der Fuge ist an der Lindengartenstrasse 422 oder 443 m². Bei den fünf besten rückt sie um bis zu einem Meter, gemessen mit der Probe (`formMitMassen`).
-- **Vorrat (A3, A6):** höchstens 14 Pläne, aber nur, solange alle zusammen unter 96 Geschossen bleiben; dazu höchstens 4 nachgestellte und 5 Freigaben. Wie viel vom Probeplan im ganzen Haus bleibt, lernt die Wahl je Art
+- **Vorrat (A3, A6):** höchstens 14 Pläne, aber nur, solange alle zusammen unter 96 Geschossen bleiben (ein Geschoss von 30 m zählt wie zwei von 15); dazu höchstens 5 nachgestellte (40 Geschosse) und
+  8 Freigaben. Nachgestellt heisst: Boden höher oder tiefer, Treppenhaus auf der anderen Seite, grössere Wohnungen bei zu wenig Parkplätzen. Scheitern fünf Formen einer Art an derselben Regel, hört diese Art auf. Wie viel vom Probeplan im ganzen Haus bleibt, lernt die Wahl je Art
   aus den Plänen derselben Parzelle. Woran eine Form am Gelände scheitert, das stellt ihre fast gleichen Nachbarn hinten an.
 - **Massstab (A5):** bringt «Maximal» mehr als die Empfehlung und hält es, zählt seine Fläche.
 - **Gleich gross (A3):** bis 1 % weniger Fläche gewinnt zuerst, was man von der Strasse aus gegliedert sieht, dann die Sonne am Wohnen, dann Teile in der Grösse der Nachbarhäuser.
