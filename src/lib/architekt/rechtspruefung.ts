@@ -33,10 +33,14 @@ import { hoeheFuer } from './projekt/hoehe';
 import { achsen } from './projekt';
 import { kellerOben } from './projekt/gelaende-neu';
 import { gelaendeAmHaus } from './projekt/ort';
+import { namenZusammen } from './projekt/namen';
 import { HANG } from './volumen';
 import { dachaufsicht } from './projekt/dach';
 import type { Bauprojekt, Befund, Haus } from './projekt/typen';
 import { wegGelaende } from './projekt/weg';
+
+/** «Flügel A und B», in der Reihenfolge der Buchstaben, gleich welcher Teil zuerst gemessen ist. */
+const namenText = (namen: string[]) => namenZusammen([...namen].sort());
 
 export type { RechtMass, RechtRegel } from './recht-geometrie';
 export { RECHT_GENAU } from './recht-geometrie';
@@ -169,7 +173,7 @@ export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: 
   for (const g of gebaeudeAus(p)) {
     const k0 = g.haeuser[0].koerper;
     if (k0.kote == null || !(lage.gelaendeRaster ?? v.ort?.gelaende?.raster ?? v.ort?.gelaende?.ebene)) continue;
-    const neu = gelaendeAmHaus(k0, v.ort?.gelaende), name = g.namen.join(' und ');
+    const neu = gelaendeAmHaus(k0, v.ort?.gelaende), name = namenText(g.namen);
     const punkte = g.fassaden.flatMap(f => { const L = hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]), n = Math.max(1, Math.round(L / 0.25)); return Array.from({ length: n }, (_, i) => { const s = ((i + 0.5) * L) / n; return { m: L / n, q: [f.a[0] + f.t[0] * s + f.n[0] * 0.1, f.a[1] + f.t[1] * s + f.n[1] * 0.1] as Punkt }; }); });
     const umfang = punkte.reduce((s, x) => s + x.m, 0), tiefe = punkte.map(x => ({ ...x, d: boden(x.q)! - (neu(x.q) + k0.kote!), frei: amZugang(x.q) || amGarten(x.q) })), darf = recht.hang?.darf, quelle = recht.hang?.abgrabung?.quelle;
     const neigung = neigungAm(punkte.map(x => x.q), q => boden(q)!), { tief, annahme } = abgrabungTief(darf, neigung), ist = Math.max(0, ...tiefe.filter(x => !x.frei).map(x => x.d));
@@ -268,8 +272,8 @@ export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: 
         zeile = Math.max(...[...reihe].map(weit));
         // § 287 lit. b PBG: ohne Zustimmung nur bis zu dieser Tiefe hinter der Bauflucht.
         const tief = Math.max(hinter(f.a), hinter(f.b));
-        if (Number.isFinite(tief) && tief > recht.grenzbau!.tiefe + 0.3) zumNachbarn.push({ rand: recht.grenzbau!.tiefe - tief, ist: tief, soll: recht.grenzbau!.tiefe, satz: `${g.namen.join(' und ')}: Grenzbau bis ${de(tief, 2)} m hinter der Bauflucht, ohne Zustimmung zulässig ${de(recht.grenzbau!.tiefe)} m` });
-        if (recht.grenzbau!.gesamtlaenge && recht.gebaeudelaenge && eigen + zeile > recht.gebaeudelaenge.wert + 0.1) zumNachbarn.push({ rand: recht.gebaeudelaenge.wert - eigen - zeile, ist: eigen + zeile, soll: recht.gebaeudelaenge.wert, satz: `${g.namen.join(' und ')} mit dem Haus nebenan ${de(eigen + zeile, 1)} m lang, zulässig ${de(recht.gebaeudelaenge.wert)} m` });
+        if (Number.isFinite(tief) && tief > recht.grenzbau!.tiefe + 0.3) zumNachbarn.push({ rand: recht.grenzbau!.tiefe - tief, ist: tief, soll: recht.grenzbau!.tiefe, satz: `${namenText(g.namen)}: Grenzbau bis ${de(tief, 2)} m hinter der Bauflucht, ohne Zustimmung zulässig ${de(recht.grenzbau!.tiefe)} m` });
+        if (recht.grenzbau!.gesamtlaenge && recht.gebaeudelaenge && eigen + zeile > recht.gebaeudelaenge.wert + 0.1) zumNachbarn.push({ rand: recht.gebaeudelaenge.wert - eigen - zeile, ist: eigen + zeile, soll: recht.gebaeudelaenge.wert, satz: `${namenText(g.namen)} mit dem Haus nebenan ${de(eigen + zeile, 1)} m lang, zulässig ${de(recht.gebaeudelaenge.wert)} m` });
         if (recht.grenzbau!.laengenZaehlen) for (const x of jeFassade) if (Math.abs(x.f.n[0] * f.n[0] + x.f.n[1] * f.n[1]) < 0.1) x.laenge += zeile;
       }
       // Über 12 m Gebäudehöhe wächst der kantonale Mindestabstand um die Mehrhöhe, höchstens auf 16.5 m; nicht an seitlichen Grenzen in den ersten 20 m
@@ -287,7 +291,7 @@ export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: 
         if (luft(haupt!) < -RECHT_GENAU.abstand && luft(quer.f.n) > luft(haupt!)) haupt = quer.f.n;
       }
       const mitte = (a: Punkt, b: Punkt): Punkt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], hauptHier = haupt, mehr = (q: Punkt) => (hinter(q) > 20 ? kanton(q) : KANTON);
-      eigen.push({ namen: g.namen.join(' und '), ringe: g.ringe, klein: q => Math.max(mehr(q), recht.grundabstand.wert), fassaden: jeFassade.map(x => ({ f: x.f, soll: q => Math.max(mehr(q), abstandFuer(x, !!hauptHier && x.f.n[0] * hauptHier[0] + x.f.n[1] * hauptHier[1] > 0.99, q)) })) });
+      eigen.push({ namen: namenText(g.namen), ringe: g.ringe, klein: q => Math.max(mehr(q), recht.grundabstand.wert), fassaden: jeFassade.map(x => ({ f: x.f, soll: q => Math.max(mehr(q), abstandFuer(x, !!hauptHier && x.f.n[0] * hauptHier[0] + x.f.n[1] * hauptHier[1] > 0.99, q)) })) });
       const grossOk: boolean[] = [];
       for (const x of jeFassade) {
         if (x === anbau?.x) continue;
@@ -302,16 +306,16 @@ export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: 
           if (ist < g1 - RECHT_GENAU.abstand) grossHier = false;
         }
         grossOk.push(grossHier);
-        if (Number.isFinite(schlecht.rand)) zumNachbarn.push({ ...schlecht, satz: `${g.namen.join(' und ')}, Fassade ${de(x.az)}° von ${de(x.laenge, 1)} m: ${de(schlecht.ist, 2)} m zur Nachbargrenze, verlangt ${de(schlecht.soll, 2)} m${gross ? ' (grosser Grundabstand, Hauptwohnseite)' : ''}` });
+        if (Number.isFinite(schlecht.rand)) zumNachbarn.push({ ...schlecht, satz: `${namenText(g.namen)}, Fassade ${de(x.az)}° von ${de(x.laenge, 1)} m: ${de(schlecht.ist, 2)} m zur Nachbargrenze, verlangt ${de(schlecht.soll, 2)} m${gross ? ' (grosser Grundabstand, Hauptwohnseite)' : ''}` });
       }
       // Über die Ecken gilt der kleine Grundabstand (§ 22 Abs. 2, § 23 Abs. 2 ABV): die Messung rechtwinklig vor den Fassaden sieht dort nichts.
       for (const s of nachbarn) {
         if (anbau && s.nachbar === amAnbau) continue;
         const e = g.ringe.map(r => naechste(r, [s.a, s.b])).reduce((a, c) => (c.d < a.d ? c : a)), soll = Math.max(kanton(mitte(s.a, s.b), s), Math.min(recht.grundabstand.wert, recht.anStrasse && hinter(e.q) <= recht.anStrasse.tiefe + 0.3 ? recht.anStrasse.abstand : Infinity));
-        if (e.d < soll - RECHT_GENAU.abstand) zumNachbarn.push({ rand: e.d - soll, ist: e.d, soll, satz: `${g.namen.join(' und ')}: ${de(e.d, 2)} m über Eck zur Nachbargrenze, verlangt ${de(soll, 2)} m` });
+        if (e.d < soll - RECHT_GENAU.abstand) zumNachbarn.push({ rand: e.d - soll, ist: e.d, soll, satz: `${namenText(g.namen)}: ${de(e.d, 2)} m über Eck zur Nachbargrenze, verlangt ${de(soll, 2)} m` });
       }
       // Lässt die Bauordnung die Wahl, muss der grosse Grundabstand wenigstens vor einer Fassade liegen (Horgen Ziff. 5.2.1).
-      if (recht.grundabstandGross && !regel && !grossOk.some(Boolean)) zumNachbarn.push({ rand: -1, ist: 0, soll: recht.grundabstandGross.wert, satz: `${g.namen.join(' und ')}: vor keiner Fassade liegt der grosse Grundabstand von ${de(recht.grundabstandGross.wert, 1)} m` });
+      if (recht.grundabstandGross && !regel && !grossOk.some(Boolean)) zumNachbarn.push({ rand: -1, ist: 0, soll: recht.grundabstandGross.wert, satz: `${namenText(g.namen)}: vor keiner Fassade liegt der grosse Grundabstand von ${de(recht.grundabstandGross.wert, 1)} m` });
       for (const { b, r } of fremd) {
         if (reihe.has(r)) continue;
         const n = g.ringe.map(q => naechste(q, r)).reduce((a, c) => (c.d < a.d ? c : a));

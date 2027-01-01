@@ -228,7 +228,7 @@ export function weiterbearbeitung(a: { variante: Variante | null; projekt: Baupr
   if (a.abstaende) aus.push(`${a.abstaende} ${/neue Bauordnung/.test(a.abstaende) ? 'Mit dem Bauamt klären' : 'Mit der Bauordnung nachrechnen'}`);
   if (a.verfahren?.length) aus.push(`${a.verfahren.join(', ')}: beim Bauamt klären, ob das Projekt schon jetzt eingeschränkt ist`);
   for (const k of a.kennwerte) if (k.rot) aus.push(k.rot);
-  if (p?.garage && p.garage.plaetze < p.garage.noetig) aus.push(`Parkierung: ${p.garage.noetig - p.garage.plaetze} Plätze fehlen, Ersatzabgabe oder Mobilitätskonzept klären`);
+  if (p?.garage && p.garage.plaetze < p.garage.noetig) aus.push(`Parkierung: ${p.garage.noetig - p.garage.plaetze === 1 ? '1 Platz fehlt' : `${p.garage.noetig - p.garage.plaetze} Plätze fehlen`}, Ersatzabgabe oder Mobilitätskonzept klären`);
   if (p && !p.garage) aus.push('Parkierung: Pflichtplätze nach Reglement der Gemeinde klären');
   if (s && s.zimmerStrasse > 0) aus.push(`Lärm: ${s.zimmerStrasse} Zimmer an der Strasse, Nachweis nach LSV`);
   if (v?.vorbehalt) aus.push(`Vorbehalt: ${v.vorbehalt}`);

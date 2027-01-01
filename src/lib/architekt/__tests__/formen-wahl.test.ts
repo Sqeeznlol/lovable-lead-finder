@@ -1,5 +1,5 @@
 /** Wann ein Haus mit einer Form das heutige ersetzt (formen-wahl.ts): je Bedingung ein Gegenfall, und einmal ganz an der Kehlhofstrasse 22. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FORM_GRENZEN } from '@/lib/architekt/formen';
 import { formenPruefen, formErsetzt, formWaende, massstabVon, mitForm, nachgestellt, verschiedene, woranEsFehlt, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
 import type { Fassade, Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
@@ -7,6 +7,9 @@ import { rechtMessen } from '@/lib/architekt/rechtspruefung';
 import { volumenstudie } from '@/lib/architekt/studie';
 import type { FormFigur, Variante } from '@/lib/architekt/typen';
 import { fall } from './faelle';
+
+// Eine ganze Studie je Fall: neben anderen Läufen dauert sie länger als die fünf Sekunden, die vitest sonst lässt.
+vi.setConfig({ testTimeout: 240_000 });
 
 const heute: Massstab = { hnf: 400, offenePlaetze: 1, ohneAussenraum: 0, unterMindestwert: 0, groessteWohnung: 120, wand: 'putz', vorbehalt: false, wahl: 'realistisch.ruhig' };
 type Wohnung = { hnf: number; aussenplatz?: object | null; balkon: number };
@@ -94,6 +97,8 @@ describe('Maur, Kehlhofstrasse 22: ein versetztes Haus statt des Blocks', () => 
     expect([neu.empfohlen, neu.zuerst]).toEqual([x.id, x.id]);
     expect(neu.grund).toMatch(/statt 390 m² Hauptnutzfläche \(«Ruhig»\)/);
     expect(neu.szenarien.map(y => y.id)).toEqual(['ruhig', x.id]);
+    // Bringt «Maximal» etwas mehr als die Empfehlung, ist das der Massstab; der Satz nennt trotzdem die Fläche, die auf ihrer Karte steht.
+    expect(mitForm(da, e, { ...m, hnf: 391, gezeigt: 390 }).grund).toMatch(/statt 390 m² Hauptnutzfläche \(«Ruhig»\)/);
     expect(mitForm(da, gross, m)).toMatchObject({ empfohlen: 'ruhig', grund: 'vorher', nichtErreicht: gross.nicht });
   });
 });

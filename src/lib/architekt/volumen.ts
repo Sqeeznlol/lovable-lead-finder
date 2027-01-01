@@ -1162,7 +1162,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     // Zusammengebaut wohnt niemand über Eck an der Fuge.
     for (const g of b.teile) if (g.grundriss === 'ueberEck') g.grundriss = 'durchgesteckt';
     const mass = (x: Rechteck) => `${de(x.laenge, 1)} × ${de(x.tiefe, 1)} m`, gl = gliederung(rs, ort.laerm), stufe = Math.max(gl.strasse, gl.garten);
-    const satz = `${fluegel ? `Haus von ${mass(rs[0])} mit einem Flügel von ${mass(rs[1])}, beide um ein Treppenhaus` : `zwei Häuser von ${mass(rs[0])} und ${mass(rs[1])} aneinander, je mit eigenem Treppenhaus`}, um ${de(stufe, 1)} m versetzt`;
+    const satz = `${fluegel ? `Haus von ${mass(rs[0])} mit einem Flügel von ${mass(rs[1])}, beide um ein Treppenhaus` : `zwei Teile von ${mass(rs[0])} und ${mass(rs[1])} aneinander, je mit eigenem Treppenhaus`}, um ${de(stufe, 1)} m versetzt`;
     const us = rs.flatMap(x => x.ring.map(p => p[0] * Math.cos(rs[0].richtung) + p[1] * Math.sin(rs[0].richtung))), vs = rs.flatMap(x => x.ring.map(p => p[1] * Math.cos(rs[0].richtung) - p[0] * Math.sin(rs[0].richtung)));
     const innenF = b.summe(g => g.innen), anteilF = Math.round((b.erreicht / moeglich) * 100), wortF = az ? 'Ausnützung' : 'Baumasse', dachF = b.koerper.some(x => x.geschosse.some(g => g.art === 'attika')) ? ' und Attika' : '';
     return { art: k.art, name: FIGUR_NAME[k.art], rechtecke: rs, koerper: b.koerper, erreicht: b.erreicht,

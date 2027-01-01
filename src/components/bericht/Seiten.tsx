@@ -23,13 +23,14 @@ import { schwerpunkt } from '@/lib/architekt/geometrie';
 import { luftbildLv95 } from '@/lib/luftbild';
 import { DRUCK_NAME, FUSS_SATZ, HINWEIS, WEG, flaecheText, type Bericht, type Gezeichnet, type Kennzahl } from '@/lib/bericht';
 import { BEWILLIGUNG_QUELLE } from '@/lib/bericht/bauzeit';
-import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preiseZeigen, preisGerundet, stuecke, stueckeNachHoehe, type Fassung } from '@/lib/bericht/fassung';
+import { ANHANG, FASSUNGEN, VISUALISIERUNG_IM_BERICHT, PREISE_AUF_ANFRAGE, QUELLEN_JE_BLATT, VERKAUF, WOERTER, ZEILEN_ANHANG, ZEILEN_HAUPT, preiseZeigen, preisGerundet, regelHaeuser, stuecke, stueckeNachHoehe, type Fassung } from '@/lib/bericht/fassung';
 import { kennwertTitel, vorbehaltKurz, WUERDIGUNG_FOLGE } from '@/lib/bericht/zusammenfassung';
 import { GENAUIGKEIT } from '@/lib/bericht/bkp';
 import { befundSatz } from '@/lib/bericht/befund-stand';
 import { zugangOrt } from '@/lib/bericht/zugang';
 import { SCHRITTE } from '@/lib/bericht/sensitivitaet';
 import type { Herkunft } from '@/lib/architekt/typen';
+import type { Haus } from '@/lib/architekt/projekt/typen';
 
 /**
  * Die Blätter des Aui-Berichts im Stil der Aui-Marke (docs/aui-marke.md): je Blatt eine Aussage als Titel,
@@ -259,8 +260,10 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const ergebnis = v && huelle ? `Keine Ziffer: die Hülle ergibt eine Ausnützung von ${proz(v.ziffer.erreicht / Math.max(1, v.ziffer.flaeche))}` : null;
   // Hält das gezeichnete Haus ein Mass nicht, ist das die Aussage, nicht seine Wohnungen.
   const unzulaessig = rechtTitel(p, b.szenarien?.empfohlen == null);
+  // Eine Zeile, sonst brauchen die Fussnoten ein eigenes Blatt: ein Haus mit einer Form heisst nach ihr, ohne das Geschoss unter dem Dach.
+  const haeuser = v ? gebaeudeVon(v.koerper) : [], form = haeuser.length === 1 && haeuser[0].art !== 'haus' ? haeuser[0].art : null;
   const kurzAussage = unzulaessig ? unzulaessig : v && p
-    ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${gebaeudeText(v.koerper, { dativ: true, zahl: n => HAUS_WORT[n] ?? de(n) })}${attika || dachgeschoss ? `${gebaeudeVon(v.koerper).some(g => g.art !== 'haus') ? ' und' : ' mit'} ${attika ? 'Attika' : 'Dachgeschoss'}` : ''}`
+    ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${form ? (form === 'fluegel' ? gebaeudeText(v.koerper, { dativ: true }) : 'einem versetzten Haus') : `${HAUS_WORT[haeuser.length] ?? de(haeuser.length)} ${haeuser.length === 1 ? 'Haus' : 'Häusern'}${attika || dachgeschoss ? ` mit ${attika ? 'Attika' : 'Dachgeschoss'}` : ''}`}`
     : v ? `${flaecheText(b.gezeichnet[v.art] ?? { wohnungen: v.hnf, laden: 0 })} in ${gebaeudeText(v.koerper, { dativ: true, zahl: n => HAUS_WORT[n] ?? de(n) })}` : 'Hier lässt die Studie kein Haus zu';
   /** Luftbild mit der Parzelle; `voll` füllt das ganze Feld (Titel), Bild und Umriss gleich beschnitten, die Parzelle in der Mitte. */
   const luftbild = (bildLabel: string, voll = false) => (
@@ -313,13 +316,8 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   // Im Verkauf zeigen die Typenblätter die zwei verkaufsstärksten Typen: die grössten, nicht die kleinsten (Jury 19. Dezember).
   const verkaufsTypen = [...typen].sort((a, c) => c.zimmer - a.zimmer || c.hnfMittel - a.hnfMittel).slice(0, 2);
   const spanne = (a: number, c: number) => (Math.round(a) === Math.round(c) ? m2(a) : `${de(a)} bis ${m2(c)}`);
-  const regel = p ? (() => {
-    for (const h of p.haeuser) {
-      const g = h.grundrisse.find(x => /1\. Obergeschoss/.test(x.geschoss.name)) ?? h.grundrisse.find(x => x.geschoss.name === 'Erdgeschoss') ?? h.grundrisse[0];
-      if (g) return { h, g };
-    }
-    return null;
-  })() : null;
+  const regelVon = (h: Haus | undefined) => { const g = h && (h.grundrisse.find(x => /1\. Obergeschoss/.test(x.geschoss.name)) ?? h.grundrisse.find(x => x.geschoss.name === 'Erdgeschoss') ?? h.grundrisse[0]); return h && g ? { h, g } : null; };
+  const regel = regelVon(p?.haeuser.find(h => h.grundrisse.length > 0));
   const grundrissVon = (zimmer: number) => {
     if (!p) return null;
     const w = p.wohnungen.find(x => x.zimmer === zimmer);
@@ -617,10 +615,10 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     );
   };
 
-  const regelBlatt = () => {
-    const x = blatt('Regelgeschoss');
+  const regelBlatt = (h: Haus | undefined) => {
+    const x = blatt('Regelgeschoss'), regel = regelVon(h);
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={regel ? `${regel.h.name}, ${regel.g.geschoss.name}` : 'Regelgeschoss'} bildHoehe={140}>
+      <Blatt key={`${x.kapitel}-${x.nr}`} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={regel ? `${regel.h.name}, ${regel.g.geschoss.name}` : 'Regelgeschoss'} bildHoehe={140}>
         {regel ? <div className="aui-bild"><Grundriss haus={regel.h} geschoss={regel.g} marken={schnittmarken(regel.h, regel.h === p?.haeuser[0])} titel={`${regel.h.name} Grundriss ${regel.g.geschoss.name}`} breite={900} kanton={kanton} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
       </Blatt>
     );
@@ -904,7 +902,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
 
   // Die Blätter der Fassung «Investoren»: «Nachweise» baut dieselben, damit die Fussnoten dieselben Nummern tragen (neunte Abnahme: ohne die Termine fehlte dort
   // eine, und bis zum Ende waren alle um eins verschoben).
-  const hauptteil: (() => ReactNode)[] = [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ...(huelleFrei(b.projekt) ? [ansichtenBlatt] : []), wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, terminBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt];
+  const hauptteil: (() => ReactNode)[] = [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ...(huelleFrei(b.projekt) ? [ansichtenBlatt] : []), wohnungenBlatt, kennzahlenBlatt, ...(regelHaeuser(p ?? null).length ? regelHaeuser(p ?? null) : [undefined]).map(h => () => regelBlatt(h)), kostenBlatt, terminBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt];
   if (fassung === 'verkauf') {
     blaetter.push(deckblatt(true), lageBlatt(true), projektBlatt(), typBlatt(0), typBlatt(1), ausstattung());
     if (preiseZeigen(b)) blaetter.push(preisBlatt());

@@ -399,7 +399,8 @@ export function Studie({ wert, onZurueck }: {
   const az = recht.ziffer?.art !== 'BMZ';
   // Schwyz: die Flächennutzungsziffer begrenzt die Innengrundfläche (Art. 11 Abs. 1 PBR), nicht die Geschossfläche.
   const fnz = !!recht.ziffer?.grundflaeche;
-  const haeuser = (anzahl: number) => (anzahl === 1 ? 'einem Haus' : `${anzahl === 2 ? 'zwei' : anzahl === 3 ? 'drei' : anzahl} Häusern`);
+  const anzahlWort = (n: number) => (n === 1 ? 'einem' : n === 2 ? 'zwei' : n === 3 ? 'drei' : String(n));
+  const haeuser = (anzahl: number) => `${anzahlWort(anzahl)} ${anzahl === 1 ? 'Haus' : 'Häusern'}`;
   // «und Attika» nur, wenn jedes Haus eine hat: ein schmales Haus hat keine.
   const attiken = (x: Variante) => x.koerper.filter(hatAttika).length;
   // Unter einem Schrägdach heissen sie Dachgeschosse (Zonen ohne Ziffer der Stadt Zürich, huelle-q.ts).
@@ -420,8 +421,8 @@ export function Studie({ wert, onZurueck }: {
   const zeileVon = (x: Variante) => { const z = meine?.zeilen?.find(y => y?.variante === x.art) ?? null; return z && !('grund' in z) ? z : null; };
   const hnfSeite = (x: Variante) => { const z = zeileVon(x); return hnfFuerSeite(x, z ? wohnHnf(z) : x === v ? fertigesProjekt?.flaechen.HNF ?? null : null, z?.laden); };
   const flaecheText = (x: Variante) => { const h = hnfSeite(x); return h.laden ? `${m2(h.wert)} Hauptnutzfläche in Wohnungen und ${m2(h.laden)} Laden oder Büro` : `${m2(h.wert)} Hauptnutzfläche`; };
-  // «1 Haus mit zwei Flügeln und 4 Vollgeschossen», nicht zweimal «mit».
-  const formText = (x: Variante) => { const t = gebaeudeText(x.koerper, { dativ: true }); return `${t}${t.includes(', ') ? ', mit' : t.includes(' mit ') ? ' und' : ' mit'}`; };
+  // «einem Haus mit zwei Flügeln und 4 Vollgeschossen», nicht zweimal «mit».
+  const formText = (x: Variante) => { const t = gebaeudeText(x.koerper, { dativ: true, zahl: anzahlWort }); return `${t}${t.includes(', ') ? ', mit' : t.includes(' mit ') ? ' und' : ' mit'}`; };
   const satzVon = (x: Variante) => x.koerper.length && x.koerper.every(k => k.hofgebaeude) ? `${flaecheText(x)} in ${x.koerper.length === 1 ? 'einem Hofgebäude' : `${x.koerper.length} Hofgebäuden`} mit ${geschossText(x)}` : `${flaecheText(x)} in ${gebaeudeVon(x.koerper).length < x.koerper.length ? formText(x) : `${haeuser(x.koerper.filter(k => !k.hofgebaeude).length)} mit`} ${geschossText(x)}${x.planKoerper && x.koerper.some(k => k.hofgebaeude) ? ', dazu im Hof' : ''}`;
   const bestandGf = kern.bezeichnet && kern.bestand?.geschosse ? kern.bestand.m2 * kern.bestand.geschosse : null;
   // Bezeichnetes Gebäude: oben steht der Bestand (schutz.ts).

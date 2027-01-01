@@ -25,6 +25,8 @@ import { WANDAUFBAUTEN, wandDicke, type WandArt } from './wand';
 /** Woran sich eine Form misst: das Haus, das heute empfohlen ist, mit seiner Aussenwand. Geht heute keines auf, hält sie nur die Regeln. */
 export interface Massstab {
   hnf: number; offenePlaetze: number; ohneAussenraum: number; unterMindestwert: number; groessteWohnung: number;
+  /** Die Fläche der Empfehlung selbst: `hnf` ist mehr, wo «Maximal» mehr bringt; Sätze nennen diese (Kehlhofstrasse 22: 439 neben einer Karte mit 438). */
+  gezeigt?: number;
   wand: WandArt;
   /** Ob das heutige Haus nur unter Vorbehalt dasteht: dann darf es auch die Form. */
   vorbehalt: boolean;
@@ -48,7 +50,7 @@ export function massstabVon(e: Parameters<typeof standVon>[0]): Massstab {
   if (!geht) return { hnf: 0, offenePlaetze: Infinity, ohneAussenraum: Infinity, unterMindestwert: Infinity, groessteWohnung: Infinity, wand: f?.art ?? 'putz', vorbehalt: false, wahl: null };
   const vorbehalt = sz.empfohlen == null;
   const maximal = e.szenarien.flatMap((x, i) => (e.studie.varianten[i].art === 'maximal' && !('grund' in e.studie.varianten[i]) && x?.empfohlen ? [x.szenarien.find(q => q.id === x.empfohlen)!.hnf] : []));
-  return { hnf: Math.max(f.hnf, ...maximal), offenePlaetze: offenePlaetze(f), ohneAussenraum: ohneAussenraum(f), unterMindestwert: verfehlt(f), groessteWohnung: groessteWohnung(f), wand: f.art, vorbehalt, wahl: [s.basis.art, s.szenario!.id].join('.') };
+  return { hnf: Math.max(f.hnf, ...maximal), gezeigt: f.hnf, offenePlaetze: offenePlaetze(f), ohneAussenraum: ohneAussenraum(f), unterMindestwert: verfehlt(f), groessteWohnung: groessteWohnung(f), wand: f.art, vorbehalt, wahl: [s.basis.art, s.szenario!.id].join('.') };
 }
 
 /** Was einer Form gegenüber dem heutigen Haus fehlt, als Satzteil; null: sie ersetzt es, sobald ihre Zeichnungen frei sind. */
@@ -56,7 +58,7 @@ export function woranEsFehlt(f: Fassade, m: Massstab, vorbehalt: string | null =
   if (f.hnf < m.hnf - 0.05) return `${de(f.hnf)} statt ${de(m.hnf)} m² Hauptnutzfläche`;
   if (f.rot.length) return f.rot.map(b => `${b.regel} (${b.ist})`).join('; ');
   const p = offenePlaetze(f), a = ohneAussenraum(f), u = unterMindestwert(f.variante) ?? [], g = groessteWohnung(f);
-  if (p > m.offenePlaetze + 1) return `${p} Parkplätze bleiben offen, beim heutigen Haus ${m.offenePlaetze}`;
+  if (p > m.offenePlaetze + 1) return `${p} Parkplätze bleiben offen, beim Haus ohne Form ${m.offenePlaetze}`;
   if (a > m.ohneAussenraum) return `${a} ${a === 1 ? 'Wohnung' : 'Wohnungen'} ohne Aussenraum`;
   if (u.length > m.unterMindestwert) return u.join('; ');
   if (g > Math.max(WOHNUNG_GROSS, m.groessteWohnung) + 0.5) return `eine Wohnung mit ${de(g)} m²`;
@@ -253,7 +255,7 @@ export function formenPruefen(v: Variante, recht: SzenarienRecht | undefined, m:
   if (!sieger) return { szenario: null, nicht, gezaehlt };
   const { figur, f }: Planung = sieger;
   // Die Zahl der gezeichneten Häuser, nicht die Schätzung, mit der gesucht wurde.
-  const ziel = figur.satz.replace(/; [\d’']+ statt [\d’']+ m[²³] \(/, `; ${de(f.hnf)}${m.hnf ? ` statt ${de(m.hnf)}` : ''} m² Hauptnutzfläche (`);
+  const ziel = figur.satz.replace(/; [\d’']+ statt [\d’']+ m[²³] \(/, `; ${de(f.hnf)}${m.hnf ? ` statt ${de(m.gezeigt ?? m.hnf)}` : ''} m² Hauptnutzfläche (`);
   const szenario = szenarioAus(v, { id: figur.art, name: figur.name, ziel, figur: { art: figur.art, name: figur.name } }, [f]);
   FIGUR.set(szenario, sieger);
   return { szenario, nicht, gezaehlt };
@@ -272,12 +274,14 @@ export function formWaende(v: Variante, recht: SzenarienRecht | undefined, e: Fo
 export function mitForm(e: SzenarienErgebnis, f: FormenErgebnis, m: Massstab): SzenarienErgebnis {
   const nichtErreicht = [...e.nichtErreicht, ...f.nicht.filter(x => !e.nichtErreicht.some(y => y.id === x.id))], s = f.szenario;
   if (!s) return { ...e, nichtErreicht };
-  const heute = e.szenarien.find(x => x.id === e.zuerst), satz = `«${s.name}» empfohlen: ${de(s.hnf)}${m.hnf ? ` statt ${de(m.hnf)}` : ''} m² Hauptnutzfläche`;
+  const heute = e.szenarien.find(x => x.id === e.zuerst), satz = `«${s.name}» empfohlen: ${de(s.hnf)}${m.hnf ? ` statt ${de(m.gezeigt ?? m.hnf)}` : ''} m² Hauptnutzfläche`;
   const vorbehalt = e.unterVorbehalt && { id: s.id, satz: e.unterVorbehalt.satz };
-  const gegen = (x: Szenario) => `gegen «${s.name}»: ${x.hnf >= s.hnf ? '+' : '−'}${de(Math.abs(x.hnf - s.hnf))} m² HNF${x.wohnungen !== s.wohnungen ? `, ${x.wohnungen > s.wohnungen ? '+' : '−'}${Math.abs(x.wohnungen - s.wohnungen)} ${Math.abs(x.wohnungen - s.wohnungen) === 1 ? 'Wohnung' : 'Wohnungen'}` : ''}`;
+  // Der Unterschied der Zahlen, wie sie auf den Karten stehen: 423 gegen 429 sind 6, auch wenn es ungerundet 5.3 sind.
+  const um = (x: Szenario) => Math.round(x.hnf) - Math.round(s.hnf);
+  const gegen = (x: Szenario) => `gegen «${s.name}»: ${um(x) >= 0 ? '+' : '−'}${de(Math.abs(um(x)))} m² HNF${x.wohnungen !== s.wohnungen ? `, ${x.wohnungen > s.wohnungen ? '+' : '−'}${Math.abs(x.wohnungen - s.wohnungen)} ${Math.abs(x.wohnungen - s.wohnungen) === 1 ? 'Wohnung' : 'Wohnungen'}` : ''}`;
   return {
     ...e, szenarien: [...e.szenarien.map(x => ({ ...x, gegen: gegen(x) })), s], empfohlen: vorbehalt ? null : s.id, ...(vorbehalt ? { unterVorbehalt: vorbehalt } : {}), zuerst: s.id,
-    grund: `${satz}${heute && m.hnf ? ` («${heute.name}»)` : ''}; ${s.ziel.split(';')[0]}. Ein Haus mit einer Form ersetzt das heutige nur mit mindestens gleich viel Fläche, ohne verletzte Regel und mit höchstens einem offenen Parkplatz mehr.`,
+    grund: `${satz}${heute && m.hnf ? ` («${heute.name}»)` : ''}; ${s.ziel.split(';')[0]}. Ein Haus mit einer Form ist nur empfohlen, wenn es mindestens gleich viel Fläche bringt, keine Regel verletzt und höchstens einen Parkplatz mehr offen lässt.`,
     nichtErreicht,
   };
 }

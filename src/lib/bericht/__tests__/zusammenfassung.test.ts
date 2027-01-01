@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { auftragRechnen } from '@/components/architekt/plan';
 import { fall } from '@/lib/architekt/__tests__/faelle';
 import { berichtModell, type Bericht } from '@/lib/bericht';
 import { eingabeAusStudie } from '@/lib/bericht/eingabe';
 import { HNF_GF, huellzahl, kennwerte, ueberBoden, WUERDIGUNG_FOLGE } from '@/lib/bericht/zusammenfassung';
+
+// Eine ganze Studie je Fall: neben anderen Läufen dauert sie länger als die fünf Sekunden, die vitest sonst lässt.
+vi.setConfig({ testTimeout: 240_000 });
 
 /** Lücken 2, 3 und 7 (docs/aui-learnings.md): Zusammenfassung, Kennzahlen, Würdigung und genau eine Empfehlung. */
 const cache = new Map<string, Bericht>();

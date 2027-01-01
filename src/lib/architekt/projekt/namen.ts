@@ -35,8 +35,8 @@ export function gebaeudeVon(koerper: Baukoerper[]): Gebaeude[] {
   });
   return aus;
 }
-/** «2 Häuser», «1 Haus mit zwei Flügeln», «3 Häuser, eines mit zwei Flügeln»; `dativ`: «in 3 Häusern». `zahl`: wie die Anzahl dasteht. */
+/** «2 Häuser», «1 Haus mit zwei Flügeln», «3 Häuser, eines mit zwei Flügeln»; `dativ`: «in einem Haus», «in 3 Häusern». `zahl`: wie die Anzahl dasteht. */
 export function gebaeudeText(koerper: Baukoerper[], o: { dativ?: boolean; zahl?: (n: number) => string } = {}): string {
   const g = gebaeudeVon(koerper), n = g.length, form = g.filter(x => x.art !== 'haus'), was = form[0] && (form[0].art === 'fluegel' ? `mit ${ZAHL[form[0].teile.length] ?? form[0].teile.length} Flügeln` : `aus ${ZAHL[form[0].teile.length] ?? form[0].teile.length} versetzten Teilen`);
-  return `${(o.zahl ?? String)(n)} ${n === 1 ? 'Haus' : o.dativ ? 'Häusern' : 'Häuser'}${was ? (n === 1 ? ` ${was}` : `, eines ${was}`) : ''}`;
+  return `${(o.zahl ?? (o.dativ && n === 1 ? () => 'einem' : String))(n)} ${n === 1 ? 'Haus' : o.dativ ? 'Häusern' : 'Häuser'}${was ? (n === 1 ? ` ${was}` : `, eines ${was}`) : ''}`;
 }
