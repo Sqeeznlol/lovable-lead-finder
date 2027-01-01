@@ -53,7 +53,7 @@ function kellerFuellung(h: Haus, z: (p: Punkt) => number, netz: (p: Punkt) => Pu
   if (oben == null || k.kote == null) return [];
   const soll = oben - KELLER_SICHTBAR;
   if (Math.min(...umfang(h, netz).map(z)) >= soll - 0.02) return [];
-  return (k.fluegel ?? [k]).map(f => ({ mitte: f.mitte, laenge: f.laenge + 2 * FUELL_RAND, tiefe: f.tiefe + 2 * FUELL_RAND, richtung: f.richtung, hoehe: k.kote! + soll }));
+  return [{ mitte: k.mitte, laenge: k.laenge + 2 * FUELL_RAND, tiefe: k.tiefe + 2 * FUELL_RAND, richtung: k.richtung, hoehe: k.kote + soll }];
 }
 const MAX_RAND = GRUBE.breit + GRUBE.boeschung;
 /**

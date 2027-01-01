@@ -41,7 +41,7 @@ export function dachMassFuer(form: Hausform | null | undefined, laenge: number, 
   return { art: art === 'walm' && gegliedert ? 'sattel' : art, neigung, knie: kniestockAnFassade(neigung, true) };
 }
 
-/** Raum zwischen der obersten Decke und der Oberkante des Dachs über einem Rechteck, m³ (First längs der längeren Seite). */
+/** Raum zwischen der obersten Decke und der Oberkante des Dachs über einem Rechteck, m³ (First längs der längeren Seite; `firstLaengs`: immer längs `laenge`, wie über einem Flügel, der mit der Stirn angebaut ist). */
 export function dachVolumen(laenge: number, tiefe: number, d: DachMass, firstLaengs = false): number {
   const L = firstLaengs ? laenge : Math.max(laenge, tiefe), T = firstLaengs ? tiefe : Math.min(laenge, tiefe), t = Math.tan((d.neigung * Math.PI) / 180);
   const schraege = d.art === 'walm' ? t * ((T * T * L) / 4 - (T * T * T) / 12) : (t * T * T * L) / 4;
@@ -56,22 +56,20 @@ export const dachMittel = (tiefe: number, d: DachMass): number => d.knie + (Math
  * `unter`: was davon unter dem Erdgeschossboden liegt.
  */
 export function baumasse(k: Baukoerper, dach: DachMass | null, gelaende: ((p: Punkt) => number | null) | null): { m3: number; unter: number; dach: number } {
-  const voll = k.geschosse.filter(g => g.art === 'voll'), oben = Math.max(0, ...voll.map(g => g.bis)), teile = k.fluegel?.length ? k.fluegel : [k];
+  const voll = k.geschosse.filter(g => g.art === 'voll'), oben = Math.max(0, ...voll.map(g => g.bis));
   let m3 = 0, unter = 0, ueber = 0;
-  for (const f of teile) {
-    const nx = Math.max(4, Math.round(f.laenge)), ny = Math.max(4, Math.round(f.tiefe)), c = Math.cos(f.richtung), s = Math.sin(f.richtung), a = (f.laenge * f.tiefe) / (nx * ny);
-    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
-      const u = ((i + 0.5) / nx - 0.5) * f.laenge, v = ((j + 0.5) / ny - 0.5) * f.tiefe, p: Punkt = [f.mitte[0] + u * c - v * s, f.mitte[1] + u * s + v * c];
-      const z = k.kote == null || !gelaende ? 0 : (gelaende(p) ?? k.kote) - k.kote;
-      m3 += a * Math.max(0, oben - z); unter += a * Math.max(0, -z);
-    }
-    if (dach) ueber += dachVolumen(f.laenge, f.tiefe, dach, teile.length > 1);
+  const nx = Math.max(4, Math.round(k.laenge)), ny = Math.max(4, Math.round(k.tiefe)), c = Math.cos(k.richtung), s = Math.sin(k.richtung), a = (k.laenge * k.tiefe) / (nx * ny);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const u = ((i + 0.5) / nx - 0.5) * k.laenge, v = ((j + 0.5) / ny - 0.5) * k.tiefe, p: Punkt = [k.mitte[0] + u * c - v * s, k.mitte[1] + u * s + v * c];
+    const z = k.kote == null || !gelaende ? 0 : (gelaende(p) ?? k.kote) - k.kote;
+    m3 += a * Math.max(0, oben - z); unter += a * Math.max(0, -z);
   }
+  if (dach) ueber = dachVolumen(k.laenge, k.tiefe, dach);
   // Das Treppenhaus läuft im Attika bis an die Fassade (gezeichnet 77 statt 68 m² Attika auf 12 × 11.6 m): der Vorsprung zählt mit.
   // Der Dachaufbau liegt über dem Attika; die Terrasse daneben liegt auf der Höhe seines Bodens (rechtspruefung.ts, `dachUeber`).
   if (!dach) {
     const attika = k.geschosse.filter(g => g.art === 'attika').map(g => ({ m2: g.gf + (TREPPENHAUS * Math.max(0, k.tiefe - g.gf / k.laenge)) / 2, hoch: g.bis - g.von }));
-    ueber = attika.length ? attika.reduce((t, g) => t + g.m2 * (g.hoch + FLACHDACH), 0) : FLACHDACH * teile.reduce((t, f) => t + f.laenge * f.tiefe, 0);
+    ueber = attika.length ? attika.reduce((t, g) => t + g.m2 * (g.hoch + FLACHDACH), 0) : FLACHDACH * (k.laenge * k.tiefe);
   }
   return { m3: m3 + ueber, unter, dach: ueber };
 }

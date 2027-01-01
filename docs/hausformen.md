@@ -85,6 +85,10 @@ export type FormFigur = NonNullable<Variante['figuren']>[number] & { art: FormAr
 Die Seite der Fuge wird nie gespeichert, sondern mit `fugenVon` gerechnet (dreht das Haus, stimmt sie weiter).
 **Fertig:** `tools/studie-summen.ts --vergleich` über alle Prüffälle: «gleich». Dasselbe gilt nach jedem Schritt bis C1.
 
+**Gebaut am 1. Januar 2027**, dazu zwei Orte, damit niemand eine fremde Datei anfassen muss: `formen.ts` trägt schon die Typen `FormSuche`, `FormKandidat` und `Gliederung` (A füllt den
+Rest; `rechtecke` ist eine Liste ohne feste Länge, bei `fluegel` der Wirt zuerst), und das Kleid je Haus steht als `Hausgestalt.kleid?: Kleid` in `sprache.ts`, sein Typ in `kleid.ts`
+(gehört G: weitere Angaben wie Farbe und Sockel kommen dort dazu). Kein Programmteil liest die neuen Felder.
+
 ### A: Suche, Körper, Wahl, Stufe
 
 **A1 `src/lib/architekt/formen.ts` (neu)**, Test `formen.test.ts`. Aus `figuren.ts` nur `drin`, `rechteck`, `genauDrin` und `Raster` exportieren.

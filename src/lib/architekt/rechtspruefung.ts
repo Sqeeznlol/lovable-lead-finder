@@ -142,10 +142,8 @@ export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: 
     const neu = recht.hang?.darf.sichtbarHoehe && h.koerper.kote != null ? gelaendeAmHaus(h.koerper, v.ort?.gelaende) : null, tief = Math.min(gewachsen, ...(neu ? rs.filter(q => !amZugang(q) && !amGarten(q)).map(neu) : []));
     const innen: Punkt = [r.reduce((s, q) => s + q[0], 0) / r.length, r.reduce((s, q) => s + q[1], 0) / r.length];
     const zumInnern = (q: Punkt): Punkt => { const l = hypot(innen[0] - q[0], innen[1] - q[1]) || 1; return [q[0] + ((innen[0] - q[0]) / l) * 0.02, q[1] + ((innen[1] - q[1]) / l) * 0.02]; };
-    // Die Traufe ist die tiefste Stelle des Dachs über der Fassade; unter mehreren Dächern zählt die höchste Traufe der Flügel.
-    const flaechen = h.koerper.fluegel?.length ? h.koerper.fluegel.map(f => f.ring) : [r];
-    const traufen = flaechen.map(f => Math.min(...rand(f).map(q => dach.ohneAufbau(zumInnern(q)))));
-    const oben = dach.geneigt ? Math.max(...traufen) : Math.max(...h.grundrisse.filter(g => g.geschoss.art === 'voll').map(g => g.geschoss.bis)) + FLACHDACH;
+    // Die Traufe ist die tiefste Stelle des Dachs über der Fassade. Ein Flügel ist ein eigenes Haus der Figur und wird für sich gemessen.
+    const oben = dach.geneigt ? Math.min(...rs.map(q => dach.ohneAufbau(zumInnern(q)))) : Math.max(...h.grundrisse.filter(g => g.geschoss.art === 'voll').map(g => g.geschoss.bis)) + FLACHDACH;
     let hoch = oben;
     if (dach.geneigt) { const xs = r.map(q => q[0]), ys = r.map(q => q[1]); for (let x = Math.min(...xs); x < Math.max(...xs); x += SCHRITT / 2) for (let y = Math.min(...ys); y < Math.max(...ys); y += SCHRITT / 2) if (drin(r, [x, y])) hoch = Math.max(hoch, dach.ohneAufbau([x, y])); }
     const gesamt = recht.hoehe?.name === 'Gesamthöhe', ist = (gesamt ? Math.max(hoch, ...h.koerper.geschosse.map(g => g.bis + FLACHDACH)) : oben) - tief;
@@ -158,7 +156,7 @@ export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: 
     if (hoehe && recht.hoeheNach && da.unter && !da.dach) hoechstens('Höhe über Boden', Math.max(hoch, oben) - tief, recht.hoeheNach.gesamt.wert, 'm', `${h.name}: ${de(Math.max(hoch, oben) - tief, 2)} von ${de(recht.hoeheNach.gesamt.wert, 2)} m Gesamthöhe`, recht.hoeheNach.gesamt.herkunft.quelle, RECHT_GENAU.hoehe);
     if (hoehe && (!hoechste || ist - hoehe.wert > hoechste.ist - hoechste.hoehe.wert)) hoechste = { ist, h, hoehe, gestaltet: tief < gewachsen - 0.005 };
     // Alte Fassung: über der tiefsten Schnittlinie von Fassade und Dach; neue: über dem Boden, bis zur zulässigen Fassadenhöhe und dem Mass darüber (§ 280 Abs. 1).
-    const f = hoch - (recht.dachhoehe?.ueberZulaessig ? tief : Math.min(...traufen));
+    const f = hoch - (recht.dachhoehe?.ueberZulaessig ? tief : oben);
     if (dach.geneigt && (!first || f > first.ist)) first = { ist: f, h };
   }
   if (hoechste) hoechstens('Höhe über Boden', hoechste.ist, hoechste.hoehe.wert, 'm', `${hoechste.h.name}: ${de(hoechste.ist, 2)} von ${de(hoechste.hoehe.wert, 2)} m ${hoechste.hoehe.name} ab dem tiefsten ${hoechste.gestaltet ? 'gestalteten' : 'gewachsenen'} Boden`, hoechste.hoehe.herkunft.quelle, RECHT_GENAU.hoehe);

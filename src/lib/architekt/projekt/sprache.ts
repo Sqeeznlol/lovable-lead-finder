@@ -44,6 +44,8 @@ export interface Hausgestalt {
   wohnenRaumhoch: boolean;
   /** Gesims über dem Erdgeschoss und Deckenbänder je Geschoss. */
   gesims: boolean;
+  /** Das Kleid dieses Hauses, wo es ein eigenes hat (ein Flügel neben dem Haupthaus); fehlt: die Aussenwand des Projekts. */
+  kleid?: import('./kleid').Kleid;
   grund: string;
   quellen: Quelle[];
 }

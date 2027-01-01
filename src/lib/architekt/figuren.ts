@@ -21,9 +21,11 @@
  */
 import { drehen, flaecheMass, ohne, rahmen, rechteckMit, type Flaeche, type Punkt, type Rechteck } from '@/lib/architekt/geometrie';
 
-export type FigurArt = 'zeile' | 'doppel' | 'winkel';
+/** Häuser mit einer Form (formen.ts, docs/hausformen.md): zwei versetzte Häuser mit je einem Treppenhaus, oder ein Haus mit Flügel um eines. */
+export type FormArt = 'versatz' | 'fluegel';
+export type FigurArt = 'zeile' | 'doppel' | 'winkel' | FormArt;
 
-export const FIGUR_NAME: Record<FigurArt, string> = { zeile: 'Zeile', doppel: 'Doppelhaus', winkel: 'Winkel' };
+export const FIGUR_NAME: Record<FigurArt, string> = { zeile: 'Zeile', doppel: 'Doppelhaus', winkel: 'Winkel', versatz: 'Versetztes Haus', fluegel: 'Haus mit Flügel' };
 
 /** Annahmen der Figuren (Praxis, nicht aus dem Recht): Tiefen und Längen, ab denen die Figur ihren Namen verdient. */
 export const FIGUR_ANNAHMEN = {

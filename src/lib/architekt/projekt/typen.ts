@@ -186,6 +186,11 @@ export interface Grundriss {
   /** Der tragende Teil davon: Wohnungstrennwände auf den Achsen und Wände des Treppenhauses (schwarz gezeichnet). */
   tragend: Flaeche;
   tueren: Tuer[];
+  /**
+   * Nur beim Gast (`Baukoerper.erschliessung`): die Tür durch die Fuge auf das Podest des Wirts, an der Stirnseite `seite`. `bei` und
+   * `wand` wie bei `Tuer`, im Achssystem dieses Hauses. Der Wirt zeichnet dieselbe Öffnung in seinem eigenen Achssystem.
+   */
+  vomPodest?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number] };
   /** Nur im Erdgeschoss: die Haustüren (eingang.ts), auch als Tür in `tueren`. */
   eingaenge?: Hauseingang[];
   /** Attika: Treppenhausaufbau über dem Rücksprung, mit Aussenwand (Ansicht, Axonometrie und Schnitt zeichnen ihn). */
