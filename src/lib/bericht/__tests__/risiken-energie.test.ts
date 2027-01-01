@@ -37,6 +37,8 @@ describe('Risiken, Energie und Termine', () => {
         expect(x.quelle).toMatch(/Regel \d+/); expect(['gering', 'mittel', 'hoch']).toContain(x.umfang); }
       // Ohne Sondierung und ohne Radonkarte nie eine geschätzte Stufe.
       expect(r.find(x => x.titel === 'Radon')!.wahrscheinlichkeit).toBe('offen');
+      // Eine Tiefgarage nennt der Satz nur, wo eine geplant ist (gedruckter Bericht, 1. Januar 2027: «Tiefgarage im Erdreich» bei neun Feldern im Freien).
+      expect(/Tiefgarage/.test(r.find(x => x.titel === 'Radon')!.grund)).toBe((bericht(name).projekt?.garage?.unterirdisch ?? 0) > 0);
       expect(r.find(x => x.titel === 'Baugrund und Grundwasser')!.wahrscheinlichkeit).toBe('offen');
       // Lachen rechnet sieben Häuser, rund eine Minute: dieselbe Frist wie in dachplan.test.tsx.
     }, 900_000);
