@@ -7,7 +7,7 @@ import { Schnitt } from '@/components/architekt/Schnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
 import { studieRechnen, type Ausfall } from '@/components/architekt/rechnen';
-import { andereEmpfehlung, andereFlaeche, hausText, naechstes, ohneNeubau, wahlName, warumNie, type Gezeigt } from '@/components/architekt/gezeigt';
+import { andereEmpfehlung, andereFlaeche, hausText, naechstes, neueForm, ohneNeubau, wahlName, warumNie, type Gezeigt } from '@/components/architekt/gezeigt';
 import { useLageHalten } from '@/components/architekt/lage-halten';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
@@ -115,6 +115,8 @@ const Name = () => (<><span className="print:hidden">{NAME}</span><span classNam
 const FOLGT = {
   varianten: 'Das erste Haus steht, nachgemessen und geprüft. Die übrigen Varianten rechnen noch; erst danach steht fest, welche empfohlen ist.',
   waende: 'Alle Varianten stehen, die Empfehlung auch. Nur die anderen Aussenwände rechnen noch.',
+  formen: 'Alle Varianten stehen, die Empfehlung auch. Gesucht wird noch ein gegliedertes Haus, versetzt oder mit Flügel, das mindestens so viel Fläche bringt.',
+  ohneForm: 'Alle Varianten stehen. Gesucht wird noch ein gegliedertes Haus, versetzt oder mit Flügel, das aufgeht.',
   ohneEmpfehlung: 'Alle Varianten stehen. Nur die anderen Aussenwände rechnen noch.',
   grundrisse: 'Das Volumen steht. Grundrisse und übrige Varianten rechnen noch; mit dem Grundriss können sich Form und Fläche ändern.',
 } as const;
@@ -166,7 +168,7 @@ const abstaendeImPlan = (v: Variante | null) => {
   const nah = (v?.nachbarhaeuser ?? []).filter(h => h.strecke && !h.angebaut && h.gemessen > 0.6 && h.gemessen < 12).sort((a, b) => a.gemessen - b.gemessen);
   return nah.filter((h, i) => nah.findIndex(x => x.nachbar === h.nachbar && x.neben === h.neben) === i);
 };
-type Stand = { schluessel: string; /** Parzelle und Nachbarn, zu denen es gehört. */ frage: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; hausform: Hausform | null; fehler: string | null; vorlaeufig?: true; fehlt?: 'varianten' | 'waende' };
+type Stand = { schluessel: string; /** Parzelle und Nachbarn, zu denen es gehört. */ frage: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; hausform: Hausform | null; fehler: string | null; vorlaeufig?: true; fehlt?: 'varianten' | 'waende' | 'formen' };
 
 export function Studie({ wert, onZurueck }: {
   /** Der Wert aus der Adresse: eine EGRID oder ein Punkt «E,N» im Landesnetz. */
@@ -367,7 +369,9 @@ export function Studie({ wert, onZurueck }: {
   if (hier!.haus && hausText(standVon(e, wahl)!) !== hier!.haus) stehtNoch.current = hier!.haus;
   // Was in der Adresse gewählt ist und noch rechnet, nachgekommen ist oder hier nicht zu haben ist.
   const flaeche = andereFlaeche(e, hier!);
+  const form = neueForm(e, hier!);
   const wahlSatz = gesperrt ? null : [
+    form ? `Neu empfohlen: ${form.name}, ${de(form.hnf)}${form.statt ? ` statt ${de(form.statt)}` : ''} m² Hauptnutzfläche.` : null,
     wahl && hier!.wartet ? `Gewählt ist ${wahlName(e, wahl)}: das rechnet noch und steht hier, sobald es da ist.` : null,
     wahl && hier!.satz === 'da' ? `Jetzt steht hier ${wahlName(e, wahl)}, wie gewählt. Vorher war es das Haus, das zuerst fertig war.` : null,
     wahl && hier!.satz === 'nie' ? `${wahlName(e, wahl)}, wie in der Adresse gewählt, gibt es hier nicht${warumNie(e, wahl) ? `: ${warumNie(e, wahl)}` : ''}.` : null,
@@ -457,7 +461,7 @@ export function Studie({ wert, onZurueck }: {
     if (!g) return null;
     return { a: aufAchse(a, g[0] - 4), b: aufAchse(a, g[1] + 4), blick: a.blick };
   })();
-  const folgt = meine?.schluessel !== schluessel || !v ? null : meine.fehlt === 'waende' ? (nichtAuf ? FOLGT.ohneEmpfehlung : FOLGT.waende) : meine.fehlt ? FOLGT.varianten : vorlaeufig ? FOLGT.grundrisse : null;
+  const folgt = meine?.schluessel !== schluessel || !v ? null : meine.fehlt === 'waende' ? (nichtAuf ? FOLGT.ohneEmpfehlung : FOLGT.waende) : meine.fehlt === 'formen' ? (nichtAuf ? FOLGT.ohneForm : FOLGT.formen) : meine.fehlt ? FOLGT.varianten : vorlaeufig ? FOLGT.grundrisse : null;
   const laeuft = <p role="status" data-teil="rechnet" className="flex items-start gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden /> <span>{[folgt ?? 'Rechnet …', ausfall && ausfallSatz(ausfall, e), !folgt && lange && (meine?.schluessel !== schluessel || !haupt) && DAUERT].filter(Boolean).join(' ')}</span></p>;
   const zurWahl = (wo: string) => wahlSatz && <p role="status" data-teil={wo} className="text-sm print:hidden">{wahlSatz}</p>;
 

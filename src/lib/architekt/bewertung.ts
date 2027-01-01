@@ -6,7 +6,7 @@
  * Gemessen wird nur, was die Studie weiss: Richtung und Lage der Häuser, Grundstück, Sonne am 20. März, Gewässer,
  * Ziffer und Volumen. Kein Urteil über Architektur im Einzelnen; die Zahlen sind eine Annahme der Studie.
  */
-import { flaecheMass, groesstesRechteck, ohne, ringUmfang, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
+import { abstandPunktStrecke, flaecheMass, groesstesRechteck, ohne, ringUmfang, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { besonnung } from '@/lib/architekt/projekt/ort';
 import type { Variante } from '@/lib/architekt/typen';
 
@@ -54,8 +54,20 @@ export const MINDEST: Record<Kriterium, number> = { setzung: 60, freiraum: 63, w
 const de = (n: number, s = 0) => n.toLocaleString('de-CH', { maximumFractionDigits: s, minimumFractionDigits: s });
 const parallel = (a: number, b: number) => Math.abs(Math.sin(2 * (a - b))) < 0.035;
 
-export function bewerten(v: Variante): Bewertung {
-  const ks = v.koerper;
+/** Wie viele Gebäude es sind: zusammengebaute Teile sind eines. Ein Teil steht am anderen, wenn eine seiner Ecken auf dessen Wand liegt (bis 6 cm). */
+export function gebaeudeZahl(ks: Pick<Variante['koerper'][number], 'geschosse'>[]): number {
+  const ring = (k: (typeof ks)[number]) => k.geschosse.find(g => g.art === 'voll')?.umriss ?? [], am = (p: Punkt, r: Punkt[]) => r.some((a, i) => abstandPunktStrecke(p, a, r[(i + 1) % r.length]) < 0.06);
+  const zu = ks.map((_, i) => i);
+  for (let i = 0; i < ks.length; i++) for (let j = 0; j < ks.length; j++) if (zu[i] !== zu[j] && ring(ks[i]).some(p => am(p, ring(ks[j])))) { const von = zu[j]; zu.forEach((x, q) => { if (x === von) zu[q] = zu[i]; }); }
+  return new Set(zu).size;
+}
+
+/**
+ * `alsGebaeude`: zusammengebaute Teile zählen als ein Gebäude mit Garten, nicht als Siedlung mit einem 15 m breiten Park. So für Häuser mit einer
+ * Form (formen.ts). Das heutige Doppelhaus bleibt eine Anlage, bis Julian es anders entscheidet.
+ */
+export function bewerten(v: Variante, { alsGebaeude = false }: { alsGebaeude?: boolean } = {}): Bewertung {
+  const ks = v.koerper, zahl = alsGebaeude ? gebaeudeZahl(ks) : ks.length;
   // ---- Setzung: parallel oder rechtwinklig zueinander, und gemeinsame Fluchten (Kante oder Achse auf 10 cm).
   let paare = 0, gleich = 0;
   for (let i = 0; i < ks.length; i++) for (let j = i + 1; j < ks.length; j++) { paare++; if (parallel(ks[i].richtung, ks[j].richtung)) gleich++; }
@@ -71,14 +83,14 @@ export function bewerten(v: Variante): Bewertung {
     }
     return false;
   })).length;
-  const setzung = ks.length < 2 ? 100 : Math.round(60 * (gleich / paare) + 40 * (inFlucht / ks.length));
+  const setzung = zahl < 2 ? 100 : Math.round(60 * (gleich / paare) + 40 * (inFlucht / ks.length));
 
   // ---- Freiraum: ein Park am Stück, kein Reststreifen (Jury zu c50fbe6, Befund 1): das grösste Rechteck ohne Haus auf
   // dem Grundstück, mindestens 15 m breit, gemessen am Baufeld. Voll bei 40 % des Baufelds; der Mindestwert verlangt
   // 25 % (Annahme der Studie, docs/smart-architekt.md).
   // Ein einzelnes Haus hat keinen Park, sondern einen Garten: dort zählt ein Stück ab 6 m Breite, voll bei 15 % des
   // Grundstücks (so bis c50fbe6).
-  const anlage = ks.length > 1;
+  const anlage = zahl > 1;
   const parkM2 = parkAmStueck(v.baufeld.grundstueck, ks.map(k => k.geschosse.find(g => g.art === 'voll')?.umriss ?? []), ks[0]?.richtung ?? 0, anlage ? PARK_BREITE : 6);
   const G = flaecheMass(v.baufeld.grundstueck) || v.grundstueckM2;
   const B = v.baufeld.m2 || G;
@@ -117,7 +129,7 @@ export function bewerten(v: Variante): Bewertung {
   const kompaktheit = Math.round(Math.min(100, (A ? V / A / 3 : 0) * 100));
 
   const saetze: Record<Kriterium, string> = {
-    setzung: ks.length < 2 ? 'Ein Haus.' : `${gleich} von ${paare} Paaren parallel oder rechtwinklig, ${inFlucht} von ${ks.length} Häusern in einer gemeinsamen Flucht.`,
+    setzung: zahl < 2 ? 'Ein Haus.' : `${gleich} von ${paare} Paaren parallel oder rechtwinklig, ${inFlucht} von ${ks.length} Häusern in einer gemeinsamen Flucht.`,
     freiraum: !anlage ? `Grösster Garten am Stück ${de(parkM2)} m², ${de((parkM2 / G) * 100)} % des Grundstücks.` : parkM2 ? `Park am Stück (mindestens ${PARK_BREITE} m breit) ${de(parkM2)} m², ${de((parkM2 / B) * 100)} % des Baufelds (verlangt ${de(PARK_ANTEIL * 100)} %).` : `Kein Freiraum am Stück, der ${PARK_BREITE} m breit ist: zwischen den Häusern bleiben Streifen.`,
     wohnwert: wohnSatz,
     wirtschaftlichkeit: zifferSatz,

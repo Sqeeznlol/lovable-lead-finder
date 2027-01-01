@@ -12,14 +12,14 @@ import { fall } from '@/lib/architekt/__tests__/faelle';
 
 vi.setConfig({ testTimeout: 240_000 });
 /** Ein Programmteil neben der Seite, im Test auf derselben: was hinein- und hinausgeht, ist eine Kopie wie im Browser. */
-const gestartet: (Auftrag['planen'] | undefined)[] = [];
+const gestartet: (Auftrag['planen'] | 'formen' | undefined)[] = [];
 let beendet = 0, rechnet: typeof nebenanRechnen = nebenanRechnen;
 /** Ob der Programmteil ausfällt: gleich beim Start, oder nach so vielen Meldungen. */
 let faelltAus: (a: Auftrag) => number | null = () => null;
 class Nebenan {
   onmessage: ((e: { data: unknown }) => void) | null = null; onerror: (() => void) | null = null; onmessageerror = null; private aus = false;
   postMessage(a: Auftrag) {
-    gestartet.push(a.planen);
+    gestartet.push(a.formen ? 'formen' : a.planen);
     const nach = faelltAus(a);
     let schon = 0;
     // Der Browser meldet einen Ausfall unter Umständen zweimal.
@@ -31,13 +31,15 @@ class Nebenan {
 }
 beforeAll(() => { vi.stubGlobal('Worker', Nebenan); });
 afterAll(() => { vi.unstubAllGlobals(); });
+/** Was die Suche nach einer Form dazuschreibt, auch wenn keine gewinnt: ihren Grund. Der Rest ist das Ergebnis in einem Zug. */
+const ohneFormen = (x: unknown) => { const e = JSON.parse(JSON.stringify(x)); for (const s of e.szenarien) if (s) s.nichtErreicht = s.nichtErreicht.filter((n: { id: string }) => n.id !== 'versatz' && n.id !== 'fluegel'); return e; };
 const rechnen = (a: Auftrag) => new Promise<{ e: Ergebnis; stufen: Ergebnis[] }>(gut => { const stufen: Ergebnis[] = []; studieRechnen(a, e => gut({ e, stufen }), z => stufen.push(z)); });
 
 describe('Die Studie in Stufen', () => {
   const f = fall('buelach'), auftrag: Auftrag = { lage: f.lage, zone: f.zone, dazu: [], umgebung: null };
   it('zuerst ein geprüftes Haus ohne Empfehlung, dann alle Varianten mit ihr, am Schluss dasselbe wie in einem Zug', async () => {
     const { e, stufen } = await rechnen(auftrag);
-    expect(stufen.map(s => s.fehlt)).toEqual(['varianten', 'waende']);
+    expect(stufen.map(s => s.fehlt)).toEqual(['varianten', 'formen']);
     const [erstes, alle] = stufen, haus = standVon(erstes as never)!;
     expect(haus.szenarien!.szenarien).toHaveLength(1);
     expect(haelt(haus.fassade!)).toBe(true);
@@ -51,10 +53,12 @@ describe('Die Studie in Stufen', () => {
     const wahl = (x: Ergebnis) => { const s = standVon(x as never)!; return [s.basis.art, s.szenario!.id, s.fassade!.art, s.szenarien!.empfohlen]; };
     expect(wahl(alle)).toEqual(wahl(e));
     expect(e.vorlaeufig).toBeUndefined();
-    expect(JSON.parse(JSON.stringify(e))).toEqual(JSON.parse(JSON.stringify(auftragRechnen(structuredClone(auftrag)))));
-    // «Maximal» ist hier dasselbe Haus wie «Realistisch»: ein Programmteil rechnet beide, und er bleibt nicht stehen.
-    expect(gestartet).toEqual(['erste']);
-    expect(beendet).toBe(1);
+    expect(ohneFormen(e)).toEqual(JSON.parse(JSON.stringify(auftragRechnen(structuredClone(auftrag)))));
+    // Hier hat keine Form Platz; gesucht ist sie, und warum nicht, steht da.
+    expect(e.szenarien[0]!.nichtErreicht.filter(n => n.id === 'versatz' || n.id === 'fluegel')).toHaveLength(2);
+    // «Maximal» ist hier dasselbe Haus wie «Realistisch»: ein Programmteil rechnet beide, und er bleibt nicht stehen. Die Formen sucht ein zweiter.
+    expect(gestartet).toEqual(['erste', 'formen']);
+    expect(beendet).toBe(2);
   });
   it('dieselbe Lage noch einmal (Bericht und zurück) rechnet nicht neu, eine andere Zone schon', async () => {
     const vorher = gestartet.length;
@@ -70,14 +74,14 @@ describe('Die Studie in Stufen', () => {
     const vorher = gestartet.length;
     // Die erste Variante sagt «nicht dasselbe»: das Übrige wie sonst.
     rechnet = (a, melden) => {
-      if (a.planen !== 'erste') { nebenanRechnen({ ...a, ohneSzenarien: true }, melden); return; }
+      if (a.planen !== 'erste') { nebenanRechnen(a.formen ? a : { ...a, ohneSzenarien: true }, melden); return; }
       let volumen: Ergebnis | null = null;
       const ergebnis = auftragRechnen({ ...a, ohneSzenarien: true }, e => { if (!volumen) { volumen = e; melden({ ergebnis: e, letzte: false }); melden({ ergebnis: e, letzte: false, gleich: false }); } });
       melden({ ergebnis, letzte: true });
     };
     try {
       const { e } = await rechnen({ ...auftrag, dazu: ['x'] });
-      expect(gestartet.slice(vorher)).toEqual(['erste', 'maximal']);
+      expect(gestartet.slice(vorher)).toEqual(['erste', 'maximal', 'formen']);
       expect(e.studie!.varianten.every(v => 'grund' in v || v.koerper.length > 0)).toBe(true);
       expect(e.studie!.varianten.some(v => 'grund' in v && v.laeuft)).toBe(false);
     } finally { rechnet = nebenanRechnen; }
@@ -105,7 +109,7 @@ describe('Ein Programmteil fällt aus', () => {
       return { e, a, stufen, ausfaelle, gestartet: gestartet.slice(vorher) };
     } finally { faelltAus = () => null; }
   };
-  const wort = (x: unknown) => JSON.parse(JSON.stringify(x));
+  const wort = ohneFormen;
   let ganz: unknown;
   beforeAll(() => { ganz = wort(auftragRechnen(auftrag())); });
   /** «Maximal» in einem eigenen Programmteil, wie wenn es nicht dasselbe Haus ist. */
@@ -122,15 +126,15 @@ describe('Ein Programmteil fällt aus', () => {
   it('der von «Maximal»: nur «Maximal» rechnet noch einmal, und es kommt dasselbe heraus', async () => {
     let n = 0;
     const x = await getrennt(() => lauf(a => (a.planen === 'maximal' && !n++ ? 0 : null)));
-    expect(x.gestartet).toEqual(['erste', 'maximal', 'maximal']);
+    expect(x.gestartet).toEqual(['erste', 'maximal', 'maximal', 'formen']);
     expect(x.ausfaelle).toEqual([{ arten: ['maximal'], hier: false }]);
     // Das erste Haus steht und bleibt; kein Zwischenstand fällt dahinter zurück.
-    expect(x.stufen.map(s => s.fehlt)).toEqual(['varianten', 'waende']);
+    expect(x.stufen.map(s => s.fehlt)).toEqual(['varianten', 'formen']);
     expect(wort(x.e)).toEqual(ganz);
   });
   it('auch der zweite: die Seite rechnet «Maximal» selbst, nichts sonst, und erst zuletzt', async () => {
     const x = await getrennt(() => lauf(a => (a.planen === 'maximal' ? 0 : null)));
-    expect(x.gestartet).toEqual(['erste', 'maximal', 'maximal']);
+    expect(x.gestartet).toEqual(['erste', 'maximal', 'maximal', 'formen']);
     expect(x.ausfaelle).toEqual([{ arten: ['maximal'], hier: false }, { arten: ['maximal'], hier: true }]);
     expect(wort(x.e)).toEqual(ganz);
   });
@@ -140,7 +144,7 @@ describe('Ein Programmteil fällt aus', () => {
     const x = await lauf(a => (a.planen === 'erste' && !n++ ? 4 : null));
     expect(x.stufen[0].fehlt).toBe('varianten');
     expect(x.gestartet[0]).toBe('erste');
-    expect([...x.gestartet.slice(1)].sort()).toEqual(['maximal', 'realistisch']);
+    expect([...x.gestartet.slice(1)].sort()).toEqual(['formen', 'maximal', 'realistisch']);
     expect(x.ausfaelle).toEqual([{ arten: ['realistisch', 'maximal'], hier: false }]);
     expect(x.stufen.filter(s => s.fehlt === 'varianten')).toHaveLength(1);
     expect(wort(x.e)).toEqual(ganz);
@@ -157,6 +161,7 @@ describe('Ein Programmteil fällt aus', () => {
   it('bricht die Rechnung einer Variante ab, wenn schon ein Haus dasteht, bleibt es, und der Fehler steht bei ihr', async () => {
     const x = await (async () => {
       rechnet = (a, melden) => {
+        if (a.formen) { nebenanRechnen(a, melden); return; }
         if (a.planen !== 'erste') { melden({ ergebnis: { studie: null, projekte: [], szenarien: [], zeilen: [], hausform: null, fehler: 'nachgestellt' }, letzte: true }); return; }
         let erst = true;
         const ergebnis = auftragRechnen(a, e => { melden({ ergebnis: e, letzte: false }); if (erst) { erst = false; melden({ ergebnis: e, letzte: false, gleich: false }); } });
@@ -181,5 +186,37 @@ describe('Ein Programmteil fällt aus', () => {
       expect(x.stufen.length).toBeGreaterThan(0);
       for (const s of x.stufen) expect('grund' in s.studie!.varianten[0]).toBe(false);
     } finally { rechnet = nebenanRechnen; }
+  });
+});
+
+/** Ein Haus mit einer Form kommt zuletzt und hält kein Haus von heute auf (docs/hausformen.md). */
+describe('Die Suche nach einem Haus mit einer Form', () => {
+  const f = fall('maur'), auftrag = (): Auftrag => ({ lage: { ...f.lage }, zone: f.zone, dazu: [], umgebung: null });
+  const lauf = (a: Auftrag) => { const vorher = gestartet.length; return rechnen(a).then(x => ({ ...x, gestartet: gestartet.slice(vorher) })); };
+  it('startet erst nach dem Vergleich, ersetzt die Empfehlung mit mehr Fläche, und der Bericht bekommt dasselbe Haus', async () => {
+    const a = auftrag(), x = await lauf(a), i = x.stufen.findIndex(s => s.fehlt === 'formen');
+    expect(x.gestartet.filter(g => g === 'formen')).toHaveLength(1);
+    expect(x.gestartet.at(-1)).toBe('formen');
+    expect(i).toBeGreaterThan(0);
+    const vorher = standVon(x.stufen[i] as never)!, nachher = standVon(x.e as never)!;
+    expect(x.e.vorlaeufig).toBeUndefined();
+    expect(['versatz', 'fluegel']).toContain(nachher.szenario!.id);
+    expect(nachher.szenarien!.empfohlen).toBe(nachher.szenario!.id);
+    expect(nachher.szenario!.hnf).toBeGreaterThanOrEqual(vorher.szenario!.hnf);
+    expect(nachher.szenario!.fassaden).toHaveLength(3);
+    expect(haelt(nachher.fassade!)).toBe(true);
+    // Das heutige Haus steht weiter als Variante da.
+    expect(nachher.szenarien!.szenarien.map(s => s.id)).toContain(vorher.szenario!.id);
+    expect((await lauf(a)).e).toBe(x.e);
+  });
+  it('fällt sie aus, steht das heutige Ergebnis da, ohne Satz und ohne zweiten Versuch', async () => {
+    const ausfaelle: Ausfall[] = [], a = auftrag(), vorher = gestartet.length;
+    faelltAus = x => (x.formen ? 0 : null);
+    try {
+      const e = await new Promise<Ergebnis>(gut => studieRechnen(a, gut, () => undefined, x => ausfaelle.push(x)));
+      expect(JSON.parse(JSON.stringify(e))).toEqual(JSON.parse(JSON.stringify(auftragRechnen(auftrag()))));
+      expect(ausfaelle).toEqual([]);
+      expect(gestartet.slice(vorher).filter(g => g === 'formen')).toHaveLength(1);
+    } finally { faelltAus = () => null; }
   });
 });

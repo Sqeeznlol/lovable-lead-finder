@@ -508,7 +508,7 @@ export interface Nutzung {
 }
 
 /** Eine Form als Figur der Variante; `rechtecke`: nur ihre Teile, zwei oder mehr; was sonst auf der Parzelle steht, steht in `koerper`. */
-export type FormFigur = NonNullable<Variante['figuren']>[number] & { art: import('@/lib/architekt/figuren').FormArt; rechtecke: Rechteck[] };
+export type FormFigur = NonNullable<Variante['figuren']>[number] & { art: import('@/lib/architekt/figuren').FormArt; rechtecke: Rechteck[]; /** Nur, wo sie am Hang niedriger ist als die der Variante, Meter. */ geschosshoehe?: number };
 
 export interface Variante {
   /**
@@ -591,7 +591,7 @@ export interface Variante {
    */
   figuren?: { art: import('@/lib/architekt/figuren').FigurArt; name: string; satz: string; koerper: Baukoerper[]; erreicht: number;
     /** Was an der Variante der Figur anders ist als am Haus der Studie: Baufeld für ihre Fassaden, Flächen, Satz. */
-    werte: Pick<Variante, 'baufeld' | 'gf' | 'innen' | 'innenFrei' | 'hnf' | 'volumen' | 'grundflaeche' | 'begrenzt' | 'satz' | 'setzung'> }[];
+    werte: Pick<Variante, 'baufeld' | 'gf' | 'innen' | 'innenFrei' | 'hnf' | 'volumen' | 'grundflaeche' | 'begrenzt' | 'satz' | 'setzung'> & Partial<Pick<Variante, 'annahmen'>> }[];
   figurenNicht?: { art: import('@/lib/architekt/figuren').FigurArt; grund: string }[];
   /**
    * Häuser mit einer Form (formen.ts): versetzt oder mit Flügel, zusammengebaut wie eine Figur. Sie stehen nur da, wenn sie nach den

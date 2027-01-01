@@ -43,7 +43,7 @@ export function varianteZu(v: Variante, p: Bauprojekt, figur?: NonNullable<Varia
   const neu: Variante = { ...basis, koerper, pruefen: [...basis.pruefen] };
   ohneOberstes(basis, neu);
   dachEintragen(neu, p);
-  if (figur) neu.bewertung = bewerten(neu);
+  if (figur) neu.bewertung = bewerten(neu, { alsGebaeude: figur.art === 'versatz' || figur.art === 'fluegel' });
   const zugang = zugangGezeichnet((p.aussen?.eingaenge ?? []).filter(e => e.weg && !e.an).map(e => e.weg![e.weg!.length - 1]), v.baufeld.grenze, v.baufeld.grundstueck);
   if (zugang && neu.setzung) neu.setzung = neu.setzung.map(x => (ZUGANG_SATZ.test(x) ? zugang : x));
   return neu;

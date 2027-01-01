@@ -22,7 +22,8 @@
  * alles andere fertig ist. Bis zum 28. Dezember 2026 beendete ein einziger
  * Ausfall alle, die Seite rechnete von vorn und stand rund 100 Sekunden still.
  */
-import { auftragRechnen, type Auftrag, type Ergebnis, type Meldung } from '@/components/architekt/plan';
+import { auftragRechnen, type Auftrag, type Ergebnis, type FormenMeldung, type Meldung } from '@/components/architekt/plan';
+import { massstabVon, mitForm, type FormenErgebnis, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
 import { kernzoneLesen, neubauGesperrt } from '@/lib/architekt/schutz';
 import { bauweiseZuerich } from '@/lib/architekt/zuerich-q';
 import type { Variante } from '@/lib/architekt/typen';
@@ -62,6 +63,13 @@ export function zusammenfuehren(teile: Map<Art, Meldung>, arten: Art[]): Ergebni
 /** Ob eine Variante alles gesucht hat, was die Empfehlung braucht: höchstens die anderen Aussenwände fehlen noch. */
 const gewaehlt = (m: Meldung | undefined) => !!m && (m.letzte || m.ergebnis.fehlt === 'waende');
 
+type MitStudie = Extract<Ergebnis, { fehler: null }>;
+/** Das Ergebnis mit dem Haus, das eine Form hat, in der realistischen Variante: dort ist es gesucht (plan.ts, `formenRechnen`). */
+export function formDazu(e: MitStudie, f: FormenErgebnis, m: Massstab): MitStudie {
+  const i = e.studie.varianten.findIndex(v => v.art === 'realistisch' && !('grund' in v)), sz = i < 0 ? null : e.szenarien[i];
+  return sz ? { ...e, szenarien: e.szenarien.map((x, k) => (k === i ? mitForm(sz, f, m) : x)) } : e;
+}
+
 /** So viele Programmteile rechnen zugleich: der Browser zeichnet daneben, und das Handy hat wenig Speicher. */
 const ZUGLEICH = 3;
 /** So lange rechnet die erste Variante höchstens allein, Millisekunden (Annahme: an den Prüffällen steht ihr Haus nach 2 bis 9 Sekunden). */
@@ -85,6 +93,9 @@ export interface Ausfall { /** Null: alles, es stand noch nichts fest. */ arten:
  *   - sonst nie ein ungeprüftes Haus: zuerst das erste, das nachgemessen und freigegeben ist (`fehlt` «varianten», noch keine Empfehlung), dann
  *     auf einmal alle Varianten mit der Empfehlung («waende»), zuletzt die übrigen Aussenwände. An der Neubrunnenstrasse 15 wartete der Browser
  *     auf alles zusammen über 60 Sekunden (28. Dezember 2026).
+ *   - Ist verglichen, sucht ein eigener Programmteil ein Haus mit einer Form (docs/hausformen.md), das die Empfehlung ersetzt («formen»). Kein
+ *     Haus von heute wartet darauf; fertig ist das Ergebnis erst mit ihm, damit PDF und Bericht dasselbe Haus drucken. Fällt er aus, bleibt
+ *     alles, wie es dasteht.
  */
 export function studieRechnen(a: Auftrag, fertig: (e: Ergebnis) => void, zwischen?: (e: Ergebnis) => void, ausfall?: (x: Ausfall) => void): () => void {
   let abgebrochen = false;
@@ -102,6 +113,17 @@ export function studieRechnen(a: Auftrag, fertig: (e: Ergebnis) => void, zwische
 
   const huelle = !!bauweiseZuerich(a.zone.abkuerzung, a.zone.gemeinde), jeHuelle = !!zwischen && !a.nur && huelle;
   const teile = new Map<Art, Meldung>();
+  /** Die Suche nach einer Form: woran sie misst, und was sie fand; `fertig`, sobald nichts mehr kommt. */
+  let formen: { massstab: Massstab; fund: FormenErgebnis | null; fertig: boolean } | null = null as { massstab: Massstab; fund: FormenErgebnis | null; fertig: boolean } | null;
+  const mitFormen = !huelle && !a.nur && !a.ohneSzenarien && (a.lage.kanton ?? 'ZH') === 'ZH' && typeof Worker !== 'undefined';
+  /** Was jetzt dasteht, mit der Form, wenn eine gewann; solange sie gesucht wird, fehlt «formen». */
+  const zusammen = (): Ergebnis => {
+    const e = zusammenfuehren(teile, arten);
+    if (!e.studie) return e;
+    const mit = formen?.fund ? formDazu(e as MitStudie, formen.fund, formen.massstab) : e as MitStudie;
+    // Ist die Form gefunden, fehlen ihr nur noch die anderen Aussenwände.
+    return !formen || formen.fertig ? mit : { ...mit, vorlaeufig: true, fehlt: formen.fund ? 'waende' : 'formen' };
+  };
   let arten: Art[] = jeHuelle ? ARTEN : [], gezeigt: 'nichts' | 'erstes' | 'varianten' = 'nichts';
   const da = (art: Art, m: Meldung) => {
     if (abgebrochen) return;
@@ -112,17 +134,33 @@ export function studieRechnen(a: Auftrag, fertig: (e: Ergebnis) => void, zwische
     // Bricht ausserhalb der Hüllen eine Variante mit einem Fehler ab, bevor ein Haus dasteht, steht er da wie bisher, nicht eine halbe Studie.
     // Steht schon eines da, bleibt es, und der Fehler steht bei seiner Variante.
     const fehler = !huelle && m.letzte && !m.ergebnis.studie && gezeigt === 'nichts';
-    if (fehler || arten.every(x => teile.get(x)?.letzte)) {
-      melden(fehler ? m.ergebnis : zusammenfuehren(teile, arten));
-      if (fehler) ende();
-      return;
+    if (fehler) { melden(m.ergebnis); ende(); return; }
+    const verglichen = arten.every(x => gewaehlt(teile.get(x))), fertigGerechnet = arten.every(x => teile.get(x)?.letzte);
+    // Die Formen messen sich an der Empfehlung: gesucht werden sie erst, wenn sie feststeht.
+    if (!huelle && verglichen && gezeigt !== 'varianten') {
+      gezeigt = 'varianten';
+      if (mitFormen && volumen) formenStarten();
+      if (!fertigGerechnet || formen) { zwischen?.(zusammen()); naechster(); if (!fertigGerechnet) return; }
     }
+    if (fertigGerechnet) { abschliessen(); return; }
     if (!zwischen) return;
     // Zuerst «Realistisch»: stünde «Maximal» vorher da, wechselte das Haus gleich wieder.
     if (huelle) { const e = zusammenfuehren(teile, arten); if (e.studie && teile.has(ARTEN[0])) zwischen(e); return; }
     // Das erste Haus kommt aus der ersten Variante; danach bleibt die Seite stehen, bis alle Varianten verglichen sind.
-    if (gezeigt !== 'varianten' && arten.every(x => gewaehlt(teile.get(x)))) { gezeigt = 'varianten'; zwischen(zusammenfuehren(teile, arten)); }
-    else if (gezeigt === 'nichts' && art === arten[0] && !m.letzte && m.ergebnis.fehlt === 'varianten') { gezeigt = 'erstes'; zwischen(zusammenfuehren(new Map([[art, m]]), arten)); }
+    if (gezeigt === 'nichts' && art === arten[0] && !m.letzte && m.ergebnis.fehlt === 'varianten') { gezeigt = 'erstes'; zwischen(zusammenfuehren(new Map([[art, m]]), arten)); }
+  };
+  /** Alles gerechnet: fertig, sobald auch die Suche nach einer Form zu Ende ist. */
+  const abschliessen = () => { if (arten.every(x => teile.get(x)?.letzte) && (!formen || formen.fertig)) melden(zusammen()); };
+  const formenStarten = () => {
+    const e = zusammenfuehren(teile, arten);
+    if (!e.studie) return;
+    const massstab = massstabVon(e), f: NonNullable<typeof formen> = { massstab, fund: null, fertig: false };
+    formen = f;
+    warten.push(() => starten<FormenMeldung>({ ...a, volumen, formen: massstab }, m => {
+      const erst = !f.fund;
+      f.fund = m.formen; f.fertig = m.letzte;
+      if (arten.every(x => teile.get(x)?.letzte) && f.fertig) abschliessen(); else if (erst || m.letzte) zwischen?.(zusammen());
+    }, () => { f.fertig = true; abschliessen(); }));
   };
 
   /** Das Volumen aller Varianten, sobald es steht: damit rechnet jede für sich. */
@@ -147,14 +185,14 @@ export function studieRechnen(a: Auftrag, fertig: (e: Ergebnis) => void, zwische
     if (!nebenan.length) selbst();
   };
   /** `ersatz`: der Programmteil ist ausgefallen; genau einmal, auch wenn der Browser den Fehler zweimal meldet. */
-  const starten = (auftrag: Auftrag, bekommt: (m: Meldung) => void, ausgefallen: () => void) => {
+  const starten = <M extends { letzte: boolean; weiter?: true } = Meldung>(auftrag: Auftrag, bekommt: (m: M) => void, ausgefallen: () => void) => {
     let neben: Worker;
     // Lässt der Browser keinen Programmteil zu, ist es dasselbe, wie wenn er ausfällt.
     try { neben = new Worker(new URL('./rechnen.worker.ts', import.meta.url), { type: 'module' }); } catch { ausgefallen(); queueMicrotask(naechster); return; }
     nebenan.push(neben);
     const zuEnde = () => { neben.terminate(); nebenan = nebenan.filter(n => n !== neben); };
     const ersatz = () => { if (abgebrochen || !nebenan.includes(neben)) return; zuEnde(); ausgefallen(); naechster(); };
-    neben.onmessage = (e: MessageEvent<Meldung>) => {
+    neben.onmessage = (e: MessageEvent<M>) => {
       if (abgebrochen || !nebenan.includes(neben)) return;
       const schluss = e.data.letzte && !e.data.weiter;
       if (schluss) zuEnde();

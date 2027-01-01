@@ -55,6 +55,8 @@ export interface StudieWahl {
   nur?: Variante['art'];
   /** Quartiererhaltungszonen: das so vielte Haus mit einer anderen Form (huelle-q.ts). */
   form?: number;
+  /** Auch versetzte Häuser und Flügel suchen (formen.ts, `Variante.formen`): kostet Sekunden, darum nur im eigenen Programmteil (plan.ts). */
+  formen?: true;
   /** Alle Zonen der Hauptparzelle mit ihrem Anteil (0 bis 1), wo der Zonenplan über die ganze Parzelle gelesen ist. */
   zonen?: { name: string; anteil: number; gerechnet: boolean; regeln?: ZonenRegeln; umriss?: Flaeche }[];
 }
@@ -248,7 +250,7 @@ export function volumenstudie(lage: Lage, zone: ZonenRegeln, kanton: string | nu
     if (o.nur && o.nur !== art) return { art, titel: titel(art), grund: RECHNET_NOCH, laeuft: true };
     if (ausfall) return { art, titel: titel(art), grund: (ohneBoden ?? ohneNachbarn ?? ohneLinien)!, ausfall };
     const v: Variante | OhneHaus = jeZone ? jeZoneSz(lage, szTeile, art, o)
-      : variante(lage, recht, art, { dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, hausform: o.hausform, anteilInZone, figuren: true, ...(o.form ? { form: o.form } : {}), ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
+      : variante(lage, recht, art, { dazu, annahmen: o.annahmen, schraegdach: o.schraegdach, hausform: o.hausform, anteilInZone, figuren: true, ...(o.form ? { form: o.form } : {}), ...(o.formen ? { formen: true as const } : {}), ...(art === 'verdichtet' ? { zifferPlus: VERDICHTET_PLUS } : {}) });
     if ('grund' in v) return { ...v, art, titel: titel(art) };
     v.titel = titel(art);
     // Die Sätze der Rechnung nennen Zürcher Paragraphen; in Schwyz gilt für Häuser auf demselben Grundstück § 63 Abs. 3 PBG.
