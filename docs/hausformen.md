@@ -153,6 +153,10 @@ export function mitForm(e: SzenarienErgebnis, f: ReturnType<typeof formenPruefen
   8 Freigaben. Nachgestellt heisst: Boden höher oder tiefer, Treppenhaus auf der anderen Seite, grössere Wohnungen bei zu wenig Parkplätzen. Scheitern fünf Formen einer Art an derselben Regel (am stufenlosen Zugang drei), hört diese Art auf. Wie viel vom Probeplan im ganzen Haus bleibt, lernt die Wahl je Art
   aus den Plänen derselben Parzelle. Woran eine Form am Gelände scheitert, das stellt ihre fast gleichen Nachbarn hinten an.
 - **Massstab (A5):** bringt «Maximal» mehr als die Empfehlung und hält es, zählt seine Fläche.
+- **Schranke für verlaufene Schnitte (`vite.config.ts`):** `polygon-clipping` verläuft sich an fast deckungsgleichen Kanten und gab erst nach zehn Sekunden auf, bis acht Mal in einem Plan. Jetzt nach zwei Zehnteln;
+  das Ergebnis ist dasselbe, weil danach ohnehin gröber gerundet wird. Die Messprogramme brauchen dafür `POLYGON_CLIPPING_MAX_SWEEPLINE_SEGMENTS=20000`.
+- **Gemessen an allen 77 Lagen (1. Januar, mit B und G):** 58 empfohlen und freigegeben, 20 mit Form (11 versetzt, 9 mit Flügel), 38'270 statt 36'423 m², keine Lage mit weniger Fläche, bis alles steht im Median 12.6 s,
+  Prozessorzeit 2'492 s. Verfehlt: höchstens 30 s zusätzlich je Lage; an zehn Lagen sind es 31 bis 54 s (grosse Häuser, vier davon ohne Form am Ende).
 - **Gleich gross (A3):** bis 1 % weniger Fläche gewinnt zuerst, was man von der Strasse aus gegliedert sieht, dann die Sonne am Wohnen, dann Teile in der Grösse der Nachbarhäuser.
 
 ### B: Der Flügel ohne Treppenhaus (`fluegel`) in Plan, Zeichnung und Prüfung
