@@ -211,7 +211,7 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(w?.textContent).toContain('Empfehlung');
   }, 300_000);
 
-  it.each([['lindengarten', 'kloten', 'fluegel', /in einem Haus mit zwei Flügeln/, ['Flügel A', 'Flügel B']], ['maur', null, 'versatz', /in einem versetzten Haus/, ['Haus A', 'Haus B']]] as const)('%s: das Haus mit einer Form heisst ein Haus, und das Regelgeschoss zeigt beide Teile in einem Plan', (name, ort, art, satz, teile) => {
+  it.each([['lindengarten', 'kloten', 'trakt', /in einem Haus mit zwei Flügeln/, ['Flügel A', 'Flügel B']], ['maur', null, 'versatz', /in einem versetzten Haus/, ['Haus A', 'Haus B']]] as const)('%s: das Haus mit einer Form heisst ein Haus, und das Regelgeschoss zeigt beide Teile in einem Plan', (name, ort, art, satz, teile) => {
     const f = fall(name), gebaeude = ort && JSON.parse(readFileSync(join(process.cwd(), `src/lib/architekt/__tests__/umgebung/${ort}.json`), 'utf8')).gebaeude;
     const a = { lage: f.lage, zone: f.zone, dazu: [], umgebung: gebaeude ? umgebungAus({ gebaeude, stand: 'Test', kacheln: 9 }, f.lage) : null }, r0 = auftragRechnen(a);
     if (!r0.studie) throw new Error(r0.fehler);

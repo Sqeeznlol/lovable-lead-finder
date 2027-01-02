@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { auftragRechnen, nebenanRechnen, type Auftrag, type Ergebnis } from '@/components/architekt/plan';
 import { studieRechnen, VARIANTE_FEHLER, type Ausfall } from '@/components/architekt/rechnen';
+import { istFormArt } from '@/lib/architekt/figuren';
 import { haelt } from '@/lib/architekt/projekt/szenarien';
 import { gehtNichtAuf, standVon } from '@/lib/architekt/projekt/stand';
 import { fall } from '@/lib/architekt/__tests__/faelle';
@@ -32,7 +33,7 @@ class Nebenan {
 beforeAll(() => { vi.stubGlobal('Worker', Nebenan); });
 afterAll(() => { vi.unstubAllGlobals(); });
 /** Was die Suche nach einer Form dazuschreibt, auch wenn keine gewinnt: ihren Grund. Der Rest ist das Ergebnis in einem Zug. */
-const ohneFormen = (x: unknown) => { const e = JSON.parse(JSON.stringify(x)); for (const s of e.szenarien) if (s) s.nichtErreicht = s.nichtErreicht.filter((n: { id: string }) => n.id !== 'versatz' && n.id !== 'fluegel'); return e; };
+const ohneFormen = (x: unknown) => { const e = JSON.parse(JSON.stringify(x)); for (const s of e.szenarien) if (s) s.nichtErreicht = s.nichtErreicht.filter((n: { id: string }) => !istFormArt(n.id)); return e; };
 const rechnen = (a: Auftrag) => new Promise<{ e: Ergebnis; stufen: Ergebnis[] }>(gut => { const stufen: Ergebnis[] = []; studieRechnen(a, e => gut({ e, stufen }), z => stufen.push(z)); });
 
 describe('Die Studie in Stufen', () => {
@@ -55,7 +56,7 @@ describe('Die Studie in Stufen', () => {
     expect(e.vorlaeufig).toBeUndefined();
     expect(ohneFormen(e)).toEqual(JSON.parse(JSON.stringify(auftragRechnen(structuredClone(auftrag)))));
     // Hier hat keine Form Platz; gesucht ist sie, und warum nicht, steht da.
-    expect(e.szenarien[0]!.nichtErreicht.filter(n => n.id === 'versatz' || n.id === 'fluegel')).toHaveLength(2);
+    expect(e.szenarien[0]!.nichtErreicht.filter(n => istFormArt(n.id)).map(n => n.id).sort()).toEqual(['fluegel', 'trakt', 'versatz', 'winkelhaus']);
     // «Maximal» ist hier dasselbe Haus wie «Realistisch»: ein Programmteil rechnet beide, und er bleibt nicht stehen. Die Formen sucht ein zweiter.
     expect(gestartet).toEqual(['erste', 'formen']);
     expect(beendet).toBe(2);
@@ -200,7 +201,7 @@ describe('Die Suche nach einem Haus mit einer Form', () => {
     expect(i).toBeGreaterThan(0);
     const vorher = standVon(x.stufen[i] as never)!, nachher = standVon(x.e as never)!;
     expect(x.e.vorlaeufig).toBeUndefined();
-    expect(['versatz', 'fluegel']).toContain(nachher.szenario!.id);
+    expect(istFormArt(nachher.szenario!.id)).toBe(true);
     expect(nachher.szenarien!.empfohlen).toBe(nachher.szenario!.id);
     expect(nachher.szenario!.hnf).toBeGreaterThanOrEqual(vorher.szenario!.hnf);
     expect(nachher.szenario!.fassaden).toHaveLength(3);

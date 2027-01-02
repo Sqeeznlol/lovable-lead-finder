@@ -11,7 +11,7 @@
 import { ZUGANG_SATZ, zugangGezeichnet } from './ort';
 import { bewerten, ausgewogenste, unterMindestwert } from '@/lib/architekt/bewertung';
 import { hauptvariante, type Volumenstudie } from '@/lib/architekt/studie';
-import { FORM_ANNAHMEN } from '@/lib/architekt/formen';
+import { FORM_ANNAHMEN, stehtQuer } from '@/lib/architekt/formen';
 import { istFormArt } from '@/lib/architekt/figuren';
 import type { FormFigur, Variante } from '@/lib/architekt/typen';
 import { dachEintragen } from './dach-eintragen';
@@ -51,7 +51,7 @@ export function varianteZu(v: Variante, p: Bauprojekt, figur?: NonNullable<Varia
     // Was die Studie über das Haus des Grundprojekts sagte, stimmt für die andere Figur nicht mehr (gedruckte Nachweise, 1. Januar 2027: 19 statt 21 % überbaut).
     neu.pruefen = neu.pruefen.map(x => x.replace(/überbaut sind \d+ % des Grundstücks/, `überbaut sind ${Math.round((neu.grundflaeche / neu.grundstueckM2) * 100)} % des Grundstücks`));
   }
-  if (form) neu.annahmen = neu.annahmen.map(x => (x.titel === 'Grundriss der Häuser' ? { ...x, wert: `${form.rechtecke.length === 2 ? 'zwei' : 'drei'} Rechtecke Stirn an Stirn, quer versetzt: ${form.rechtecke.map(r => `${r.laenge.toLocaleString('de-CH', { maximumFractionDigits: 1 })} × ${r.tiefe.toLocaleString('de-CH', { maximumFractionDigits: 1 })} m`).join(' und ')}`, herkunft: { art: 'annahme', quelle: FORM_ANNAHMEN.quelle } } : x));
+  if (form) neu.annahmen = neu.annahmen.map(x => (x.titel === 'Grundriss der Häuser' ? { ...x, wert: `${form.rechtecke.length === 2 ? 'zwei' : 'drei'} Rechtecke ${stehtQuer(form.rechtecke) ? (form.rechtecke.length === 2 ? 'quer zueinander' : 'aneinander, eines quer') : 'Stirn an Stirn, quer versetzt'}: ${form.rechtecke.map(r => `${r.laenge.toLocaleString('de-CH', { maximumFractionDigits: 1 })} × ${r.tiefe.toLocaleString('de-CH', { maximumFractionDigits: 1 })} m`).join(' und ')}`, herkunft: { art: 'annahme', quelle: FORM_ANNAHMEN.quelle } } : x));
   const zugang = zugangGezeichnet((p.aussen?.eingaenge ?? []).filter(e => e.weg && !e.an).map(e => e.weg![e.weg!.length - 1]), v.baufeld.grenze, v.baufeld.grundstueck);
   if (zugang && neu.setzung) neu.setzung = neu.setzung.map(x => (ZUGANG_SATZ.test(x) ? zugang : x));
   return neu;

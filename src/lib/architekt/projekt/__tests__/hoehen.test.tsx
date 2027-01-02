@@ -36,7 +36,7 @@ import { PRUEFFAELLE_GEMESSEN, type Pruefling } from './begehbar-faelle';
 
 const merk = new Map<string, Pruefling[]>();
 const holen = (n: string) => { if (!merk.has(n)) merk.set(n, PRUEFFAELLE_GEMESSEN.find(x => x[0] === n)![1]()); return merk.get(n)!; };
-const alleVarianten = (n: string) => holen(n).filter(x => /^\S+ (realistisch|maximal|villen|verdichtet|realistisch (versatz|fluegel) putz)$/.test(x.name));
+const alleVarianten = (n: string) => holen(n).filter(x => /^\S+ (realistisch|maximal|villen|verdichtet|realistisch (versatz|fluegel|trakt|winkelhaus|dreiteilig) putz)$/.test(x.name));
 const KURZ: Record<string, keyof typeof FAELLE> = { 'Lindengartenstrasse 6, Kloten': 'lindengarten', 'Neubrunnenstrasse 15, Kloten': 'neubrunnen', 'Dietlikerstrasse 50, Kloten': 'dietliker50', 'Tägernhügel 7, Maur': 'maurHang', 'Kehlhofstrasse 22, Maur': 'maur', 'Alte Winterthurerstrasse 5, Bülach': 'buelach' };
 const lageVon = (n: string) => (KURZ[n] ? fall(KURZ[n]).lage : JSON.parse(readFileSync(join(__dirname, '../../__tests__/faelle/lachen-zuercherstrasse-16.json'), 'utf8')).lage);
 const recht = fall('maurHang').recht;

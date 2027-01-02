@@ -12,8 +12,8 @@ const umfeld = (x: Pruefling) => ({ gel: x.v.ort?.gelaende ?? null, grundstueck:
 const merken = (f: () => Pruefling[]) => { let r: Pruefling[] | undefined; return () => (r ??= f()); };
 // Doppelhaus unter einem Satteldach, Flachdach mit Attika, Haus am Hang.
 const dach = merken(zuerich('maur', 'maur', 'kehlhof', true)), flach = merken(zuerich('maur', null, undefined, true)), hang = merken(zuerich('maurHang', 'maur'));
-// Dieselben Parzellen mit ihrem Haus mit einer Form (docs/hausformen.md): versetzt und mit Flügel.
-const versetzt = merken(() => zuerich('maur', 'maur', 'kehlhof', true, true)().filter(x => / (versatz|fluegel) /.test(x.name))), fluegel = merken(() => zuerich('lindengarten', 'kloten', undefined, true, true)().filter(x => / (versatz|fluegel) /.test(x.name)));
+// Dieselben Parzellen mit ihrem Haus mit einer Form (docs/hausformen.md): versetzt und mit Trakt.
+const versetzt = merken(() => zuerich('maur', 'maur', 'kehlhof', true, true)().filter(x => / (versatz|fluegel|trakt|winkelhaus|dreiteilig) /.test(x.name))), trakt = merken(() => zuerich('lindengarten', 'kloten', undefined, true, true)().filter(x => / (versatz|fluegel|trakt|winkelhaus|dreiteilig) /.test(x.name)));
 
 /** Dieselbe Datei mit veränderten Knoten: `knoten` gibt null (fällt weg) oder eine Verschiebung in der Höhe. */
 function anders(b: ArrayBuffer, knoten: (e: Record<string, unknown>) => number | null): ArrayBuffer {
@@ -30,7 +30,7 @@ function anders(b: ArrayBuffer, knoten: (e: Record<string, unknown>) => number |
 }
 
 describe('3D-Modell aus der Liste der Bauteile', () => {
-  it.each([['Doppelhaus mit Satteldach', dach], ['Flachdach mit Attika', flach], ['Haus am Hang', hang], ['versetztes Haus', versetzt], ['Haus mit Flügel', fluegel]] as const)('%s: jede freigegebene Variante zeigt im Modell, was die Ansichten zeigen', (_, f) => {
+  it.each([['Doppelhaus mit Satteldach', dach], ['Flachdach mit Attika', flach], ['Haus am Hang', hang], ['versetztes Haus', versetzt], ['Haus mit Trakt', trakt]] as const)('%s: jede freigegebene Variante zeigt im Modell, was die Ansichten zeigen', (_, f) => {
     const frei = f().filter(x => x.p.freigabe?.frei);
     expect(frei.length).toBeGreaterThan(0);
     for (const x of frei) expect(modellWidersprueche(glb(x.p, umfeld(x)), x.p, gelVon(x)), x.name).toEqual([]);
