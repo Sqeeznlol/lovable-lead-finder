@@ -66,6 +66,14 @@ describe('Quergiebel über dem Wohnen', () => {
     expect(teile.some(t => t.art === 'lukarneWand')).toBe(true); expect(teile.some(t => t.art === 'lukarneDach')).toBe(true);
     expect(freigabe(p, v).frei).toBe(true);
   });
+  it('vor seinem Glas liegt kein Feld und keine Gliederung, auch nicht im Modell', () => {
+    const gel = v.ort!.gelaende;
+    for (const { f, g, h } of da) {
+      const a = ansichtenVon(p, h, gel).find(x => x.seite === f.seite)!, [x0, x1] = f.quergiebel!, [u0, u1] = f.seite === 'vorn' ? [x0, x1] : [h.koerper.laenge - x1, h.koerper.laenge - x0];
+      for (const q of [...ansicht(h, a.seite, p.wand!, gel, 0).zier, ...ansicht(h, a.seite, p.wand!, gel, 0).ruhefelder]) if (q.u0 < u1 - 0.01 && q.u1 > u0 + 0.01) expect(q.z1).toBeLessThanOrEqual(g.geschoss.von + 0.01);
+    }
+    expect(modellWidersprueche(glb(p, { gel, grundstueck: v.baufeld.grundstueck }), p, gel)).toEqual([]);
+  });
   it('ohne ihn (`ohneQuergiebel`), und in der Kernzone, steht keiner; er kostet nie Wohnfläche', () => {
     const { p: q } = gebaut({ regeln: { zone: 'Kernzone', kuerzel: 'K' } as never });
     expect(giebelFenster(q)).toHaveLength(0);

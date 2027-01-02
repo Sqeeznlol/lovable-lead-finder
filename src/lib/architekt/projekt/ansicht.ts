@@ -473,8 +473,12 @@ function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | '
     ...(dachform.art === 'sattel' ? [{ z: Math.round((a.dach - DACHRAND) * 100) / 100, name: 'Traufe ' }, { z: dachform.first, name: 'First ' }] : [{ z: Math.round(a.dach * 100) / 100, name: '' }]).map(({ z, name }) => ({ z, text: name + text(z) }))]
     .sort((x, y) => x.z - y.z);
   const felder = treppenfelder(fenster, a.eingaenge), zier = zierVon({ ...a, fenster, treppenfelder: felder, ...(sockelgeschoss != null ? { sockelgeschoss } : {}) }, h, kleid);
-  // Das oberste Geschoss in eigenem Stoff bleibt ruhig: Felder und Gliederung enden darunter.
-  const zOben = a.geschosse.find(g => g.attika)?.z0, unterOben = <T extends AnsichtRechteck>(l: T[]): T[] => (zOben == null ? l : l.flatMap(q => (q.z0 > zOben - 0.3 ? [] : [q.z1 > zOben ? { ...q, z1: zOben } : q])));
+  // Das oberste Geschoss in eigenem Stoff bleibt ruhig: Felder und Gliederung enden darunter; ebenso unter einem Quergiebel, der bis zum Boden des Dachgeschosses
+  // verglast ist (Kloten: die Zone des Treppenhauses lag im 3D-Modell 0.60 m hoch vor seinem Glas).
+  const obenAb = [...a.geschosse.filter(g => g.attika).slice(0, 1).map(g => ({ u0: -Infinity, u1: Infinity, z: g.z0 })), ...h.grundrisse.flatMap(g => g.wohnungen.flatMap(w => w.raeume.flatMap(r => r.fenster.filter(f => f.quergiebel && f.seite === a.seite).map(f => {
+    const [x0, x1] = f.quergiebel!, vorn = a.seite === 'vorn'; return { u0: vorn ? x0 : a.breite - x1, u1: vorn ? x1 : a.breite - x0, z: hoehe(g.geschoss.von) };
+  }))))];
+  const unterOben = <T extends AnsichtRechteck>(l: T[]): T[] => obenAb.reduce((m, o) => m.flatMap(q => (q.u1 <= o.u0 + 0.01 || q.u0 >= o.u1 - 0.01 || q.z1 <= o.z + 0.001 ? [q] : q.z0 > o.z - 0.3 ? [] : [{ ...q, z1: o.z }])), l);
   // In der abgesetzten Zone des Treppenhauses braucht die Wand neben dem Lift kein eigenes Feld.
   const ruhig = zier.filter(z => z.art === 'turm').reduce((l, z) => l.flatMap(q => (q.u0 >= z.u1 || q.u1 <= z.u0 ? [q] : [{ ...q, u1: Math.min(q.u1, z.u0 - FELD_RAND) }, { ...q, u0: Math.max(q.u0, z.u1 + FELD_RAND) }].filter(x => x.u1 - x.u0 > WAND_LEER - 2 * FELD_RAND))), ruhefelder({ ...a, fenster }));
   return { ...a, ...(balkone ? { balkone } : {}), fuss: a.unten, fenster, achsen, storen, fluegel, sockel, verdeckt, ...(treppen.length ? { treppen } : {}), ...(kellerfenster.length ? { kellerfenster } : {}), koten, baeume, figur: { u: -1.5, hoehe: FIGUR }, gesimse, dachform, kleid, ...(sockelgeschoss != null ? { sockelgeschoss } : {}), treppenfelder: [...felder.filter(q => q.band), ...unterOben(felder.filter(q => !q.band))], ruhefelder: unterOben(ruhig), zier: unterOben(zier) };
