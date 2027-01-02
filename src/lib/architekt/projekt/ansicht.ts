@@ -729,7 +729,7 @@ export const ansichtenVon = (p: Pick<Bauprojekt, 'haeuser' | 'wand'>, haus: Haus
 const LAEDEN_MIN = 4;
 /**
  * Schiebeläden brauchen beidseits der Fenster Platz (zier.ts). Hat ein Haus ihn nicht, trägt es Einfassungen, und der Satz sagt es: sonst nennt er Läden, die keine Ansicht
- * zeigt (2. Januar 2027: an 11 von 20 Häusern mit diesem Motiv). Mehrere Häuser auf einer Parzelle tragen dasselbe Motiv.
+ * zeigt (2. Januar 2027: an 11 von 22 Lagen mit diesem Motiv). Mehrere Häuser auf einer Parzelle tragen dasselbe Motiv.
  */
 export function laedenPruefen(haeuser: Haus[], wand: number, gel?: Parameters<typeof ansichten>[2]): void {
   const mit = haeuser.filter(h => h.gestalt?.kleid?.bild === 'laden');
