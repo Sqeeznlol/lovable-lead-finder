@@ -492,7 +492,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
           <p className="aui-etikett">{b.istEmpfehlung ? 'Empfehlung' : b.vorbehalt ? 'Unter Vorbehalt' : 'Gewählt'}{v ? ` «${v.titel}»` : ''}{b.wuerdigungen[0] ? ` mit Projekt «${b.wuerdigungen[0].name}»` : ''}: in der Weiterbearbeitung prüfen</p>
           <ol className="aui-satzliste" style={{ listStyle: 'none', paddingLeft: 0 }}>{b.weiterbearbeitung.map((t, i) => <li key={i}>{i + 1}. {druckText(t)}</li>)}</ol>
         </div>
-        {b.szenarien && b.szenarien.nichtErreicht.length > 0 && <p className="aui-uz">Hier nicht erreichbar: {b.szenarien.nichtErreicht.map(y => `«${y.name}»`).join(', ')}.</p>}
+        {b.szenarien && b.szenarien.nichtErreicht.length > 0 && <p className="aui-uz">Auch geprüft, hier nicht möglich oder nicht besser: {b.szenarien.nichtErreicht.map(y => `«${y.name}»`).join(', ')}.</p>}
       </Blatt>
     );
   };

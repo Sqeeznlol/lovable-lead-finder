@@ -157,7 +157,7 @@ describe('Maur, Kehlhofstrasse 22: ein versetztes Haus statt des Blocks', () => 
   it('Ein Ziel, das die Form erreicht, steht nicht mehr unter «Hier nicht erreichbar» (Lindengartenstrasse 6: «nicht mehr als 5 Wohnungen» neben 9)', () => {
     const p = (n: number, zimmer: number) => ({ wohnungen: Array(n).fill({ hnf: 50 }), mix: [{ zimmer, anzahl: n }] }), m = { ...heute, hnf: 423 };
     const s = (n: number, zimmer: number, id: string) => ({ ...szenario(fassade({ hnf: 429 })), id, name: id, projekt: p(n, zimmer), wohnungen: n, gegen: '' });
-    const nicht = [{ id: 'maximal', name: 'Viele Wohnungen', grund: 'nicht mehr als 5 Wohnungen; mit einem Treppenhaus passen hier nicht mehr' }, { id: 'familien', name: 'Familien', grund: 'nur 0 % der Wohnungen ab 4.5 Zimmern' }, { id: 'zeile', name: 'Zeile', grund: 'kein Platz' }];
+    const nicht = [{ id: 'maximal', name: 'Viele Wohnungen', grund: 'nicht mehr als 5 Wohnungen; im Haus der Studie mit einem Treppenhaus passen nicht mehr' }, { id: 'familien', name: 'Familien', grund: 'nur 0 % der Wohnungen ab 4.5 Zimmern' }, { id: 'zeile', name: 'Zeile', grund: 'kein Platz' }];
     const da = { szenarien: [s(5, 3.5, 'ruhig')], empfohlen: 'ruhig', zuerst: 'ruhig', grund: '', nichtErreicht: nicht } as unknown as SzenarienErgebnis, mit = (n: number, z: number) => mitForm(da, { szenario: s(n, z, 'fluegel'), nicht: [], gezaehlt: {} } as never, m).nichtErreicht.map(x => x.id);
     expect(mit(9, 2.5)).toEqual(['familien', 'zeile']);
     expect(mit(5, 4.5)).toEqual(['maximal', 'zeile']);

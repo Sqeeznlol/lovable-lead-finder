@@ -113,7 +113,7 @@ const familienAnteil = (p: Bauprojekt) => p.mix.filter(m => m.zimmer >= 4.5).red
  */
 export function zielVerfehlt(id: SzenarioId, p: Bauprojekt, basis: Bauprojekt | undefined): string | null {
   if (!basis || id === 'ruhig') return null;
-  if (id === 'maximal' && p.wohnungen.length <= basis.wohnungen.length) return `nicht mehr als ${basis.wohnungen.length} Wohnungen; mit einem Treppenhaus passen hier nicht mehr`;
+  if (id === 'maximal' && p.wohnungen.length <= basis.wohnungen.length) return `nicht mehr als ${basis.wohnungen.length} Wohnungen; im Haus der Studie mit einem Treppenhaus passen nicht mehr`;
   if (id === 'zimmer' && zimmerSumme(p) <= zimmerSumme(basis)) return 'nicht mehr Zimmer als der Grundmix';
   if (id === 'familien') {
     const a = familienAnteil(p), vorher = familienAnteil(basis), gross = p.mix.some(m => m.zimmer >= 5.5) ? '' : ', grössere mit 5.5 Zimmern haben keinen Platz';

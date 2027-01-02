@@ -12,6 +12,7 @@
  */
 import { stuetzenSetzen } from './balkonstuetzen';
 import { kleiderSetzen } from './kleid';
+import { laedenPruefen } from './ansicht';
 import { architektursprache, dachWahlJeHaus, gruppenVon } from './sprache';
 import { balkon, doppelteWeg, loggia, loggiaSchneiden, platzText, sitzplatz, terrasse, TERRASSE_MIN, type PlatzOrt } from './aussenplatz';
 import { begehbarBefund, wegeImHaus, wohnungBegehbar } from './begehbar';
@@ -1175,6 +1176,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   for (const h of haeuser) { const b = schnittBStelle(h, haeuser); h.koerper = { ...h.koerper, schnittA: schnittAStelle(h, haeuser), ...(b != null ? { schnittB: b } : {}) }; }
   erdeAmEingang(haeuser, aussen, w, v.ort?.gelaende);
   dachplaeneSetzen(haeuser);
+  laedenPruefen(haeuser, w, v.ort?.gelaende);
   const befunde = befundeBuendeln([...befundeHaus, ...zusammenfassen(befundeAlle, wohnungen.length), ...projektBefunde(haeuser, flaechen, garage, kr), ...aussen.befunde, ...ortBefunde(v, haeuser), moebelBefund(wohnungen), begehbarBefund(haeuser.flatMap(h => wegeImHaus(h, w, v, achsen(h.koerper).inLandesnetz, haeuser))), ...kuechenBefunde(haeuser), ...grenzfassaden(v, haeuser), ...glasBefund(haeuser, h => achsen(h.koerper).inLandesnetz, v.ort?.gelaende), ...dachBefunde(v, haeuser, recht ?? null), ...hoeheBefunde(v, haeuser, recht ?? null)]);
   for (const h of haeuser) for (const g of h.grundrisse) offen.push(...g.hinweise.map(s => `${h.name}, ${s}`));
   const annahmen: Annahme[] = [

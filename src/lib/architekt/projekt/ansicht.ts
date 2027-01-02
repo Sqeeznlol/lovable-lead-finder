@@ -725,3 +725,14 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
 
 /** Die Ansichten eines Gebäudes, wie Seite, Planset und Bericht sie zeichnen und die Freigabe sie misst: mit allen Häusern der Figur. */
 export const ansichtenVon = (p: Pick<Bauprojekt, 'haeuser' | 'wand'>, haus: Haus, gel?: Parameters<typeof ansichten>[2]) => ansichten(haus, p.wand ?? 0.4, gel ?? null, p.haeuser);
+/** So viele Läden trägt ein Haus mindestens, sonst bekommt es Einfassungen: zwei Fenster mit je einem Paar. */
+const LAEDEN_MIN = 4;
+/**
+ * Schiebeläden brauchen beidseits der Fenster Platz (zier.ts). Hat ein Haus ihn nicht, trägt es Einfassungen, und der Satz sagt es: sonst nennt er Läden, die keine Ansicht
+ * zeigt (2. Januar 2027: an 11 von 20 Häusern mit diesem Motiv). Mehrere Häuser auf einer Parzelle tragen dasselbe Motiv.
+ */
+export function laedenPruefen(haeuser: Haus[], wand: number, gel?: Parameters<typeof ansichten>[2]): void {
+  const mit = haeuser.filter(h => h.gestalt?.kleid?.bild === 'laden');
+  if (mit.some(h => ansichten(h, wand, gel ?? null, haeuser).flatMap(a => a.zier).filter(z => z.art === 'laden').length < LAEDEN_MIN))
+    for (const h of mit) h.gestalt!.kleid = { ...h.gestalt!.kleid!, bild: 'fasche', bildSatz: 'Fenster mit Einfassung, weil neben ihnen für Schiebeläden kein Platz ist' };
+}

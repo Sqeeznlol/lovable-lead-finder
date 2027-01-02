@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { freigabe } from '@/lib/architekt/freigabe';
 import { modellWidersprueche } from '@/lib/architekt/modellpruefung';
 import { achsen } from '..';
-import { ansicht, ansichtenVon } from '../ansicht';
+import { ansicht, ansichtenVon, laedenPruefen } from '../ansicht';
 import { dachmodell } from '../dach';
 import { aufbauBreite, QUERGIEBEL } from '../dachgeschoss';
 import { glb } from '../gltf';
@@ -109,6 +109,15 @@ describe('Gliederung der Fassade', () => {
     expect(laeden([f(2, 3.8), f(7, 8.8)]).map(q => q.u1 - q.u0).every(b => Math.abs(b - 0.9) < 1e-9)).toBe(true); expect(laeden([f(2, 3.8), f(7, 8.8)])).toHaveLength(4);
     // Gegenfälle: am Fenster neben der Hausecke ist links kein Platz (vorher hing dort einer rechts), und von dreien hat nur eines Platz.
     expect(laeden([f(0.2, 2), f(4.1, 5.9)])).toHaveLength(0); expect(laeden([f(0.2, 2), f(2.3, 4.1), f(6, 7.8)])).toHaveLength(0);
+  });
+  it('wer Schiebeläden nennt, zeigt mindestens zwei Paare; sonst trägt das Haus Einfassungen, und der Satz sagt es', () => {
+    const q = gebaut({ voll: 2 }), zahl = (x: Bauprojekt) => x.haeuser.map(h => ansichtenVon(x, h, q.v.ort!.gelaende).flatMap(a => a.zier).filter(z => z.art === 'laden').length);
+    q.p.haeuser.forEach((h, i) => { if (h.gestalt!.kleid!.bild === 'laden') expect(zahl(q.p)[i]).toBeGreaterThanOrEqual(4); else expect(h.gestalt!.kleid!.bildSatz ?? '').not.toMatch(/^Schiebeläden/); });
+    // Gegenfall: ohne ein Fenster, neben dem Platz ist, bleibt kein Satz über Läden stehen.
+    const x = structuredClone(q.p); x.haeuser[0].gestalt!.kleid = { ...x.haeuser[0].gestalt!.kleid!, bild: 'laden', bildSatz: 'Schiebeläden' };
+    for (const r of x.haeuser[0].grundrisse.flatMap(g => g.wohnungen.flatMap(w => w.raeume))) r.fenster = [];
+    laedenPruefen(x.haeuser, x.wand!, q.v.ort!.gelaende);
+    expect(x.haeuser[0].gestalt!.kleid!.bild).toBe('fasche'); expect(kleidSatz(x.haeuser, x.wand)).not.toContain('Schiebeläden an');
   });
   it('ein Trakt hat keinen eigenen Kamin, das Haus daneben schon', () => {
     const q = structuredClone(gebaut().p), zahl = () => new Set(dachmodell(q, q.wand).teile.filter(t => t.art === 'kamin').map(t => t.haus)).size, vorher = zahl();

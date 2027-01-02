@@ -552,7 +552,7 @@ export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variant
         <p className="text-[15px]">{ergebnis.grund}</p>
         <VariantenKarten e={ergebnis} wahl={s.id} setWahl={w => { setWahl(w); setHausNr(0); }} calc={calc}
           geschosse={`${variante.vollgeschosse}${variante.koerper.some(k => k.geschosse.some(g => g.art === 'attika')) ? (projekt.haeuser.some(h => h.gestalt && h.gestalt.dach !== 'flach') ? (projekt.haeuser.some(h => h.dachraum) ? ' + Dachgeschoss' : '') : ' + Attika') : ''}`} />
-        {ergebnis.nichtErreicht.length > 0 && <p className="text-sm text-muted-foreground">Hier nicht erreichbar: {ergebnis.nichtErreicht.map(x => `«${x.name}» (${x.grund})`).join('; ')}.</p>}
+        {ergebnis.nichtErreicht.length > 0 && <p className="text-sm text-muted-foreground">Hier nicht erreichbar oder nicht besser: {ergebnis.nichtErreicht.map(x => `«${x.name}» (${x.grund})`).join('; ')}.</p>}
         <p className="text-sm"><span className="font-medium">{s.name}:</span> {s.ziel}.</p>
 
         <div className={`${TAFEL} space-y-4 p-3 sm:p-4`}>

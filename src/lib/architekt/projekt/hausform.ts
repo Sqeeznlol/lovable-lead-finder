@@ -78,7 +78,7 @@ export function hausformAusUmgebung(u: Umgebung | null | undefined, kern = false
   const zahl = dach === 'walm' ? d.Walmdach : d.Satteldach;
   const vor = kern && geneigt <= d.Flachdach ? 'Kernzone, ortsübliche Dachform (Annahme, bis die Kernzonenvorschrift der Gemeinde gelesen ist): ' : '';
   return { dach, neigung, first: firstRegel.first, laenge: u.laenge, tiefe: u.tiefe, annahme: true, gemessen: true, walmAnteil,
-    satz: `${vor}Dach wie ${zahl} von ${gezaehlt} Nachbarn mit klarer Dachform (Satteldach ${d.Satteldach}, Walmdach ${d.Walmdach}, Pultdach ${d.Pultdach}, Flachdach ${d.Flachdach}): ${name} ${neigung}°, ${firstRegel.text}${masse}; Dachgeschoss statt Attika (Annahme aus swissBUILDINGS3D, Dachform geschätzt).` };
+    satz: `${vor}Dach wie ${zahl} von ${gezaehlt} Nachbarn mit klarer Dachform (Satteldach ${d.Satteldach}, Walmdach ${d.Walmdach}, Pultdach ${d.Pultdach}, Flachdach ${d.Flachdach}): ${name} ${neigung}°, ${firstRegel.text}${masse}; kein Attika unter dem Schrägdach (Annahme aus swissBUILDINGS3D, Dachform geschätzt).` };
 }
 
 /**

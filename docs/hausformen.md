@@ -319,6 +319,32 @@ Nachgestellt wurde je Lage zuerst, woran die beste Form scheitert; behoben ist d
 - **Gelernt:** eine Mauer, die der Zug in Stücke von 0.25 m zerlegt, sieht im Plan gezackt aus; der Zug beginnt jetzt an seinem Anfang (`stuetzmauer.ts`). Was nur neben einer hohen Haustür
   nötig ist, gilt nur dort: allgemein angewendet sperrte es ein heutiges Haus mit 689 m².
 
+### Zusammengeführt (2. Januar 2027): Ziel gegen erreicht
+
+Hang (B), Trakte (A) und Gestalt (G) in einem Stand, gemessen an allen 77 Lagen gegen den Stand auf der Seite (5c9bfa1) und gegen daaf821:
+
+| | 5c9bfa1 | Ziel Etappe 2 | erreicht |
+|---|---:|---:|---:|
+| empfohlen und freigegeben | 58 | ≥ 60 | **59**, verfehlt |
+| davon mit Form nach Abschnitt 2 | 21 | ≥ 28 | **33** |
+| HNF der Empfehlungen, m² | 38'275 | ≥ 39'000 | **39'959** |
+| Lagen mit weniger freigegebener HNF | – | 0 | **0** |
+| erstes Haus später als auf daaf821 | – | ≤ 3 s | ERSTES |
+| Prozessorzeit, Summe | 2'701 s | ≤ 3'048 s | CPU |
+| Zeit bis alles steht, Median | 12.0 s | ≤ 13 s | MEDIAN |
+| zusätzlich je Lage, höchstens 30 s | 13 darüber | alle | ZUSATZ |
+
+Warum nicht 60: von den 18 Lagen ohne Empfehlung zeigt nur `l-kloten-1` ein Haus; ihm fehlt ein stufenloser Zugang, der 5.4 m über dem Erdgeschoss ankommen müsste. Bei den übrigen hat im Baufeld kein Haus mit
+Treppenhaus Platz, die Zone nennt keine Ziffer, oder der Kernzonenplan bezeichnet das Gebäude.
+
+**Beim Ansehen aller Häuser mit Form gefunden und behoben:**
+
+- An drei Häusern mit Trakt (`l-buelach-4`, `l-maur-1`, `l-zuerich-5`) stand der Trakt im ersten Bild der Axonometrie ganz oder fast hinter dem Haus: es sah aus wie die Schachtel von früher. `blickWahl` zählte einen verdeckten
+  Versatz gleich wie einen sichtbaren; jetzt zählt nur, was man davon sieht.
+- Einzelne und einseitige Schiebeläden: sie hängen nur noch beidseits, und nur an einer Fassade, wo zwei Drittel der Fenster so Platz haben. Hat ein Haus weniger als zwei Paare, trägt es Einfassungen, und der Satz sagt es (`laedenPruefen`).
+- Bänder neben dem niedrigen Fenster eines Bads sahen aus wie Flecken: erst ab 1.30 m Höhe. Ein Trakt hat keinen eigenen Kamin. Am schmalen Trakt lief der Massstabsbalken in den Nordpfeil: dort 2 m statt 5 m.
+- «mit einem Treppenhaus passen hier nicht mehr» stimmte nur für das Haus der Studie (ein Flügel hatte dort neun Wohnungen), und «Hier nicht erreichbar» stand auch vor Formen, die möglich, aber kleiner sind.
+
 ## 7. Etappe 3: Kleine Häuser, Winkel, Giebel zur Strasse
 
 **Bringt:** die Lagen mit drei bis fünf Wohnungen, wo ein Flügel mit eigener Wohnung einen Lift verlangt (ab fünf) und Fläche kostet (`l-uster-3` 350 gegen 381 m²,

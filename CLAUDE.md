@@ -1189,24 +1189,16 @@ seit dem 15. November der Typ der Machbarkeit.
   * Tempo (28. Dezember: die Neubrunnenstrasse brauchte über 60 Sekunden): die Studie kommt in Stufen (`rechnen.ts`), zuerst ein nachgemessenes, freigegebenes Haus ohne Empfehlung, dann alle
     Varianten, zuletzt die übrigen Aussenwände. Nie ein ungeprüftes Haus zeigen, nie die Empfehlung ohne Satz wechseln. Wer die Rechnung schneller macht, vergleicht vorher und nachher mit
     `tools/studie-summen.ts`: jede Abweichung ist ein Fehler oder wird begründet. «Reiter prüfen» ist rot ohne Studie und wenn das erste Haus über 30 Sekunden braucht.
-  * Häuser mit einer Form (1. Januar 2027, Julian: «warum sehen alle Häuser immer genau gleich langweilig aus wie ein Block»): nach dem Vergleich sucht ein eigener Programmteil ein versetztes Haus
-    oder eines mit Flügel um ein Treppenhaus (`formen.ts`, `projekt/formen-wahl.ts`, `projekt/gast.ts`; Plan und Stand in `docs/hausformen.md`). Es besteht aus Rechtecken, nie aus einem Vieleck, heisst
-    für den Leser ein Haus (`projekt/namen.ts`), und ist nur empfohlen mit mindestens gleich viel Fläche und höchstens einem Parkplatz mehr offen; die Seite sagt den Wechsel mit beiden Zahlen. Das erste
-    Haus wartet nie darauf. Fenster in vier Breiten auf gemeinsamen Achsen (`fassadenordnung.ts`), Farben je Grundstück fest (`kleid.ts`, Annahme). Vor keinem
-    Fenster steht die Mauer des anderen Teils, das Ende eines Balkons oder seine Stütze (`glasWidersprueche` in der Freigabe, mit eigener Rechnung); was eine Treppe teilt, zählt zusammen
-    (`wohnungenJeTreppe`), auch beim stufenlosen Zugang; zuerst steht der Plan des ganzen Geschosses da (`GrundrissGanz.tsx`). Wer Suche, Wahl oder Fassade ändert, lässt
-    `fluegel.test.ts`, `formen-wahl.test.ts` und `fassade.test.ts` laufen und sieht sich die Bilder an.
-  * Zwei Rechtecke sehen nicht gleich aus (2. Januar 2027, Julian: «warum sehen alle Häuser immer genau gleich langweilig aus wie ein Block»): über dem Wohnen an der besonnten Traufe steht ein
-    Quergiebel (`quergiebelSetzen`), gerechnet im Anteil der Dachaufbauten; er kostet nie Hauptnutzfläche oder einen Aussenraum, und scheitert das Haus an ihm, steht es ohne ihn da (`amQuergiebel`).
-    Jedes Haus trägt ein Motiv aus Dach, Höhe und Länge mit dem Grund im Satz (`zier.ts`, `fassadenbild`), das oberste Geschoss unter dem Flachdach einen eigenen Stoff (`oberKleid`). Nichts davon
-    zufällig, alles Annahme. Was neu auf die Fassade kommt, liegt nie vor einem Glas und steht in Ansicht, Axonometrie (beide Seiten), Planset und 3D-Modell. `gestalt.test.ts`, `docs/hausformen.md` Abschnitt 9.
-  * Formen am Hang (2. Januar 2027): der Flügel darf ein halbes Geschoss tiefer stehen und hängt dann an den Zwischenpodesten, die Haustür darf auf dem Zwischenpodest liegen, wo das Gelände dort
-    ankommt (beides nur ohne Lift, höchstens vier Wohnungen an der Treppe). In der Innenecke behält der höhere Teil seinen Boden (`Graben.hoeher`). Was nur neben einer hohen Haustür gilt, gilt nie
-    für alle Häuser. Wer Gelände, Mauern oder Parkierung ändert, lässt `hang-formen.test.ts` laufen und vergleicht die heutigen Häuser vorher und nachher.
-  * Trakt, Querbau, drei Teile (2. Januar 2027): ein angebauter Teil kann auch nur Zimmer einer Wohnung nebenan haben, ohne Treppenhaus und ohne Wohnungstür (`projekt/trakt.ts`, Rolle `trakt`): so
-    bekommt ein kleines Haus eine Form ohne Lift. Die Wohnung zählt einmal, ganz (`ganzeWohnungen`): wer Wohnungen zählt, nimmt `p.wohnungen` oder `wohnungenIn`, nie die Liste im Grundriss des Trakts. Zuerst
-    sucht die Wahl Versatz und Flügel bis zum Sieger, dann Trakte gegen ihn: keine Lage verliert dadurch Form oder Fläche. Bis 3 % weniger Fläche gewinnt der bessere Wohnungsmix. Ob ein Raum mit 0.80 m
-    begehbar ist, rechnet `projekt/bits.ts` in Bits; wer daran etwas ändert, lässt `bits.test.ts` und `trakt.test.ts` laufen. Lindengartenstrasse 6: 465 statt 429 m², vier Wohnungen mit 4.5 Zimmern. An 77 Lagen: 33 statt 23 mit Form, 39'959 statt 39'256 m².
+  * Häuser mit einer Form (1. und 2. Januar 2027, Julian: «warum sehen alle Häuser immer genau gleich langweilig aus wie ein Block»): nach dem Vergleich sucht ein eigener Programmteil (`formen.ts`,
+    `projekt/formen-wahl.ts`) ein versetztes Haus, eines mit Flügel um ein Treppenhaus (`gast.ts`) oder mit Trakt (`trakt.ts`: nur Zimmer der Wohnung nebenan, kein Lift wegen der Form), auch quer oder als
+    dritter Teil; Plan, Stand und Offenes in `docs/hausformen.md`. Immer Rechtecke, nie ein Vieleck, für den Leser ein Haus (`projekt/namen.ts`). Empfohlen nur mit mindestens gleich viel Fläche und höchstens
+    einem Parkplatz mehr offen; bis 3 % Unterschied gewinnt der bessere Wohnungsmix. Die Seite sagt den Wechsel mit beiden Zahlen, und das erste Haus wartet nie darauf. Was eine Treppe teilt, zählt zusammen
+    (`wohnungenJeTreppe`); wer Wohnungen zählt, nimmt `p.wohnungen`, nie die Liste im Trakt. Am Hang darf der Flügel ein halbes Geschoss tiefer hängen und die Haustür auf dem Zwischenpodest liegen (nur ohne
+    Lift, höchstens vier Wohnungen an der Treppe). Die Fassade: Fenster in vier Breiten auf gemeinsamen Achsen, Farben je Grundstück fest, ein Motiv je Haus mit dem Grund im Satz (`zier.ts`; Läden nur
+    beidseits), Quergiebel über dem Wohnen (nie auf Kosten von Fläche oder Aussenraum), alles Annahme. Vor keinem Fenster steht eine Mauer des anderen Teils, das Ende eines Balkons oder seine Stütze
+    (`glasWidersprueche`). Das erste Bild zeigt die Form (`blickWahl`): ein Versatz zählt nur, soweit man ihn sieht. Ob ein Raum begehbar ist, rechnet `bits.ts`. Wer Suche, Wahl, Hang oder Fassade ändert,
+    lässt `fluegel`, `trakt`, `formen-wahl`, `hang-formen`, `bits`, `fassade` und `gestalt` (`.test.ts`) laufen, misst alle 77 Lagen und sieht sich die Bilder an. Stand 2. Januar 2027: 59 empfohlen,
+    33 mit Form, 39'959 m² (vor den Formen 58, 0 und 36'423 m²); Lindengartenstrasse 6: 465 m², vier Wohnungen mit 4.5 Zimmern.
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
     in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).
