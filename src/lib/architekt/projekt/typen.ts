@@ -70,10 +70,10 @@ export interface Dachraum {
  * Eine Tür in einer Wand. `achse` ist die Richtung der Wand ('x': waagrecht im Plan), `bei` die Mitte der
  * Öffnung entlang der Wand, `wand` die Lage der Wand quer dazu (von, bis). Das Blatt schlägt nach `auf` (+1/−1 quer zur Wand).
  */
-export interface Tuer { achse: 'x' | 'y'; bei: number; wand: [number, number]; breite: number; auf: 1 | -1; ohneBlatt?: boolean; /** Haustür (eingang.ts). */ haus?: true }
+export interface Tuer { achse: 'x' | 'y'; bei: number; wand: [number, number]; breite: number; auf: 1 | -1; ohneBlatt?: boolean; /** Haustür (eingang.ts). */ haus?: true; /** Schwelle über dem Boden des Geschosses, Meter: eine Tür auf das Zwischenpodest (eingang.ts, gast.ts). */ hoehe?: number }
 
 /** Die Haustür an der Fassade `seite`, ihre Mitte `bei` entlang der Fassade (x oder y); `raum`: der Eingangsraum neben der Treppe (eingang.ts). */
-export interface Hauseingang { kern: number; seite: Seite; bei: number; breite: number; raum?: Rechteck }
+export interface Hauseingang { kern: number; seite: Seite; bei: number; breite: number; raum?: Rechteck; /** Schwelle über dem Boden des Erdgeschosses: die Haustür führt auf das Zwischenpodest (eingang.ts). Fehlt: ebenerdig. */ hoehe?: number }
 
 /** Ein Möbel im Raum (moebel.ts). */
 export interface MoebelStueck { art: 'bett' | 'schrank' | 'tisch' | 'sofa'; r: Rechteck }
@@ -196,7 +196,7 @@ export interface Grundriss {
    */
   vomPodest?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number] };
   /** Nur beim Wirt: dieselben Türen, je Gast eine, in seinem Achssystem (gast.ts, `imWirt`); ohne Blatt, das hängt beim Gast. */
-  zuGaesten?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number] }[];
+  zuGaesten?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number]; /** Auf das Zwischenpodest: so hoch über diesem Geschoss. */ hoehe?: number }[];
   /** Nur im Erdgeschoss: die Haustüren (eingang.ts), auch als Tür in `tueren`. */
   eingaenge?: Hauseingang[];
   /** Attika: Treppenhausaufbau über dem Rücksprung, mit Aussenwand (Ansicht, Axonometrie und Schnitt zeichnen ihn). */

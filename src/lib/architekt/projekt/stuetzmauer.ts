@@ -128,12 +128,17 @@ export function stuetzmauern(k: Pick<Baukoerper, 'mitte' | 'kote' | 'gelaendeUeb
   }
   // Stücke zu Zügen: jedes beginnt, wo ein anderes endet.
   const ab = new Map<string, number[]>(); stuecke.forEach((s, n) => ab.set(s.name[0], [...(ab.get(s.name[0]) ?? []), n]));
+  const bis = new Map<string, number[]>(); stuecke.forEach((s, n) => bis.set(s.name[1], [...(bis.get(s.name[1]) ?? []), n]));
   const zuEnde = new Set(stuecke.map(s => s.name[1])), weg = new Set<number>(), zuege: { zug: Punkt[]; sprung: number }[] = [];
   for (const n0 of [...stuecke.keys()].sort((x, y) => Number(zuEnde.has(stuecke[x].name[0])) - Number(zuEnde.has(stuecke[y].name[0])))) {
     if (weg.has(n0)) continue;
-    const zug: Punkt[] = [stuecke[n0].a];
+    // Zweigt eine Mauer von einer anderen ab, hat sie kein eigenes erstes Stück: zurück, soweit ihre Stücke noch frei sind (Stäfa: eine Mauer von 8 m
+    // zerfiel in 46 Stücke von 0.25 m, und jedes zweite blieb neben der Linie stehen).
+    let erst = n0;
+    for (const da = new Set([n0]); ;) { const v = (bis.get(stuecke[erst].name[0]) ?? []).find(x => !weg.has(x) && !da.has(x)); if (v == null) break; da.add(v); erst = v; }
+    const zug: Punkt[] = [stuecke[erst].a];
     let sprung = 0;
-    for (let n: number | undefined = n0; n != null;) { weg.add(n); zug.push(stuecke[n].b); sprung = Math.max(sprung, stuecke[n].hoch); n = (ab.get(stuecke[n].name[1]) ?? []).find(x => !weg.has(x)); }
+    for (let n: number | undefined = erst; n != null;) { weg.add(n); zug.push(stuecke[n].b); sprung = Math.max(sprung, stuecke[n].hoch); n = (ab.get(stuecke[n].name[1]) ?? []).find(x => !weg.has(x)); }
     zuege.push({ zug, sprung });
   }
   const belag = neben(graben.flatMap(x => x.wege ?? [])), kurz = (a: Punkt, b: Punkt) => Math.hypot(b[0] - a[0], b[1] - a[1]);

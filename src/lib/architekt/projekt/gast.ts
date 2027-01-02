@@ -4,6 +4,10 @@
  * Stelle des Landesnetzes, auf die beide Grundrisse sie zeichnen.
  *
  * Wer zu wem gehört, steht am Baukörper (`erschliessung`); an welcher Stirn die Fuge liegt, rechnet `fugenVon` jedesmal aus den Häusern.
+ *
+ * Am Hang steht der Flügel oft besser ein halbes Geschoss tiefer (`halb`, 2. Januar 2027, Tägernhügel 7 in Maur: zwei Teile mit je einem Treppenhaus haben dort
+ * keinen Platz für Wohnungen). Dann gehen seine Türen auf die Zwischenpodeste: sein Erdgeschoss liegt am Podest zwischen Keller und Erdgeschoss des Wirts,
+ * sein Dachgeschoss an dem unter dem Dachgeschoss des Wirts. Ein Lift hält dort nicht: höchstens vier Wohnungen an der Treppe.
  * Alles hier nimmt Listen: ein Wirt darf mehrere Gäste haben (je einer an jeder Stirn, an der sein Podest liegt), und was zusammen an einer
  * Treppe hängt, ist eine Gruppe (`treppenVon`).
  */
@@ -16,6 +20,8 @@ import type { Grundriss, Haus, Rechteck, Seite } from './typen';
 export type Stirn = 'anfang' | 'ende';
 const nah = (a: Punkt, b: Punkt) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
 export const istGast = (k: Pick<Baukoerper, 'erschliessung'>) => k.erschliessung?.rolle === 'gast';
+/** Ein Flügel, der am Hang ein halbes Geschoss tiefer steht: er hängt an den Zwischenpodesten und hat keinen Keller. */
+export const istHalb = (k: Pick<Baukoerper, 'erschliessung'>) => k.erschliessung?.rolle === 'gast' && !!k.erschliessung.halb;
 export const istWirt = (k: Pick<Baukoerper, 'erschliessung'>) => k.erschliessung?.rolle === 'wirt';
 /** Das Haus, an dessen Treppe dieser Flügel hängt; undefined, wenn er keiner ist oder der Wirt fehlt. */
 export const wirtVon = <K extends Baukoerper>(k: Baukoerper, alle: K[]): K | undefined => { const e = k.erschliessung; return e?.rolle === 'gast' ? alle.find(o => istWirt(o) && nah(o.mitte, e.wirt)) : undefined; };
@@ -43,7 +49,7 @@ export function podestFuer(gast: Baukoerper, alle: Baukoerper[], wand: number): 
   const wirt = wirtVon(gast, alle), f = wirt && stirnFuge(gast, wirt), w = wirt && stirnFuge(wirt, gast);
   if (!wirt || !f || !w) return null;
   const y1 = wand + KERN_TIEFE, x = w.seite === 'ende' ? wirt.laenge : 0, lok = insHaus(gast), netz = achsen(wirt).inLandesnetz;
-  const [a, b] = [y1 - MASSE.vorplatz, y1].map(y => lok(netz([x, y]))[1]).sort((p, q) => p - q);
+  const [a, b] = (istHalb(gast) ? [wand, wand + MASSE.podest] : [y1 - MASSE.vorplatz, y1]).map(y => lok(netz([x, y]))[1]).sort((p, q) => p - q);
   const von = Math.max(a, wand, f.von), bis = Math.min(b, gast.tiefe - wand, f.bis);
   return bis - von < MASSE.tuer + 0.2 - 1e-9 ? null : { vorplatz: [von, bis], podest: [a, b], s: f.seite === 'anfang' ? 1 : -1, seite: f.seite };
 }

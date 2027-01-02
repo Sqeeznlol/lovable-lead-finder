@@ -120,8 +120,11 @@ describe('Gegenproben: die Prüfung findet den verstellten Weg', () => {
     }
   });
   it('eine Küchenzeile vor der einzigen Öffnung ins Wohnen', () => {
-    const h = haus(), g = h.grundrisse.find(x => x.kurz === 'EG')!, w = g.wohnungen[1], wek = w.raeume.find(r => r.art === 'wohnen')!;
-    const t = g.tueren.find(x => x.ohneBlatt && x.achse === 'x' && wek.teile.some(q => x.bei > q.x0 && x.bei < q.x1 && Math.abs(x.wand[1] - q.y0) < 0.02))!;
+    // Die erste Wohnung dieser Parzelle, in die es nur durch eine Öffnung ohne Türblatt geht: welche Variante das ist, sagt die Studie.
+    const { h, w, wek, t } = holen('Neubrunnenstrasse 15, Kloten').map(x => kopie(x.p.haeuser[0])).flatMap(h => h.grundrisse.filter(x => x.kurz === 'EG').flatMap(g => g.wohnungen.flatMap(w => {
+      const wek = w.raeume.find(r => r.art === 'wohnen'), t = wek && g.tueren.find(x => x.ohneBlatt && x.achse === 'x' && wek.teile.some(q => x.bei > q.x0 && x.bei < q.x1 && Math.abs(x.wand[1] - q.y0) < 0.02));
+      return wek && t && !wege(h).length ? [{ h, w, wek, t }] : [];
+    })))[0];
     wek.kuecheZeilen = [{ front: 'y1', r: { x0: t.bei - 1.2, x1: t.bei + 1.2, y0: t.wand[1], y1: t.wand[1] + 0.6 } }];
     wek.moebel = [];
     const u = wege(h).filter(x => x.ziel.startsWith(w.nr));
@@ -129,11 +132,13 @@ describe('Gegenproben: die Prüfung findet den verstellten Weg', () => {
     expect(u.map(x => x.grund).join()).toContain('vor einer Öffnung');
   });
   it('ein Bett vor der Tür, eine Wand statt der Wohnungstür', () => {
-    const h = haus(), g = h.grundrisse.find(x => x.kurz === '1.OG')!, w = g.wohnungen[0], z = w.raeume.find(r => r.art === 'zimmer' && g.tueren.some(t => t.achse === 'x' && t.bei > r.teile[0].x0 && t.bei < r.teile[0].x1 && Math.abs(t.wand[0] - r.teile[0].y1) < 0.02))!, q = z.teile[0];
+    const { h, g, w, z } = holen('Neubrunnenstrasse 15, Kloten').map(x => kopie(x.p.haeuser[0])).flatMap(h => h.grundrisse.filter(x => x.kurz === '1.OG').flatMap(g => g.wohnungen.flatMap(w => {
+      const z = w.raeume.find(r => r.art === 'zimmer' && g.tueren.some(t => t.achse === 'x' && t.bei > r.teile[0].x0 && t.bei < r.teile[0].x1 && Math.abs(t.wand[0] - r.teile[0].y1) < 0.02));
+      return z ? [{ h, g, w, z }] : [];
+    })))[0], q = z.teile[0];
     z.moebel = [{ art: 'bett', r: { x0: q.x0, x1: q.x1, y0: q.y1 - 1, y1: q.y1 } }];
     expect(wege(h).map(u => u.grund)).toContain('nur ohne Möbel erreichbar');
-    const c = g.kerne[0], x = c.rahmen.x0;
-    g.tueren = g.tueren.filter(t => !(t.achse === 'y' && t.breite === 0.9 && Math.abs(t.wand[1] - x) < 0.02));
+    g.tueren = g.tueren.filter(t => !(t.achse === 'y' && t.breite === 0.9 && g.kerne.some(c => Math.abs(t.wand[1] - c.rahmen.x0) < 0.02 || Math.abs(t.wand[0] - c.rahmen.x1) < 0.02)));
     expect(wege(h).some(u => u.ziel === w.nr && /Wohnungstür/.test(u.grund))).toBe(true);
   });
   it('unter der Terrasse fehlt über dem Podest der Kopf, wenn der Aufbau fehlt; unter dem Schrägdach hilft die Stufe', () => {

@@ -29,6 +29,7 @@ import { gesimsUeber, kleidVon, oberKleid, type Kleid } from './kleid';
 import { ringMass, gemeinsam, type Punkt } from '@/lib/architekt/geometrie';
 import { zierVon, type Zier } from './zier';
 import { terrassenGelaender } from './aussenplatz';
+import { schwelleVon } from './eingang';
 import type { Aussenplatz, Bauprojekt, Fenster, Haus, Seite } from './typen';
 
 export const ANSICHT_QUELLE = {
@@ -307,7 +308,8 @@ function ansichtRoh(h: Haus, seite: Seite, wand: number, gel: Pick<Gelaende, 'ne
     // Hauseingang: dort, wo der Grundriss die Haustür zeichnet (eingang.ts).
     if (istEG) for (const e of g.eingaenge ?? []) if (e.seite === seite) {
       const m = laengs ? u(e.bei, 0) : u(0, e.bei);
-      eingaenge.push({ u0: m - TUER / 2, u1: m + TUER / 2, z0: von, z1: von + TUER_H, vordach: { u0: m - VORDACH.breite / 2, u1: m + VORDACH.breite / 2, z0: von + VORDACH.unten, z1: von + VORDACH.unten + VORDACH.dicke } });
+      const z = von + schwelleVon(e);
+      eingaenge.push({ u0: m - TUER / 2, u1: m + TUER / 2, z0: z, z1: z + TUER_H, vordach: { u0: m - VORDACH.breite / 2, u1: m + VORDACH.breite / 2, z0: z + VORDACH.unten, z1: z + VORDACH.unten + VORDACH.dicke } });
     }
     const wohnRaeume = [...g.wohnungen.flatMap(w => w.raeume), ...(g.geschoss.nurNebenraeume ? [] : g.frei.filter(r => r.art === 'reduit'))];
     for (const f of wohnRaeume.flatMap(r => r.fenster.map(f => ({ ...f, raum: r.art }))).filter(f => f.seite === seite)) {
@@ -700,7 +702,11 @@ export function ansichten(h: Haus, wand: number, gel?: Pick<Gelaende, 'neigung' 
       const schichten = tiefen.map(t => ({ tiefe: t, punkte: linie(t), fuss: nebenan.filter(n => Math.abs(n.tiefe - 0.01 - t) < 1e-9).map(n => [n.du, n.du + n.a.breite] as [number, number]) }));
       // Steigt der Hang bis zu einer zurückliegenden Fassade nur um eine Handbreite, ist er die Linie: ein schmaler heller
       // Keil unter ihrer Wand (Maur, Ansicht Nord) liest sich als Spalt.
-      a.profil = a.profil.map(([u, z], k) => { const an = fassaden.filter(n => u > n.du - 0.01 && u < n.du + n.a.breite + 0.01); if (!an.length || an.some(n => n.tiefe < ebeneBei(u) + 0.05)) return [u, z]; const bis = Math.min(...an.map(n => n.tiefe)), h = Math.max(z, ...schichten.filter(x => x.tiefe < bis).map(x => x.punkte[k][1])); return [u, h - z < 0.35 ? h : z]; });
+      // Nur ein Keil, der sich auf beiden Seiten schliesst: wächst der Abstand daneben weiter, spränge die Linie dort, wo sie aufhörte (Bülach: 0.56 m
+      // ohne Mauer in der Innenecke).
+      const hebt = a.profil.map(([u, z], k) => { const an = fassaden.filter(n => u > n.du - 0.01 && u < n.du + n.a.breite + 0.01); if (!an.length || an.some(n => n.tiefe < ebeneBei(u) + 0.05)) return 0; const bis = Math.min(...an.map(n => n.tiefe)); return Math.max(z, ...schichten.filter(x => x.tiefe < bis).map(x => x.punkte[k][1])) - z; });
+      for (let i = 0; i < hebt.length;) { let e = i; while (e < hebt.length && hebt[e] > 0 && hebt[e] < 0.35) e++; if (e === i) { i++; continue; } if ((hebt[i - 1] ?? 0) >= 0.35 || (hebt[e] ?? 0) >= 0.35) hebt.fill(0, i, e); i = e; }
+      a.profil = a.profil.map(([u, z], k) => [u, hebt[k] < 0.35 ? z + hebt[k] : z]);
       // Gezeichnet wird, was mehr als eine Handbreite hinter der Linie aufsteigt; auf fast ebenem Boden wären es Striche
       // übereinander. Vor einem zurückliegenden Haus immer.
       let letzte: [number, number][] | null = null;

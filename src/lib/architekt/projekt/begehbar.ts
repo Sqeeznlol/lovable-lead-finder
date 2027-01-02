@@ -19,7 +19,7 @@ import { enthaelt, type Punkt } from '@/lib/architekt/geometrie';
 import type { Variante } from '@/lib/architekt/typen';
 import { hochVon, lichtBei, STEHHOEHE } from './dachgeschoss';
 import { eingangRechteck, vorEingang } from './eingang';
-import { imWirt, istGast, vorFuge, wirtVon } from './gast';
+import { istHalb, imWirt, istGast, vorFuge, wirtVon } from './gast';
 import { ESTRICH, istEstrich } from './estrich';
 import { GANG, gangPruefen, sackstreifen } from './gang';
 import { kernRaeume, treppenloch } from './kern';
@@ -225,7 +225,7 @@ function durchDieFuge(h: Haus, wand: number, alle: Haus[], nein: (geschoss: stri
   const wk = wirtVon(h.koerper, alle.map(x => x.koerper)), wirt = alle.find(x => x.koerper === wk);
   if (!wirt) { nein('EG', 'Treppenhaus', 'das Haupthaus, an dessen Treppe der Flügel hängt, ist nicht gezeichnet'); return; }
   for (const g of h.grundrisse) {
-    const t = g.vomPodest, gw = wirt.grundrisse.find(x => Math.abs(x.geschoss.von - g.geschoss.von) < 0.01);
+    const t = g.vomPodest, halb = istHalb(h.koerper), gw = wirt.grundrisse.find(x => Math.abs((halb ? x.geschoss.bis : x.geschoss.von) - g.geschoss.von) < 0.01);
     if (!t) { nein(g.kurz, 'Wohnungstür', 'keine Tür durch die Fuge zum Treppenhaus gezeichnet'); continue; }
     if (!gw?.kerne.length) { nein(g.kurz, 'Wohnungstür', 'auf diesem Geschoss hat das Haupthaus kein Treppenhaus'); continue; }
     const soll = imWirt(wirt.koerper, h.koerper, t, wand), selbst = g.tueren.find(x => x.achse === 'y' && Math.abs(x.bei - t.bei) < 0.01 && Math.abs(x.wand[0] - t.wand[0]) < 0.01 && Math.abs(x.wand[1] - t.wand[1]) < 0.01);
@@ -233,6 +233,16 @@ function durchDieFuge(h: Haus, wand: number, alle: Haus[], nein: (geschoss: stri
     if (!selbst) { nein(g.kurz, 'Wohnungstür', 'die Tür zum Treppenhaus steht nicht im Grundriss des Flügels'); continue; }
     if (!da) { nein(g.kurz, 'Wohnungstür', `im Haupthaus steht vor der Wohnungstür des Flügels eine Mauer`); continue; }
     if (Math.abs(da.bei - soll!.bei) > 0.01 || Math.abs(da.breite - selbst.breite) > 0.01) { nein(g.kurz, 'Wohnungstür', `die Öffnungen in beiden Mauern der Fuge liegen ${Math.abs(da.bei - soll!.bei).toFixed(2)} m nebeneinander`); continue; }
+    if (halb) {
+      // Auf das Zwischenpodest: die Öffnung liegt ganz vor ihm, auf seiner Höhe, und das Podest reicht bis an die Mauer der Fuge.
+      const c = gw.kerne[0], l = treppenloch(c), zP = (gw.geschoss.bis - gw.geschoss.von) * (c.podestAnteil ?? 0.5), stufe = Math.min(...c.laeufe.flatMap(x => x.stufen.map(s => s[0][1])));
+      const q = tuerRechteck(da), dz = (wirt.koerper.kote ?? 0) + gw.geschoss.von + zP - (h.koerper.kote ?? 0) - g.geschoss.von;
+      if (Math.min(Math.abs(q.x0 - l.x1), Math.abs(q.x1 - l.x0)) > 0.05) nein(g.kurz, 'Wohnungstür', 'zwischen Zwischenpodest und Flügel liegt etwas anderes als die Mauer der Fuge');
+      else if (q.y0 < l.y0 - 0.01 || q.y1 > stufe + 0.01) nein(g.kurz, 'Wohnungstür', 'die Wohnungstür des Flügels liegt nicht vor dem Zwischenpodest');
+      else if (Math.abs((da.hoehe ?? 0) - zP) > 0.02) nein(g.kurz, 'Wohnungstür', `die Öffnung im Haupthaus beginnt ${Math.abs((da.hoehe ?? 0) - zP).toFixed(2)} m neben der Höhe des Zwischenpodests`);
+      else if (Math.abs(dz) > 0.02) nein(g.kurz, 'Wohnungstür', `Zwischenpodest und Flügel liegen ${Math.abs(dz).toFixed(2)} m verschieden hoch`);
+      continue;
+    }
     // Hinter der Fuge ein Meter Boden, so breit wie die Öffnung: dort muss man ganz ankommen.
     const q = tuerRechteck(da), dahinter: Rechteck = soll!.seite === 'ende' ? { ...q, x0: q.x1, x1: q.x1 + 1 } : { ...q, x0: q.x0 - 1, x1: q.x0 }, R = rasterVon(wirt, gw, wand, false, false, [dahinter]);
     if (!R.erreicht(R.gehen(gw.kerne.map(c => { const l = treppenloch(c); return { x0: l.x0, x1: l.x1, y0: l.y1, y1: c.rahmen.y1 }; }), BREITEN.haus), [dahinter])) nein(g.kurz, 'Wohnungstür', 'vom Podest des Haupthauses kommt man nicht mit 0.90 m durch die Fuge');
@@ -256,15 +266,21 @@ export function wegeImHaus(h: Haus, wand: number, v?: Pick<Variante, 'baufeld' |
     const c = eg.kerne[e.kern], tuer = eingangRechteck(e, h.koerper, wand), vor = vorEingang(e, h.koerper);
     if (e.breite < BREITEN.haustuer - 1e-6) nein('EG', 'Hauseingang', `Haustür ${e.breite.toFixed(2)} m breit, verlangt 1.00 m`);
     if (!eg.tueren.some(t => { const r = tuerRechteck(t); return Math.abs(mitte(r)[0] - mitte(tuer)[0]) < 0.02 && Math.abs(mitte(r)[1] - mitte(tuer)[1]) < 0.02; })) nein('EG', 'Hauseingang', 'die Haustür ist im Grundriss nicht gezeichnet');
-    const w = Reg.gehen([vor], BREITEN.haus);
     const loch = treppenloch(c), landung: Rechteck = { x0: loch.x0, x1: loch.x1, y0: loch.y1, y1: c.rahmen.y1 };
-    if (Reg.erreicht(w, [landung])) offen.add(e.kern);
+    if (e.hoehe) {
+      // Auf das Zwischenpodest: die Tür liegt ganz vor ihm, auf seiner Höhe, und hinter ihr bleiben 1.20 m bis zur ersten Stufe. Beide Läufe beginnen dort.
+      const oben = gs[gs.indexOf(eg) + 1], zP = (eg.geschoss.bis - eg.geschoss.von) * (c.podestAnteil ?? 0.5), tief = Math.min(...c.laeufe.flatMap(l => l.stufen.map(s => s[0][1]))) - loch.y0;
+      if (!oben?.kerne.length) nein('EG', 'Hauseingang', 'über dem Zwischenpodest geht keine Treppe weiter');
+      else if (e.seite !== 'hinten' || tuer.x0 < loch.x0 - 0.01 || tuer.x1 > loch.x1 + 0.01 || Math.abs(e.hoehe - zP) > 0.02) nein('EG', 'Hauseingang', 'die Haustür liegt nicht vor dem Zwischenpodest');
+      else if (tief < BREITEN.lauf - 0.01) nein('EG', 'Hauseingang', `das Zwischenpodest hinter der Haustür ist ${tief.toFixed(2)} m tief, verlangt 1.20 m`);
+      else offen.add(e.kern);
+    } else if (Reg.erreicht(Reg.gehen([vor], BREITEN.haus), [landung])) offen.add(e.kern);
     else nein('EG', 'Treppenhaus', `von der Haustür kommt man nicht an den Antritt: ${hinterDerTuer(eg, e.seite === 'hinten' ? { ...tuer, y1: tuer.y1 + 0.3 } : e.seite === 'vorn' ? { ...tuer, y0: tuer.y0 - 0.3 } : e.seite === 'anfang' ? { ...tuer, x1: tuer.x1 + 0.3 } : { ...tuer, x0: tuer.x0 - 0.3 }, eg.geschoss.bis - eg.geschoss.von)}`);
     if (v && inNetz) {
       const ecken = ring(vor).map(inNetz);
       if (ecken.some(p => !enthaelt(v.baufeld.grundstueck, p))) nein('EG', 'Hauseingang', 'der Vorplatz liegt nicht auf dem Grundstück');
       for (const o of v.koerper) if (o.mitte !== h.koerper.mitte) { const u = o.geschosse.find(x => x.art === 'voll')?.umriss; if (u && ecken.some(p => enthaelt([[u]], p))) nein('EG', 'Hauseingang', 'vor der Haustür steht ein anderes Haus'); }
-      const z = gelaendeAmHaus(h.koerper, v.ort?.gelaende)(inNetz(mitte(vor)));
+      const z = gelaendeAmHaus(h.koerper, v.ort?.gelaende)(inNetz(mitte(vor))) - (e.hoehe ?? 0);
       // Tiefer liegt es ohne Schaden: dort zeichnet die Ansicht eine Aussentreppe (`treppen`).
       if (z > 0.1) nein('EG', 'Hauseingang', `das Gelände vor der Tür liegt ${z.toFixed(2)} m über der Schwelle`);
     }

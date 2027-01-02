@@ -17,7 +17,7 @@ import { terrassenGelaender, vorFassade } from './aussenplatz';
 import { STUETZE } from './balkonstuetzen';
 import { dachmodell, type DachTeil } from './dach';
 import { SCHACHTKOPF } from './dachgeschoss';
-import { HAUSTUER } from './eingang';
+import { HAUSTUER, schwelleVon } from './eingang';
 import { fundament, fundamentUm } from './fundament';
 import { DACHRAND } from './hoehe';
 import { achsen } from './index';
@@ -174,6 +174,8 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
   /** Grundfläche eines Geschosses mit seiner Aussenwand; unter dem Schrägdach die des obersten Vollgeschosses. */
   const aussen = folge.map((g, i) => (g.dachraum && i ? folge[i - 1].aussen : g.aussen));
 
+  /** Türen auf das Zwischenpodest, die über die Decke ihres Geschosses reichen: ihre Öffnung in der Wand und wie weit sie oben hinausstehen. */
+  const hohe = (g: Grundriss | undefined) => (g?.tueren ?? []).flatMap(t => { const o = (t.hoehe ?? 0) + (t.haus ? HAUSTUER.hoehe : TUER_HOCH) - (g!.geschoss.bis - g!.geschoss.von), b = t.breite / 2; return t.hoehe && o > 0.02 ? [{ r: (t.achse === 'x' ? { x0: t.bei - b, x1: t.bei + b, y0: t.wand[0], y1: t.wand[1] } : { y0: t.bei - b, y1: t.bei + b, x0: t.wand[0], x1: t.wand[1] }) as Rechteck, o, haus: !!t.haus }] : []; });
   folge.forEach((g, i) => {
     const von = g.geschoss.von - eg, bis = g.geschoss.bis - eg, k = g.kurz, dg = !!g.dachraum && !!dach, uk: Hoehe = dg ? unterDach : bis - DECKE_DICKE;
     const raeume: (Raum & { nr?: string })[] = [...g.kerne.flatMap(kernRaeume), ...g.wohnungen.flatMap(w => w.raeume.map(r => ({ ...r, nr: w.nr }))), ...g.frei];
@@ -183,11 +185,15 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
     for (const t of g.tueren) {
       const h2 = t.breite / 2, r: Rechteck = t.achse === 'x' ? { x0: t.bei - h2, x1: t.bei + h2, y0: t.wand[0], y1: t.wand[1] } : { y0: t.bei - h2, y1: t.bei + h2, x0: t.wand[0], x1: t.wand[1] }, o = t.haus ? HAUSTUER.hoehe : TUER_HOCH;
       const e = t.haus ? g.eingaenge?.find(q => (lang(q.seite) ? t.achse === 'x' : t.achse === 'y') && Math.abs(q.bei - t.bei) < 0.02) : undefined;
-      oeffnen(r, 0, o, t.haus ? 'haustuer' : 'tuer', e ? { seite: e.seite } : {});
+      const s = t.hoehe ?? 0;
+      oeffnen(r, s, s + o, t.haus ? 'haustuer' : 'tuer', { ...(e ? { seite: e.seite } : {}), ...(s ? { z1: Math.min(von + s + o, bis) } : {}) });
       if (t.ohneBlatt) continue;
       const m = t.haus ? (t.wand[0] + t.wand[1]) / 2 : t.auf > 0 ? t.wand[1] - 0.02 : t.wand[0] + 0.02;
-      setzen('tuerblatt', fl(t.achse === 'x' ? { ...r, y0: m - 0.02, y1: m + 0.02 } : { ...r, x0: m - 0.02, x1: m + 0.02 }), von, von + o, { geschoss: k, ...(t.haus ? { von: 'haustuer' as const } : {}) });
+      setzen('tuerblatt', fl(t.achse === 'x' ? { ...r, y0: m - 0.02, y1: m + 0.02 } : { ...r, x0: m - 0.02, x1: m + 0.02 }), von + s, von + s + o, { geschoss: k, ...(t.haus ? { von: 'haustuer' as const } : {}) });
     }
+    // Die Haustür auf dem Zwischenpodest des Geschosses darunter reicht bis in dieses: dieselbe Öffnung, auch durch die Decke in der Fassade.
+    const durch = hohe(folge[i - 1]);
+    for (const q of durch) oeffnen(q.r, 0, q.o, q.haus ? 'haustuer' : 'tuer', q.haus ? { seite: 'hinten' } : {});
     for (const r of raeume) {
       for (const f of r.fenster) {
         // Lukarnen und Dachflächenfenster sitzen in der Dachfläche, nicht in einer Wand.
@@ -219,8 +225,10 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
       for (const c of g.kerne) for (const [y0, y1] of [[c.rahmen.y0, g.band.y0]]) if (y1 - y0 > 0.02) for (const x of [c.rahmen.x0 - MASSE.wandTragend, c.rahmen.x1]) setzen('tragwand', gemeinsam(fl({ x0: x, x1: x + MASSE.wandTragend, y0, y1: y1 - LEICHT + 0.001 }), innenVoll), von, uk, { geschoss: k });
     }
     const lukAuf = dg ? lukarnen.filter(l => !l.quer).map(l => { const q = l.fuss.map(lokal); return { r: { x0: Math.min(...q.map(p => p[0])), x1: Math.max(...q.map(p => p[0])), y0: Math.min(...q.map(p => p[1])) - 9, y1: Math.max(...q.map(p => p[1])) + 9 }, u: zuHaus(l.z0) - von, o: 99, seite: l.seite }; }) : [];
-    const wandTeile = (art: BauteilArt, f: Flaeche, off: { r: Rechteck; u: number; o: number }[]) => {
+    const wandTeile = (art: BauteilArt, f: Flaeche, off0: { r: Rechteck; u: number; o: number }[]) => {
       if (!f.length) return;
+      // Reicht die Haustür auf dem Zwischenpodest in dieses Geschoss, liegt sie unter dem schmaleren Fenster des Treppenhauses: beide in gleich breite Streifen.
+      const off = !durch.length ? off0 : off0.flatMap(q => { const mit = off0.filter(p => p !== q && p.r.x0 < q.r.x1 - 0.005 && p.r.x1 > q.r.x0 + 0.005 && p.r.y0 < q.r.y1 - 0.005 && p.r.y1 > q.r.y0 + 0.005), xs = [q.r.x0, ...mit.flatMap(p => [p.r.x0, p.r.x1]).filter(x => x > q.r.x0 + 0.005 && x < q.r.x1 - 0.005), q.r.x1].sort((a, b) => a - b); return xs.slice(1).map((x, n) => ({ ...q, r: { ...q.r, x0: xs[n], x1: x } })); });
       const da = off.map(q => ({ ...q, f: imRechteck(f, weit(q.r, 0.002)) })).filter(q => flaecheMass(q.f) > 1e-4);
       setzen(art, ohneRechtecke(f, da.map(q => weit(q.r, 0.002))), von, uk, { geschoss: k });
       for (const q of da) {
@@ -247,6 +255,7 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
       if (c.lift && o.lift) loecher.push(c.lift.teile[0]);
     }
     for (const r of loecher) augen.push({ geschoss: k, r });
+    loecher.push(...durch.map(q => q.r));
     const gleich = unter && flaecheMass(unter.aussen) === flaecheMass(g.aussen), grund = unter ? (dg || gleich ? aussen[i] : vereint(unter.aussen, g.aussen)) : g.aussen;
     setzen('decke', loecher.length ? ohneRechtecke(grund, loecher) : grund, von - DECKE_DICKE, von, { geschoss: k });
     const letzte = i === folge.length - 1;
@@ -282,7 +291,7 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
       if (p.art === 'terrasse') for (const q of terrassenGelaender(p)) setzen('gelaender', fl(gelaenderBand(q)), von, von + GELAENDER.hoch, { geschoss: k, von: 'terrasse', seite: p.seite, nr: p.nr });
     }
     for (const p of g.garten ?? []) setzen('sitzplatz', fl(p.sitzplatz), von - 0.12, von, { geschoss: k, seite: p.seite, nr: p.nr });
-    if (g.geschoss.name === 'Erdgeschoss') for (const e of g.eingaenge ?? []) setzen('vordach', fl(vorFassade(e.seite, e.bei - VORDACH.breite / 2, e.bei + VORDACH.breite / 2, VORDACH.tiefe, L, T)), von + VORDACH.unten, von + VORDACH.unten + VORDACH.dicke, { geschoss: k, seite: e.seite });
+    if (g.geschoss.name === 'Erdgeschoss') for (const e of g.eingaenge ?? []) setzen('vordach', fl(vorFassade(e.seite, e.bei - VORDACH.breite / 2, e.bei + VORDACH.breite / 2, VORDACH.tiefe, L, T)), von + schwelleVon(e) + VORDACH.unten, von + schwelleVon(e) + VORDACH.unten + VORDACH.dicke, { geschoss: k, seite: e.seite });
     // ---- Die Luft darin.
     if (!dg) setzen('raum', g.aussen, von, bis, { geschoss: k });
   });

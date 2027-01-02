@@ -19,12 +19,14 @@
 import { abstandPunktStrecke, enthaelt, flaecheMass, gemeinsam, kanten, ohne, rahmen, vereint, weite, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { HANG } from '@/lib/architekt/volumen';
 import { MINDESTABSTAND } from '@/lib/architekt/baufeld';
+import { KELLER_SICHTBAR } from '@/lib/architekt/hanggeschoss';
 import type { Baurecht, Variante } from '@/lib/architekt/typen';
 import { fassadenstueck, platzName, vorFassade } from './aussenplatz';
-import { eingaengeVon, eingangPunkt, vorEingang } from './eingang';
+import { eingaengeVon, eingangPunkt, schwelleVon, vorEingang } from './eingang';
 import { band, PARK, parkierung } from './garage';
 import { wohnungenJeTreppe } from './gast';
-import { gelaendeHoehe, GRUBE, himmelsrichtung, sonnenAnteil, zurGrenze } from './ort';
+import { kellerOben } from './gelaende-neu';
+import { boeschung, gelaendeHoehe, GRUBE, himmelsrichtung, sonnenAnteil, zurGrenze } from './ort';
 import { WEG, WEG_NOT, wegprofil, type Wegprofil } from './weg';
 import { belagVorGlas, glasVon, insHaus } from './vor-glas';
 import { einmuenden, wegeZu, wegLand, wegSuchen } from './wegnetz';
@@ -98,6 +100,8 @@ export interface Eingang {
   erdeBild?: { ab: number; auf: number };
   /** An welcher Seite des Hauses die Haustür liegt (eingang.ts). */
   seite: Seite;
+  /** Die Haustür führt auf das Zwischenpodest (eingang.ts): so viele Stufen sind es von dort im Haus bis ins Erdgeschoss. */
+  imHaus?: { stufen: number; hoehe: number };
 }
 
 export interface Garten {
@@ -129,19 +133,20 @@ export function wegBreiten(e: Pick<Eingang, 'weg' | 'breite'>[]): string {
   return !b.length ? 'kein Weg gezeichnet' : hi - lo < 0.01 ? `Weg ${hi.toFixed(2)} m` : `Wege ${lo.toFixed(2)} bis ${hi.toFixed(2)} m`;
 }
 /** Wie man von der Strasse zur Haustür kommt, in einem Satz. */
-export function wegText(e: Pick<Eingang, 'profil' | 'laenge' | 'ohne' | 'erde' | 'erdeBild'>): string {
+export function wegText(e: Pick<Eingang, 'profil' | 'laenge' | 'ohne' | 'erde' | 'erdeBild' | 'imHaus'>): string {
   const p = e.profil;
   if (e.ohne) return e.ohne === 'schmal' ? 'offen: auf dem eigenen Land hat zwischen Häusern und Grenze kein Weg von 1.20 m Breite Platz, keiner gezeichnet' : 'offen: weder ein Weg mit 6 % noch Treppen gehen auf dem Gelände auf, kein Weg gezeichnet';
   if (!p) return `${de(e.laenge)} m, Gelände nicht geladen`;
   const ab = Math.max(p.abgraben, e.erde?.ab ?? 0, e.erdeBild?.ab ?? 0), auf = Math.max(p.aufschuetten, e.erde?.auf ?? 0, e.erdeBild?.auf ?? 0);
   const erde = [ab > 0.3 ? `bis ${de(ab, 2)} m abgegraben` : '', auf > 0.3 ? `bis ${de(auf, 2)} m aufgeschüttet` : ''].filter(Boolean).join(', ');
-  return `${p.treppen.length ? `nicht stufenlos: ${p.treppen.length > 1 ? 'Aussentreppen' : 'Aussentreppe'} mit ${p.treppen.map(t => `${t.stufen} Stufen, ${de(t.hoehe, 2)} m hoch`).join(' und ')}, sonst höchstens ${de(p.neigung * 100)} %` : `stufenlos, höchstens ${de(p.neigung * 100)} % (gewachsenes Gelände bis ${de(p.gelaende * 100)} %)`}${erde ? `, ${erde}` : ''}`;
+  const innen = e.imHaus ? `Haustür auf dem Zwischenpodest, im Haus ${e.imHaus.stufen} Stufen, ${de(e.imHaus.hoehe, 2)} m, bis zur nächsten Wohnung` : '';
+  return `${innen && !p.treppen.length ? `nicht stufenlos: ${innen}; der Weg höchstens ${de(p.neigung * 100)} %` : p.treppen.length ? `nicht stufenlos: ${innen ? `${innen}; ` : ''}${p.treppen.length > 1 ? 'Aussentreppen' : 'Aussentreppe'} mit ${p.treppen.map(t => `${t.stufen} Stufen, ${de(t.hoehe, 2)} m hoch`).join(' und ')}, sonst höchstens ${de(p.neigung * 100)} %` : `stufenlos, höchstens ${de(p.neigung * 100)} % (gewachsenes Gelände bis ${de(p.gelaende * 100)} %)`}${erde ? `, ${erde}` : ''}`;
 }
 
 /** Der Zugang in einem Satz für das Planset: stufenlos, oder welche Häuser Stufen haben und welche keinen Weg. */
-export function zugangSatz(l: Pick<Eingang, 'haus' | 'profil' | 'ohne' | 'stufenlos'>[]): string {
+export function zugangSatz(l: Pick<Eingang, 'haus' | 'profil' | 'ohne' | 'stufenlos' | 'imHaus'>[]): string {
   const stufen = l.filter(e => e.profil?.treppen.length), ohne = l.filter(e => e.ohne);
-  const teil = [stufen.length ? `Zugang nicht stufenlos: ${stufen.map(e => `${l.length > 1 ? `${e.haus} ` : ''}Aussentreppe mit ${e.profil!.treppen.map(t => `${t.stufen} Stufen (${de(t.hoehe, 2)} m)`).join(' und ')}`).join('; ')}` : '', ohne.length ? `ohne begehbaren Weg: ${ohne.map(e => e.haus).join(', ')}` : ''].filter(Boolean);
+  const teil = [stufen.length ? `Zugang nicht stufenlos: ${stufen.map(e => `${l.length > 1 ? `${e.haus} ` : ''}Aussentreppe mit ${e.profil!.treppen.map(t => `${t.stufen} Stufen (${de(t.hoehe, 2)} m)`).join(' und ')}`).join('; ')}` : '', l.some(e => e.imHaus) ? `Haustür auf dem Zwischenpodest: ${l.filter(e => e.imHaus).map(e => `${e.haus} ${e.imHaus!.stufen} Stufen im Haus`).join(', ')}` : '', ohne.length ? `ohne begehbaren Weg: ${ohne.map(e => e.haus).join(', ')}` : ''].filter(Boolean);
   return teil.length ? `${teil.join('; ')}.` : l.length && l.every(e => e.stufenlos) ? 'Zugang stufenlos.' : '';
 }
 
@@ -199,7 +204,7 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
 
   // Als ganze Rechtecke, auch wo die Grenze eine Ecke abschneidet: das Wegnetz kennt nur vier Ecken.
   const sitze: Punkt[][] = [], privat: Punkt[][] = [];
-  const starts: { h: Haus; eg: Haus['grundrisse'][number]; seite: Seite; start: Punkt }[] = [];
+  const starts: { h: Haus; eg: Haus['grundrisse'][number]; seite: Seite; start: Punkt; /** Schwelle über dem Erdgeschoss (Haustür auf dem Zwischenpodest), Meter. */ hoehe: number }[] = [];
   for (const h of haeuser) {
     const P = insNetz(h);
     const T = h.koerper.tiefe;
@@ -212,8 +217,8 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
     for (const [ki, e] of tueren.entries()) {
       const { p: tp, n } = eingangPunkt(e, h.koerper), vor = vorEingang(e, h.koerper);
       const tuer = P(tp), vorplatz = rechteck(P, vor.x0, vor.y0, vor.x1, vor.y1), aussenKante = P([tp[0] + n[0] * AUSSEN.vorplatz.tiefe, tp[1] + n[1] * AUSSEN.vorplatz.tiefe]);
-      starts.push({ h, eg, seite: e.seite, start: aussenKante });
-      eingaenge.push({ haus: tueren.length > 1 ? `${h.name}, Treppenhaus ${ki + 1}` : h.name, tuer, vorplatz, weg: null, breite: AUSSEN.hauptweg, laenge: 0, gefaelle: null, profil: null, stufenlos: null, schwelle: null, umDasHaus: false, aufLand: true, durchSitzplatz: false, erde: null, seite: e.seite });
+      starts.push({ h, eg, seite: e.seite, start: aussenKante, hoehe: schwelleVon(e) });
+      eingaenge.push({ haus: tueren.length > 1 ? `${h.name}, Treppenhaus ${ki + 1}` : h.name, tuer, vorplatz, weg: null, breite: AUSSEN.hauptweg, laenge: 0, gefaelle: null, profil: null, stufenlos: null, schwelle: null, umDasHaus: false, aufLand: true, durchSitzplatz: false, erde: null, seite: e.seite, ...(e.hoehe ? { imHaus: { stufen: Math.round(e.hoehe / eg.kerne[e.kern].steigung), hoehe: e.hoehe } } : {}) });
     }
     // Gärten: vor jeder Wohnung mit Sitzplatz. Welche das sind, steht mit dem Grundriss fest (aussenplatz.ts): vor dem
     // Wohnen, wo der Boden auf der Höhe des Geländes liegt, ruhige Seiten zuerst, dann die sonnigste (PWG S. 35).
@@ -238,6 +243,11 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
     // Erdgeschosswohnungen, deren Boden nicht auf der Höhe des Geländes liegt, haben keinen Garten.
     if (!gaerten.some(g => g.haus === h.name && g.sockel)) ohneGarten.push(...eg.wohnungen.filter(w => w.aussenplatz?.art !== 'sitzplatz').map(w => `${w.nr} (${w.aussenplatz ? platzName(w.aussenplatz.art) : 'kein Aussenraum'})`));
   }
+
+  // Neben einem Keller ohne Wohnräume, der dafür aufgeschüttet wird (gelaende-neu.ts, `kellerFuellung`), liegt kein Weg so tief, dass seine Böschung den
+  // Auftrag wieder wegnimmt (§ 293 Abs. 1 PBG; Stäfa: der Weg zum einen Teil lief 2.3 m unter dem Boden des anderen an dessen Talfassade entlang).
+  const kellerWand = haeuser.flatMap(h => { const oben = kellerOben(h), k = h.koerper; return oben == null || k.kote == null ? [] : [{ k, c: Math.cos(k.richtung), s: Math.sin(k.richtung), soll: k.kote + oben - KELLER_SICHTBAR }]; });
+  const nebenKeller = (breite: number) => (p: Punkt): number => Math.max(-Infinity, ...kellerWand.flatMap(({ k, c, s, soll }) => { const dx = p[0] - k.mitte[0], dy = p[1] - k.mitte[1], d = weite(Math.max(0, Math.abs(dx * c + dy * s) - k.laenge / 2), Math.max(0, Math.abs(dy * c - dx * s) - k.tiefe / 2)) - breite / 2; return d < GRUBE.breit + GRUBE.boeschung ? [soll - boeschung(Math.max(0, d))] : []; }));
 
   // Erst die Wege, dann die Autos. Ein Weg geht um jedes Haus und um jeden Sitzplatz, auf dem eigenen Land, zum nächsten Punkt der
   // Strasse (Abnahme 25. Dezember, Lachen: quer durch zwei Sitzplätze; vorher liefen alle zur Mitte der Strassengrenze).
@@ -349,7 +359,7 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
     befunde.push({
       // Ein Eingang, zu dem man um das Haus gehen muss, liegt nicht an der Zugangsseite: ein Konflikt, kein Befund «gut».
       regel: 'Hauseingang mit Vorplatz', hart: false, ok: !e.umDasHaus,
-      ist: `${e.seite === 'hinten' ? 'an der Rückseite, durch einen Eingangsraum neben der Treppe zum Geschosspodest' : 'an der Stirnseite, direkt auf das Geschosspodest'}, Vorplatz ${de(AUSSEN.vorplatz.tiefe, 2)} × ${de(AUSSEN.vorplatz.breite, 2)} m${e.weg ? `, Weg ${de(e.laenge)} m zur Strasse${e.umDasHaus ? ' um das Haus (die Strasse liegt vor der Wohnseite)' : ''}` : ', ohne Zugang (keine Strasse gefunden)'}`,
+      ist: `${e.imHaus ? 'an der Rückseite, auf das Zwischenpodest des Treppenhauses' : e.seite === 'hinten' ? 'an der Rückseite, durch einen Eingangsraum neben der Treppe zum Geschosspodest' : 'an der Stirnseite, direkt auf das Geschosspodest'}, Vorplatz ${de(AUSSEN.vorplatz.tiefe, 2)} × ${de(AUSSEN.vorplatz.breite, 2)} m${e.weg ? `, Weg ${de(e.laenge)} m zur Strasse${e.umDasHaus ? ' um das Haus (die Strasse liegt vor der Wohnseite)' : ''}` : ', ohne Zugang (keine Strasse gefunden)'}`,
       soll: 'an der Zugangsseite; Haustür 1.00 m, davor 1.40 × 1.70 m eben', quelle: AUSSEN_QUELLE.vorplatz, wo: e.haus,
     });
     if (e.gefaelle != null) befunde.push({
@@ -439,7 +449,9 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
       const anFassade = (p: Wegprofil | null) => (p?.punkte ?? []).slice(1).reduce((s, q, k) => s + (q.s > 4 && q.z > boden + MAUER_AB && Math.min(...kanten(h.koerper.geschosse[0].umriss).map(x => abstandPunktStrecke(q.p, x.a, x.b))) < FENSTER_FREI ? q.s - p!.punkte[k].s : 0), 0);
       // Quer über einen Weg, der schon auf anderer Höhe liegt, nur, wo es nicht anders geht.
       const ueberAnderem = (p: Wegprofil) => eingaenge.reduce((s, x, k) => s + (k !== i && belagVon[k] ? ueberPunkte({ profil: p, breite: WEG_BREITEN[0] }, x) : 0), 0);
-      const bewertet = (l: number, zusatz: number, t: { stufen: number }[], p: Wegprofil | null) => l + zusatz + 1000 * Number(t.length > 0) + 20 * t.reduce((s, x) => s + x.stufen, 0) + 3000 * Number(vorFenster(p)) + 60 * Number(!!p?.wendel) + 120 * Number(t.length > 0 && spitz(p)) + 4 * anFassade(p) + 40 * (p ? ueberAnderem(p) : 0);
+      // Liegt die Haustür auf dem Zwischenpodest, führen ohnehin Stufen zu jeder Wohnung: ein Umweg, der draussen welche spart, ist es dann nicht wert
+      // (Zürich: 79 m um die ganze Parzelle); eine zählt wie zwei Meter (Annahme).
+      const bewertet = (l: number, zusatz: number, t: { stufen: number }[], p: Wegprofil | null) => l + zusatz + (e.imHaus ? 0 : 1000) * Number(t.length > 0) + (e.imHaus ? 2 : 20) * t.reduce((s, x) => s + x.stufen, 0) + 3000 * Number(vorFenster(p)) + 60 * Number(!!p?.wendel) + 120 * Number(t.length > 0 && spitz(p)) + 4 * anFassade(p) + 40 * (p ? ueberAnderem(p) : 0);
       /** Der kürzeste stufenlose Weg, sonst der mit den wenigsten Stufen; gefragt werden die nächsten Punkte der Strasse und einige weiter weg. */
       const suchen = (hind: Punkt[][], breite: number, mass: typeof WEG | typeof WEG_NOT, abstand?: number): Fund | null => {
         let best: Fund | null = null;
@@ -454,7 +466,7 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
           kand.sort((x, y) => x.l + x.zu - y.l - y.zu);
           // Stufenlos zuerst: das ist schnell gerechnet, und der kürzeste so genügt.
           const flach = !mitG ? kand[0] && { ...kand[0], p: null } : kand.map(x => ({ ...x, p: x.l > 0.5 ? profilVon(x.w, boden, gelaendeHoehe(g, x.w[x.w.length - 1])!, mass, false, breite) : null })).find(x => x.l <= 0.5 || (x.p && !vorFenster(x.p)));
-          const alle = flach ? [flach] : kand.slice(0, 4).map(x => ({ ...x, p: profilVon(x.w, boden, zBei(x.w[x.w.length - 1]), mass, true, breite) })).filter(x => x.p);
+          const alle = flach && (!e.imHaus || flach.l <= (kand[0]?.l ?? 0) + 1) ? [flach] : [...(flach ? [flach] : []), ...kand.slice(0, 4).map(x => ({ ...x, p: profilVon(x.w, boden, zBei(x.w[x.w.length - 1]), mass, true, breite) })).filter(x => x.p)];
           for (const x of alle) { const note = bewertet(x.l, x.zu, x.p?.treppen ?? [], x.p); if (!best || note < best.note - 1e-6) best = { weg: x.w, l: x.l, profil: x.p, note, breite }; }
         }
         return best;
@@ -564,7 +576,7 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
       const ziel = f.weg[f.weg.length - 1], ey: Punkt = [Math.cos(h.vorn), Math.sin(h.vorn)], start = starts[i].start;
       Object.assign(e, { weg: f.weg, laenge: f.l, profil: f.profil, breite: f.breite, aufLand: true, durchSitzplatz: durchSitz, ohne: undefined, an: f.an, erde: erdeVor(e, boden, mitG, f.profil),
         umDasHaus: seite === 'hinten' && (ziel[0] - h.koerper.mitte[0]) * ey[0] + (ziel[1] - h.koerper.mitte[1]) * ey[1] > h.koerper.tiefe / 2,
-        schwelle: mitG ? boden - zBei(start) : null, gefaelle: mitG && f.l > 0.5 ? f.profil?.neigung ?? null : null, stufenlos: mitG && f.l > 0.5 ? !!f.profil && !f.profil.treppen.length : mitG ? true : null });
+        schwelle: mitG ? boden - zBei(start) : null, gefaelle: mitG && f.l > 0.5 ? f.profil?.neigung ?? null : null, stufenlos: e.imHaus ? false : mitG && f.l > 0.5 ? !!f.profil && !f.profil.treppen.length : mitG ? true : null });
     }
     /** Weg `i` biegt an der Kreuzung in den Weg `j` ein; false, wo es sie gibt und die Höhen es nicht zulassen. */
     function kreuzung(i: number, j: number): boolean {
@@ -590,7 +602,7 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
     return { breite: PARK.zufahrt, zug: zug.map(q => ({ p: q.p, s: q.s })), punkte: zug.map(q => ({ s: q.s, p: q.p, z: q.z, boden: gelaendeHoehe(ort?.gelaende, q.p) ?? q.z })), treppen: [], neigung: g.zufahrtNeigung?.belag ?? 0, gelaende: g.zufahrtNeigung?.gelaende ?? 0 };
   }
   /** Schwelle der Haustür, m ü. M. (0 ohne Gelände). */
-  function bodenVon(i: number): number { const { h, eg } = starts[i]; return (h.koerper.kote ?? 0) + (eg.geschoss.name === 'Erdgeschoss' ? eg.geschoss.von : 0) - 0.02; }
+  function bodenVon(i: number): number { const { h, eg, hoehe } = starts[i]; return (h.koerper.kote ?? 0) + (eg.geschoss.name === 'Erdgeschoss' ? eg.geschoss.von : 0) + hoehe - 0.02; }
   /** So weit deckt ein Weg, der an der Haustür beginnt, in seiner Breite noch deren Vorplatz, Meter: geradeaus 0, seitlich weg die halbe Breite des Vorplatzes. */
   function ueberVorplatz(w: Punkt[], breite: number): number {
     const i = starts.findIndex(x => Math.hypot(x.start[0] - w[0][0], x.start[1] - w[0][1]) < 1e-6);
@@ -606,8 +618,8 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
   }
   /** Dieselbe Strecke fragt jede Projektvariante wieder: je Gelände einmal gerechnet. */
   function profilVon(w: Punkt[], za: number, zb: number, mass: typeof WEG | typeof WEG_NOT, treppe: boolean, breite: number): Wegprofil | null {
-    const eben = ueberVorplatz(w, breite), g = ort!.gelaende!, m = PROFILE.get(g) ?? new Map<string, Wegprofil | null>(), name = `${w.map(p => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join()}|${za.toFixed(3)}|${zb.toFixed(3)}|${mass === WEG}${treppe}${breite}|${eben.toFixed(2)}`;
-    if (!m.has(name)) { m.set(name, wegprofil(w, p => gelaendeHoehe(g, p)!, za, zb, mass, treppe, breite, eben)); PROFILE.set(g, m); }
+    const eben = ueberVorplatz(w, breite), g = ort!.gelaende!, m = PROFILE.get(g) ?? new Map<string, Wegprofil | null>(), name = `${w.map(p => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join()}|${za.toFixed(3)}|${zb.toFixed(3)}|${mass === WEG}${treppe}${breite}|${eben.toFixed(2)}|${kellerWand.map(k => `${k.k.mitte[0].toFixed(2)} ${k.k.laenge} ${k.k.tiefe} ${k.soll.toFixed(3)}`).join()}`;
+    if (!m.has(name)) { m.set(name, wegprofil(w, p => gelaendeHoehe(g, p)!, za, zb, { ...mass, mindestens: nebenKeller(breite) }, treppe, breite, eben)); PROFILE.set(g, m); }
     return m.get(name)!;
   }
   /** Was auf Vorplatz und Weg abgegraben und aufgeschüttet wird. */
@@ -636,7 +648,7 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
     if (!eigen) return null;
     // Neben dem Belag, in den er mündet, liegt er auf dessen Höhe, nicht erst an der Mündung (Lachen: im spitzen Winkel 0.32 m Absatz zwischen beiden).
     if (!eigen.treppen.length && uebereinander({ profil: eigen, breite }, { profil: bl, breite: bl.breite })) {
-      const g = ort!.gelaende, eben = wegprofil(w, p => gelaendeHoehe(g, p)!, boden, bl.punkte[k].z, { ...WEG, fest: p => hoeheAuf(bl.punkte, p, (breite + bl.breite) / 2 - 0.1) }, false, breite, ueberVorplatz(w, breite));
+      const g = ort!.gelaende, eben = wegprofil(w, p => gelaendeHoehe(g, p)!, boden, bl.punkte[k].z, { ...WEG, mindestens: nebenKeller(breite), fest: p => hoeheAuf(bl.punkte, p, (breite + bl.breite) / 2 - 0.1) }, false, breite, ueberVorplatz(w, breite));
       if (eben && eben.abgraben <= WEG.ab + ERDE_GENAU && eben.aufschuetten <= WEG.auf + ERDE_GENAU) eigen = eben;
     }
     const rest = bl.punkte.slice(k + 1).map(q => ({ ...q, s: q.s - s0 + l0 })), treppen = [...eigen.treppen, ...bl.treppen.filter(t => t.von >= s0 - 0.01).map(t => ({ ...t, von: t.von - s0 + l0, bis: t.bis - s0 + l0 }))];

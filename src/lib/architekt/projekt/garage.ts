@@ -48,6 +48,8 @@ export const PARK = { zufahrt: 3.5, zufahrtHoechstens: 35, zumHaus: 1.5, front: 
  */
 export const FELD_ENG = { breite: 2.8, laenge: 5.0, gasse: 5.0 }, LAENGSFELD = { laenge: 6.0, tiefe: 2.3 }, FAHRWEG_AB = 3.0;
 
+/** So viel bleibt zwischen einem Feld oder dem Parkhof und einem Feld auf anderer Höhe frei, Meter: eine Mauer und die Erde daran (Annahme). */
+const HOF_RAND = 0.5;
 /** Ab so vielen verlangten Plätzen lohnt eine Tiefgarage (Annahme); darunter ein kleiner Hof. */
 export const TG_AB = 8;
 
@@ -287,7 +289,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
       else if (zA != null && !laengs) { const z = niveau(ganz, (zA + (zE ?? zA)) / 2); if (z != null) hoehe = [z, z]; }
       const auf2 = (h: [number, number]) => (q: Punkt) => h[0] + (h[1] - h[0]) * Math.max(0, Math.min(1, ((q[0] - A[0]) * e[0] + (q[1] - A[1]) * e[1]) / breit));
       /** Höhen der Felder daneben, an die es mit mehr als 0.25 m Absatz stiesse. */
-      const absatz = (h: [number, number]) => felderZ.flatMap(f => r.flatMap(q => (f.r.some((x, i) => abstandPunktStrecke(q, x, f.r[(i + 1) % 4]) < 0.4) && Math.abs(auf2(h)(q) - f.z(q)) > 0.25 ? [f.z(q)] : [])));
+      const absatz = (h: [number, number]) => felderZ.flatMap(f => [...r.filter(q => f.r.some((x, i) => abstandPunktStrecke(q, x, f.r[(i + 1) % 4]) < HOF_RAND)), ...f.r.filter(q => r.some((x, i) => abstandPunktStrecke(q, x, r[(i + 1) % 4]) < HOF_RAND))].flatMap(q => (Math.abs(auf2(h)(q) - f.z(q)) > 0.25 ? [f.z(q)] : [])));
       if (hoehe && zA != null) { const st = absatz(hoehe); if (st.length) { const z = laengs ? null : niveau(ganz, st[0]); hoehe = z != null && !absatz([z, z]).length ? [z, z] : null; } }
       if (budget >= flaeche && s > breit - 0.05 && hoehe != null && passt(r, freiS, 0.25) && (!vor || passt(vor, freiS, 0.25)) && plaetzeF.every(p => kaumGemeinsam(r, p, 0.05)) && !u.amWeg?.(r, auf2(hoehe)) && !u.vorGlas?.(r, auf2(hoehe))) {
         plaetzeF.push(r); felderZ.push({ r, z: auf2(hoehe) }); einebnen(r, ...hoehe); if (vor) { zufahrt.push(vor); einebnen(vor, ...hoehe); }
@@ -300,11 +302,13 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
   // 3. Ein Parkhof, wo keine Tiefgarage geht: eine oder zwei Reihen an einer Fahrgasse, mit einer Zufahrt, die wirklich hinkommt. Passt
   // die Gasse von 6.50 m nicht, eine von 5.00 m mit breiteren Feldern.
   if (!unter && plaetzeF.length < noetig && einfahrten.length) {
-    const frei = ohne(frei0, plaetzeF.map(p => [p]));
+    // Neben einem Feld an der Strasse auf anderer Höhe braucht der Hof Platz für eine Mauer (Uster: 0.10 m daneben, 0.97 m tiefer, nichts dazwischen).
+    const daneben = (r: Punkt[], z: number) => felderZ.some(f => f.r.some((a, i) => r.some((q, j) => Math.min(abstandPunktStrecke(q, a, f.r[(i + 1) % 4]), abstandPunktStrecke(a, q, r[(j + 1) % r.length])) < HOF_RAND && Math.abs(z - f.z(abstandPunktStrecke(a, q, r[(j + 1) % r.length]) < HOF_RAND ? a : q)) > 0.25)));
+    const freiHof = [ohne(frei0, plaetzeF.map(p => [p])), ...(felderZ.length ? [ohne(frei0, plaetzeF.map(p => [groesser(p, HOF_RAND + 0.02)]))] : [])];
     let best: { z: number | null; felder: Punkt[][]; weg: Fahrt; hof: Punkt[]; m2: number } | null = null;
     // Auch parallel zur Strasse: neben einem schräg stehenden Haus ist das oft der längere Hof.
     const quer = strasse.reduce<(typeof strasse)[number] | null>((a, g) => (!a || g.laenge > a.laenge ? g : a), null), wS = quer ? Math.atan2(quer.b[1] - quer.a[1], quer.b[0] - quer.a[0]) : richtung;
-    for (const F of [FELD, FELD_ENG]) for (const w of [richtung, richtung + Math.PI / 2, ...(Math.abs(Math.sin(2 * (wS - richtung))) > 0.05 ? [wS, wS + Math.PI / 2] : [])]) {
+    for (const frei of freiHof) for (const F of [FELD, FELD_ENG]) for (const w of [richtung, richtung + Math.PI / 2, ...(Math.abs(Math.sin(2 * (wS - richtung))) > 0.05 ? [wS, wS + Math.PI / 2] : [])]) {
       if (best && best.felder.length >= noetig - plaetzeF.length) break;
       const r = mindestRechteck(frei, w, 60, 2 * F.laenge + F.gasse, F.laenge + F.gasse);
       if (!r) continue;
@@ -320,7 +324,7 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
         const platte = [auf(ecke, e, x0, n, yG - F.gasse / 2), auf(ecke, e, x0 + L, n, yG - F.gasse / 2), auf(ecke, e, x0 + L, n, yG + F.gasse / 2), auf(ecke, e, x0, n, yG + F.gasse / 2)];
         // Hof und Felder liegen auf einer Ebene; an ihr endet die Zufahrt.
         const zH = niveau([...f.flat(), ...platte]);
-        if (zH == null || [...f, platte].some(r => u.vorGlas?.(r, () => zH))) continue;
+        if (zH == null || [...f, platte].some(r => u.vorGlas?.(r, () => zH) || daneben(r, zH))) continue;
         const weg = zufahrtZu(tor, ende ? e : [-e[0], -e[1]], hoehen([tor]).length ? zH : null, undefined, platte);
         if (!weg) continue;
         const m2 = f.length * F.breite * F.laenge + L * F.gasse + flaecheMass(weg.flaeche.map((q): Flaeche[number] => [q]));
@@ -380,7 +384,9 @@ export function parkierung(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], u
         const e1: Punkt = [2.6, 2.6], amRand: Flaeche = [[[[s[0] - e1[0], s[1] - e1[1]], [s[0] + e1[0], s[1] - e1[1]], [s[0] + e1[0], s[1] + e1[1]], [s[0] - e1[0], s[1] + e1[1]]]]];
         const flaeche = spur.flaeche.map((q): Flaeche[number] => [q]);
         if (flaecheMass(gemeinsam(flaeche, haeuserF)) > 0.02 || flaecheMass(ohne(flaeche, fahrland.f, amRand, ...(platte ? [[[platte]] as Flaeche] : []))) > 0.4) continue;
-        best = { flaeche: platte ? spur.flaeche.filter(q => flaecheMass(ohne([[q]], [[platte]])) > 0.05) : spur.flaeche, l, profil };
+        // Führt die Zufahrt über die Strasse des Nachbarn, endet sie an der Grenze: ihre schräge Kante lag dort bis 0.50 m auf seinem Land (Maur, 1.3 m²).
+        const gezeichnet = platte ? spur.flaeche.filter(q => flaecheMass(ohne([[q]], [[platte]])) > 0.05) : spur.flaeche;
+        best = { flaeche: 'art' in g && g.art === 'nachbar' ? gezeichnet.flatMap(q => gemeinsam([[q]], v.baufeld.grundstueck).map(t => t[0])) : gezeichnet, l, profil };
       }
     }
     return best;

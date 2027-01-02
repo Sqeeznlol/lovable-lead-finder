@@ -103,7 +103,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
   // Die Zeile mit Kote und Raumhöhe bricht an ihren Punkten um: im obersten Geschoss war sie am Bildrand abgeschnitten.
   const kote0 = bodenkote(geschoss, haus), letztes = letztesGeschoss(haus, geschoss), estrich = letztes && !geschoss.dachraum && !!haus.gestalt && haus.gestalt.dach !== 'flach';
   const dg = geschoss.dachraum, rhText = `RH ${dg ? `${de(dg.lichtRand, 2)} bis ${de(dg.lichtFirst, 2)} m, ${de(dg.raumhoehe, 2)} m über ${de(dg.anteilHoch * 100)} % der Fläche` : `${de(geschoss.geschoss.bis - geschoss.geschoss.von - 0.3, 2)} m`}${quer && !dg ? ` ≥ ${de(RH_MIN, 2)} m (${rhQuelle(kanton)})` : ''}`;
-  const kotenZeilen = [...(seiteDaneben ? [] : [seite]), `${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''}`, ...(estrich ? [`Estrich über Klappe ${geschoss.vomPodest ? 'in der Wohnung' : 'im Treppenhaus'} (gestrichelt)`] : []), rhText].reduce<string[]>((z, t) => {
+  const kotenZeilen = [...(seiteDaneben ? [] : [seite]), `${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''}`, ...(estrich ? [`Estrich über Klappe ${geschoss.vomPodest ? 'in der Wohnung' : 'im Treppenhaus'} (gestrichelt)`] : []), ...geschoss.zuGaesten?.some(q => q.hoehe) ? ['Öffnung am Zwischenpodest: zum Flügel, ein halbes Geschoss höher'] : [], rhText].reduce<string[]>((z, t) => {
     const v = z[z.length - 1];
     return v != null && RAND.l + (v.length + t.length + 3) * SCHRIFT * 0.56 <= breiteBild - 48 ? [...z.slice(0, -1), `${v} · ${t}`] : [...z, t];
   }, []).flatMap(t => umbrechen(t, Math.floor((breiteBild - 48 - RAND.l) / (SCHRIFT * 0.56))));
@@ -169,7 +169,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
               // Der Hauseingang (eingang.ts): Pfeil von aussen auf die gezeichnete Haustür. Die Kote steht am ersten.
               const { p, n } = eingangPunkt(e, haus.koerper), a = P([p[0] + 1.1 * n[0], p[1] + 1.1 * n[1]]), z = P([p[0] + 0.1 * n[0], p[1] + 0.1 * n[1]]);
               // Quer zur Fassade steht die Kote neben dem Pfeil; an der Stirnseite zweizeilig über ihm, nie auf der Wand.
-              const seitlich = Math.abs(z[0] - a[0]) > Math.abs(z[1] - a[1]), links = a[0] > breiteBild - 150, zeilen = seitlich ? ['Eingang', kote0.absolut?.replace(' ü. M.', '') ?? ''] : [`Eingang ${kote0.absolut}`];
+              const seitlich = Math.abs(z[0] - a[0]) > Math.abs(z[1] - a[1]), links = a[0] > breiteBild - 150, abs = haus.koerper.kote != null && e.hoehe ? `${(haus.koerper.kote + geschoss.geschoss.von + e.hoehe).toFixed(2)} m ü. M.` : kote0.absolut, zeilen = seitlich ? ['Eingang', abs?.replace(' ü. M.', '') ?? ''] : [`Eingang ${abs}${e.hoehe ? ', Zwischenpodest' : ''}`];
               return (
                 <g key={i}>
                   <line data-teil="eingang" x1={r2(a[0])} y1={r2(a[1])} x2={r2(z[0])} y2={r2(z[1])} className="stroke-foreground" strokeWidth={1.5} markerEnd={`url(#${id}-pfeil)`} />

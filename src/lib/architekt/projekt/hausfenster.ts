@@ -141,7 +141,8 @@ export function hausFensterSetzen(h: Haus, wand: number, gel?: Pick<Gelaende, 'n
       c.treppenhaus.fenster = c.treppenhaus.fenster.filter(f => {
         if (f.seite !== s || f.unten == null) return true;
         const us = [u(f.a), u(f.b)], u0 = Math.min(...us), u1 = Math.max(...us);
-        if (g.geschoss.bis - eg <= g.geschoss.bis - g.geschoss.von + 0.01 && a.eingaenge.some(e => u0 < e.vordach.u1 && u1 > e.vordach.u0)) return false;
+        // Führt die Haustür auf das Zwischenpodest, reicht sie mit ihrem Vordach bis ins Geschoss darüber.
+        if (a.eingaenge.some(e => u0 < e.vordach.u1 && u1 > e.vordach.u0 && (g.geschoss.bis - eg <= g.geschoss.bis - g.geschoss.von + 0.01 || (e.z0 > 0.5 && von + f.unten! < e.vordach.z1 + 0.05)))) return false;
         const boden = Math.max(...Array.from({ length: 5 }, (_, i) => bodenBei(a, u0 + ((u1 - u0) * i) / 4)));
         return von + f.unten >= boden + 0.15 - 1e-9;
       });

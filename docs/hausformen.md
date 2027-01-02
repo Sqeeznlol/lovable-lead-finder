@@ -296,6 +296,23 @@ Person B (`gelaende-neu.ts`, `stuetzmauer.ts`, `mauer-haus.ts`, `ansicht.ts` ab 
 («springt das Gelände ohne Stützmauer», «Schlitz unter 0.80 m», zwei Wege übereinander). Behoben wird die Ursache, keine Messung.
 Tests: `hang-winkel.test.ts`, `aussenraum.test.ts`, `abnahme-achte-runde.test.tsx` mit je einer Form am Hang; gemessen wird wie in Etappe 1.
 
+### Stand 2. Januar 2027: was gebaut ist
+
+Nachgestellt wurde je Lage zuerst, woran die beste Form scheitert; behoben ist die Ursache im Gelände, im Weg oder in der Parkierung, keine Messung.
+
+- **Innenecke** (`ort.ts`, `gelaende-neu.ts`): die Grube des tieferen Teils legte dem höheren die Wand frei (Keller 1.65 m sichtbar, Fassade 11.3 statt 10.5 m). Jetzt behält der höhere
+  Teil an seiner Wand seinen Boden (`Graben.hoeher`), davor steht eine Mauer.
+- **Haustür auf dem Zwischenpodest** (`eingang.ts`, `podestTuer` in `index.ts`): liegt das Gelände am Eingang über 1.00 m höher als der Erdgeschossboden, geht die Haustür auf das Podest zwischen
+  Erdgeschoss und erstem Obergeschoss. Nur ohne Lift und mit höchstens vier Wohnungen an der Treppe; der Weg im Haus und die Prüfliste nennen die halbe Treppe.
+- **Flügel ein halbes Geschoss tiefer** (`volumen.ts`, `gast.ts`): am Hang hängt der Flügel an den Zwischenpodesten des Haupthauses, ohne eigenen Keller. Vorgeschlagen nur, wo das Gelände unter ihm
+  im Mittel mindestens ein Viertelgeschoss tiefer liegt; sein Sockel hält dieselben Masse wie ein Keller (höchstens 1.5 m frei, 1.50 m Auftrag). Tägernhügel 7 in Maur: 222 statt 169 m², freigegeben; das Haus tritt mit dem Hang, statt als Schachtel darauf zu stehen.
+- **Felder auf verschiedener Höhe** (`garage.ts`, `gelaende-neu.ts`): zwischen zwei Parkfeldern oder einem Feld und dem Parkhof bleiben 0.50 m für die Mauer (Annahme; vorher 0.10 bis
+  0.40 m, und dazwischen stand die Erde mit bis zu 385 %); ein kurzer Absatz an der Grenze bleibt Mauer, weil dort kein Platz für die Böschung ist.
+- **Wahl** (`formen-wahl.ts`): eine Form, der im ersten Plan Parkplätze fehlten, gilt mit grösseren Wohnungen nicht mehr als verdächtig, und bis 6 % zu viel Baumasse nimmt eine kürzere Stirn.
+- **Zeichenfehler:** unter dem Streifen am Keller nirgends über 1.50 m Aufschüttung (vorher 1.53), und eine Zufahrt über den Weg des Nachbarn endet an der Grenze (vorher 1.3 m² daneben).
+- **Gelernt:** eine Mauer, die der Zug in Stücke von 0.25 m zerlegt, sieht im Plan gezackt aus; der Zug beginnt jetzt an seinem Anfang (`stuetzmauer.ts`). Was nur neben einer hohen Haustür
+  nötig ist, gilt nur dort: allgemein angewendet sperrte es ein heutiges Haus mit 689 m².
+
 ## 7. Etappe 3: Kleine Häuser, Winkel, Giebel zur Strasse
 
 **Bringt:** die Lagen mit drei bis fünf Wohnungen, wo ein Flügel mit eigener Wohnung einen Lift verlangt (ab fünf) und Fläche kostet (`l-uster-3` 350 gegen 381 m²,
@@ -317,7 +334,7 @@ Tests: `hang-winkel.test.ts`, `aussenraum.test.ts`, `abnahme-achte-runde.test.ts
 
 - **Keine Vielecke als Haus, keine schrägen Flügel.** Der Planer der Stadt (`zeile.ts`) zeichnet schönere Grundrisse an der Innenecke, aber weniger Reduits, keine Loggien und keinen Hang; ein
   Übersetzer in die gewöhnliche Kette wäre eine zweite Quelle für jede Regel.
-- **Keine drei Flügel, kein Halbgeschoss im Treppenhaus, keine U-Form.** Erst nach Etappe 3 neu entscheiden. Der verlorene Bau hatte an der Lindengartenstrasse drei Flügel und 546 m²; das erreicht dieser Plan nicht.
+- **Keine drei Flügel, keine U-Form.** Erst nach Etappe 3 neu entscheiden. (Das Halbgeschoss im Treppenhaus stand auch hier; am Hang ist es seit dem 2. Januar 2027 gebaut, Abschnitt 6.) Der verlorene Bau hatte an der Lindengartenstrasse drei Flügel und 546 m²; das erreicht dieser Plan nicht.
 - **Keine Einfamilienhäuser mit eigener Treppe.** Für einige der 17 Lagen ohne Haus wäre das der Weg, nicht die Form.
 - **Kleine Parzellen bleiben ein Rechteck:** Alte Winterthurerstrasse 5, Dietlikerstrasse 50 und 52. In keiner Richtung haben dort zwei Teile Platz. **Lachen und die
   Quartiererhaltungszonen** bleiben, wie sie sind. `VISUALISIERUNG_AN`, `VISUALISIERUNG_IM_BERICHT` und `STADT_GEPRUEFT` bleiben false.

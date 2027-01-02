@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { bodenAmHang, HANG, variante } from '@/lib/architekt/volumen';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
-import { gelaendeAmHaus } from '@/lib/architekt/projekt/ort';
+import { gelaendeAmHaus, GRUBE } from '@/lib/architekt/projekt/ort';
 import { bauprojekt } from '@/lib/architekt/projekt';
 import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { ansichten, bodenBei } from '@/lib/architekt/projekt/ansicht';
@@ -37,7 +37,10 @@ describe('Figur auf einer Höhe', () => {
       expect(3.71 - Math.min(...z)).toBeLessThanOrEqual(5.4 + 0.005);
       // Bergseitig nie so tief, dass nach 1.00 m Abgrabung ein Fenster im Erdreich läge; ohne die Abgrabung darüber.
       expect(Math.max(...z)).toBeLessThanOrEqual(HANG.abgraben + HANG.bruestung + 1e-6);
-      expect(Math.max(...k.geschosse[0].umriss.map(gelaendeAmHaus(k, v.ort!.gelaende)))).toBeLessThanOrEqual(HANG.bruestung + 1e-6);
+      // In der Innenecke bleibt an der Wand des höheren Teils dessen Boden (ort.ts, `hoeher`): dort hält der tiefere Teil mit blinder Wand.
+      const hoeher = w.koerper.filter(o => o.kote! > k.kote! + 0.05), frei = k.geschosse[0].umriss.filter(p => !hoeher.some(o => { const c = Math.cos(o.richtung), s = Math.sin(o.richtung), dx = p[0] - o.mitte[0], dy = p[1] - o.mitte[1]; return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - o.laenge / 2), Math.max(0, Math.abs(dy * c - dx * s) - o.tiefe / 2)) < GRUBE.ecke; }));
+      expect(frei.length).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...frei.map(gelaendeAmHaus(k, v.ort!.gelaende)))).toBeLessThanOrEqual(HANG.bruestung + 1e-6);
     }
     // Ein Keller unter jedem Teil, ohne Wohnräume, nie an die Ausnützung.
     for (const x of w.koerper) expect(x.geschosse[0]).toMatchObject({ art: 'unter', nurNebenraeume: true, anrechenbar: 0 });

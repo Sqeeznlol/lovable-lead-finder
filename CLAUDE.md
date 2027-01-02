@@ -1200,6 +1200,9 @@ seit dem 15. November der Typ der Machbarkeit.
     Quergiebel (`quergiebelSetzen`), gerechnet im Anteil der Dachaufbauten; er kostet nie Hauptnutzfläche oder einen Aussenraum, und scheitert das Haus an ihm, steht es ohne ihn da (`amQuergiebel`).
     Jedes Haus trägt ein Motiv aus Dach, Höhe und Länge mit dem Grund im Satz (`zier.ts`, `fassadenbild`), das oberste Geschoss unter dem Flachdach einen eigenen Stoff (`oberKleid`). Nichts davon
     zufällig, alles Annahme. Was neu auf die Fassade kommt, liegt nie vor einem Glas und steht in Ansicht, Axonometrie (beide Seiten), Planset und 3D-Modell. `gestalt.test.ts`, `docs/hausformen.md` Abschnitt 9.
+  * Formen am Hang (2. Januar 2027): der Flügel darf ein halbes Geschoss tiefer stehen und hängt dann an den Zwischenpodesten, die Haustür darf auf dem Zwischenpodest liegen, wo das Gelände dort
+    ankommt (beides nur ohne Lift, höchstens vier Wohnungen an der Treppe). In der Innenecke behält der höhere Teil seinen Boden (`Graben.hoeher`). Was nur neben einer hohen Haustür gilt, gilt nie
+    für alle Häuser. Wer Gelände, Mauern oder Parkierung ändert, lässt `hang-formen.test.ts` laufen und vergleicht die heutigen Häuser vorher und nachher.
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
     in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).

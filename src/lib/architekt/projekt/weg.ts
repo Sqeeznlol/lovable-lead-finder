@@ -65,13 +65,13 @@ function huelle(s: number[], z: number[], neigung: (s: number) => number, hoch: 
   for (let i = s.length - 2; i >= 0; i--) aus[i] = f(aus[i], aus[i + 1] + v * neigung(s[i]) * (s[i + 1] - s[i]));
   return aus;
 }
-interface Mass { neigung: number; ab: number; auf: number; /** Flacher auf den ersten Metern (an der Strasse). */ einfahrt?: { bis: number; neigung: number }; nah?: { bis: number; ab: number; auf: number }; /** Höhe, die hier schon feststeht: die Zufahrt läuft auf dem Belag des Fusswegs, den sie mitbenutzt (höchstens 0.10 m daneben). */ fest?: (p: Punkt) => number | null; /** Höhe, die hier gut wäre: dort lag ein Fussweg, der in die Zufahrt münden soll. */ wunsch?: (p: Punkt) => number | null }
+interface Mass { neigung: number; ab: number; auf: number; /** Flacher auf den ersten Metern (an der Strasse). */ einfahrt?: { bis: number; neigung: number }; nah?: { bis: number; ab: number; auf: number }; /** Höhe, die hier schon feststeht: die Zufahrt läuft auf dem Belag des Fusswegs, den sie mitbenutzt (höchstens 0.10 m daneben). */ fest?: (p: Punkt) => number | null; /** Höhe, die hier gut wäre: dort lag ein Fussweg, der in die Zufahrt münden soll. */ wunsch?: (p: Punkt) => number | null; /** Tiefer darf der Belag hier nicht liegen: neben einem Keller, der sonst zu weit aus dem Boden stünde. */ mindestens?: (p: Punkt) => number }
 /** Eine Linie mit höchstens `m` Neigung vom ersten zum letzten Wert, zwischen `lo` und `hi`, so nah am Gelände wie möglich; null, wenn es keine gibt. */
-function linie(s: number[], boden: number[], za: number, zb: number, mass: Mass, fest: boolean[] = [], nahe = boden, tief = boden, /** So weit vom Anfang bleibt sie auf `za`: auf dem Vorplatz. */ eben = 0): number[] | null {
+function linie(s: number[], boden: number[], za: number, zb: number, mass: Mass, fest: boolean[] = [], nahe = boden, tief = boden, /** So weit vom Anfang bleibt sie auf `za`: auf dem Vorplatz. */ eben = 0, /** Untergrenze je Stelle (`Mass.mindestens`). */ unten?: number[]): number[] | null {
   const { nah, einfahrt } = mass, m = (x: number) => (einfahrt && x < einfahrt.bis - 1e-6 ? einfahrt.neigung : mass.neigung), ab = (i: number) => (fest[i] ? 0.1 : nah && s[i] <= nah.bis ? nah.ab : mass.ab), auf = (i: number) => (fest[i] ? 0.1 : nah && s[i] <= nah.bis ? nah.auf : mass.auf);
   const n = s.length - 1, vorn = (i: number) => i === 0 || (i < n && s[i] < eben - 1e-6);
   if (boden.some((b, i) => i > 0 && vorn(i) && (b - za > ab(i) + 0.01 || za - Math.min(b, tief[i]) > auf(i) + 0.01))) return null;
-  const lo = boden.map((b, i) => (vorn(i) ? za : i === n ? zb : b - ab(i))), hi = boden.map((b, i) => (vorn(i) ? za : i === n ? zb : Math.min(b, tief[i]) + auf(i)));
+  const lo = boden.map((b, i) => (vorn(i) ? za : i === n ? zb : Math.max(b - ab(i), unten?.[i] ?? -Infinity))), hi = boden.map((b, i) => (vorn(i) ? za : i === n ? zb : Math.min(b, tief[i]) + auf(i)));
   const u = huelle(s, lo, m, false), o = huelle(s, hi, m, true);
   if (u.some((x, i) => x > o[i] + 1e-6)) return null;
   // Die Mitte der beiden Hüllen des Geländes ist selbst nirgends steiler als `m`; begrenzt durch die zwei Grenzen bleibt sie es.
@@ -98,7 +98,7 @@ export function wegprofil(zug: Punkt[], boden: (p: Punkt) => number, za: number,
       abgraben: Math.max(0, ...z.map((q, i) => bz[i] - q)), aufschuetten: Math.max(0, ...z.map((q, i) => q - tz[i])),
     };
   };
-  const da = mass.fest && pk.map(x => mass.fest!(x.p)), nach = (m: Mass) => { const mit = (e: number) => linie(s, da ? b.map((q, i) => da[i] ?? q) : b, za, zb, m, da?.map(q => q != null), m.wunsch && pk.map((x, i) => m.wunsch!(x.p) ?? b[i]), breite && da ? t0.map((q, i) => da[i] ?? q) : t0, e); return mit(eben) ?? (eben ? mit(0) : null); };
+  const unten = mass.mindestens && pk.map(x => mass.mindestens!(x.p)), da = mass.fest && pk.map(x => mass.fest!(x.p)), nach = (m: Mass) => { const mit = (e: number) => linie(s, da ? b.map((q, i) => da[i] ?? q) : b, za, zb, m, da?.map(q => q != null), m.wunsch && pk.map((x, i) => m.wunsch!(x.p) ?? b[i]), breite && da ? t0.map((q, i) => da[i] ?? q) : t0, e, unten); return mit(eben) ?? (eben ? mit(0) : null); };
   // Soll ein Fussweg in die Zufahrt münden, ist sie, wo es geht, so flach wie er: sonst wäre er auf ihr nicht mehr stufenlos (Lachen: 8 % am Strassenrand).
   const flach = (mass.wunsch && mass.neigung > WEG.neigung && nach({ ...mass, neigung: WEG.neigung, einfahrt: undefined })) || nach(mass);
   if (flach) return fertig(flach, []);
@@ -130,10 +130,11 @@ function treppenlauf(zug: Punkt[], boden: (p: Punkt) => number, za: number, zb: 
   const pk = gleichmaessig(zug), N = pk.length, { hoehe: U, stufe: S, podest: P } = RASTER, J = WEG.jePodest;
   const b = pk.map(x => boden(x.p)), t0 = tiefstes(pk, boden, breite), ab = (i: number) => (mass.nah && pk[i].s <= mass.nah.bis ? mass.nah.ab : mass.ab), auf = (i: number) => (mass.nah && pk[i].s <= mass.nah.bis ? mass.nah.auf : mass.auf);
   if (b[0] - za > ab(0) + 0.01 || za - t0[0] > auf(0) + 0.01) return null;
+  const unten = mass.mindestens && pk.map(x => mass.mindestens!(x.p));
   // Steiler als eine Treppe geht nichts: das ist schnell geprüft und spart die Suche.
-  if (!linie(pk.map(x => x.s), b, za, zb, { ...mass, neigung: (S * U) / RASTER.schritt }, undefined, undefined, t0, schraeg ? 0 : eben)) return null;
+  if (!linie(pk.map(x => x.s), b, za, zb, { ...mass, neigung: (S * U) / RASTER.schritt }, undefined, undefined, t0, schraeg ? 0 : eben, unten)) return null;
   // Je Schritt ein Fenster von Höhen; 0: gehen, 1 bis P-1: auf dem Podest, dann Lauf hinauf und Lauf hinunter mit der Zahl seiner Stufen.
-  const lo = b.map((q, i) => Math.ceil((q - ab(i) - za) / U - 1e-6)), W = Math.max(1, ...b.map((_, i) => Math.floor((t0[i] + auf(i) - za) / U + 1e-6) - lo[i] + 1)), M = P + 2 * J, ende = Math.round((zb - za) / U);
+  const lo = b.map((q, i) => Math.ceil((Math.max(q - ab(i), i && i < N - 1 ? unten?.[i] ?? -Infinity : -Infinity) - za) / U - 1e-6)), W = Math.max(1, ...b.map((_, i) => Math.floor((t0[i] + auf(i) - za) / U + 1e-6) - lo[i] + 1)), M = P + 2 * J, ende = Math.round((zb - za) / U);
   const breit = b.map((_, i) => Math.floor((t0[i] + auf(i) - za) / U + 1e-6) - lo[i] + 1), kosten = new Float32Array(N * W * M).fill(Infinity), woher = new Int32Array(N * W * M).fill(-1);
   const platz = (i: number, l: number, m: number) => (i * W + l) * M + m;
   if (-lo[0] < 0 || -lo[0] >= breit[0]) return null;
@@ -174,7 +175,7 @@ function treppenlauf(zug: Punkt[], boden: (p: Punkt) => number, za: number, zb: 
   for (let k = 0; k < enden.length; k += 2) {
     const [x, y] = [enden[k], enden[k + 1]];
     if (y - x < 2) continue;
-    const g = linie(pk.slice(x, y + 1).map(q => q.s), b.slice(x, y + 1), z[x], z[y], { neigung: mass.neigung, ab: mass.ab, auf: mass.auf }, undefined, undefined, t0.slice(x, y + 1), k || schraeg ? 0 : eben);
+    const g = linie(pk.slice(x, y + 1).map(q => q.s), b.slice(x, y + 1), z[x], z[y], { neigung: mass.neigung, ab: mass.ab, auf: mass.auf }, undefined, undefined, t0.slice(x, y + 1), k || schraeg ? 0 : eben, unten?.slice(x, y + 1));
     if (g) g.forEach((q, i) => { z[x + i] = q; });
   }
   // Läufe, dazwischen nur ihr Podest: eine Treppe.

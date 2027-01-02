@@ -862,8 +862,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   // Geschoss tiefer (`bodenAmHang`; jeder Teil hat sein eigenes Treppenhaus). Ansicht, Axonometrie und Dach zeichnen
   // den Versatz (Jury 24. Dezember, Maur: der Flügel schwebte talseitig 2.5 m über dem Gelände).
   // `einBoden`: ein Flügel ohne Treppenhaus geht durch die Fuge auf das Podest des anderen; dafür liegen beide Böden gleich hoch.
+  // `halb`: er steht genau ein halbes Geschoss tiefer und hängt an den Zwischenpodesten (projekt/gast.ts).
   // `jeHaus`: steht ein Haus der Anlage talseitig zu hoch, verliert nur es ein Geschoss, nicht alle.
-  const bauen = (mitUnten: boolean, mitAttika: boolean, rechtecke: Rechteck[] = haeuser, zusammen: boolean | 'einBoden' = false, jeHaus = false) => {
+  const bauen = (mitUnten: boolean, mitAttika: boolean, rechtecke: Rechteck[] = haeuser, zusammen: boolean | 'einBoden' | 'halb' = false, jeHaus = false) => {
     const eckenVon = (h: Rechteck) => [h.mitte, ...h.ring].map(p => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p)).filter((x): x is number => x != null);
     const eckenAlle = zusammen ? rechtecke.flatMap(eckenVon) : [];
     const koteGemeinsam = eckenAlle.length ? eckenAlle.reduce((s, x) => s + x, 0) / eckenAlle.length : null;
@@ -902,7 +903,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const teilVon = (r: Rechteck, ebene: (p: Punkt) => number): HangTeil => { const g = grabenHier([r], ebene); return { ecken: r.ring.map(ebene), tal: Math.min(...umfangPunkte(r.ring).map(ebene)), mindestens: g.mindestens, tief: g.tief }; };
     const boeden = (rs: HangTeil[], m = n) => bodenAmHang(rs, gh, fassade(m), recht.fassung === 'alt' ? gh / 2 : HANG.bodenMittel, Math.min(HANG.bodenHoechstens, bodenHoechstens));
     const teile = ebeneAlle && kellerGemeinsam ? rechtecke.map(r => teilVon(r, ebeneAlle)) : null;
-    const versetzt = !teile ? null : zusammen !== 'einBoden' ? boeden(teile)
+    const halbBoden = () => { const z = Math.min(boeden([teile![0]])[0], boeden([teile![1]])[0] + gh / 2); return [z, z - gh / 2]; };
+    const versetzt = !teile ? null : zusammen === 'halb' ? halbBoden() : zusammen !== 'einBoden' ? boeden(teile)
       : rechtecke.map(() => boeden([{ ecken: teile.flatMap(t => t.ecken), tal: Math.min(...teile.map(t => t.tal!)), mindestens: Math.max(...teile.map(t => t.mindestens!)), tief: Math.min(...teile.map(t => t.tief!)) }])[0]);
     let ueberHoehe = -Infinity, kellerHoch = -Infinity, bodenHoch = -Infinity;
     // § 293 Abs. 1 PBG: vom Keller höchstens 1.5 m über dem gestalteten Boden, dafür höchstens 1.50 m aufgeschüttet, und die Böschung (60 %) endet vor der Grenze.
@@ -936,7 +938,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       if (!mitUnten && kote != null && ebene) kellerHoch = Math.max(kellerHoch, kellerUeber(h, kote, ebene));
       // Auch auf ebenem Land hat jedes Haus einen Keller: Abstellräume, Velos und Technik lägen sonst nirgends (Abnahme 24.
       // Dezember, Kloten: «37 m² Abstellräume im Untergeschoss der Häuser», und kein Schnitt zeigte eines).
-      if (mitUnten) geschosse.push({ name: 'Untergeschoss mit Wohnräumen', art: 'unter', umriss: h.ring, von: -gh, bis: 0, gf: h.laenge * h.tiefe, innen, anrechenbar: 0 });
+      if (zusammen === 'halb' && hi) { /* Sein Keller läge ein halbes Geschoss unter dem des Haupthauses, ohne Treppe dorthin. */ }
+      else if (mitUnten) geschosse.push({ name: 'Untergeschoss mit Wohnräumen', art: 'unter', umriss: h.ring, von: -gh, bis: 0, gf: h.laenge * h.tiefe, innen, anrechenbar: 0 });
       else geschosse.push({ name: 'Untergeschoss mit Keller und Technik', art: 'unter', umriss: h.ring, von: -gh, bis: 0, gf: h.laenge * h.tiefe, innen, anrechenbar: 0, nurNebenraeume: true });
       for (let i = 0; i < nH; i++) {
         // FNZ: angerechnet wird die projizierte Innengrundfläche, einmal je Haus (am Erdgeschoss).
@@ -984,7 +987,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     });
     // Bergseitig abgegraben, wo das Gelände über dem Boden liegt: um das ganze Gebäude, damit jede Zeichnung dasselbe zeigt.
     const graben = koerper.filter(k => k.gelaendeSpanne && k.gelaendeSpanne[1] > 0 && k.kote != null).map(k => ({ mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden: k.kote!, ...(k.abgraben != null ? { tief: k.abgraben } : {}) }));
-    if (zusammen) { if (graben.length) for (const k of koerper) k.graben = graben; } else for (const k of koerper) { const g = graben.filter(x => x.mitte === k.mitte); if (g.length) k.graben = g; }
+    if (zusammen) { const mitHoeheren = graben.map(g => { const hoeher = koerper.filter(k => k.kote! > g.boden + 0.05).map(k => ({ mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung })); return hoeher.length ? { ...g, hoeher } : g; }); if (graben.length) for (const k of koerper) k.graben = mitHoeheren; } else for (const k of koerper) { const g = graben.filter(x => x.mitte === k.mitte); if (g.length) k.graben = g; }
     const alle = koerper.flatMap(k => k.geschosse);
     const summe = (f: (g: Geschoss) => number, nur?: Geschoss['art']) => alle.filter(g => !g.nurNebenraeume && (!nur || g.art === nur)).reduce((s, g) => s + f(g), 0);
     for (const artFrei of ['attika', 'unter'] as const) {
@@ -1104,7 +1107,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
    * Eine Form als Körper: nach der Ziffer und am Hang so weit gekürzt, dass Traufe mit Kniestock und Keller halten. Massstab ist die Regel, nie
    * was das heutige Haus überschreitet. Gekürzt wird weg von der Fuge, sie bleibt stehen.
    */
-  const formSetzen = (k: FormKandidat, h0: Rechteck, andere: Rechteck[]): NonNullable<Variante['formen']>[number] | NonNullable<Variante['formenNicht']>[number] => {
+  const formSetzen = (k: FormKandidat, h0: Rechteck, andere: Rechteck[], halb = false): NonNullable<Variante['formen']>[number] | NonNullable<Variante['formenNicht']>[number] => {
     const fluegel = k.art === 'fluegel', wirtMin = fluegel ? k.kern + FORM_ANNAHMEN.wohnungMin + 2 * wandDicke(WANDAUFBAUTEN.putz) : FORM_ANNAHMEN.teilMin;
     const mindest = k.rechtecke.map((_, i) => (fluegel ? (i ? { l: FORM_ANNAHMEN.gastMin, t: Math.min(...FORM_ANNAHMEN.gastTiefen) } : { l: wirtMin, t: FORM_ANNAHMEN.wirtTiefe }) : { l: FORM_ANNAHMEN.teilMin, t: FORM_ANNAHMEN.tiefen[0] }));
     // Ohne Lift sind es höchstens vier Wohnungen an der Treppe: mit zwei Vollgeschossen bleibt das Dach dann leer.
@@ -1112,7 +1115,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const zulForm = az ? zulaessig : 0.99 * zulaessig;
     const mitDach = mitAttika && !(fluegel && k.kern === KERN_BREITE_OHNE_LIFT && n === 2);
     const stellen = (rs: Rechteck[]) => {
-      const x = bauen(mitUnten, mitDach, rs, fluegel ? 'einBoden' : true);
+      const x = bauen(mitUnten, mitDach, rs, halb ? 'halb' : fluegel ? 'einBoden' : true);
       if (!andere.length) return { ...x, teile: x.koerper };
       const y = bauen(mitUnten, mitAttika, andere);
       return { ...x, teile: x.koerper, koerper: [...x.koerper, ...y.koerper], summe: (f: (g: Geschoss) => number, nur?: Geschoss['art']) => x.summe(f, nur) + y.summe(f, nur), volumen: x.volumen + y.volumen, erreicht: x.erreicht + y.erreicht };
@@ -1120,6 +1123,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     /** Welches Ende eines Teils beim Kürzen stehen bleibt: das an der Fuge. */
     const anker = (rs: Rechteck[], i: number) => { const x = rs[i], o = rs[i ? 0 : 1]; return (o.mitte[0] - x.mitte[0]) * Math.cos(x.richtung) + (o.mitte[1] - x.mitte[1]) * Math.sin(x.richtung) < 0 ? 1 : -1; };
     const nein = (grund: string) => ({ art: k.art, grund });
+    // Nur am Hang, wo der Flügel talseitig steht, und nur ohne Lift: er hält nicht auf halber Höhe.
+    if (halb && (!fluegel || k.kern !== KERN_BREITE_OHNE_LIFT || k.rechtecke.length !== 2)) return nein('ein halbes Geschoss tiefer hält kein Lift');
     // Niedrigere Geschosse, bevor Fläche wegfällt: bis 2.93 m unter dem Schrägdach (Kopfhöhe über dem Podest an der Traufe), sonst bis 2.70 m.
     const ghVorher = gh, ghKleinst = Math.min(gh, wahl.schraegdach && dachErlaubt ? 2.93 : 2.7), kniestock = wahl.schraegdach && dachErlaubt ? HANG.ueberFassade - ueber : 0;
     try {
@@ -1158,11 +1163,12 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const hoch = Math.max(...b.teile.map(x => { const z = umfangPunkte(x.geschosse.find(g => g.art === 'voll')!.umriss).map(p => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p)).filter((y): y is number => y != null); return x.hoehe + ueber + kniestock + (x.kote != null && z.length ? x.kote - Math.min(...z) : 0); }));
     if (recht.mehrlaenge.some(m => m.abHoehe != null && m.abHoehe > k.hoehe && hoch >= m.abHoehe - 0.05)) return nein(`stünde am Hang ${de(hoch, 1)} m hoch, und mit dieser Höhe verlangt die Bauordnung vor langen Fassaden mehr Abstand`);
     if (b.erreicht < FIGUR_MINDEST * erreicht) return nein(`brächte am Hang nur ${de(b.erreicht)} statt ${de(erreicht)} ${az ? 'm²' : 'm³'}`);
-    if (fluegel) { b.teile[0].erschliessung = { rolle: 'wirt' }; for (const g of b.teile.slice(1)) g.erschliessung = { rolle: 'gast', wirt: b.teile[0].mitte }; }
+    if (fluegel) { b.teile[0].erschliessung = { rolle: 'wirt' }; for (const g of b.teile.slice(1)) g.erschliessung = { rolle: 'gast', wirt: b.teile[0].mitte, ...(halb ? { halb: true as const } : {}) }; }
+    if (halb) { const v = vornFuerHalb(rs, b.teile[0].vorn ?? hauptseiteFuer(rs[0].richtung)); if (!v) return nein('der Flügel liegt nicht vor dem Zwischenpodest des Haupthauses'); for (const g of b.teile) g.vorn = v.vorn; }
     // Zusammengebaut wohnt niemand über Eck an der Fuge.
     for (const g of b.teile) if (g.grundriss === 'ueberEck') g.grundriss = 'durchgesteckt';
     const mass = (x: Rechteck) => `${de(x.laenge, 1)} × ${de(x.tiefe, 1)} m`, gl = gliederung(rs, ort.laerm), stufe = Math.max(gl.strasse, gl.garten);
-    const satz = `${fluegel ? `Haus von ${mass(rs[0])} mit einem Flügel von ${mass(rs[1])}, beide um ein Treppenhaus` : `zwei Teile von ${mass(rs[0])} und ${mass(rs[1])} aneinander, je mit eigenem Treppenhaus`}, um ${de(stufe, 1)} m versetzt`;
+    const satz = `${fluegel ? `Haus von ${mass(rs[0])} mit einem Flügel von ${mass(rs[1])}, beide um ein Treppenhaus${halb ? ', der Flügel am Hang ein halbes Geschoss tiefer' : ''}` : `zwei Teile von ${mass(rs[0])} und ${mass(rs[1])} aneinander, je mit eigenem Treppenhaus`}, um ${de(stufe, 1)} m versetzt`;
     const us = rs.flatMap(x => x.ring.map(p => p[0] * Math.cos(rs[0].richtung) + p[1] * Math.sin(rs[0].richtung))), vs = rs.flatMap(x => x.ring.map(p => p[1] * Math.cos(rs[0].richtung) - p[0] * Math.sin(rs[0].richtung)));
     const innenF = b.summe(g => g.innen), anteilF = Math.round((b.erreicht / moeglich) * 100), wortF = az ? 'Ausnützung' : 'Baumasse', dachF = b.koerper.some(x => x.geschosse.some(g => g.art === 'attika')) ? ' und Attika' : '';
     return { art: k.art, name: FIGUR_NAME[k.art], rechtecke: rs, koerper: b.koerper, erreicht: b.erreicht,
@@ -1219,6 +1225,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   }
   // Häuser mit einer Form (formen.ts): zwei versetzte Teile oder ein Flügel um ein Treppenhaus. Erst im eigenen Programmteil, nach dem
   // Vergleich der Varianten: kein Haus von heute wartet darauf. Welche gewinnt, entscheidet der Plan (projekt/formen-wahl.ts).
+  /** So viel tiefer liegt das Gelände im Mittel unter dem Flügel als unter dem Haupthaus, Meter: ab einem Viertelgeschoss lohnt das halbe Geschoss. */
+  const fallVon = (rs: Rechteck[]): number => { const m = rs.map(r => { const z = [r.mitte, ...r.ring].map(p => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p)).filter((x): x is number => x != null); return z.length ? z.reduce((a, x) => a + x, 0) / z.length : 0; }); return rs.length === 2 ? m[0] - m[1] : 0; };
   const formen: NonNullable<Variante['formen']> = [], formenNicht: NonNullable<Variante['formenNicht']> = [];
   if (wahl.formen && !jeBaute && art === 'realistisch') {
     // Gemessen wird ab dem tiefsten Gelände am Haus bis zur Traufe mit Kniestock: über 12 m wächst damit der Abstand (§ 270 Abs. 2 PBG), und in
@@ -1254,16 +1262,21 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       return { h0, andere, auftraege, kandidaten: funde.kandidaten };
     });
     for (const { h0, andere, kandidaten, auftraege } of jeHaus) {
-      for (const k of formenMischen(kandidaten, Math.ceil(FORM_GRENZEN.kandidaten / jeHaus.length))) {
-        const f = formSetzen(k, h0, andere);
-        if ('grund' in f) { if (!formenNicht.some(x => x.art === k.art && x.grund === f.grund)) formenNicht.push(f); continue; }
+      // Am Hang dazu die Flügel, die ein halbes Geschoss tiefer stehen können, zuerst, wo der Hang es am besten hergibt; die Hälfte so, dass die Wohnseite
+      // bleibt, wie der Ort sie will. An welcher Seite der Flügel vorsteht, entscheidet hier, ob er das Zwischenpodest berührt: darum eine eigene Auswahl.
+      const halbe = kandidaten.filter(k => k.art === 'fluegel' && k.kern === KERN_BREITE_OHNE_LIFT).map(k => ({ k, fall: Math.round(Math.min(fallVon(k.rechtecke), gh / 2) * 5), v: vornFuerHalb(k.rechtecke, grundrissAmOrt(hauptseiteFuer(k.rechtecke[0].richtung), ort, null).vorn) })).filter(x => x.v && x.fall >= Math.round(gh * 1.25)).sort((x, y) => y.fall - x.fall || y.k.wert - x.k.wert);
+      const je = (gewendet: boolean) => formenMischen(halbe.filter(x => x.v!.gewendet === gewendet).map(x => x.k), FORM_GRENZEN.halbe), [bleibt, wendet] = [je(false), je(true)], halbeWahl = [...bleibt.slice(0, Math.max(FORM_GRENZEN.halbe / 2, FORM_GRENZEN.halbe - wendet.length)), ...wendet].slice(0, FORM_GRENZEN.halbe);
+      const mitHalben = [...halbeWahl.map(k => ({ k, halb: true })), ...formenMischen(kandidaten, Math.ceil(FORM_GRENZEN.kandidaten / jeHaus.length)).map(k => ({ k, halb: false }))];
+      for (const { k, halb } of mitHalben) {
+        const f = formSetzen(k, h0, andere, halb);
+        if ('grund' in f) { if (!halb && !formenNicht.some(x => x.art === k.art && x.grund === f.grund)) formenNicht.push(f); continue; }
         const c = Math.cos(k.rechtecke[0].richtung), s = Math.sin(k.rechtecke[0].richtung), spanne = (rs: Rechteck[], x: number, y: number) => { const w = rs.flatMap(q => q.ring.map(p => p[0] * x + p[1] * y)); return Math.max(...w) - Math.min(...w); };
         const auftrag = auftraege.find(o => o.richtung === k.rechtecke[0].richtung && o.hoehe === k.hoehe)!;
         const mitMassen = (rs: Rechteck[]): FormFigur | null => {
           if (!gliederung(rs).ok) return null;
           const feld = auftrag.feldFuer(spanne(rs, c, s), spanne(rs, -s, c));
           if (rs.some(x => flaecheMass(ohne([[x.ring]], feld)) > UEBERSTAND)) return null;
-          const g = formSetzen({ ...k, rechtecke: rs, gliederung: gliederung(rs, ort.laerm) }, h0, andere);
+          const g = formSetzen({ ...k, rechtecke: rs, gliederung: gliederung(rs, ort.laerm) }, h0, andere, halb);
           if ('grund' in g) return null;
           FORM_MASSE.set(g, mitMassen);
           return g;
@@ -1389,4 +1402,15 @@ function figurAnker(rs: Rechteck[], i: number): number {
   const r = rs[i], a = rs[0];
   const d = (a.mitte[0] - r.mitte[0]) * Math.cos(r.richtung) + (a.mitte[1] - r.mitte[1]) * Math.sin(r.richtung);
   return d < 0 ? 1 : -1;
+}
+/**
+ * Wohin die Wohnseite beider Teile schauen muss, damit der halbgeschossige Flügel das Zwischenpodest des Haupthauses berührt: es liegt an dessen Rückseite,
+ * 1.30 m tief, und die Wohnungstür braucht 1.10 m davon (projekt/gast.ts). `wunsch`: wie die Teile sonst stünden; null, wenn es so und gewendet nicht geht.
+ */
+function vornFuerHalb(rs: Rechteck[], wunsch: number): { vorn: number; gewendet: boolean } | null {
+  for (const vorn of [wunsch, wunsch + Math.PI]) {
+    const c = Math.cos(vorn), s = Math.sin(vorn), y = rs.map(r => r.ring.map(p => p[0] * c + p[1] * s)), w = wandDicke(WANDAUFBAUTEN.putz), [a, b] = [Math.min(...y[0]) + w, Math.min(...y[0]) + w + 1.3];
+    if (Math.min(b, Math.max(...y[1]) - w) - Math.max(a, Math.min(...y[1]) + w) >= 1.1) return { vorn, gewendet: vorn !== wunsch };
+  }
+  return null;
 }

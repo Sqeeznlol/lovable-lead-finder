@@ -200,7 +200,8 @@ export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: 
   }));
   let keller: { ist: number; auf: number; h: Haus } | null = null;
   for (const h of haeuser) {
-    const nur = umrisse(h, 'unter').filter(u => u.neben && !u.g.geschoss.hang);
+    // Der Flügel ein halbes Geschoss tiefer hat keinen Keller, aber denselben Sockel: auch er steht höchstens 1.5 m frei, mit höchstens 1.50 m Auftrag.
+    const e = h.koerper.erschliessung, nur = e?.rolle === 'gast' && e.halb ? umrisse(h, 'voll').filter(u => u.g.geschoss.name === 'Erdgeschoss').map(u => ({ ...u, bis: u.g.geschoss.von })) : umrisse(h, 'unter').filter(u => u.neben && !u.g.geschoss.hang);
     if (h.koerper.kote == null || !nur.length) continue;
     const u = nur.reduce((a, b) => (b.bis > a.bis ? b : a)), kote = h.koerper.kote, neu = gelaendeAmHaus(h.koerper, v.ort?.gelaende), andere = haeuser.filter(x => x !== h).flatMap(x => umrisse(x, 'voll').map(q => q.ring));
     for (const q of rand(u.ring)) {
@@ -215,8 +216,8 @@ export function rechtMessen(p: Bauprojekt, v: Variante, recht: RechtHier, lage: 
     // Die Böschung der Aufschüttung endet auf dem eigenen Land: 0.3 m eben vor der Fassade, dann 60 % Gefälle.
     const k = keller.h, ring = umrisse(k, 'voll')[0].ring, hoch = k.koerper.kote! + kellerOben(k)! - KELLER_SICHTBAR;
     const druebenAuf = keller.auf <= 0.05 ? 0 : Math.max(0, ...v.baufeld.grundstueck.flatMap(x => rand(x[0])).map(q => { const z = boden(q), d = naechste([q, q], ring).d; return z == null ? 0 : hoch - Math.max(0, d - GRUBE_RAND) * 0.6 - z; }));
-    hoechstens('Untergeschoss', keller.ist, KELLER_SICHTBAR, 'm', `${keller.h.name}: der Keller ohne Wohnräume steht ${de(Math.max(0, keller.ist), 2)} m über dem gestalteten Boden, zulässig ${de(KELLER_SICHTBAR, 2)} m${keller.auf > 0.05 ? `, dafür ${de(keller.auf, 2)} m aufgeschüttet` : ''}`, KELLER_QUELLE, RECHT_GENAU.hoehe);
-    if (keller.auf > HANG.aufschuetten + RECHT_GENAU.hoehe) hoechstens('Untergeschoss', keller.auf, HANG.aufschuetten, 'm', `${keller.h.name}: am Keller ${de(keller.auf, 2)} m aufgeschüttet, höchstens ${de(HANG.aufschuetten, 2)} m`, KELLER_QUELLE, RECHT_GENAU.hoehe);
+    hoechstens('Untergeschoss', keller.ist, KELLER_SICHTBAR, 'm', `${keller.h.name}: ${keller.h.koerper.erschliessung?.rolle === 'gast' && keller.h.koerper.erschliessung.halb ? 'der Sockel' : 'der Keller ohne Wohnräume'} steht ${de(Math.max(0, keller.ist), 2)} m über dem gestalteten Boden, zulässig ${de(KELLER_SICHTBAR, 2)} m${keller.auf > 0.05 ? `, dafür ${de(keller.auf, 2)} m aufgeschüttet` : ''}`, KELLER_QUELLE, RECHT_GENAU.hoehe);
+    if (keller.auf > HANG.aufschuetten + RECHT_GENAU.hoehe) hoechstens('Untergeschoss', keller.auf, HANG.aufschuetten, 'm', `${keller.h.name}: am ${keller.h.koerper.erschliessung?.rolle === 'gast' && keller.h.koerper.erschliessung.halb ? 'Sockel' : 'Keller'} ${de(keller.auf, 2)} m aufgeschüttet, höchstens ${de(HANG.aufschuetten, 2)} m`, KELLER_QUELLE, RECHT_GENAU.hoehe);
     if (druebenAuf > 0.1) hoechstens('Untergeschoss', druebenAuf, 0, 'm', `${k.name}: die Aufschüttung am Keller reichte an der Grenze noch ${de(druebenAuf, 2)} m hoch auf fremdes Land`, KELLER_QUELLE, 0.1);
   }
 

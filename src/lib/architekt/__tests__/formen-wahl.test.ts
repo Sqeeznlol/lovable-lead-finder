@@ -1,6 +1,7 @@
 /** Wann ein Haus mit einer Form das heutige ersetzt (formen-wahl.ts): je Bedingung ein Gegenfall, und einmal ganz an der Kehlhofstrasse 22. */
 import { describe, expect, it, vi } from 'vitest';
-import { FORM_GRENZEN } from '@/lib/architekt/formen';
+import { FORM_GRENZEN, stirnKuerzen } from '@/lib/architekt/formen';
+import { rechteckMit } from '@/lib/architekt/geometrie';
 import { formenPruefen, formErsetzt, formWaende, massstabVon, mitForm, nachgestellt, verschiedene, woranEsFehlt, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
 import type { Fassade, Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { rechtMessen } from '@/lib/architekt/rechtspruefung';
@@ -67,7 +68,21 @@ describe('Die Suche', () => {
     (f.projekt as unknown as { aussen: object }).aussen = { eingaenge: [{ erde: { ab: 2.4, auf: 0 } }] };
     expect(nachgestellt(figur(), f, heute), 'mehr, als der Boden rücken darf').toEqual([]);
     expect(nachgestellt(figur(), fassade({ rot: [{ regel: 'Grenzabstand', ist: '3 m' }] }), heute)).toEqual([]);
+    // Baumasse: bis 6 % zu viel wird gekürzt (an einem Fall unten), mehr ist ein anderes Haus.
+    const masse = (ist: number) => { const x = fassade({ rot: [{ regel: 'Baumasse', ist: '' }] }); (x.projekt as unknown as { recht: object[] }).recht = [{ regel: 'Baumasse', ok: false, ist, soll: 1000 }]; return x; };
+    expect(nachgestellt(figur(), masse(1100), heute)).toEqual([]);
     expect(nachgestellt(figur(), fassade({ park: [2, 9] }), heute).map(x => x.mix?.id)).toEqual(['familien', 'zimmer']);
+  });
+});
+
+describe('Eine Stirn kürzer', () => {
+  it('der längere Teil gibt ab, auf 0.25 m gerundet, und die Fuge bleibt stehen', () => {
+    const teil = (x: number, laenge: number) => rechteckMit({ mitte: [x, 0], laenge, tiefe: 10, richtung: 0, ring: [] }, laenge, 10), rs = [teil(-7, 14), teil(5, 10)], neu = stirnKuerzen(rs, 0.04);
+    expect(neu[1]).toBe(rs[1]);
+    expect(neu[0].laenge).toBeCloseTo(13, 6);
+    // Die Fuge liegt bei x = 0, vorher und nachher.
+    expect(neu[0].mitte[0] + neu[0].laenge / 2).toBeCloseTo(0, 6);
+    expect(stirnKuerzen([rs[1], rs[0]], 0.04)[1].laenge).toBeCloseTo(13, 6);
   });
 });
 

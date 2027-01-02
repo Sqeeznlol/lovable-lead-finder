@@ -105,7 +105,7 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
       const a = m.ansicht(h, s), l = fassadeLage(h, s), o = [l.o[0] - mitte[0], l.o[1] - mitte[1]], wo = `${h.name}, Ansicht ${a.richtung}`;
       const strahl = new Blickrichtung(eigene, ([x, y, z]) => [(x - o[0]) * l.d[0] + (-z - o[1]) * l.d[1], y - dz, (x - o[0]) * l.n[0] + (-z - o[1]) * l.n[1]], 1);
       durch.set(`${hi}${s}`, (q, z) => strahl.an((q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1], z));
-      const fuge = fugenTueren(h, s).map(t => { const m = (t.wand[0] + t.wand[1]) / 2, us = [t.bei - 0.45, t.bei + 0.45].map(y => achsen(h.koerper).inLandesnetz([m, y])).map(q => (q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1]), z = t.g.geschoss.von - eg; return { u0: Math.min(...us), u1: Math.max(...us), z0: z, z1: z + FUGENTUER + 0.05 }; });
+      const fuge = fugenTueren(h, s).map(t => { const m = (t.wand[0] + t.wand[1]) / 2, us = [t.bei - 0.45, t.bei + 0.45].map(y => achsen(h.koerper).inLandesnetz([m, y])).map(q => (q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1]), z = t.g.geschoss.von - eg + ((t as { hoehe?: number }).hoehe ?? 0); return { u0: Math.min(...us), u1: Math.max(...us), z0: z, z1: z + FUGENTUER + 0.05 }; });
       // `d` läuft in der Ansicht nach rechts, `n` zum Betrachter, z nach oben: ein Rechtssystem (d × z = −n im Modell mit z = −Nord).
       const treffer = (u: number, z: number) => strahl.an(u, z), 
         // Die Fassade ohne das, was vor ihr steht.
@@ -229,7 +229,8 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
     for (const s of ['anfang', 'ende'] as const) for (const t of fugenTueren(h, s)) {
       const wand = t.wand[1] - t.wand[0], eg = h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0, z = t.g.geschoss.von - eg, x = s === 'anfang' ? 0 : h.koerper.laenge, netz = achsen(h.koerper).inLandesnetz;
       const gegen = (['anfang', 'ende'] as const).find(q => { const l = fassadeLage(p.haeuser[wi], q), m = netz([x, t.bei]); return Math.abs((m[0] - l.o[0]) * l.n[0] + (m[1] - l.o[1]) * l.n[1]) < NAH; });
-      const zu = (i: number, seite: Seite, blatt: boolean) => [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => (durch.get(`${i}${seite}`)?.(netz([x, t.bei - 0.45 + NAH + (0.9 - 2 * NAH) * a]), z + NAH + (FUGENTUER - 2 * NAH) * b) ?? []).some(q => q.t < 0.02 && q.t > -wand - 0.02 && !(blatt && q.stoff === 'Tür')));
+      const dz = (i: number) => (h.koerper.kote != null && p.haeuser[i].koerper.kote != null ? h.koerper.kote - p.haeuser[i].koerper.kote! : 0);
+      const zu = (i: number, seite: Seite, blatt: boolean) => [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]].some(([a, b]) => (durch.get(`${i}${seite}`)?.(netz([x, t.bei - 0.45 + NAH + (0.9 - 2 * NAH) * a]), dz(i) + z + NAH + (FUGENTUER - 2 * NAH) * b) ?? []).some(q => q.t < 0.02 && q.t > -wand - 0.02 && !(blatt && q.stoff === 'Tür')));
       if (!gegen || zu(wi, gegen, false) || zu(hi, s, true)) nein(`${h.name}: im Modell ist die Wohnungstür zum Treppenhaus zugemauert|${t.g.kurz}`);
     }
   }

@@ -15,7 +15,7 @@ import { kleiderSetzen } from './kleid';
 import { architektursprache, dachWahlJeHaus, gruppenVon } from './sprache';
 import { balkon, doppelteWeg, loggia, loggiaSchneiden, platzText, sitzplatz, terrasse, TERRASSE_MIN, type PlatzOrt } from './aussenplatz';
 import { begehbarBefund, wegeImHaus, wohnungBegehbar } from './begehbar';
-import { DURCHGANG_MIT_WAND, durchgang, eingaengeVon, eingangStirn, eingangTuer, vorEingang, vorTuer } from './eingang';
+import { DURCHGANG_MIT_WAND, durchgang, eingaengeVon, eingangPodest, eingangStirn, eingangTuer, schwelleVon, VOR_TUER, vorEingang, vorTuer } from './eingang';
 import { badTuerVersetzen, kuecheStellen, zeileLaenge, zeileSoll, ZEILE_QUELLE } from './kueche';
 import { entreeSetzen, ENTREE_QUELLE, wcSetzen } from './vorraum';
 import { aufbauBreite, QUERGIEBEL, dachFenster, dachraum, dgInnen, einschnittSetzen, giebelOben, giebelSeiten, DG, DG_QUELLE, kopieBelegung, lichtBei, LUKARNE, hochVon, neueBelegung, quergiebelSetzen, SCHACHTKOPF, STEHHOEHE, traufSeiten, vonTraufe } from './dachgeschoss';
@@ -23,7 +23,7 @@ import { dachPlaene, WERT } from './dachplan';
 import { schneidet, tuerRechteck } from './raster';
 import { gangVon, tiefTeilen, type Zone } from './tiefhaus';
 import { gebaeudeVon, hausName, namenZusammen } from './namen';
-import { gaesteVon, imWirt, istGast, istWirt, podestFuer, stirnFuge, treppenVon, wirtVon, wohnungenJeTreppe } from './gast';
+import { istHalb, gaesteVon, imWirt, istGast, istWirt, podestFuer, stirnFuge, treppenVon, wirtVon, wohnungenJeTreppe } from './gast';
 import { kleinwohnung, saalAb, TEILEN_QUELLE, wohnenTeilen, WOHNEN_MAX, WOHNUNG_GROSS, WOHNUNG_MAX } from './teilen';
 import type { Hausform } from './hausform';
 import { DACHRAND, hoeheNachRecht, hoeheWoher, messweise, tiefstesGelaende } from './hoehe';
@@ -157,7 +157,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     // Erst ohne Lift; hat das Haus dann fünf Wohnungen oder mehr, mit Lift (Schwelle je Kanton: kantonsRecht).
     // `unter`: steht schon mit der Belegung der Vollgeschosse fest, dass das Haus so viele Wohnungen erreicht, wird es nicht
     // zu Ende geplant (`viele`): gefragt war nur, ob es einen Lift braucht oder der Lift bis ins Dach fährt.
-    let quer = true, saalNot = false, mitReduit = false, walmWeg = false, andersrum = false;
+    let quer = true, saalNot = false, mitReduit = false, walmWeg = false, andersrum = false, podestTuer = false;
     // Wie viel vom Treppenhaus im Rücksprung des Attikas steht (§ 292 lit. b PBG): alles, ohne den Schacht, oder nur die Treppe.
     let imAttika: AttikaKern = form?.imAttika ?? 'ganz';
     const planeHaus = (mitLift: boolean, liftInsDach = false, einspaenner = false, unter = Infinity, schmalst?: number) => {
@@ -261,7 +261,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       }
       if (walmWeg) offenH.push(`${name}: Satteldach statt Walmdach, weil die Treppe ins Dachgeschoss unter der Walmfläche keine 2.10 m lichte Höhe hätte.`);
       // Die Treppe ins Dachgeschoss: liegt über dem Podest an der Traufe zu wenig Höhe, kommt es eine Stufe tiefer (kern.ts).
-      const untermDach = (g: Geschoss) => !!dr && g.art === 'voll' && Math.abs(g.bis - obenVoll) < 0.01 && ueberTreppe(dr, w + 0.3) + gh / 2 < 2.15;
+      // Hängt ein Flügel an den Zwischenpodesten, liegen sie genau auf halber Höhe.
+      const untermDach = (g: Geschoss) => !gaeste.some(istHalb) && !!dr && g.art === 'voll' && Math.abs(g.bis - obenVoll) < 0.01 && ueberTreppe(dr, w + 0.3) + gh / 2 < 2.15;
       const achsenUnten: Record<'vorn' | 'hinten', number[]> = { vorn: [], hinten: [] };
       // Die Räume des obersten Vollgeschosses: über ihren Gängen liegt die Luke in den Estrich (estrich.ts).
       let raeumeUnten: Raum[] = [];
@@ -624,6 +625,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         if (g.name === 'Erdgeschoss') for (const [ti, t] of bel.teile.entries()) if (t.art === 'kern') {
           const ki = bel.teile.slice(0, ti).filter(x => x.art === 'kern').length;
           const stirn = Math.abs(t.x0 - w) < 0.01 ? 'anfang' as const : Math.abs(t.x0 + t.breite - (L - w)) < 0.01 ? 'ende' as const : null;
+          // Auf das Zwischenpodest, wo es ebenerdig zu tief im Hang läge (eingang.ts): es kostet keine Wohnung Fläche.
+          if (podestTuer) { const e = eingangPodest(ki, kerne[ki], g.bis - g.von); eingaenge.push(e); tueren.push(eingangTuer(e, k, w)); continue; }
           if (stirn && stirnFrei(stirn)) { const e = eingangStirn(ki, stirn, yKern); eingaenge.push(e); tueren.push(eingangTuer(e, k, w)); continue; }
           // Ein Zimmer zählt wie 15 m² Fläche, an der Strasse halb so viel, wo die Sonne gegenüber liegt (Annahme).
           const laut = (x: Wohnung) => x.raeume.filter(r => r.art === 'zimmer' && r.fassaden.some(sd => zurStrasse(winkel(sd), v.ort))).length;
@@ -650,8 +653,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         // Die Tür durch die Fuge: der Flügel setzt sie, das Haupthaus zeichnet dieselbe Öffnung auf seinem Podest.
         let vomPodest: Grundriss['vomPodest'];
         const zumPodest = (t: NonNullable<Grundriss['vomPodest']>, auf: 1 | -1 | null) => { vomPodest = t; if (auf) tueren.push({ achse: 'y', bei: t.bei, wand: t.wand, breite: MASSE.tuer, auf }); };
-        const zuGaesten = (form?.gaeste ?? []).flatMap(h => { const t = h.grundrisse.find(x => Math.abs(x.geschoss.von - g.von) < 0.01)?.vomPodest, q = t && imWirt(k, h.koerper, t, w); return q ? [q] : []; });
-        for (const q of zuGaesten) tueren.push({ achse: 'y', bei: q.bei, wand: q.wand, breite: MASSE.tuer, auf: q.seite === 'ende' ? 1 : -1, ohneBlatt: true });
+        const zuGaesten = (form?.gaeste ?? []).flatMap(h => { const halb = istHalb(h.koerper), t = h.grundrisse.find(x => Math.abs(x.geschoss.von - (halb ? g.bis : g.von)) < 0.01)?.vomPodest, q = t && imWirt(k, h.koerper, t, w); return q ? [{ ...q, ...(halb ? { hoehe: (g.bis - g.von) * (kerne[0]?.podestAnteil ?? 0.5) } : {}) }] : []; });
+        for (const q of zuGaesten) tueren.push({ achse: 'y', bei: q.bei, wand: q.wand, breite: MASSE.tuer, auf: q.seite === 'ende' ? 1 : -1, ohneBlatt: true, ...(q.hoehe ? { hoehe: q.hoehe } : {}) });
         if (geteilt) for (const [ti, t] of bel.teile.entries()) if (t.art === 'kern') {
           const ki = bel.teile.slice(0, ti).filter(x => x.art === 'kern').length, q = gangVon(geteilt, t.x0, t.x0 + t.breite);
           kerne[ki].nebenraeume = [...kerne[ki].nebenraeume, q.gang, ...q.neben];
@@ -814,7 +817,20 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       })();
       return { haus, offenH, befundeH, viele };
     };
-    if (form) return planeHaus(!!form.lift, !!form.liftInsDach);
+    /** Ob jede Haustür höchstens 1.00 m im Hang und 1.50 m darüber liegt (eingang.ts). */
+    const tuerGeht = (h: Haus | null) => { const roh = gelaendeAmHaus(k, v.ort?.gelaende, true), { inLandesnetz } = achsen(k), um = k.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0; return !!h && eingaengeVon(h).every(e => vorTuer(e, k, p => roh(inLandesnetz(p)) - um).geht); };
+    const mitPodestTuer = (plane: () => ReturnType<typeof planeHaus>): ReturnType<typeof planeHaus> | null => {
+      podestTuer = true;
+      const x = plane();
+      podestTuer = false;
+      if (!x.haus || !tuerGeht(x.haus)) return null;
+      x.offenH.push(`${name}: die Haustür liegt auf dem Zwischenpodest, ein halbes Geschoss über dem Erdgeschoss; ebenerdig wäre davor mehr als ${de(VOR_TUER.ab, 2)} m abzugraben. Stufenlos ist das Haus damit nicht, mit höchstens vier Wohnungen an der Treppe verlangt es das Gesetz nicht.`);
+      return x;
+    };
+    if (form) {
+      const x = planeHaus(!!form.lift, !!form.liftInsDach);
+      return !form.gaeste || form.lift || !x.haus || k.kote == null || tuerGeht(x.haus) ? x : mitPodestTuer(() => planeHaus(false)) ?? x;
+    }
     let erg = planeHaus(false, false, false, LIFT_AB_WOHNUNGEN);
     const anzahl = (h: Haus | null) => (h ? h.grundrisse.reduce((s, g) => s + g.wohnungen.length, 0) : 0);
     if (!erg.haus || anzahl(erg.haus) >= LIFT_AB_WOHNUNGEN) {
@@ -893,7 +909,6 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     }
     // Liegt die Haustür an der Rückseite tief im Hang, steht das Treppenhaus am Ende des Hauses, mit der Tür an der Stirnseite: dort ist das
     // Gelände schon tiefer (fünfte Abnahme: am Hang bis 1.8 m abgegraben, um von hinten hineinzukommen).
-    const tuerGeht = (h: Haus | null) => { const roh = gelaendeAmHaus(k, v.ort?.gelaende, true), { inLandesnetz } = achsen(k), um = k.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0; return !!h && eingaengeVon(h).every(e => vorTuer(e, k, p => roh(inLandesnetz(p)) - um).geht); };
     if (erg.haus && k.kote != null && !tuerGeht(erg.haus)) {
       const lift = !!erg.haus.grundrisse.some(g => g.kerne.some(c => c.lift));
       const kand: { x: typeof erg; andersrum: boolean }[] = [];
@@ -908,7 +923,10 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       }
       const best = kand.sort((p, q) => Number(leer(p.x)) - Number(leer(q.x)) || hnfVon(q.x.haus) - hnfVon(p.x.haus))[0];
       andersrum = best?.andersrum ?? false;
-      if (best) { erg = best.x; erg.offenH.push(`${name}: das Treppenhaus steht dort im Haus, wo die Haustür höchstens 1.00 m im Hang und 1.50 m darüber liegt (Annahme); mit ihr an der üblichen Stelle wäre mehr zu graben.`); }
+      // Ohne Lift auch mit der Haustür auf dem Zwischenpodest: sie gilt, wo sie mindestens ein Zwanzigstel mehr Fläche lässt (Annahme: ebenerdig ist sonst mehr wert).
+      const eins0 = erg.haus.typ === 'einspaenner', podest = lift ? null : mitPodestTuer(() => planeHaus(false, false, eins0));
+      if (podest && anzahl(podest.haus) < LIFT_AB_WOHNUNGEN && (!best || leer(best.x) || hnfVon(podest.haus) > 1.05 * hnfVon(best.x.haus))) erg = podest;
+      else if (best) { erg = best.x; erg.offenH.push(`${name}: das Treppenhaus steht dort im Haus, wo die Haustür höchstens 1.00 m im Hang und 1.50 m darüber liegt (Annahme); mit ihr an der üblichen Stelle wäre mehr zu graben.`); }
     }
     return erg;
   };
@@ -952,6 +970,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       let lift = nG + voll >= LIFT_AB_WOHNUNGEN, e = plane(lift);
       const zahl = () => nG + (e.haus ? n(e.haus) : 0);
       // Der Lift kostet Fläche: bleiben mit ihm weniger als fünf Wohnungen, geht es ohne, wenn es dann auch dabei bleibt.
+      // Am Zwischenpodest hält kein Lift: ab fünf Wohnungen geht der halbgeschossige Flügel nicht.
+      if (gi.some(i => istHalb(v.koerper[i])) && (lift || zahl() >= LIFT_AB_WOHNUNGEN)) { gruende.push('Ein Flügel ein halbes Geschoss tiefer hängt an den Zwischenpodesten, wo kein Lift hält: mit fünf Wohnungen und mehr geht das nicht.'); return null; }
       if (lift && zahl() < LIFT_AB_WOHNUNGEN) { const o = plane(false); if (o.haus && nG + n(o.haus) < LIFT_AB_WOHNUNGEN) { lift = false; e = o; } }
       else if (!lift && zahl() >= LIFT_AB_WOHNUNGEN) { lift = true; e = plane(true); }
       if (e.haus && lift && schraeg && zahl() > 8 && (oben(e.haus) || gaeste.some(oben))) e = plane(true, true);

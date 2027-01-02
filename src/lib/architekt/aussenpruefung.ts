@@ -268,7 +268,8 @@ export function aussenPruefen(p: Bauprojekt, v: Variante): AussenGrund[] {
   const g = a.park, r = g?.rampe.koerper, zug = g?.zufahrtProfil ?? [];
   if (!g) return aus;
   if (g.zufahrt.length) {
-    const f = g.zufahrt.map((q): Flaeche[number] => [q]), enden = zug.length ? [zug[0].p] : [];
+    const f = g.zufahrt.map((q): Flaeche[number] => [q]), enden = zug.length && v.baufeld.grenze.some(x => x.art !== 'nachbar' && strecke(zug[0].p, x.a, x.b).d < SOLL.vorStrasse) ? [zug[0].p] : [];
+    // In den Strassenraum darf ihre schräge Kante hinaus, über die Zufahrt eines Nachbarn nicht: dort endet sie an der Grenze (Maur, 1.3 m²).
     // Vorplätze vor Feldern an der Strasse gehören dazu und liegen ganz auf dem Land.
     if (daneben(f, enden) > 0.4) rampe('Die Zufahrt liegt nicht ganz auf dem eigenen Land.');
     if (flaecheMass(gemeinsam(f, haeuser)) > FLAECHE) rampe('Die Zufahrt läuft durch ein Haus.');

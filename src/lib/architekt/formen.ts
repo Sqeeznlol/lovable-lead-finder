@@ -34,7 +34,7 @@ export const FORM_ANNAHMEN = {
   quelle: 'Annahme der Volumenstudie: zwei Teile Stirn an Stirn, quer um mindestens 1.5 m an beiden oder 2.5 m an einer Längsseite versetzt, je ab 9 m lang, der Flügel ohne Treppenhaus ab 7 m',
 };
 /** Der gezählte Vorrat einer Lage: Felder und Zellen der Suche, Schritte beim Kürzen, Pläne und Freigaben (volumen.ts, projekt/formen-wahl.ts). */
-export const FORM_GRENZEN = { felder: 40, zellen: 8e6, kandidaten: 30, kuerzen: 40, proben: 30, feiner: 3, genauer: 12, plaene: 14, geschosse: 96, nachgestellt: 5, nachGeschosse: 40, freigaben: 8 };
+export const FORM_GRENZEN = { felder: 40, zellen: 8e6, kandidaten: 30, /** Flügel ein halbes Geschoss tiefer, dazu, nur am Hang. */ halbe: 8, kuerzen: 40, proben: 38, feiner: 3, genauer: 12, plaene: 14, geschosse: 96, nachgestellt: 5, nachGeschosse: 40, freigaben: 8 };
 
 export interface FormSuche extends FigurSuche {
   /** Breiten des Treppenhauses, die in Frage kommen, Meter. */
@@ -261,6 +261,13 @@ export function fugeRuecken(rs: Rechteck[], um: number): Rechteck[] {
   const [a, b] = rs, c = Math.cos(a.richtung), s = Math.sin(a.richtung), zu = (b.mitte[0] - a.mitte[0]) * c + (b.mitte[1] - a.mitte[1]) * s > 0 ? 1 : -1;
   const neu = (x: Rechteck, laenger: number): Rechteck => rechteckMit(x, x.laenge + laenger, x.tiefe, [x.mitte[0] + (c * zu * um) / 2, x.mitte[1] + (s * zu * um) / 2]);
   return [neu(a, um), neu(b, -um), ...rs.slice(2)];
+}
+
+/** Der längere von zwei Teilen wird an seiner freien Stirn kürzer, bis die Grundfläche beider um `anteil` kleiner ist, auf 0.25 m; die Fuge bleibt stehen. */
+export function stirnKuerzen(rs: Rechteck[], anteil: number): Rechteck[] {
+  const i = rs[1].laenge > rs[0].laenge ? 1 : 0, x = rs[i], o = rs[1 - i], c = Math.cos(x.richtung), s = Math.sin(x.richtung), zu = (o.mitte[0] - x.mitte[0]) * c + (o.mitte[1] - x.mitte[1]) * s > 0 ? 1 : -1;
+  const um = Math.ceil((anteil * (rs[0].laenge * rs[0].tiefe + rs[1].laenge * rs[1].tiefe)) / x.tiefe / 0.25) * 0.25;
+  return rs.map((r, j) => (j === i ? rechteckMit(x, x.laenge - um, x.tiefe, [x.mitte[0] + (c * zu * um) / 2, x.mitte[1] + (s * zu * um) / 2]) : r));
 }
 
 /** Aus vielen Funden höchstens `anzahl`, möglichst verschiedene: je Gruppe (Art, Treppenhaus, Richtung) reihum, und je ähnliche Masse nur einer. */
