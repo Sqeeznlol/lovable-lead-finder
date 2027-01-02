@@ -40,7 +40,7 @@ import { aussenPruefen } from './aussenpruefung';
 import { axoWidersprueche, bildAusTeilen, dachplanWidersprueche, fundamentWidersprueche, garageImSchnitt, glasWidersprueche, mauernInAnsicht, messstand, planGegenAnsicht, schnittWidersprueche } from './bildpruefung';
 import { DACH_AUFBAU } from './anbau-raeume';
 import { ansichtenVon, bodenBei, fassadeLage, type Ansicht } from './projekt/ansicht';
-import { axonometrie } from './projekt/axonometrie';
+import { axonometrie, gegenueber } from './projekt/axonometrie';
 import { wegeImHaus } from './projekt/begehbar';
 import { dachaufsicht, VORDACH_DACH } from './projekt/dach';
 import { DACHRAND } from './projekt/hoehe';
@@ -294,7 +294,8 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
   }
   // Der Schnitt A–A der Seite zeigt alle Häuser, die seine Linie quert, nicht nur die angebauten.
   if (k0 && hs.length > 1) { const a = achseDurch(k0), l = wandLaengs(schnittbild(hs.map((h, index) => ({ liste: listen.get(h)!, koerper: h.koerper, dz: 0, index })), { o: a.o, u: a.u, n: a.blick }).teile); if (l > FREIGABE.wand) nein('schnitt', `Schnitt A–A: die Linie läuft ${zahl(l)} m in der Wand eines anderen Hauses entlang.`); }
-  for (const x of axoWidersprueche(p, gel, axoBild)) nein('bild', `Axonometrie: ${x}.`);
+  // Die Seite zeigt auf Wunsch auch die andere Seite des Hauses: sie wird gleich gemessen.
+  for (const b of [axoBild, axonometrie(p, wand, v.baufeld.grundstueck, gel, gegenueber(axoBild.blick), listen)]) for (const x of axoWidersprueche(p, gel, b)) nein('bild', `Axonometrie von ${b.blick.name}: ${x}.`);
   for (const x of [...planGegenAnsicht(m), ...dachplanWidersprueche(m), ...mauernInAnsicht(p, gel), ...fundamentWidersprueche(p, gel, listen), ...glasWidersprueche(p)]) nein('bild', `${x}.`);
 
   // Stützmauern: die gezeichneten gegen eine frische Suche, und dieselbe Mauer in jeder Zeichnung.

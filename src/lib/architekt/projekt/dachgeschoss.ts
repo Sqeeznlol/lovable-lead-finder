@@ -273,7 +273,8 @@ export function quergiebelSetzen(r: Raum, dr: Dachraum, band: Rechteck, haus: { 
   const nische = (m: number, b: number): Rechteck => ({ x0: m - b / 2 + W, x1: m + b / 2 - W, y0: vorn ? band.y1 : wand, y1: vorn ? haus.tiefe - wand : band.y0 }), tief = vorn ? haus.tiefe - wand - band.y1 : band.y0 - wand;
   if (tief < 0.3) return false;
   const rest = r.fenster.filter(f => !weg.includes(f)).reduce((s, f) => s + f.flaeche, 0);
-  for (const b of QUERGIEBEL.breiten) {
+  // Lieber schmaler und auf einer Achse der Fenster darunter als breiter daneben.
+  for (const aufAchse of [true, false]) for (const b of QUERGIEBEL.breiten) {
     const wf = QUERGIEBEL.wand + (t * b) / 2, grat = (wf - dr.kniestock) / t + QUERGIEBEL.vorstand, glas = Math.min(QUERGIEBEL.glasBreit, b - 2 * QUERGIEBEL.neben), plus = (b - 2 * W) * tief;
     if (b > frei + 1e-9 || wf > first - QUERGIEBEL.unterFirst || plus > zuschlag || rest + glas * QUERGIEBEL.glas < (r.m2 + plus) / 10) continue;
     const rand = dr.walmEnden.map(w => (w ? Math.max(1, grat) : 1) + b / 2);
@@ -281,7 +282,7 @@ export function quergiebelSetzen(r: Raum, dr: Dachraum, band: Rechteck, haus: { 
       const von = Math.max(a - W + b / 2, rand[0]), bis = Math.min(z + W - b / 2, haus.laenge - rand[1]);
       if (bis < von - 1e-9) continue;
       // Auf einer Achse der Fenster darunter, am liebsten nahe der Mitte des Hauses, sonst in der Mitte der Wand.
-      const lagen = [haus.laenge / 2, ...[...achsen[seite]].sort((p, q) => Math.abs(p - haus.laenge / 2) - Math.abs(q - haus.laenge / 2)), (von + bis) / 2].filter((m, i) => m >= von - 1e-6 && m <= bis + 1e-6 && (i > 0 || achsen[seite].some(x => Math.abs(x - m) < 0.3)));
+      const lagen = (aufAchse ? [...achsen[seite]].sort((p, q) => Math.abs(p - haus.laenge / 2) - Math.abs(q - haus.laenge / 2)) : [(von + bis) / 2]).filter(m => m >= von - 1e-6 && m <= bis + 1e-6);
       const m = lagen.find(x => sitz.every(([q, h]) => Math.abs(q - x) >= h + b / 2 + LUKARNE.abstand - 1e-9) && moebelFrei(nische(x, b)));
       if (m == null) continue;
       const n = nische(m, b), y = vorn ? haus.tiefe - wand : wand;

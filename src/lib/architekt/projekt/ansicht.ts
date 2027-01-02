@@ -476,7 +476,7 @@ function ergaenzen(a: Omit<Ansicht, 'fuss' | 'achsen' | 'storen' | 'fluegel' | '
   // Das oberste Geschoss in eigenem Stoff bleibt ruhig: Felder und Gliederung enden darunter.
   const zOben = a.geschosse.find(g => g.attika)?.z0, unterOben = <T extends AnsichtRechteck>(l: T[]): T[] => (zOben == null ? l : l.flatMap(q => (q.z0 > zOben - 0.3 ? [] : [q.z1 > zOben ? { ...q, z1: zOben } : q])));
   // In der abgesetzten Zone des Treppenhauses braucht die Wand neben dem Lift kein eigenes Feld.
-  const ruhig = ruhefelder({ ...a, fenster }).filter(q => !zier.some(z => z.art === 'turm' && q.u0 < z.u1 && q.u1 > z.u0));
+  const ruhig = zier.filter(z => z.art === 'turm').reduce((l, z) => l.flatMap(q => (q.u0 >= z.u1 || q.u1 <= z.u0 ? [q] : [{ ...q, u1: Math.min(q.u1, z.u0 - FELD_RAND) }, { ...q, u0: Math.max(q.u0, z.u1 + FELD_RAND) }].filter(x => x.u1 - x.u0 > WAND_LEER - 2 * FELD_RAND))), ruhefelder({ ...a, fenster }));
   return { ...a, ...(balkone ? { balkone } : {}), fuss: a.unten, fenster, achsen, storen, fluegel, sockel, verdeckt, ...(treppen.length ? { treppen } : {}), ...(kellerfenster.length ? { kellerfenster } : {}), koten, baeume, figur: { u: -1.5, hoehe: FIGUR }, gesimse, dachform, kleid, ...(sockelgeschoss != null ? { sockelgeschoss } : {}), treppenfelder: [...felder.filter(q => q.band), ...unterOben(felder.filter(q => !q.band))], ruhefelder: unterOben(ruhig), zier: unterOben(zier) };
 }
 

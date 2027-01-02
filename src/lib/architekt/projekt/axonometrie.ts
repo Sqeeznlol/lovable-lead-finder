@@ -96,6 +96,8 @@ export function blickWahl(p: Pick<Bauprojekt, 'haeuser'>): Blick {
   const tueren = eingaengeVon(p.haeuser[0]).map(e => fassadeLage(p.haeuser[0], e.seite).n), mitTuer = alle.filter(b => tueren.some(n => n[0] * b.e + n[1] * b.n > 0.1)), wahl = mitTuer.length ? mitTuer : alle;
   return wahl.reduce((a, b) => (summe(b) > summe(a) + 1e-9 ? b : a), wahl[0]);
 }
+/** Der Blick auf die andere Seite: er zeigt genau die Fassaden, die im ersten Bild abgewandt sind. */
+export const gegenueber = (b: Blick): Blick => [...BLICKE, ...BLICKE_GERADE].find(x => Math.abs(x.e + b.e) < 0.01 && Math.abs(x.n + b.n) < 0.01) ?? b;
 /** Sonne aus Süden, steil: Dachflächen und Wände, die nach Süden schauen, sind hell (Annahme fürs Bild). */
 const hell = (n: readonly number[]) => -n[1] * 0.8 + n[2] * 0.6 + 0.15 * -n[0] > 0.35;
 /** Gesims: 8 cm hoch an jedem Vollgeschoss ausser dem obersten (sprache.ts, wie die Ansicht). Haustür 1.00 × 2.30 m, Vordach 2.40 × 1.20 m. */

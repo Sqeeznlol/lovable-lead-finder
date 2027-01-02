@@ -14,7 +14,7 @@ import { variante } from '@/lib/architekt/volumen';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import { ansichten } from '@/lib/architekt/projekt/ansicht';
 import { dachmodell } from '@/lib/architekt/projekt/dach';
-import { dachraum, lichtBei, LUKARNE } from '@/lib/architekt/projekt/dachgeschoss';
+import { dachraum, lichtBei, aufbauBreite } from '@/lib/architekt/projekt/dachgeschoss';
 import { achsen, bauprojekt } from '@/lib/architekt/projekt';
 import { schnittB } from '@/lib/architekt/projekt/schnitt-b';
 import { umgebungMessen } from '@/lib/architekt/umgebung';
@@ -50,8 +50,9 @@ for (const s of e.szenarien.filter(x => x.figur.art === 'studie')) describe(`Klo
     for (const a of as) expect(a.koten.filter(k => /Traufe \+12\.67|First \+15\.70/.test(k.text))).toHaveLength(2);
   });
   it('die Nutzfläche liegt unter der gezeichneten Schräge: ab 1.50 m, 2.40 m über der halben Fläche', () => {
-    const { inLandesnetz } = achsen(h.koerper);
-    for (const r of dg.wohnungen.flatMap(w => w.raeume).filter(x => !x.einschnitt)) for (const t of r.teile) for (const q of [[t.x0, t.y0], [t.x1, t.y1]] as [number, number][])
+    const { inLandesnetz } = achsen(h.koerper), giebel = fenster.flatMap(f => (f.quergiebel ? [f.quergiebel] : []));
+    // Im Quergiebel reicht der Raum bis an die Fassade: dort gilt sein eigenes Dach, mindestens 2.45 m (gestalt.test.ts).
+    for (const r of dg.wohnungen.flatMap(w => w.raeume).filter(x => !x.einschnitt)) for (const t of r.teile) if (!giebel.some(([a, b]) => t.x0 >= a - 0.01 && t.x1 <= b + 0.01)) for (const q of [[t.x0, t.y0], [t.x1, t.y1]] as [number, number][])
       expect(m.hoehe(inLandesnetz(q))! - 0.4 - boden, r.name).toBeGreaterThanOrEqual(1.5 - 0.01);
     expect(d.anteilHoch).toBeGreaterThanOrEqual(0.5 - 1e-3);
     expect(dg.kurz).toBe('DG');
@@ -80,11 +81,11 @@ for (const s of e.szenarien.filter(x => x.figur.art === 'studie')) describe(`Klo
     expect(m.lukarnen).toHaveLength(luk.length);
     const { inLandesnetz, ey } = achsen(h.koerper), o = inLandesnetz([0, 0]);
     const y = (q: number[]) => (q[0] - o[0]) * ey[0] + (q[1] - o[1]) * ey[1];
-    for (const t of m.teile.filter(x => x.art.startsWith('lukarne'))) for (const q of t.punkte) {
+    for (const t of m.teile.filter(x => x.art.startsWith('lukarne') && !x.quer)) for (const q of t.punkte) {
       expect(Math.min(y(q), 10.5 - y(q))).toBeGreaterThan(0.2);
       expect(q[2]).toBeLessThan(m.fluegel[0].first - 0.5);
     }
-    for (const seite of ['vorn', 'hinten']) expect(luk.filter(x => x.seite === seite).length * LUKARNE.breite).toBeLessThanOrEqual(16 / 3);
+    for (const seite of ['vorn', 'hinten']) expect(luk.filter(x => x.seite === seite).reduce((t, x) => t + aufbauBreite(x), 0)).toBeLessThanOrEqual(16 / 3);
   });
   it('die Lukarne ist ein Körper in Blech, nicht ein zweites Ziegeldach', () => {
     for (const a of as) {

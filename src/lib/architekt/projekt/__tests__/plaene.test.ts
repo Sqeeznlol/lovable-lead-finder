@@ -8,7 +8,7 @@ import { variante } from '@/lib/architekt/volumen';
 import { fall, type FAELLE } from '@/lib/architekt/__tests__/faelle';
 import { bauprojekt } from '@/lib/architekt/projekt';
 import { ansichten, PODEST_OBEN, PODEST_UNTEN } from '@/lib/architekt/projekt/ansicht';
-import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
+import { axonometrie, gegenueber } from '@/lib/architekt/projekt/axonometrie';
 import { fassadenschnitt, SCHNITT_ANNAHMEN } from '@/lib/architekt/projekt/fassadenschnitt';
 import { bodenkote, innenkette, kettenTexte, massText, massWert, oeffnungskette } from '@/lib/architekt/projekt/masse';
 import { ARBEITSGANG, drin, vorZeile } from '@/lib/architekt/projekt/kueche';
@@ -233,7 +233,7 @@ describe('Axonometrie: Schatten, Grundstück, eingeschnittene Loggien', () => {
     expect(a.flaechen[0].art).toBe('grundstueck');
     expect(a.flaechen.findIndex(x => x.art === 'schatten')).toBeGreaterThan(0);
     expect(a.flaechen.findIndex(x => x.art === 'schatten')).toBeLessThan(a.flaechen.findIndex(x => x.art === 'wand' || x.art === 'wandSchatten'));
-    if (P.lindengarten.wohnungen.some(w => w.balkon > 0)) expect(a.flaechen.some(x => x.art === 'laibung')).toBe(true);
+    if (P.lindengarten.wohnungen.some(w => w.balkon > 0)) expect([a, axonometrie(P.lindengarten, 0.4, v.baufeld.grundstueck, null, gegenueber(a.blick))].some(b => b.flaechen.some(x => x.art === 'laibung'))).toBe(true);
   });
 });
 

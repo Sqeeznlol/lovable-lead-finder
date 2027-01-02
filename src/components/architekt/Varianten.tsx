@@ -8,7 +8,7 @@ import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { ANSICHT_RAND, FLUEGEL, profilBei, ansichtenVon, dachUmriss, ANSICHT_QUELLE, type Ansicht, type AnsichtDachTeil } from '@/lib/architekt/projekt/ansicht';
 import { DACH_QUELLE, VORDACH_DACH } from '@/lib/architekt/projekt/dach';
 import { gruppenVon } from '@/lib/architekt/projekt/sprache';
-import { axonometrie } from '@/lib/architekt/projekt/axonometrie';
+import { axonometrie, blickWahl, gegenueber } from '@/lib/architekt/projekt/axonometrie';
 import { erdBeschriftung } from '@/lib/architekt/projekt/gelaende-neu';
 import type { Fassade, Szenario, SzenarienErgebnis, SzenarioId } from '@/lib/architekt/projekt/szenarien';
 import { mauerKoerper } from '@/lib/architekt/projekt/stuetzmauer';
@@ -458,8 +458,9 @@ const NACHT: Record<string, string> = {
   schatten: 'dark:fill-[rgb(0_0_0_/_0.34)]', hoehenlinie: 'dark:stroke-[rgb(210_212_200_/_0.28)]', grenze: 'dark:stroke-[rgb(225_226_220_/_0.6)]',
 };
 
-export function Axonometrie({ s, f: fa, grundstueck, gelaende }: { s: Szenario; f: Fassade; grundstueck: Variante['baufeld']['grundstueck']; gelaende: Gelaende | null }) {
-  const { flaechen, rahmen, blick } = axonometrie(fa.projekt, fa.dicke, grundstueck, gelaende);
+export function Axonometrie({ s, f: fa, grundstueck, gelaende, wechsel = false }: { s: Szenario; f: Fassade; grundstueck: Variante['baufeld']['grundstueck']; gelaende: Gelaende | null; /** Mit Knopf für die andere Seite des Hauses; im Druck ohne. */ wechsel?: boolean }) {
+  const [hinten, setHinten] = useState(false), erster = blickWahl(fa.projekt), andere = gegenueber(erster);
+  const { flaechen, rahmen, blick } = axonometrie(fa.projekt, fa.dicke, grundstueck, gelaende, hinten ? andere : erster);
   const [x0, y0, x1, y1] = rahmen, rand = 0.5;
   const amHang = flaechen.some(f => f.art === 'gelaende');
   // Was zum Haus gehört, bringt seine Farbe mit (kleid.ts); hier stehen Boden, Wege und Mauern.
@@ -484,6 +485,7 @@ export function Axonometrie({ s, f: fa, grundstueck, gelaende }: { s: Szenario; 
   return (
     <figure className="min-w-0 space-y-1">
       <figcaption className={ETIKETT}>Axonometrie von {blick.name} · Schatten zur Mittagszeit, Grundstück{amHang ? ', Höhenlinien alle Meter' : ''}</figcaption>
+      {wechsel && <button type="button" className="min-h-11 text-sm text-foreground underline underline-offset-4 print:hidden" onClick={() => setHinten(x => !x)}>Von {(hinten ? erster : andere).name} zeigen</button>}
       <svg viewBox={`${x0 - rand} ${y0 - rand} ${x1 - x0 + 2 * rand} ${y1 - y0 + 2 * rand}`} className="block h-auto max-h-[600px] w-full" role="img" aria-label={`Axonometrie der Variante ${s.name}`}>
         {flaechen.map((f, i) => { const [farbe, breit] = strich(f); return <path key={i} d={(f.ringe ?? [f.punkte]).map(r => `M${r.map(p => p.map(r2).join(',')).join('L')}${ohneFuellung(f.art) ? '' : 'Z'}`).join('')} fill={fill(f)} stroke={farbe} strokeDasharray={f.art === 'grundstueck' || f.art === 'grenze' ? '0.8 0.3 0.15 0.3' : undefined} strokeWidth={breit} strokeLinejoin="round" strokeLinecap="round" className={NACHT[f.art]} data-art={f.art} />; })}
       </svg>
@@ -567,7 +569,7 @@ export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variant
               Gesimse; zusammengebaute Häuser unter einem Dach. */}
           <p className="text-sm" data-teil="figur"><span className="font-medium">Figur:</span> {s.figur.name}{s.figur.art !== 'studie' ? `, ${s.ziel.split(';')[0]}` : ''}.</p>
           {!frei && <p className="text-sm text-muted-foreground" data-teil="ansichten-in-arbeit">{huelleSatz(projekt)}</p>}
-          {frei && <Axonometrie s={s} f={fa} grundstueck={variante.baufeld.grundstueck} gelaende={gelaende} />}
+          {frei && <Axonometrie wechsel s={s} f={fa} grundstueck={variante.baufeld.grundstueck} gelaende={gelaende} />}
           {gebaeude.length > 1 && (
             <div className="flex flex-wrap gap-2 print:hidden">
               {gebaeude.map((i, n) => <button key={i} type="button" aria-pressed={n === Math.min(hausNr, gebaeude.length - 1)} onClick={() => setHausNr(n)} className={`min-h-11 rounded-[3px] border px-3 text-sm ${n === Math.min(hausNr, gebaeude.length - 1) ? 'bg-foreground/[0.06] font-medium' : ''}`}>{gruppen[i].map(j => projekt.haeuser[j].name).join(' und ')}</button>)}
