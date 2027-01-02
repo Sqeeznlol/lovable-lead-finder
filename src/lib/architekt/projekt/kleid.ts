@@ -138,7 +138,9 @@ export function gesimsUeber(h: Pick<Haus, 'gestalt' | 'koerper'>, g: { art: stri
 
 /** Die Häuser, die etwas anderes tragen als das erste, mit ihrem Kleid; leer, wo alle dasselbe tragen. */
 const andereKleider = (haeuser: Haus[], dicke?: number) => haeuser.map(h => ({ h, k: kleidVon(h, dicke) })).filter((x, _, l) => x.k.name !== l[0].k.name);
-/** Das Kleid in einem Titel: «Kalkputz in Salbeigrün; Flügel B: senkrechte Schalung in Lärche natur». Mit einem Kleid sein ganzer Name. */
+/** Das Kleid auf einer Zeile: «Kalkputz in Salbeigrün, Flügel B mit Holz verkleidet». */
+export const kleidKurz = (haeuser: Haus[], dicke?: number): string => { const a = andereOberflaeche(haeuser, dicke), n = kleidVon(haeuser[0], dicke).name; return a ? `${n.split(',')[0]}${a}` : n; };
+/** Die Kleider mit ihren Namen: «Kalkputz in Salbeigrün; Flügel B: senkrechte Schalung in Lärche natur». Mit einem Kleid sein ganzer Name. */
 export function kleidTitel(haeuser: Haus[], dicke?: number): string {
   const a = andereKleider(haeuser, dicke), erstes = kleidVon(haeuser[0], dicke).name, kurz = (n: string) => n.split(',')[0];
   return a.length ? `${kurz(erstes)}; ${a.map(x => x.h.name).join(', ')}: ${kurz(a[0].k.name).replace(/^Senkrechte/, 'senkrechte')}` : erstes;

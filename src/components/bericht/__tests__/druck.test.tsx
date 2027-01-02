@@ -225,7 +225,7 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect([...d.querySelectorAll('[data-teil="ganzes-geschoss"] [data-haus]')].map(x => x.getAttribute('data-haus'))).toEqual(teile);
     // Die Ansichten nennen beide Oberflächen und zeigen die Seite mit dem Hauseingang.
     const ansichten = d.querySelector('[data-kapitel="Ansichten"]')!;
-    expect(ansichten.querySelector('.aui-aussage')!.textContent).toMatch(new RegExp(`; ${teile[1]}: senkrechte Schalung`)); expect(ansichten.textContent).toMatch(/Hauseingang/);
+    expect(ansichten.querySelector('.aui-aussage')!.textContent).toMatch(new RegExp(`, ${teile[1]} mit Holz verkleidet$`)); expect(ansichten.textContent).toMatch(/Hauseingang/);
     expect(blaetter[1].textContent).toMatch(satz);
     expect(d.textContent).not.toMatch(/in 1 Haus|1 Plätze/);
     // Annahmen und offene Punkte meinen dieses Haus, nicht das Rechteck des Grundprojekts.

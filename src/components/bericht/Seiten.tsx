@@ -13,7 +13,7 @@ import { fassadenOptionen } from '@/lib/architekt/projekt/fassadenschnitt';
 import { gebaeudeText, gebaeudeVon, namenZusammen } from '@/lib/architekt/projekt/namen';
 import { mitAttika } from '@/lib/architekt/projekt/dach-eintragen';
 import { AnsichtBild, Axonometrie } from '@/components/architekt/Varianten';
-import { css, imSchatten, kleidTitel, kleidVon } from '@/lib/architekt/projekt/kleid';
+import { css, imSchatten, kleidKurz, kleidTitel, kleidVon } from '@/lib/architekt/projekt/kleid';
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
@@ -582,7 +582,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const ansichtenBlatt = () => {
     const x = blatt('Ansichten');
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade && p ? kleidTitel(p.haeuser, p.wand) : 'Ansichten'} bildHoehe={120}>
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade && p ? kleidKurz(p.haeuser, p.wand) : 'Ansichten'} bildHoehe={120}>
         {b.szenario && fassade && p && v ? (
           <div className="aui-spalten">
             <div className="aui-bild"><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} gelaende={v.ort?.gelaende ?? null} /></div>

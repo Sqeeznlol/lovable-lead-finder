@@ -521,8 +521,9 @@ export function zweiAnsichten(bilder: Ansicht[]): Ansicht[] {
   const erste = bilder.find(a => a.eingaenge.length) ?? bilder.find(a => a.nebenan?.some(n => n.a.eingaenge.length)) ?? bilder[0];
   // Was vom zweiten Teil neben dem vorderen hervorsteht, Meter; der vordere ist der schmalere.
   const neben = (a: Ansicht) => Math.max(0, ...(a.nebenan ?? []).filter(n => n.tiefe > 0.5).map(n => Math.max(0, -n.du) + Math.max(0, n.du + n.a.breite - a.breite)));
-  const rest = bilder.filter(a => a !== erste), best = rest.reduce<Ansicht | null>((a, b) => (neben(b) > (a ? neben(a) : 0.3) + 0.01 ? b : a), null);
-  return [erste, best ?? rest.find(a => a.seite === GEGENUEBER[erste?.seite]) ?? rest[0]].filter(Boolean);
+  // Zuerst über Eck: an der Stirnseite stehen beide Giebel gestaffelt; gegenüber sieht man nur zwei Flächen nebeneinander.
+  const rest = bilder.filter(a => a !== erste), best = rest.filter(a => a.seite !== GEGENUEBER[erste.seite]).reduce<Ansicht | null>((a, b) => (neben(b) > (a ? neben(a) : 0.3) + 0.01 ? b : a), null);
+  return [erste, best ?? rest.find(a => a.seite === GEGENUEBER[erste.seite]) ?? rest[0]].filter(Boolean);
 }
 
 /** Wie eine Fassade im Landesnetz liegt: Aussennormale, Richtung von u und der Punkt mit u = 0 in ihrer Ebene. */
