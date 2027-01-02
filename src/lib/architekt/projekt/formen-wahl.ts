@@ -176,7 +176,7 @@ const MASSE_KUERZEN = 0.06;
 /**
  * Dieselbe Form anders geplant, höchstens drei Arten: liegt es am Gelände, mit dem Boden höher oder tiefer (alle Teile gleich viel), dann mit dem
  * Treppenhaus auf der anderen Seite (erst im Teil, an dem es liegt, dann in beiden); fehlen Parkplätze, mit grösseren Wohnungen, die weniger davon
- * brauchen; ist eine Wohnung zu gross, mit mehr Gewicht auf dem Wohnungsmix, dann mit einer Fuge, die bis 0.5 m rückt.
+ * brauchen; fehlt ein Aussenraum, mit dem Treppenhaus auf der anderen Seite, dann mit der Fuge einen Viertelmeter daneben; ist eine Wohnung zu gross, mit mehr Gewicht auf dem Wohnungsmix, dann mit einer Fuge, die bis 0.5 m rückt.
  */
 export function nachgestellt(figur: FormFigur, f: Fassade, m: Massstab): { figur: FormFigur; mix?: Vorgabe }[] {
   if (!f.rot.length && offenePlaetze(f) > m.offenePlaetze + 1) return ['familien', 'zimmer'].map(id => ({ figur, mix: SZENARIEN.find(s => s.id === id)! }));
@@ -199,8 +199,11 @@ export function nachgestellt(figur: FormFigur, f: Fassade, m: Massstab): { figur
   const um = gelaende && figur.koerper.every(k => k.kote != null) ? bodenRuck(f) : 0;
   if (um == null) return [];
   const namen = f.rot.map(b => b.ist).join(' ');
+  // Fehlt einer Wohnung der Aussenraum, nimmt ihr oft nur das Dach oder die Fuge den Platz: einen Viertelmeter daneben geht er auf (Uster: 14.5 + 24.0 m
+  // mit zwei Wohnungen ohne, 14.75 + 23.75 m mit einer wie heute).
+  const rueckt = gelaende || figur.rechtecke.length > 2 ? [] : [0.25, -0.25].flatMap(x => { const g = formMitMassen(figur, fugeRuecken(figur.rechtecke, x)); return g ? [{ figur: g }] : []; });
   const einer = figur.art === 'versatz' && f.rot.length ? ['A', 'B'].findIndex((n, i) => new RegExp(`\\b(Haus )?${n}\\b`).test(namen) && i < figur.rechtecke.length) : -1;
-  return [...(um ? [{ figur: mit(k => bodenVersetzt(k, um)) }] : []), ...(einer >= 0 ? [{ figur: mit((k, i) => (i === einer ? wenden(k) : k)) }] : []), { figur: mit(wenden) }];
+  return [...(um ? [{ figur: mit(k => bodenVersetzt(k, um)) }] : []), ...(einer >= 0 ? [{ figur: mit((k, i) => (i === einer ? wenden(k) : k)) }] : []), { figur: mit(wenden) }, ...rueckt];
 }
 
 /** Geschosse, lange Häuser mehrfach: ein Geschoss von 30 m rechnet so lange wie zwei von 15. */
