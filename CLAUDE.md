@@ -1206,7 +1206,7 @@ seit dem 15. November der Typ der Machbarkeit.
   * Trakt, Querbau, drei Teile (2. Januar 2027): ein angebauter Teil kann auch nur Zimmer einer Wohnung nebenan haben, ohne Treppenhaus und ohne Wohnungstür (`projekt/trakt.ts`, Rolle `trakt`): so
     bekommt ein kleines Haus eine Form ohne Lift. Die Wohnung zählt einmal, ganz (`ganzeWohnungen`): wer Wohnungen zählt, nimmt `p.wohnungen` oder `wohnungenIn`, nie die Liste im Grundriss des Trakts. Zuerst
     sucht die Wahl Versatz und Flügel bis zum Sieger, dann Trakte gegen ihn: keine Lage verliert dadurch Form oder Fläche. Bis 3 % weniger Fläche gewinnt der bessere Wohnungsmix. Ob ein Raum mit 0.80 m
-    begehbar ist, rechnet `projekt/bits.ts` in Bits; wer daran etwas ändert, lässt `bits.test.ts` und `trakt.test.ts` laufen. Lindengartenstrasse 6: 465 statt 429 m², vier Wohnungen mit 4.5 Zimmern.
+    begehbar ist, rechnet `projekt/bits.ts` in Bits; wer daran etwas ändert, lässt `bits.test.ts` und `trakt.test.ts` laufen. Lindengartenstrasse 6: 465 statt 429 m², vier Wohnungen mit 4.5 Zimmern. An 77 Lagen: 33 statt 23 mit Form, 39'959 statt 39'256 m².
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
     in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).

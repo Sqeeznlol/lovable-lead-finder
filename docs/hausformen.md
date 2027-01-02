@@ -345,7 +345,7 @@ Drei neue Arten neben `versatz` und `fluegel`. Jede ist eine Liste von Rechtecke
   Satteldach des Trakts liegen Zimmer, wo sie Stehhöhe haben. Zimmer nach Norden oder zur Strasse kosten je 3 m² in der Wahl der Lage; ein Gang an der Fassade hat ein Fenster.
 - **Haus mit Querbau** (`winkelhaus`, ein Winkel): derselbe Trakt quer an der Längsseite, bündig mit einer Stirn oder bis 4 m daneben (`winkelSuchen`).
 - **Dreiteiliges Haus** (`dreiteilig`): an Versatz, Flügel oder Trakt ein Trakt als dritter Teil, an der freien Stirn oder quer (`dritterTeil`). Gesucht nur, wo zwei Teile unter 95 % der Ziffer bleiben, und nur, was
-  mindestens 2 % mehr bringt: sonst stünden drei Teile da, wo zwei genügen. Unter den 77 Lagen sind das zwei.
+  mindestens 2 % mehr bringt: sonst stünden drei Teile da, wo zwei genügen. Unter den 77 Lagen ist das eine.
 
 **Nicht gebaut: ein Flügel mit eigener Wohnung quer zum Haupthaus.** Das Podest liegt hinter den Läufen mitten im Haus und berührt nur die Stirn, keine Längsseite. Eine Wohnungstür ginge dort nur
 mit einem Gang durch die Wohnung des Haupthauses. Einen Winkel um ein Treppenhaus gibt darum der Trakt, oder ein Flügel an der Stirn mit einem Trakt quer daran (`dreiteilig`).
@@ -360,19 +360,21 @@ diese Regel gewonnen hätte. Bringt ein Trakt bis 3 % mehr und nur grössere Woh
 - Ein Dach, das tiefer liegt und in ein höheres läuft, fehlte in `dach.ueber`; Lukarnen und Einschnitte sassen vor der Traufe, an der der Trakt ansteht.
 - Der grosse Grundabstand «vor der längeren Seite» wechselt die Seite, wenn eine Form quer weiter reicht als längs: solche Trakte sucht die Studie nicht mehr.
 
-**Gemessen an allen 77 Lagen** (2. Januar 2027, gegen den Stand nach Etappe 1; Maschine mit drei Arbeitenden, darum Prozessorzeit eher zu hoch):
+**Gemessen an allen 77 Lagen** (2. Januar 2027; «Stand davor»: mit den Quergiebeln und dem Hang der Etappe 2, ohne diese Arbeit):
 
-| | Etappe 1 | jetzt | Ziel Etappe 3 |
-|---|---:|---:|---:|
-| empfohlen und freigegeben | 58 | 58 | ≥ 60 |
-| davon mit Form nach Abschnitt 2 | 21 | 29 | ≥ 36 |
-| HNF der Empfehlungen, m² | 38'275 | 38'976 | ≥ 39'000 |
-| Lagen mit weniger HNF oder ohne Form von Etappe 1 | – | 0 | 0 |
-| Prozessorzeit, Summe der 58 | 2'694 s | 2'328 s | |
-| Lagen mit mehr als 30 s zusätzlich gegen daaf821 | 13 | 7 | 0 |
+| | Etappe 1 | Stand davor | jetzt | Ziel Etappe 3 |
+|---|---:|---:|---:|---:|
+| empfohlen und freigegeben | 58 | 59 | 59 | ≥ 60 |
+| davon mit Form nach Abschnitt 2 | 21 | 23 | 33 | ≥ 36 |
+| HNF der Empfehlungen, m² | 38'275 | 39'256 | 39'959 | ≥ 39'000 |
+| Lagen mit weniger HNF oder ohne ihre Form | – | 1 | 0 | 0 |
+| Prozessorzeit aller Lagen | 2'701 s | 2'848 s | 2'481 s | |
+| Lagen mit mehr als 30 s zusätzlich gegen daaf821 | 13 | 18 | 8 (ohne fremde Last) | 0 |
 
-Vierzehn Lagen haben ein neues Haus: elf ein Haus mit Trakt (`l-staefa-7` 165 statt 119 m², `l-uster-2` 1'417 statt 1'334), zwei einen Querbau, eine drei Teile (`l-horgen-5` 2'379 statt
-2'130 m²). Der grösste Rest sind Lagen, an denen keine zwei Teile Platz haben oder das Rechteck die Ziffer schon ausschöpft.
+Fünfzehn Lagen haben ein neues Haus: zwölf ein Haus mit Trakt (`l-staefa-7` 165 statt 119 m², `l-uster-2` 1'422 statt 1'334, `l-zuerich-5` 598 statt 546), eine einen Querbau (`s-uster-1` 891 statt 868), eine drei
+Teile (`l-horgen-5` 2'348 statt 2'139 m²) und die Gschwaderstrasse 60 ein besseres versetztes Haus (1'318 statt 1'251 m²; fehlt einer Wohnung der Aussenraum, rückt seither auch die Fuge um 0.25 m; eine von 15 hat
+weiterhin keinen, wie beim Haus ohne Form). `l-uster-4` zeigt 222 statt 243 m²: das grössere Haus war wegen einer Böschung von 176 % nie freigegeben. Der grösste Rest sind Lagen, an denen keine zwei Teile Platz
+haben oder das Rechteck die Ziffer schon ausschöpft.
 
 **Lindengartenstrasse 6** hat 465 m² in vier Wohnungen mit je 4.5 Zimmern (vorher 429 m² in neun, fünf davon mit 1.5), 5 von 5 Parkplätzen, kein Lift. Warum nicht 546 m²: in Kloten wächst der Grenzabstand um
 einen Drittel der Länge über 14 m. Das Baufeld hat bei 16 m Länge 364 m², bei 19 m 331, bei 25 m 267. Auf einem Raster von 0.5 m gerechnet hat darum kein Haus mehr als 153 m² innerhalb der Aussenwand je Geschoss, mit
