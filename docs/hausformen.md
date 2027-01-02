@@ -227,7 +227,21 @@ Gebaut und geprüft an festen Körpern (Lindengartenstrasse 10.5 × 11.5 und 7.2
 - **Beim Ansehen gefunden und behoben:** der Bericht zeigte vom Haus mit Flügel nur das Haupthaus (jetzt je Teil ein Blatt «Regelgeschoss»); sein Titel brauchte zwei Zeilen und schob die Fussnoten auf ein
   leeres Blatt; «481 statt 439 m²» neben einer Karte mit 438 (der Satz nennt jetzt die Karte, der Massstab bleibt «Maximal»); «in 1 Haus», «Flügel B und Flügel A», «1 Plätze fehlen».
 - **Ganze Testreihe** am Endstand: 220 Dateien, 2'476 Tests bestanden. Sie braucht `--testTimeout=90000`: mit der Vorgabe von 5 Sekunden laufen 24 lange Tests in die Frist, auf daaf821 dieselben 24.
-- **Nicht gemacht:** C4 (dreissig frische Parzellen durch einen zweiten Leser).
+
+**C4, zwei unabhängige Leser (1. Januar 2027; 46 frische Parzellen und alle 21 Häuser mit Form) und was daraus wurde.** Jeder Befund ist an den gespeicherten Häusern der 77 und der 46 Lagen
+nachgestellt und danach mit demselben Programm nachgezählt:
+
+- **Glas hinter der Mauer des anderen Teils** (3 Häuser, 4 bis 9 cm): zwei Ursachen. `aufAchsen` rückte Fenster auf die Achse darüber, ohne nach der Fuge zu fragen, und `ohneFuge` liess bis 5 cm stehen.
+- **Balkon endet im Fenster, Stützen vor Glas** (6 und 14 Häuser): ein Fenster steht ganz hinter der Platte oder ganz daneben (`imGlas`); Stützen rücken bis zu einem Viertel der Platte nach innen, sonst
+  kragt sie aus. Darum haben weniger Balkone Stützen als in der ersten Fassung.
+- Beides misst die Freigabe jetzt selbst (`glasWidersprueche` in `bildpruefung.ts`), an jeder Variante und Aussenwand.
+- **Feld im Erdgeschoss** las sich neben der Haustür als Garagentor: nur noch darüber, und ohne Rillen.
+- **«nicht mehr als 5 Wohnungen» neben einem Haus mit 9:** was die Form erreicht, steht nicht mehr unter «Hier nicht erreichbar» (`mitForm`).
+- **Stufenloser Zugang** zählte nur das Haupthaus: jetzt je Treppe, wie der Lift.
+- **Der Plan des ganzen Geschosses** (`GrundrissGanz.tsx`) steht auf der Seite zuerst und im Bericht auf einem Blatt statt je Teil eines; der Bericht nennt beide Oberflächen und zeigt die Seite mit dem Eingang.
+- **Nicht geändert:** an einer frischen Parzelle in Horgen ist dieselbe Variante in Holz statt Putz empfohlen, 399.5 statt 400.9 m². Die Holzwand war auf daaf821 zu Unrecht gesperrt (der Schnitt A–A zeichnete eine
+  Wand 1.60 m zu kurz); in derselben Aussenwand ist die Fläche gleich. Auf welche Aussenwand die Empfehlung fällt, hat die Studie nie nach der Fläche gewählt: an 30 von 92 Lagen hätte eine andere,
+  ebenso freigegebene mehr. Das wäre eine neue Regel, die Julian entscheidet.
 
 ## 4. Die Regel, wann eine Form gewinnt (`formErsetzt`)
 
@@ -239,8 +253,8 @@ Alles muss gelten, sonst steht sie als Variante da oder mit Grund unter «Hier n
 5. Keine Wohnung über 150 m² (`WOHNUNG_GROSS`), ausser das heutige Haus hat eine grössere.
 
 Punkt 3 trifft die Lindengartenstrasse: 9 von 10 Plätzen statt 6 von 6, weil neun statt fünf Wohnungen entstehen. Gelöst sind mehr Plätze als heute, einer bleibt offen, und die
-Seite sagt es. `vergleichen` zählt das Verhältnis und meldet sie (und `l-kloten-3`) darum als schlechter: **nur diese Meldung ist erwartet** und wird im Bericht genannt, bis
-Etappe 3 zwei kleine Wohnungen zusammenlegt. Jede andere Meldung «schlechter» hält die Etappe auf.
+Seite sagt es. `vergleichen` zählt das Verhältnis und meldet sie darum als schlechter; dasselbe an `l-kloten-5` (19 von 20 statt 17 von 17 Plätzen, 1'615 statt 1'382 m²). **Nur Meldungen aus Punkt 3 sind
+erwartet** und werden im Bericht genannt, bis Etappe 3 zwei kleine Wohnungen zusammenlegt; ob ein offener Platz mehr recht ist, entscheidet Julian (Abschnitt 8). Jede andere Meldung «schlechter» hält die Etappe auf.
 
 ## 5. Zielzahlen je Etappe
 
@@ -328,8 +342,8 @@ G ändert weder Hauptnutzfläche noch Recht: kein Raum, keine Ziffer, kein Absta
 - **Ordnung** in `fassadenordnung.ts`: Wohnen und Zimmer bekommen Fenster von 0.90, 1.80, 2.70 oder 3.60 m, gleiche Räume übereinander dieselben an derselben Stelle, die Pfeiler sind gleich breit. Kein
   Raum verliert Glas, keiner wird zum Nordzimmer; wo Hang, Stützmauer oder Küche es nicht zulassen, bleibt das alte Fenster. Türen zu Balkon und Garten, Küchen- und Badfenster haben ihre eigene Breite:
   darum zeigen einzelne Fassaden weiter mehr als drei Breiten.
-- **Treppenhaus**: über und unter dem Zwischenpodest ein Glas, dazwischen Blech: ein senkrechtes Band. Wandstücke über 4 m ohne Öffnung (Lift, Schacht, Bäder dahinter) tragen ein flaches, gerilltes Feld.
-- **Tiefe**: Leibung, Bank und Schatten in Ansicht, Axonometrie und Planset; Balkone übereinander stehen auf zwei schlanken Stützen (`balkonstuetzen.ts`, nicht bemessen), nie auf einem Weg oder fremdem Land.
+- **Treppenhaus**: über und unter dem Zwischenpodest ein Glas, dazwischen Blech: ein senkrechtes Band. Wandstücke über 4 m ohne Öffnung (Lift, Schacht, Bäder dahinter) tragen über dem Erdgeschoss ein flaches Feld, einen halben Ton dunkler.
+- **Tiefe**: Leibung, Bank und Schatten in Ansicht, Axonometrie und Planset; Balkone übereinander stehen auf zwei schlanken Stützen (`balkonstuetzen.ts`, nicht bemessen), nie auf einem Weg, fremdem Land oder vor einem Fenster.
 - **Kleid** in `kleid.ts`: dreizehn abgestimmte Reihen für Putz, Holz und Klinker, gewählt aus der Form des Grundstücks; ab drei Vollgeschossen ein Sockelgeschoss; der kleinere, versetzte Teil in anderem Stoff.
 - **Dach**: Lukarnen rücken höchstens 1.60 m auf die Achse des Fensters darunter, wo Raum und Nachbarn es zulassen. Die Axonometrie zählt den Versatz mit (`blickWahl`).
 

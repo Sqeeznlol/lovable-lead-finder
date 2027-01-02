@@ -1192,7 +1192,9 @@ seit dem 15. November der Typ der Machbarkeit.
   * Häuser mit einer Form (1. Januar 2027, Julian: «warum sehen alle Häuser immer genau gleich langweilig aus wie ein Block»): nach dem Vergleich sucht ein eigener Programmteil ein versetztes Haus
     oder eines mit Flügel um ein Treppenhaus (`formen.ts`, `projekt/formen-wahl.ts`, `projekt/gast.ts`; Plan und Stand in `docs/hausformen.md`). Es besteht aus Rechtecken, nie aus einem Vieleck, heisst
     für den Leser ein Haus (`projekt/namen.ts`), und ist nur empfohlen mit mindestens gleich viel Fläche und höchstens einem Parkplatz mehr offen; die Seite sagt den Wechsel mit beiden Zahlen. Das erste
-    Haus wartet nie darauf. Fenster in vier Breiten auf gemeinsamen Achsen (`fassadenordnung.ts`), Farben je Grundstück fest (`kleid.ts`, Annahme). Wer Suche, Wahl oder Fassade ändert, lässt
+    Haus wartet nie darauf. Fenster in vier Breiten auf gemeinsamen Achsen (`fassadenordnung.ts`), Farben je Grundstück fest (`kleid.ts`, Annahme). Vor keinem
+    Fenster steht die Mauer des anderen Teils, das Ende eines Balkons oder seine Stütze (`glasWidersprueche` in der Freigabe, mit eigener Rechnung); was eine Treppe teilt, zählt zusammen
+    (`wohnungenJeTreppe`), auch beim stufenlosen Zugang; zuerst steht der Plan des ganzen Geschosses da (`GrundrissGanz.tsx`). Wer Suche, Wahl oder Fassade ändert, lässt
     `fluegel.test.ts`, `formen-wahl.test.ts` und `fassade.test.ts` laufen und sieht sich die Bilder an.
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
@@ -1208,7 +1210,7 @@ Entwicklungsdossier»): verbindlich ist `docs/aui-marke.md` (Wortzeichen «aui»
 Petrol #173F3F, Terrakotta #C8693C, Fraunces und Inter, A4 quer, eine Aussage
 je Blatt, höchstens 4 Kennzahlen, 60 Wörter, Tabellen bis 8 Zeilen, Herkunft
 als Fussnote, Nachweise im Anhang, Fuss «Studie, ersetzt kein Baugesuch»).
-Drei Fassungen per Knopf: «Investoren» 19 Blätter (mit Ansichten 20, je weiterem Teil eines Hauses mit Form eines mehr), «Nachweise» (der frühere
+Drei Fassungen per Knopf: «Investoren» 19 Blätter (mit Ansichten 20), «Nachweise» (der frühere
 Anhang als eigenes Dokument, gleiche Fussnotennummern), «Verkauf» 8 Blätter;
 die Preisliste im Verkauf nur nach Tims Freigabe (Kalkulation im Zustand
 «angebot» oder «gesendet»), sonst «Preise auf Anfrage». Nach der Jury vom

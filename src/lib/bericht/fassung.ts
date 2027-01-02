@@ -18,15 +18,15 @@ export type Fassung = 'investoren' | 'verkauf' | 'nachweise';
 export const FASSUNGEN: Record<Fassung, string> = { investoren: 'Investoren', verkauf: 'Verkauf', nachweise: 'Nachweise' };
 
 /**
- * Von welchen Häusern das Regelgeschoss ein Blatt bekommt: vom ersten; hat das Haus eine Form, von jedem seiner Teile (1. Januar 2027: vom Haus
- * mit Flügel an der Lindengartenstrasse stand nur das Haupthaus da, die Wohnungen im Flügel fehlten).
+ * Welche Häuser auf dem Blatt «Regelgeschoss» stehen: das erste; hat das Haus eine Form, alle seine Teile in einem Plan (Abnahme 1. Januar 2027: auf zwei
+ * Blättern in verschiedenem Massstab sah niemand, wie die Wohnungstür des Flügels auf das Podest führt).
  */
 export const regelHaeuser = (p: Bericht['projekt']): Haus[] => { if (!p) return []; const g = gebaeudeVon(p.haeuser.map(h => h.koerper)).find(x => x.art !== 'haus'); return g ? g.teile.map(i => p.haeuser[i]) : p.haeuser.slice(0, 1); };
 
 /** Hauptteil der Investorenfassung, in dieser Folge; die Ansichten nur, wo sie freigegeben sind (freigabe.ts). */
 export const investoren = (b: Pick<Bericht, 'projekt'>) => [
   'Deckblatt', 'Zusammenfassung', 'Lage', 'Baurecht', 'Setzung', 'Ausnützung', 'Varianten', 'Würdigung', 'Eingepasst und Bestand', 'Schnitt A–A',
-  ...(huelleFrei(b.projekt) ? ['Ansichten' as const] : []), 'Wohnungen', 'Kennzahlen', 'Regelgeschoss', ...regelHaeuser(b.projekt).slice(1).map(() => 'Regelgeschoss' as const), 'Kosten', 'Termine', 'Risiken', 'Energie', 'Wirtschaftlichkeit', 'Freigabepunkte',
+  ...(huelleFrei(b.projekt) ? ['Ansichten' as const] : []), 'Wohnungen', 'Kennzahlen', 'Regelgeschoss', 'Kosten', 'Termine', 'Risiken', 'Energie', 'Wirtschaftlichkeit', 'Freigabepunkte',
 ] as const;
 
 /** Die Nachweise zur Investorenfassung: alles Prüfmaterial (Regel 7). Lange Listen laufen über mehrere Blätter. */

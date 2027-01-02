@@ -10,6 +10,7 @@
 import { flaecheMass, ringMass, ringUmfang } from '@/lib/architekt/geometrie';
 import type { Variante } from '@/lib/architekt/typen';
 import { gebaeudeText, gebaeudeVon } from '@/lib/architekt/projekt/namen';
+import { andereOberflaeche } from '@/lib/architekt/projekt/kleid';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import type { KostenTafel } from './kostentafel';
@@ -143,7 +144,7 @@ export function zusammenfassung(a: {
   const typText = [...new Set(typen)].join(' und ');
   const steckbrief = [
     { titel: 'Objektart', wert: p ? `Wohnbau, ${p.wohnungen.length} ${p.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'} in ${gebaeudeText(p.haeuser.map(h => h.koerper), { dativ: true })}${typText ? ` (${typText})` : ''}` : v ? `Wohnbau, ${gebaeudeText(v.koerper)}, ohne Bauprojekt` : 'kein Haus zulässig' },
-    { titel: 'Konstruktion', wert: s ? `${s.wand.name}, U ${de(s.u, 2)} W/m²K; Tragwerk nicht bemessen` : 'nicht gewählt; Tragwerk nicht bemessen' },
+    { titel: 'Konstruktion', wert: s ? `${s.wand.name}${andereOberflaeche(s.projekt.haeuser, s.projekt.wand)}, U ${de(s.u, 2)} W/m²K; Tragwerk nicht bemessen` : 'nicht gewählt; Tragwerk nicht bemessen' },
     { titel: 'Standard', wert: 'nicht festgelegt; Baukosten nach den Vorgaben von CALC' },
     { titel: 'Konzept', wert: a.leitidee ?? '–' },
     { titel: 'Stufe', wert: 'Machbarkeitsstudie; danach Vorprojekt, Bauprojekt, Baugesuch' },
@@ -206,7 +207,7 @@ export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean, vorbehal
     { titel: 'Setzung', text: `${gebaeudeText(p.haeuser.map(h => h.koerper))}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : v.begrenzt === 'wohnanteil' ? 'der Wohnanteil begrenzt' : hangGrund(v) ? 'der Hang begrenzt' : 'das Baufeld begrenzt'}`, schwach: false },
     { titel: 'Zugang', text: `${zugang ? `${zugang}; ` : ''}${zimmer}`, schwach: s.zimmerStrasse > 0 },
     { titel: 'Nutzungen', text: `${s.wohnungen} Wohnungen, ${s.mixText}`, schwach: false },
-    { titel: 'Fassade', text: `${s.wand.name}, U ${de(s.u, 2)}${s.sonne != null ? `; Sonne ${de(s.sonne * 100)} % am 20. März` : ''}`, schwach: s.sonne != null && s.sonne < 0.5 },
+    { titel: 'Fassade', text: `${s.wand.name}${andereOberflaeche(s.projekt.haeuser, s.projekt.wand)}, U ${de(s.u, 2)}${s.sonne != null ? `; Sonne ${de(s.sonne * 100)} % am 20. März` : ''}`, schwach: s.sonne != null && s.sonne < 0.5 },
     { titel: 'Effizienz', text: q != null ? `HNF zu GF ${de(q * 100)} %${q > HNF_GF.guenstig ? ', zu gut: prüfen' : q < HNF_GF.gaengig ? ', viel Geschossfläche' : ''}` : '–', schwach: q != null && (q > HNF_GF.guenstig || q < HNF_GF.gaengig) },
     { titel: 'Tragwerk', text: 'nicht bemessen; tragende Wände übereinander gezeichnet', schwach: true },
   ];

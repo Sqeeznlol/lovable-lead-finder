@@ -211,7 +211,7 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(w?.textContent).toContain('Empfehlung');
   }, 300_000);
 
-  it.each([['lindengarten', 'kloten', 'fluegel', /in einem Haus mit zwei Flügeln/, ['Flügel A', 'Flügel B']], ['maur', null, 'versatz', /in einem versetzten Haus/, ['Haus A', 'Haus B']]] as const)('%s: das Haus mit einer Form heisst ein Haus, und jeder Teil hat sein Regelgeschoss', (name, ort, art, satz, teile) => {
+  it.each([['lindengarten', 'kloten', 'fluegel', /in einem Haus mit zwei Flügeln/, ['Flügel A', 'Flügel B']], ['maur', null, 'versatz', /in einem versetzten Haus/, ['Haus A', 'Haus B']]] as const)('%s: das Haus mit einer Form heisst ein Haus, und das Regelgeschoss zeigt beide Teile in einem Plan', (name, ort, art, satz, teile) => {
     const f = fall(name), gebaeude = ort && JSON.parse(readFileSync(join(process.cwd(), `src/lib/architekt/__tests__/umgebung/${ort}.json`), 'utf8')).gebaeude;
     const a = { lage: f.lage, zone: f.zone, dazu: [], umgebung: gebaeude ? umgebungAus({ gebaeude, stand: 'Test', kacheln: 9 }, f.lage) : null }, r0 = auftragRechnen(a);
     if (!r0.studie) throw new Error(r0.fehler);
@@ -221,7 +221,11 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     const b = berichtModell({ studie: r.studie, projekte: r.projekte, szenarien: r.szenarien, eingabe, luecken, datum: new Date('2027-01-01'), kalkulation: null }), d = html(b, 'investoren');
     const blaetter = [...d.querySelectorAll('.aui-blatt:not(.aui-anhang)')];
     expect(blaetter.map(x => x.getAttribute('data-kapitel'))).toEqual(investoren(b));
-    expect(blaetter.filter(x => x.getAttribute('data-kapitel') === 'Regelgeschoss').map(x => x.querySelector('.aui-aussage')!.textContent)).toEqual(teile.map(t => `${t}, 1. Obergeschoss`));
+    expect(blaetter.filter(x => x.getAttribute('data-kapitel') === 'Regelgeschoss').map(x => x.querySelector('.aui-aussage')!.textContent)).toEqual([`${teile[0]} und ${teile[1].slice(-1)}, 1. Obergeschoss`]);
+    expect([...d.querySelectorAll('[data-teil="ganzes-geschoss"] [data-haus]')].map(x => x.getAttribute('data-haus'))).toEqual(teile);
+    // Die Ansichten nennen beide Oberflächen und zeigen die Seite mit dem Hauseingang.
+    const ansichten = d.querySelector('[data-kapitel="Ansichten"]')!;
+    expect(ansichten.querySelector('.aui-aussage')!.textContent).toMatch(new RegExp(`; ${teile[1]}: senkrechte Schalung`)); expect(ansichten.textContent).toMatch(/Hauseingang/);
     expect(blaetter[1].textContent).toMatch(satz);
     expect(d.textContent).not.toMatch(/in 1 Haus|1 Plätze/);
     // Annahmen und offene Punkte meinen dieses Haus, nicht das Rechteck des Grundprojekts.

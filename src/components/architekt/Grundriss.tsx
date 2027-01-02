@@ -34,13 +34,13 @@ const RAND0 = { l: 34, r: 56, o: 56, u: 60 };
 /** Platz für Öffnungs- und Innenkette vor der Wohnseite. */
 const KETTEN = 72;
 /** Ab dieser Breite liegt das Haus quer; darunter hochkant. */
-const QUER_AB = 640;
-const SAUM = { paintOrder: 'stroke' as const, stroke: 'hsl(var(--card))', strokeWidth: 3, strokeLinejoin: 'round' as const };
+export const QUER_AB = 640;
+export const SAUM = { paintOrder: 'stroke' as const, stroke: 'hsl(var(--card))', strokeWidth: 3, strokeLinejoin: 'round' as const };
 
 const de = (n: number, s = 1) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei', 'Keller und Technik (Haus)': 'Keller', 'Gang (Haus)': 'Gang', Schacht: 'Sch.' };
+export const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei', 'Keller und Technik (Haus)': 'Keller', 'Gang (Haus)': 'Gang', Schacht: 'Sch.' };
 
 /**
  * Was die untere Seite des Plans ist. Über Eck liegt Wohnen/Essen an der Stirnseite zur Sonne, unten sind die Zimmer:
@@ -405,7 +405,7 @@ function Schluesselschnitt({ haus, geschoss }: { haus: Haus; geschoss: Grundriss
   );
 }
 
-const groesstes = (teile: Rechteck[]) => teile.reduce((a, t) => ((t.x1 - t.x0) * (t.y1 - t.y0) > (a.x1 - a.x0) * (a.y1 - a.y0) ? t : a));
+export const groesstes = (teile: Rechteck[]) => teile.reduce((a, t) => ((t.x1 - t.x0) * (t.y1 - t.y0) > (a.x1 - a.x0) * (a.y1 - a.y0) ? t : a));
 
 function Stempel({ r, s, P }: { r: Raum; s: Raumstempel; P: (p: Punkt) => Punkt }) {
   // Im Treppenhaus steht der Stempel auf dem Vorplatz, nicht auf den Stufen.
@@ -450,7 +450,7 @@ function Stempel({ r, s, P }: { r: Raum; s: Raumstempel; P: (p: Punkt) => Punkt 
   );
 }
 
-function MoebelZeichen({ m, P, zuEng }: { m: Moebel; P: (p: Punkt) => Punkt; zuEng: boolean }) {
+export function MoebelZeichen({ m, P, zuEng }: { m: Moebel; P: (p: Punkt) => Punkt; zuEng: boolean }) {
   const a = P([m.r.x0, m.r.y0]), b = P([m.r.x1, m.r.y1]);
   const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
   const cls = zuEng && m.art === 'bett' ? 'stroke-destructive' : undefined;
@@ -485,7 +485,7 @@ function Kette({ punkte, P, k, lage, teil }: { punkte: number[]; P: (p: Punkt) =
   );
 }
 
-function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string; tuer?: string }; P: (p: Punkt) => Punkt }) {
+export function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string; tuer?: string }; P: (p: Punkt) => Punkt }) {
   // Die Leibung reicht durch die ganze Wand: aussen 0.40 m, zur Loggia 0.12 m. Nach aussen liegt die Wand auf der
   // Seite weg vom Raum; das zeigt die Seite des Fensters.
   const d = f.seite === 'loggia' ? 0.12 : 0.4;
@@ -505,7 +505,7 @@ function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string
   );
 }
 
-function Tuere({ t, P }: { t: Tuer; P: (p: Punkt) => Punkt }) {
+export function Tuere({ t, P }: { t: Tuer; P: (p: Punkt) => Punkt }) {
   const h = t.breite / 2;
   // Öffnung in der Wand (weiss), dann das Blatt vom Anschlag aus, quer zur Wand, und der Bogen.
   const [w0, w1] = t.wand;
@@ -568,7 +568,7 @@ function Massketten({ haus, P, k, weg }: { haus: Haus; P: (p: Punkt) => Punkt; k
 }
 
 /** Küchenzeile, Wanne, Dusche, WC und Lavabo, wie `ausstattung` (moebel.ts) sie stellt: dieselbe Lage prüft begehbar.ts. */
-function Ausstattung({ r, P, tueren }: { r: Raum; P: (p: Punkt) => Punkt; tueren: Tuer[] }) {
+export function Ausstattung({ r, P, tueren }: { r: Raum; P: (p: Punkt) => Punkt; tueren: Tuer[] }) {
   return (
     <g>
       {ausstattung(r, tueren).map((x, i) => {

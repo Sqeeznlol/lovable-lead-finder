@@ -3,21 +3,22 @@ import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSPropert
 import { Lageplan } from '@/components/architekt/Lageplan';
 import { Schnitt } from '@/components/architekt/Schnitt';
 import { Grundriss } from '@/components/architekt/Grundriss';
+import { GrundrissGanz } from '@/components/architekt/GrundrissGanz';
 import { Uebersicht } from '@/components/architekt/Uebersicht';
 import { schnittmarken } from '@/lib/architekt/projekt/schnitt-b';
 import { freiTitel } from '@/lib/architekt/projekt/stempel';
 import { geschosseText } from '@/lib/bericht/geschosse';
 import { parkText } from '@/lib/architekt/projekt/garage';
 import { fassadenOptionen } from '@/lib/architekt/projekt/fassadenschnitt';
-import { gebaeudeText, gebaeudeVon } from '@/lib/architekt/projekt/namen';
+import { gebaeudeText, gebaeudeVon, namenZusammen } from '@/lib/architekt/projekt/namen';
 import { mitAttika } from '@/lib/architekt/projekt/dach-eintragen';
 import { AnsichtBild, Axonometrie } from '@/components/architekt/Varianten';
-import { css, imSchatten, kleidVon } from '@/lib/architekt/projekt/kleid';
+import { css, imSchatten, kleidTitel, kleidVon } from '@/lib/architekt/projekt/kleid';
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
 import { rechtTitel } from '@/lib/architekt/recht-satz';
-import { ansichtenVon } from '@/lib/architekt/projekt/ansicht';
+import { ansichtenVon, zweiAnsichten } from '@/lib/architekt/projekt/ansicht';
 import { himmelsrichtung } from '@/lib/architekt/projekt/ort';
 import { schwerpunkt } from '@/lib/architekt/geometrie';
 import { luftbildLv95 } from '@/lib/luftbild';
@@ -581,12 +582,12 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   const ansichtenBlatt = () => {
     const x = blatt('Ansichten');
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade && p ? kleidVon(p.haeuser[0], p.wand).name : 'Ansichten'} bildHoehe={120}>
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade && p ? kleidTitel(p.haeuser, p.wand) : 'Ansichten'} bildHoehe={120}>
         {b.szenario && fassade && p && v ? (
           <div className="aui-spalten">
             <div className="aui-bild"><Axonometrie s={b.szenario} f={fassade} grundstueck={v.baufeld.grundstueck} gelaende={v.ort?.gelaende ?? null} /></div>
             <div className="grid min-w-0 gap-3" style={{ '--bild-hoehe': '56mm' } as CSSProperties}>
-              {ansichtenVon(p, p.haeuser[0], v.ort?.gelaende).slice(0, 2).map(a => <div key={`${a.haus} ${a.seite}`} className="aui-bild"><AnsichtBild a={a} /></div>)}
+              {zweiAnsichten(ansichtenVon(p, p.haeuser[0], v.ort?.gelaende)).map(a => <div key={`${a.haus} ${a.seite}`} className="aui-bild"><AnsichtBild a={a} /></div>)}
             </div>
           </div>
         ) : <p className="aui-text">Ohne Bauprojekt keine Ansichten.</p>}
@@ -615,11 +616,14 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
     );
   };
 
-  const regelBlatt = (h: Haus | undefined) => {
-    const x = blatt('Regelgeschoss'), regel = regelVon(h);
+  const regelBlatt = () => {
+    const x = blatt('Regelgeschoss'), regel = regelVon(regelHaeuser(p)[0]);
+    // Ein gegliedertes Haus steht ganz da, alle Teile im selben Plan.
+    const teile = regel ? regelHaeuser(p).flatMap(haus => { const geschoss = haus.grundrisse.find(g => g.kurz === regel.g.kurz); return geschoss ? [{ haus, geschoss }] : []; }) : [];
     return (
-      <Blatt key={`${x.kapitel}-${x.nr}`} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={regel ? `${regel.h.name}, ${regel.g.geschoss.name}` : 'Regelgeschoss'} bildHoehe={140}>
-        {regel ? <div className="aui-bild"><Grundriss haus={regel.h} geschoss={regel.g} marken={schnittmarken(regel.h, regel.h === p?.haeuser[0])} titel={`${regel.h.name} Grundriss ${regel.g.geschoss.name}`} breite={900} kanton={kanton} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
+      <Blatt key={`${x.kapitel}-${x.nr}`} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={regel ? `${namenZusammen(teile.map(t => t.haus.name))}, ${regel.g.geschoss.name}` : 'Regelgeschoss'} bildHoehe={140}>
+        {regel && teile.length > 1 ? <div className="aui-bild"><GrundrissGanz teile={teile} titel={`Grundriss ${regel.g.geschoss.name}, ganzes Haus`} breite={900} /></div>
+          : regel ? <div className="aui-bild"><Grundriss haus={regel.h} geschoss={regel.g} marken={schnittmarken(regel.h, regel.h === p?.haeuser[0])} titel={`${regel.h.name} Grundriss ${regel.g.geschoss.name}`} breite={900} kanton={kanton} /></div> : <p className="aui-text">Ohne Bauprojekt kein Grundriss.</p>}
       </Blatt>
     );
   };
@@ -838,10 +842,10 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade ? fassade.wand.name : 'Ausstattung'} bildHoehe={120}>
         {fassade && p && v ? (
           <div className="aui-spalten">
-            <div className="aui-bild">{huelleFrei(b.projekt) ? ansichtenVon(p, p.haeuser[0], v.ort?.gelaende).slice(0, 1).map(a => <AnsichtBild key={`${a.haus} ${a.seite}`} a={a} />) : <Fassadenschnitt nurBild w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} {...fassadenOptionen(p.haeuser[0], v?.ort?.gelaende)} />}</div>
+            <div className="aui-bild">{huelleFrei(b.projekt) ? zweiAnsichten(ansichtenVon(p, p.haeuser[0], v.ort?.gelaende)).slice(0, 1).map(a => <AnsichtBild key={`${a.haus} ${a.seite}`} a={a} />) : <Fassadenschnitt nurBild w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} {...fassadenOptionen(p.haeuser[0], v?.ort?.gelaende)} />}</div>
             <div className="space-y-4">
               <div className="aui-muster">{muster.map(m => <div key={m.name}><i style={{ background: m.farbe, backgroundImage: m.bild }} />{m.name}</div>)}</div>
-              <p className="aui-text">{kleid?.name ?? fassade.wand.ausdruck}. Wärmedämmung U {de(fassade.u, 2)} W/m²K.{fn.marke('berechnet · Wandaufbau des Auitekts; Farben wie in der Zeichnung, Annahme bis zur Materialwahl', x.noten)}</p>
+              <p className="aui-text">{kleid ? kleidTitel(p.haeuser, p.wand) : fassade.wand.ausdruck}. Wärmedämmung U {de(fassade.u, 2)} W/m²K.{fn.marke('berechnet · Wandaufbau des Auitekts; Farben wie in der Zeichnung, Annahme bis zur Materialwahl', x.noten)}</p>
             </div>
           </div>
         ) : <p className="aui-text">Ohne Bauprojekt keine Ausstattung.</p>}
@@ -902,7 +906,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
 
   // Die Blätter der Fassung «Investoren»: «Nachweise» baut dieselben, damit die Fussnoten dieselben Nummern tragen (neunte Abnahme: ohne die Termine fehlte dort
   // eine, und bis zum Ende waren alle um eins verschoben).
-  const hauptteil: (() => ReactNode)[] = [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ...(huelleFrei(b.projekt) ? [ansichtenBlatt] : []), wohnungenBlatt, kennzahlenBlatt, ...(regelHaeuser(p ?? null).length ? regelHaeuser(p ?? null) : [undefined]).map(h => () => regelBlatt(h)), kostenBlatt, terminBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt];
+  const hauptteil: (() => ReactNode)[] = [kernaussage, () => lageBlatt(false), baurecht, setzung, ausnuetzung, variantenBlatt, wuerdigungBlatt, weiterbauenBlatt, schnittBlatt, ...(huelleFrei(b.projekt) ? [ansichtenBlatt] : []), wohnungenBlatt, kennzahlenBlatt, regelBlatt, kostenBlatt, terminBlatt, risikoBlatt, energieBlatt, wirtschaft, freigabeBlatt];
   if (fassung === 'verkauf') {
     blaetter.push(deckblatt(true), lageBlatt(true), projektBlatt(), typBlatt(0), typBlatt(1), ausstattung());
     if (preiseZeigen(b)) blaetter.push(preisBlatt());
