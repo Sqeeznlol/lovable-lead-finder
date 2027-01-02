@@ -326,6 +326,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         /** Sonnenstunden an einer Traufe, 0 nach Norden. */
         const sonneTraufe = (s: 'vorn' | 'hinten') => (nachNorden(winkel(s)) ? 0 : v.ort ? sonnenAnteil(winkel(s), v.ort) : s === 'vorn' ? 1 : 0);
         /** So viele m² darf das Dachgeschoss wachsen, ohne dass es an der Ausnützung zählt (§ 255 Abs. 2 PBG) oder sie ausgeschöpft ist. */
+        // Über 150 m² ist eine Wohnung kaum zu verkaufen (formen-wahl.ts): der Quergiebel hebt keine darüber (Uster: 149 → 152 m², und das Haus mit Flügel fiel weg).
+        const bisGross = (l: Raum[]) => { const m = WOHNUNG_GROSS - l.filter(x => x.flaechenart === 'HNF').reduce((t, x) => t + x.m2, 0); return m > 0 ? m : Infinity; };
         const dachFrei = () => (v.ziffer.art !== 'AZ' ? Infinity : Math.max(0, v.ziffer.zulaessig - v.ziffer.erreicht) + Math.max(0, v.ziffer.zulaessig / Math.max(1, recht?.vollgeschosse?.wert ?? v.vollgeschosse) - v.koerper.length * rechteckM2(band)));
         const zmGrenze = wahl.zimmerMax != null ? zmMax : 5;
         // Im tiefen Haus gehören die Wohnungen am Treppenhaus zur hinteren Zone (tiefhaus.ts); im Dach reichen beide bis zur Schräge.
@@ -438,7 +440,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
               const stube = !kernzone && !dgSchlicht && !ohneGiebel && (v.ziffer.art !== 'BMZ' || v.ziffer.zulaessig - v.ziffer.erreicht >= QUERGIEBEL.m3 * 2 * v.koerper.length) ? p.raeume.find(x => x.art === 'wohnen') : undefined;
               const seite = stube && (['vorn', 'hinten'] as const).filter(x => x !== traufe && sonneTraufe(x) > 0).sort((a, b) => sonneTraufe(b) - sonneTraufe(a))[0];
               const haus = { laenge: L, tiefe: T }, licht = (x: Raum) => dachFenster(x, dg, band, haus, belNeu, achsenUnten, fugenK);
-              if (stube) { licht(stube); if (seite && quergiebelSetzen(stube, dg, band, haus, belNeu, achsenUnten, seite, w, Math.min(saalAb(p.zimmer + 1.5) - stube.m2, dachFrei()))) mitGiebel = true; }
+              if (stube) { licht(stube); if (seite && quergiebelSetzen(stube, dg, band, haus, belNeu, achsenUnten, seite, w, Math.min(saalAb(p.zimmer + 1.5) - stube.m2, dachFrei(), bisGross(p.raeume)))) mitGiebel = true; }
               for (const x of p.raeume) if (x !== stube) licht(x);
             }
             if (attika) {
