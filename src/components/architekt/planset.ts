@@ -487,7 +487,7 @@ function dachSeite(doc: jsPDF, { p, haus }: Kontext) {
   const yt = P([0, y1])[1] + 9;
   if (modell) {
     const m = modell;
-    for (const t of m.teile.filter(t => t.normale[2] > 0.05 || t.art === 'einschnitt').filter(t => t.in == null)) { const kleid = kleidVon(gruppe[t.haus]), ton = dachFarbe({ art: t.art, kleid }); doc.setLineWidth(t.art === 'ziegel' ? 0.3 : 0.15); doc.setFillColor(...(t.art === 'ziegel' ? hellerTon(ton, 0.5) : ton)); vieleck(doc, t.punkte.map(q => P(quer([q[0], q[1]]))), 'FD'); }
+    for (const t of m.teile.filter(t => t.normale[2] > 0.05 || t.art === 'einschnitt').filter(t => t.in == null)) { const kleid = kleidVon(gruppe[t.haus]), ton = dachFarbe({ art: t.art, kleid, ...(t.quer ? { quer: true as const } : {}) }), ziegel = t.art === 'ziegel' || (t.quer && t.art === 'lukarneDach'); doc.setLineWidth(ziegel ? 0.3 : 0.15); doc.setFillColor(...(ziegel ? hellerTon(ton, 0.5) : ton)); vieleck(doc, t.punkte.map(q => P(quer([q[0], q[1]]))), 'FD'); }
     // Wo das Dach über beide Hälften in einer Ebene durchläuft, steht kein Strich; die Aufbauten daneben reichen nie bis dorthin.
     for (const n of dachNaehte(m.teile)) { const [a, b] = n.kante.map(q => P(quer([q[0], q[1]]))); doc.setDrawColor(...hellerTon(dachFarbe({ art: 'ziegel', kleid: kleidVon(gruppe[m.teile[n.teil].haus]) }), 0.5)); doc.setLineWidth(0.45); doc.line(a[0], a[1], b[0], b[1]); doc.setDrawColor(20); }
     const rel = (z: number) => `${z >= 0 ? '+' : '-'}${Math.abs(z).toFixed(2)}`;

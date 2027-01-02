@@ -271,7 +271,7 @@ function DachTeilBild({ t, id }: { t: AnsichtDachTeil; id: string }) {
   if (t.art === 'giebel' || (t.quer && t.art === 'lukarneWand')) return (
     <g>
       {/* Ohne Strich an der Unterkante: die Giebelwand ist eine Mauer vom Boden bis zum First. */}
-      <path d={d} data-teil="giebelwand" fill={css(f.wand)} stroke={css(f.wand)} strokeWidth="0.1" strokeLinejoin="round" />
+      <path d={d} data-teil={t.quer ? 'quergiebelwand' : 'giebelwand'} fill={css(f.wand)} stroke={css(f.wand)} strokeWidth="0.1" strokeLinejoin="round" />
       {k.stoff !== 'putz' && <path d={d} fill={`url(#${id}-${k.stoff})`} />}
       {/* Der Schatten des Ortgangs auf der Mauer. */}
       {(t.giebelKanten ?? []).map((q, i) => <path key={i} d={linie(q)} transform="translate(0,0.28)" stroke={SCHATTEN} strokeWidth="0.3" fill="none" />)}

@@ -365,7 +365,9 @@ export function dachgeschossPlan(h: Haus, g: Grundriss, alle: Haus[]): Dachgesch
     // Die Wangen einer Lukarne nur, wo das Dach unter der Planhöhe liegt; weiter innen sind sie Schräge über dem Raum.
     .flatMap(x => (x.art === 'abseite' ? x.flaeche : [{ y0: -1, y1: ab }, { y0: T - ab, y1: T + 1 }].flatMap(r => gemeinsam(x.flaeche, fl({ x0: -1, x1: L + 1, ...r })))));
   const neben = eigen.filter(x => x.art === 'tragwand' && x.flaeche.every(v => v[0].every(p => p[1] <= b.y0 + 0.01 || p[1] >= b.y1 - 0.01))).flatMap(x => x.flaeche);
-  return { schwarz: [...giebel, ...neben], grau, duenn: [...voll.aussen, ...voll.innen], glas: eigen.filter(x => x.art === 'glas' && x.von === 'lukarne' && (x.oben as number) > z).map(x => kasten(x.flaeche)), darueber: eigen.filter(x => x.von === 'dachfenster' || x.art === 'lukarneDach').flatMap(x => x.flaeche) };
+  // Am Quergiebel steht die Aussenwand durch: links und rechts des Glases so schwarz wie im Giebel.
+  const stirn = eigen.filter(x => x.art === 'aussenwand' && x.quer && x.von === 'lukarne' && typeof x.unten === 'function').flatMap(x => x.flaeche);
+  return { schwarz: [...giebel, ...neben, ...stirn], grau, duenn: [...voll.aussen, ...voll.innen], glas: eigen.filter(x => x.art === 'glas' && x.von === 'lukarne' && (x.oben as number) > z).map(x => kasten(x.flaeche)), darueber: eigen.filter(x => x.von === 'dachfenster' || x.art === 'lukarneDach').flatMap(x => x.flaeche) };
 }
 
 /** Der Plan jedes Dachgeschosses, einmal mit allen Häusern gerechnet: Seite, Planset und Bericht malen `Grundriss.dachplan`, die Freigabe misst ihn. */
