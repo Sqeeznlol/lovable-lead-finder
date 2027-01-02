@@ -329,10 +329,13 @@ Hang (B), Trakte (A) und Gestalt (G) in einem Stand, gemessen an allen 77 Lagen 
 | davon mit Form nach Abschnitt 2 | 21 | ≥ 28 | **33** |
 | HNF der Empfehlungen, m² | 38'275 | ≥ 39'000 | **39'959** |
 | Lagen mit weniger freigegebener HNF | – | 0 | **0** |
-| erstes Haus später als auf daaf821 | – | ≤ 3 s | ERSTES |
-| Prozessorzeit, Summe | 2'701 s | ≤ 3'048 s | CPU |
-| Zeit bis alles steht, Median | 12.0 s | ≤ 13 s | MEDIAN |
-| zusätzlich je Lage, höchstens 30 s | 13 darüber | alle | ZUSATZ |
+| erstes Haus später als auf daaf821 | – | ≤ 3 s | im Browser an fünf Lagen höchstens 1.9 s später als auf 5c9bfa1 (`l-kloten-1`, 69.9 s), sonst höchstens 0.5 s (je drei Läufe abwechselnd, Median) |
+| Prozessorzeit, Summe | 2'701 s | ≤ 3'048 s | 2'481 bis 2'926 s in drei Läufen |
+| Zeit bis alles steht, Median | 12.0 s | ≤ 13 s | 12.7, 14.6 und 16.0 s in drei Läufen: **nicht gesichert** |
+| zusätzlich je Lage, höchstens 30 s | 13 darüber | alle | **verfehlt**: 8 Lagen im schnellsten Lauf, 18 im langsamsten |
+
+Die drei Läufe rechnen dieselben Häuser; der Rechner war verschieden schnell. Abwechselnd mit 5c9bfa1 gemessen (neun Lagen, je zwei Läufe, sonst nichts daneben) braucht der neue Stand gleich viel: 287 und 277 gegen 295 und 274 s.
+An der Neubrunnenstrasse 15 steht im Browser alles 9 s später als auf 5c9bfa1 (Median 92 statt 83 s).
 
 Warum nicht 60: von den 18 Lagen ohne Empfehlung zeigt nur `l-kloten-1` ein Haus; ihm fehlt ein stufenloser Zugang, der 5.4 m über dem Erdgeschoss ankommen müsste. Bei den übrigen hat im Baufeld kein Haus mit
 Treppenhaus Platz, die Zone nennt keine Ziffer, oder der Kernzonenplan bezeichnet das Gebäude.
