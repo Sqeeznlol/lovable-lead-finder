@@ -21,7 +21,7 @@ import type { Punkt } from './geometrie';
 import type { Lage, Variante } from './typen';
 import { achsen } from './projekt';
 import { dachaufsicht } from './projekt/dach';
-import { LUKARNE } from './projekt/dachgeschoss';
+import { aufbauBreite } from './projekt/dachgeschoss';
 import { gelaendeAmHaus } from './projekt/ort';
 import type { Bauprojekt, Haus } from './projekt/typen';
 import { bodenHier, de, drin, fuss, gebaeudeAus, GRAD, hypot, mass, rand, RECHT_GENAU, umrisse, type RechtHier, type RechtMass, type RechtRegel } from './recht-geometrie';
@@ -108,7 +108,7 @@ export function weitereRegeln(p: Bauprojekt, v: Variante, recht: RechtHier, lage
   for (const h of haeuser) {
     const raeume = h.grundrisse.filter(g => g.dachraum).flatMap(g => [...g.wohnungen.flatMap(w => w.raeume), ...g.kerne.map(c => c.treppenhaus)]);
     for (const s of ['vorn', 'hinten'] as const) {
-      const breite = raeume.flatMap(r => r.fenster).filter(f => f.dach === 'lukarne' && f.seite === s).length * LUKARNE.breite + raeume.filter(r => r.einschnitt === s).reduce((t, r) => t + r.teile[0].x1 - r.teile[0].x0, 0);
+      const breite = raeume.flatMap(r => r.fenster).filter(f => f.dach === 'lukarne' && f.seite === s).reduce((t, f) => t + aufbauBreite(f), 0) + raeume.filter(r => r.einschnitt === s).reduce((t, r) => t + r.teile[0].x1 - r.teile[0].x0, 0);
       if (breite > 0 && (!aufbau || breite / h.koerper.laenge > aufbau.breite / aufbau.laenge)) aufbau = { h, breite, laenge: h.koerper.laenge };
     }
     if (h.gestalt && h.gestalt.dach !== 'flach' && recht.dachneigung) {

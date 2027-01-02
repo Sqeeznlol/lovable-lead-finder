@@ -18,7 +18,7 @@ import { begehbarBefund, wegeImHaus, wohnungBegehbar } from './begehbar';
 import { DURCHGANG_MIT_WAND, durchgang, eingaengeVon, eingangStirn, eingangTuer, vorEingang, vorTuer } from './eingang';
 import { badTuerVersetzen, kuecheStellen, zeileLaenge, zeileSoll, ZEILE_QUELLE } from './kueche';
 import { entreeSetzen, ENTREE_QUELLE, wcSetzen } from './vorraum';
-import { dachFenster, dachraum, dgInnen, einschnittSetzen, giebelOben, DG, DG_QUELLE, kopieBelegung, lichtBei, LUKARNE, hochVon, neueBelegung, SCHACHTKOPF, STEHHOEHE } from './dachgeschoss';
+import { aufbauBreite, QUERGIEBEL, dachFenster, dachraum, dgInnen, einschnittSetzen, giebelOben, giebelSeiten, DG, DG_QUELLE, kopieBelegung, lichtBei, LUKARNE, hochVon, neueBelegung, quergiebelSetzen, SCHACHTKOPF, STEHHOEHE, traufSeiten, vonTraufe } from './dachgeschoss';
 import { dachPlaene, WERT } from './dachplan';
 import { schneidet, tuerRechteck } from './raster';
 import { gangVon, tiefTeilen, type Zone } from './tiefhaus';
@@ -44,7 +44,7 @@ import { aussenraum } from './aussen';
 import { RAMPE } from './garage';
 import { gelaendeAmHaus, GRUBE, hangUnterHaus, himmelsrichtung, nachNorden, sonnenAnteil, winkelZwischen, zurStrasse } from './ort';
 import { KERN_BREITE, KERN_BREITE_OHNE_LIFT, LIFT_AB_WOHNUNGEN, MASSE, MASSE_QUELLE, MIX_QUELLE, Q, WEK_MIN, WEK_QUELLE, kantonsRecht } from './katalog';
-import { kern, kernRaeume, steigungenFuer } from './kern';
+import { kern, kernRaeume, steigungenFuer, treppenloch } from './kern';
 import { musterFuer, planeWohnung, type Lage, type WohnungsPlan } from './raeume';
 import { nischenTrennen, ring, ringe, raum, rechteckM2, umrisseSetzen } from './raum';
 import { befundeWohnung, SAAL_REGEL, FENSTER_QUELLE, fensterSetzen, himmel, loggiaOffen, nordwaerts } from './regeln';
@@ -232,8 +232,12 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       const dachart = daecher[hi];
       const obenVoll = Math.max(...k.geschosse.filter(g => g.art === 'voll').map(g => g.bis));
       let dr: Dachraum | null = null;
+      // Die Ebene des Dachs über der Treppe: unter dem First längs des Hauses an der Rückwand am tiefsten, im Kopfbau (First quer) an ihren beiden Rändern.
+      const ueberTreppe = (r: Dachraum, d: number) => (!r.quer ? lichtBei(r, d) : Math.min(Infinity, ...bel.teile.filter(t => t.art === 'kern').flatMap(t => [t.x0 + 0.3, t.x0 + KERN_BREITE_OHNE_LIFT - 0.3]).map(x => lichtBei(r, Math.min(x, L - x)))));
+      // Der Dachraum mit dem First längs des Hauses, wo dieser mehr Wohnfläche bringt als der quer liegende (unten).
+      let drLaengs: Dachraum | null = null;
       if (dachart && k.geschosse.some(g => g.art === 'attika')) {
-        const dachraumMit = (art: 'sattel' | 'walm') => { const walm = (s: Seite) => art === 'walm' && !fugenK.some(f => f.seite === s); return dachraum({ neigung: dachart.neigung, art, walmEnden: [walm('anfang'), walm('ende')], laenge: L, tiefe: T, raumhoehe: kernzone ? 2.3 : 2.4,
+        const dachraumMit = (art: 'sattel' | 'walm', querFirst = false) => { const walm = (s: Seite) => art === 'walm' && !fugenK.some(f => f.seite === s); return dachraum({ neigung: dachart.neigung, art, ...(querFirst ? { quer: true } : {}), walmEnden: [walm('anfang'), walm('ende')], laenge: L, tiefe: T, raumhoehe: kernzone ? 2.3 : 2.4,
           // Gemessen wird ab dem tiefsten gewachsenen Gelände rund um das Haus (hoehe.ts), am Hang also talseitig.
           kniestockMax: recht?.hoehe && recht.hoehe.name !== 'Gesamthöhe' ? Math.max(0, recht.hoehe.wert - obenVoll + Math.min(0, tiefstesGelaende(k, v.ort?.gelaende).z)) : null }); };
         dr = dachraumMit(dachart.dach);
@@ -247,20 +251,26 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         }
         // Tiefer als lang und frei stehend: das Dach dreht seinen First (dach.ts), die Schrägen liegen an den Stirnseiten.
         if (T > L + 0.01 && !fugenK.length) dr = null;
+        // Kopfbau (sprache.ts): der First liegt quer, und über Treppe und Lift ist Platz. Sonst bleibt er längs.
+        const drQuer = dachart.quer && dachart.dach === 'sattel' ? dachraumMit('sattel', true) : null;
+        if (drQuer && ueberTreppe(drQuer, 0) >= 2.1 && !liftInsDach) { drLaengs = dr; dr = drQuer; }
         const st0 = steigungenFuer(gh), ueberPodest = (gh * (st0 / 2 + 1)) / st0;
         // Auch mit dem Podest eine Stufe tiefer (kern.ts) bliebe über ihm zu wenig Kopf: dann führt keine Treppe hinauf.
-        if (dr && lichtBei(dr, w) + ueberPodest < 2.1 - 1e-6) { offenH.push(`${name}: über dem Zwischenpodest zum Dachgeschoss blieben unter der Schräge nur ${de(lichtBei(dr, w) + ueberPodest, 2)} m statt 2.10 m: Estrich, keine Nutzfläche.`); dr = null; }
+        if (dr && ueberTreppe(dr, w) + ueberPodest < 2.1 - 1e-6) { offenH.push(`${name}: über dem Zwischenpodest zum Dachgeschoss blieben unter der Schräge nur ${de(lichtBei(dr, w) + ueberPodest, 2)} m statt 2.10 m: Estrich, keine Nutzfläche.`); dr = null; }
         else if (!dr && !walmWeg && !offenH.some(s => s.includes('Walmfläche'))) offenH.push(`${name}: unter dem Schrägdach von ${de(dachart.neigung)}° bleiben bei ${de(T, 1)} m Tiefe keine ${de(DG.tiefeMin, 2)} m mit genug Raumhöhe für Wohnräume: Estrich, keine Wohnung, keine Nutzfläche.`);
       }
       if (walmWeg) offenH.push(`${name}: Satteldach statt Walmdach, weil die Treppe ins Dachgeschoss unter der Walmfläche keine 2.10 m lichte Höhe hätte.`);
       // Die Treppe ins Dachgeschoss: liegt über dem Podest an der Traufe zu wenig Höhe, kommt es eine Stufe tiefer (kern.ts).
-      const untermDach = (g: Geschoss) => !!dr && g.art === 'voll' && Math.abs(g.bis - obenVoll) < 0.01 && lichtBei(dr, w + 0.3) + gh / 2 < 2.15;
+      const untermDach = (g: Geschoss) => !!dr && g.art === 'voll' && Math.abs(g.bis - obenVoll) < 0.01 && ueberTreppe(dr, w + 0.3) + gh / 2 < 2.15;
       const achsenUnten: Record<'vorn' | 'hinten', number[]> = { vorn: [], hinten: [] };
       // Die Räume des obersten Vollgeschosses: über ihren Gängen liegt die Luke in den Estrich (estrich.ts).
       let raeumeUnten: Raum[] = [];
-      let grundrisse: Grundriss[] = k.geschosse.filter(g => g.art !== 'attika' || !dachart || dr).map(g0 => {
+      /** Wo die Befunde und Hinweise des Dachgeschosses beginnen. */
+      let dgMarke: [number, number] = [0, 0], /** Das Dachgeschoss ohne Quergiebel: am Haus verlangt, oder zum Vergleich (unten). */ dgSchlicht = !!k.ohneQuergiebel;
+      const planeGeschoss = (g0: Geschoss): Grundriss => {
         const dg = g0.art === 'attika' ? dr : null;
         const g: Geschoss = dg ? { ...g0, name: DACHGESCHOSS } : g0;
+        if (dg) dgMarke = [befundeH.length, offenH.length];
         const attika = g.art === 'attika';
         const ta = attika ? Math.hypot(g.umriss[2][0] - g.umriss[1][0], g.umriss[2][1] - g.umriss[1][1]) : T;
         const r = (T - ta) / 2;
@@ -290,7 +300,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           if (dg.walmEnden[0]) xa0 = Math.min(Math.max(w, dg.rand), ...kernX.map(t => t.x0));
           if (dg.walmEnden[1]) xa1 = Math.max(Math.min(L - w, L - dg.rand), ...kernX.map(t => t.x0 + t.breite));
         }
-        const band: Rechteck = dg ? { x0: xa0, y0: Math.max(w, dg.rand), x1: xa1, y1: Math.min(T - w, T - dg.rand) } : { x0: xa0, y0: w + r + cy, x1: xa1, y1: T - w - r + cy };
+        const band: Rechteck = dg?.quer ? { x0: Math.max(w, dg.rand), y0: w, x1: Math.min(L - w, L - dg.rand), y1: T - w } : dg ? { x0: xa0, y0: Math.max(w, dg.rand), x1: xa1, y1: Math.min(T - w, T - dg.rand) } : { x0: xa0, y0: w + r + cy, x1: xa1, y1: T - w - r + cy };
         const dachBel = neueBelegung(L, recht?.dachaufbau?.wert), anteilMeter = L * (recht?.dachaufbau?.wert ?? LUKARNE.anteil);
         // Das Geschoss mit den Gärten (aussen.ts): der Sockel am Hang, sonst das Erdgeschoss. Dort ersetzt der Sitzplatz
         // die Loggia (Jury 19. Dezember).
@@ -300,7 +310,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const yVor = gast ? lageRegel.kernVorn : attika && band.y0 > yKern - MASSE.tuer - 0.2 - 0.01 ? band.y0 + MASSE.vorplatz : yKern;
         const lage: Lage = { ya: band.y0, yb: band.y1, vorplatz: !gast && yVor > yKern ? [band.y0, yVor] : lageRegel.vorplatz, kernVorn: yVor, muster: musterFuer(band.y1 - band.y0, attika), aussenWert, ohneLoggia: gartenGeschoss || !!dg, ...(gegliedert ? { knappesBad: true } : {}) };
         const kurz = kurzName(g), hoch = dg ? hochVon(dg, { laenge: L, tiefe: T }) : undefined;
-        const kerne: Kern[] = bel.teile.filter(t => t.art === 'kern').map(t => kern(t.x0, w, yKern, gh, trage, mitLift, untermDach(g0) ? steigungenFuer(gh) / 2 - 1 : undefined)).map(c => (dg && c.lift && !liftInsDach ? ohneLiftImDach(c) : c)).map(c => (yVor > yKern ? vorplatzBis(c, yVor) : c)).map(c => (attika && !dg && imAttika !== 'ganz' ? kernImAttika(c, band.y0, imAttika) : c));
+        const kerne: Kern[] = bel.teile.filter(t => t.art === 'kern').map(t => kern(t.x0, w, yKern, gh, trage, mitLift, untermDach(g0) ? steigungenFuer(gh) / 2 - 1 : undefined)).map(c => (dg && c.lift && !liftInsDach ? ohneLiftImDach(c) : c)).map(c => (dg?.quer ? kernSchmal(c, band) : c)).map(c => (yVor > yKern ? vorplatzBis(c, yVor) : c)).map(c => (attika && !dg && imAttika !== 'ganz' ? kernImAttika(c, band.y0, imAttika) : c));
         const raeume: Raum[] = kerne.flatMap(c => kernRaeume(c));
         const tueren: Tuer[] = [];
         const wohnungen: Wohnung[] = [];
@@ -311,7 +321,12 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         type Teil = (typeof bel.teile)[number] & { art: 'wohnung' };
         // Plant die Wohnung eines Streifens; `weg`: so viel nimmt ihr der Eingangsraum des Hauses (eingang.ts).
         // Wie viel eine Fassade dem Wohnen wert ist: Sonne und Ruhe; null an der Fuge zu einem anderen Haus und unter der Traufe.
-        const wohnGut = (s: Seite): number | null => (fugenK.some(f => f.seite === s) || (dg && (s === 'vorn' || s === 'hinten' || dg.walmEnden[s === 'anfang' ? 0 : 1])) ? null : v.ort ? sonnenAnteil(winkel(s), v.ort) * (zurStrasse(winkel(s), v.ort) ? 0.5 : 1) : s === 'vorn' ? 1 : s === 'hinten' ? 0.2 : 0.5);
+        const amGiebel = (s: Seite) => giebelSeiten(dg).includes(s) && !(dg && dg.walmEnden[s === 'anfang' ? 0 : 1]);
+        const wohnGut = (s: Seite): number | null => (fugenK.some(f => f.seite === s) || (dg && !amGiebel(s)) ? null : v.ort ? sonnenAnteil(winkel(s), v.ort) * (zurStrasse(winkel(s), v.ort) ? 0.5 : 1) : s === 'vorn' ? 1 : s === 'hinten' ? 0.2 : 0.5);
+        /** Sonnenstunden an einer Traufe, 0 nach Norden. */
+        const sonneTraufe = (s: 'vorn' | 'hinten') => (nachNorden(winkel(s)) ? 0 : v.ort ? sonnenAnteil(winkel(s), v.ort) : s === 'vorn' ? 1 : 0);
+        /** So viele m² darf das Dachgeschoss wachsen, ohne dass es an der Ausnützung zählt (§ 255 Abs. 2 PBG) oder sie ausgeschöpft ist. */
+        const dachFrei = () => (v.ziffer.art !== 'AZ' ? Infinity : Math.max(0, v.ziffer.zulaessig - v.ziffer.erreicht) + Math.max(0, v.ziffer.zulaessig / Math.max(1, recht?.vollgeschosse?.wert ?? v.vollgeschosse) - v.koerper.length * rechteckM2(band)));
         const zmGrenze = wahl.zimmerMax != null ? zmMax : 5;
         // Im tiefen Haus gehören die Wohnungen am Treppenhaus zur hinteren Zone (tiefhaus.ts); im Dach reichen beide bis zur Schräge.
         const geteilt = teilung && (g.art === 'voll' || (attika && yVor === yKern && band.y1 - teilung.vorn.ya >= 5 && teilung.wand[0] - band.y0 >= 5)) ? { ...teilung, hinten: { ...teilung.hinten, ya: band.y0 }, vorn: { ...teilung.vorn, yb: band.y1 } } : null;
@@ -358,6 +373,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             for (let n = neueZimmer - 1; n > 0; n--) { const x = probe1(kopie0(), 3, rest[0], rest[1], rest[2], rest[3], rest[4], n); if (x) return x; }
             return null;
           };
+          /** Ob der Plan einen Quergiebel trägt, und ob er ohne versucht wird (dachWahl). */
+          let mitGiebel = false, ohneGiebel = false;
           let teilbar = false, /** So viele Zimmer schnitt teilen.ts beim ersten Mal aus dem Wohnen. */ neueZimmer = 0;
           // Eine Loggia aus dem Muster im Erdreich: das Muster gilt dort ohne sie (glas-gelaende.ts).
           let erdreich = false;
@@ -381,7 +398,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             const ende = t.x0 + t.breite + (t.s === -1 && t.vorKern ? MASSE.wandTragend + t.vorKern : 0), offenBis = bel.teile.some(q => q.art === 'wohnung' && q.x0 > t.x0 + 0.1) ? Math.max(0, 1 - (ende - band.x0) / (band.x1 - band.x0)) * anteilMeter : 0;
             for (const sd of ['vorn', 'hinten'] as const) belNeu.frei[sd] -= offenBis;
             if (schnitt) {
-              const neu = loggiaSchneiden(p.raeume, p.tueren, p.zimmer, band, [schnitt], raumArt, dg ? { first: T / 2, oben: (a, b) => giebelOben(dg, T, a, b) } : undefined, (s, a, b) => nebenFuge(s, a, b) && (!!dg || vorOffen(s, a, b)), gegliedert && dg ? 0.9 : 1.2);
+              const neu = loggiaSchneiden(p.raeume, p.tueren, p.zimmer, band, [schnitt], raumArt, dg ? { first: (dg.quer ? L : T) / 2, oben: (a, b) => giebelOben(dg, dg.quer ? L : T, a, b) } : undefined, (s, a, b) => nebenFuge(s, a, b) && (!!dg || vorOffen(s, a, b)), gegliedert && dg ? 0.9 : 1.2);
               if (!neu) { grund ||= 'kein Platz für eine Loggia'; return null; }
               p.raeume = neu;
             }
@@ -414,7 +431,16 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             if (traufe) p.raeume.find(x => x.art === 'wohnen')!.fenster.push(...glasEinschnitt);
             if (fugenK.length) for (const x of p.raeume) { ohneFuge(x, fugenK); doppelteWeg(x); }
             // Unter dem Dach gibt es keine senkrechte Wand an der Traufe: Fenster im Giebel, in Lukarnen, in der Schräge.
-            if (dg) for (const x of p.raeume) dachFenster(x, dg, band, { laenge: L, tiefe: T }, belNeu, achsenUnten, fugenK);
+            if (dg) {
+              // Über dem Wohnen an der besonnten Traufe ein Quergiebel statt einzelner Lukarnen (dachgeschoss.ts), die Zimmer nehmen, was vom Anteil der Aufbauten
+              // bleibt, und sonst Dachflächenfenster. Nicht in der Kernzone (dort nennt die Bauordnung die Form der Aufbauten) und nicht, wo die Baumasse
+              // ausgeschöpft ist: dort nähme er sie dem Haus weg.
+              const stube = !kernzone && !dgSchlicht && !ohneGiebel && (v.ziffer.art !== 'BMZ' || v.ziffer.zulaessig - v.ziffer.erreicht >= QUERGIEBEL.m3 * 2 * v.koerper.length) ? p.raeume.find(x => x.art === 'wohnen') : undefined;
+              const seite = stube && (['vorn', 'hinten'] as const).filter(x => x !== traufe && sonneTraufe(x) > 0).sort((a, b) => sonneTraufe(b) - sonneTraufe(a))[0];
+              const haus = { laenge: L, tiefe: T }, licht = (x: Raum) => dachFenster(x, dg, band, haus, belNeu, achsenUnten, fugenK);
+              if (stube) { licht(stube); if (seite && quergiebelSetzen(stube, dg, band, haus, belNeu, achsenUnten, seite, w, Math.min(saalAb(p.zimmer + 1.5) - stube.m2, dachFrei()))) mitGiebel = true; }
+              for (const x of p.raeume) if (x !== stube) licht(x);
+            }
             if (attika) {
               // Zu dunkel ist zu dunkel: das steht vor der Küche fest und spart ihre Suche.
               const dunkel = p.raeume.find(x => (x.art === 'wohnen' || x.art === 'zimmer') && x.fenster.reduce((s, f) => s + f.flaeche, 0) < x.m2 / 10 - 1e-6);
@@ -428,7 +454,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             const wek = p.raeume.find(x => x.art === 'wohnen');
             // Ein Saal bleibt einer (regeln.ts): das steht vor der Suche nach der Küche fest.
             if (wek && !saalErlaubt && wek.m2 > saalAb(p.zimmer + 1.5) + 1e-6) { grund ||= `${SAAL_REGEL}: ${de(wek.m2)} m²`; return null; }
-            const niedrig = (q: Rechteck) => (dg && (q.y0 < band.y0 + 0.1 || q.y1 > band.y1 - 0.1) ? 2 : 0);
+            const niedrig = (q: Rechteck) => (dg?.quer ? (q.x0 < band.x0 + 0.1 || q.x1 > band.x1 - 0.1 ? 2 : 0) : dg && (q.y0 < band.y0 + 0.1 || q.y1 > band.y1 - 0.1) ? 2 : 0);
             if (!wek || !(kuecheStellen(wek, p.raeume, p.tueren, p.zimmer + 1.5, niedrig, hoch) || badTuerVersetzen(wek, p.raeume, p.tueren, p.zimmer + 1.5, niedrig, hoch))) { grund ||= 'keine Wand für eine Küchenzeile, ohne einen Weg zu verstellen'; return null; }
             // Ein Zimmer mehr verlangt auch die Küche und das WC dazu: ab 4.5 Zimmern 3.60 m Zeile und ein zweites WC, sonst wird nicht aufgeteilt.
             if (geteilt && p.zimmer >= 3 && (zeileLaenge(wek) < 3.6 - 1e-6 || !p.raeume.some(r => r.art === 'dusche'))) return null;
@@ -508,17 +534,19 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           // Dachgeschoss Loggia im Giebel oder Dacheinschnitt, zur Sonne und Ruhe zuerst. Es gilt die mit der meisten Fläche
           // und den meisten Zimmern (WERT), nicht die erste.
           function dachWahl(): Kand | null {
-            const po = platzOrt(g), offenS = (s: Seite) => !(angebaut(s) || (dg && (s === 'anfang' ? dg.walmEnden[0] : s === 'ende' && dg.walmEnden[1])));
+            const po = platzOrt(g), offenS = (s: Seite) => !(angebaut(s) || (dg?.quer ? !amGiebel(s) : dg && (s === 'anfang' ? dg.walmEnden[0] : s === 'ende' && dg.walmEnden[1])));
             const gut = (s: Seite) => (!offenS(s) ? null : (nachNorden(winkel(s)) ? 0 : 0.5) + 0.5 * aussenWert([s]));
             const plaene = (n: number) => dachPlaene({ ...st, vorKern: t.vorKern }, { ...lage, ...(zone ?? {}), gut, hoch, ...(amKern ? { amKern } : {}), ...(zone ? { zu: zone === geteilt?.vorn ? 'ya' as const : 'yb' as const } : {}) }, Math.min(3, zmMax), n);
             const kopie = (p: WohnungsPlan): WohnungsPlan => ({ ...p, raeume: p.raeume.map(r => ({ ...r })), tueren: p.tueren.map(x => ({ ...x })), hinweise: [] });
             const seiten = po.seiten.filter(offenS).sort((a, b) => Number(nachNorden(winkel(a))) - Number(nachNorden(winkel(b))));
-            const traufen = recht?.dachaufbau?.einschnitt && !kernzone;
+            const traufen = recht?.dachaufbau?.einschnitt && !kernzone && !dg?.quer;
             // Neben einer Fuge bleibt dem Dach ohne Einschnitt nur der Giebel am Treppenhaus (Uster, Haus A: die Wohnung unter dem Dach hatte
             // keinen Aussenraum, weil dort in jedem Plan das Bad lag).
             const kern = t.s === 1 ? 'anfang' : 'ende', stirn = t.s === 1 ? 'ende' : 'anfang', aussenKern = st.xE - t.s * (MASSE.wandTragend + t.vorKern);
-            const amKern = gegliedert && !!dg && !traufen && !offenS(stirn) && offenS(kern) && Math.abs(aussenKern - (t.s === 1 ? band.x0 : band.x1)) < 0.02;
+            const amKern = gegliedert && !!dg && !dg.quer && !traufen && !offenS(stirn) && offenS(kern) && Math.abs(aussenKern - (t.s === 1 ? band.x0 : band.x1)) < 0.02;
             let best: Kand | null = null, n = 0;
+            /** Mit Quergiebel; geht der Plan so nicht auf (die Zimmer haben dann weniger Aufbauten), derselbe ohne ihn. */
+            const mitUndOhne = (versuch: () => Kand | null): Kand | null => { mitGiebel = false; const x = versuch(); if (x || !mitGiebel || ohneGiebel) return x; ohneGiebel = true; const y = versuch(); ohneGiebel = false; return y; };
             // Hat keine der ersten Lagen einen Aussenraum, sucht es unter dem Dach weiter: eine Wohnung ohne ist die letzte Wahl.
             // Springt das Attika nirgends weit genug für eine Terrasse zurück, ist sie umsonst: in 60 Attikas aus der Zufallsprüfung
             // brauchte sie zwei Drittel der Rechenzeit und fand nie eine.
@@ -527,13 +555,13 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
               if (n >= 4) break;
               let c: Kand | null = null;
               if (dg) for (const s of seiten) {
-                const laengs = s === 'vorn' || s === 'hinten';
+                const laengs = traufSeiten(dg).includes(s);
                 if (laengs && !traufen) continue;
-                const x = laengs ? probe(kopie(p), false, null, 'wohnen', false, s) : probe(kopie(p), false, s);
+                const x = mitUndOhne(() => (laengs ? probe(kopie(p), false, null, 'wohnen', false, s as 'vorn' | 'hinten') : probe(kopie(p), false, s)));
                 if (x && (!c || wert(x) > wert(c) + 1e-9)) c = x;
               }
               // Weiter hinten zählt unter dem Dach nur noch ein Aussenraum: eine Wohnung ohne steht schon fest.
-              if (!c && !(dg && von && best)) { grund = ''; c = probe(kopie(p), false, null); }
+              if (!c && !(dg && von && best)) { grund = ''; c = mitUndOhne(() => probe(kopie(p), false, null)); }
               if (!c) continue;
               // Eine Lage ohne Aussenraum gilt nur, solange keine mit einem gefunden ist.
               if (c.wg.aussenplatz) n++;
@@ -551,12 +579,14 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           // Erst der Grundriss, wie ihn das Geschoss verlangt; hat die Wohnung so keinen Aussenraum, mit Loggia aus dem
           // Muster, dann mit einer Loggia, die aus dem Wohnen geschnitten ist, an der besten Seite zuerst.
           let wahl = attika ? dachWahl() : null;
+          // Ein Quergiebel kostet nie Wohnfläche: bringt die Suche ohne ihn mehr, gilt ihr Plan.
+          if (wahl?.wg.raeume.some(r => r.fenster.some(f => f.quergiebel))) { ohneGiebel = true; const schlicht = dachWahl(); ohneGiebel = false; if (schlicht && schlicht.wg.hnf > wahl.wg.hnf + 0.05) wahl = schlicht; }
           wahl ??= planen(false, null);
           // Im Erdgeschoss ersetzt der Sitzplatz die Loggia. Hält die Wohnung ihre Masse nur mit ihr, steht sie auch dort, wie in den
           // Geschossen darüber (sechste Abnahme, Horgen: 208 m² «nicht geplant» unter einer Wohnung, die mit Loggia aufging).
           if (!wahl && !attika && !imSockel && lage.ohneLoggia) wahl = planen(true, null);
           if (wahl && !wahl.wg.aussenplatz && wahl.wg.muster !== 'dach') {
-            const po = platzOrt(g), basis = wahl, seiten = po.seiten.filter(s => (dg ? (s === 'anfang' && !dg.walmEnden[0]) || (s === 'ende' && !dg.walmEnden[1]) : !imSockel || s === 'vorn') && (!!dg || !ganzImErdreich(hier, s)));
+            const po = platzOrt(g), basis = wahl, seiten = po.seiten.filter(s => (dg ? amGiebel(s) : !imSockel || s === 'vorn') && (!!dg || !ganzImErdreich(hier, s)));
             const gut = (l: (() => typeof wahl)[]) => l.map(f => f()).filter((x): x is NonNullable<typeof x> => !!x?.wg.aussenplatz);
             let alle = gut([...(lage.ohneLoggia && !dg ? [() => planen(true, null)] : []), ...seiten.filter(s => !nachNorden(winkel(s))).map(s => () => planen(false, s))]);
             // Nach Norden erst, wenn es zur Sonne nicht geht, oder nur mit einer viel kleineren Wohnung.
@@ -635,7 +665,10 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             if (tx1 - tx0 > 0.3) { frei.push(raum('frei', dg ? 'Estrich' : 'nicht geplant', [{ x0: tx0, y0: band.y0, x1: tx1, y1: band.y1 }], 'AF')); raeume.push(frei[frei.length - 1]); }
             continue;
           }
-          const t: Teil = tx0 === t0.x0 && tx1 === t0.x0 + t0.breite ? t0 : { ...t0, x0: tx0, breite: tx1 - tx0 };
+          // Im Kopfbau reicht auch der Bereich vor dem Treppenhaus nur bis unter die Schräge.
+          const kernT0 = dg?.quer && t0.vorKern > 0 ? bel.teile.find(x => x.art === 'kern' && Math.abs(t0.s === 1 ? x.x0 + x.breite + MASSE.wandTragend - t0.x0 : x.x0 - MASSE.wandTragend - t0.x0 - t0.breite) < 0.01) : null;
+          const vorKern = kernT0 ? Math.max(0, t0.s === 1 ? kernT0.x0 + kernT0.breite - Math.max(kernT0.x0, band.x0) : Math.min(kernT0.x0 + kernT0.breite, band.x1) - kernT0.x0) : t0.vorKern;
+          const t: Teil = tx0 === t0.x0 && tx1 === t0.x0 + t0.breite && vorKern === t0.vorKern ? t0 : { ...t0, x0: tx0, breite: tx1 - tx0, vorKern };
           // Am Hang ohne freien Sockel steckt das Untergeschoss auch talseitig im Erdreich: keine Wohnung, sondern
           // Keller und Technik des Hauses (§ 302 Abs. 2 PBG; Jury 19. Dezember: «Ist der Unterschied zu klein, gibt es
           // keine Sockelwohnung, sondern Keller und Garage»), mit einer Tür vom Geschosspodest.
@@ -698,7 +731,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         }
         // Der Bereich vor dem Treppenhaus, wo keine Wohnung ihn nimmt: er bleibt als Teil des Treppenhauses frei.
         for (const t of bel.teile.filter(x => x.art === 'kern')) {
-          const vk: Rechteck = { x0: t.x0, y0: Math.max(band.y0, (geteilt ? geteilt.vorn.kernVorn : yKern) + MASSE.wandTragend), x1: t.x0 + kb, y1: band.y1 };
+          const vk: Rechteck = { x0: dg?.quer ? Math.max(band.x0, t.x0) : t.x0, y0: Math.max(band.y0, (geteilt ? geteilt.vorn.kernVorn : yKern) + MASSE.wandTragend), x1: dg?.quer ? Math.min(band.x1, t.x0 + kb) : t.x0 + kb, y1: band.y1 };
           if (rechteckM2(vk) < 0.5) continue;
           const belegt = raeume.some(x => x.art !== 'treppenhaus' && x.teile.some(q => q.x0 < vk.x1 - 0.01 && q.x1 > vk.x0 + 0.01 && q.y0 < vk.y1 - 0.01 && q.y1 > vk.y0 + 0.01));
           if (belegt) continue;
@@ -722,6 +755,9 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         if (!attika && g.art === 'voll' && Math.abs(g.bis - obenVoll) < 0.01) for (const s of ['vorn', 'hinten'] as const)
           achsenUnten[s] = [...wohnungen.flatMap(x => x.raeume).flatMap(x => x.fenster).filter(f => f.seite === s).map(f => (f.a[0] + f.b[0]) / 2),
             ...wohnungen.flatMap(x => x.raeume).filter(x => x.art === 'loggia' && x.offen?.includes(s)).map(x => (x.teile[0].x0 + x.teile[0].x1) / 2)];
+        // Der Quergiebel reicht mit seinen Wangen bis an die Fassade.
+        const nischen = dg ? wohnungen.flatMap(x => x.raeume).flatMap(x => x.fenster).filter(f => f.quergiebel).map((f): Rechteck => ({ x0: f.quergiebel![0], x1: f.quergiebel![1], y0: f.seite === 'vorn' ? band.y1 : w, y1: f.seite === 'vorn' ? T - w : band.y0 })) : [];
+        if (nischen.length) innenF = vereint(innenF, ...nischen.map(alsFlaeche));
         const ueber = kerne.filter(c => c.rahmen.y0 < band.y0 - 0.01);
         const breit = (c: Kern) => c.aufbau ?? c.rahmen, aufbauten: Rechteck[] = dg ? [] : ueber.map(c => ({ x0: Math.max(0, breit(c).x0 - MASSE.wandTragend), y0: 0, x1: Math.min(L, breit(c).x1 + MASSE.wandTragend), y1: band.y0 - w }));
         if (ueber.length) {
@@ -741,7 +777,27 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const tragend = traeger.length ? gemeinsam(waende, vereint(...traeger)) : [];
         const plaetze = wohnungen.flatMap(x => (x.aussenplatz && (x.aussenplatz.art === 'balkon' || x.aussenplatz.art === 'terrasse') ? [x.aussenplatz] : []));
         return { geschoss: g, kurz, ...(vomPodest ? { vomPodest } : {}), ...(zuGaesten.length ? { zuGaesten } : {}), ...(plaetze.length ? { plaetze } : {}), ...(eingaenge.length ? { eingaenge } : {}), ...(aufbauten.length ? { aufbauten } : {}), innen: innenF, aussen: aussenF, band, kerne, wohnungen, frei, waende, tragend, tueren, hinweise, ...(dg ? { dachraum: dg } : {}) };
-      });
+      };
+      let grundrisse: Grundriss[] = k.geschosse.filter(g => g.art !== 'attika' || !dachart || dr).map(planeGeschoss);
+      if (dr?.quer) {
+        // Der Kopfbau gilt, wenn er unter dem Dach nicht mehr als 1 % des Hauses verliert: geplant wird das Dachgeschoss mit beiden Firsten.
+        const hnf = (g?: Grundriss) => g?.wohnungen.reduce((t, x) => t + x.hnf, 0) ?? 0, i = grundrisse.findIndex(g => g.dachraum), mitQuer = dr, [b0, o0] = dgMarke, bef = befundeH.splice(b0), off = offenH.splice(o0);
+        dr = drLaengs;
+        const laengs = i >= 0 && dr && !(ueberTreppe(dr, w) + (gh * (steigungenFuer(gh) / 2 + 1)) / steigungenFuer(gh) < 2.1 - 1e-6) ? planeGeschoss(k.geschosse.find(g => g.art === 'attika')!) : undefined;
+        if (laengs && hnf(laengs) > hnf(grundrisse[i]) + 0.01 * grundrisse.reduce((t, g) => t + hnf(g), 0)) {
+          grundrisse[i] = laengs;
+        } else { befundeH.splice(b0, Infinity, ...bef); offenH.splice(o0, Infinity, ...off); dr = mitQuer; }
+      }
+      // Der Quergiebel nimmt den Nachbarn am Dach ihren Anteil der Aufbauten: fehlt dafür anderswo im Geschoss Fläche oder ein Aussenraum, gilt das Dach ohne ihn
+      // (Zürich: 488 → 484 m²; Uster: eine Dachwohnung mehr ohne Aussenraum).
+      const iDach = grundrisse.findIndex(g => g.dachraum && hatQuergiebel(g));
+      if (iDach >= 0) {
+        const mit = grundrisse[iDach], [b0, o0] = dgMarke, bef = befundeH.splice(b0), off = offenH.splice(o0), ohnePlatz = (g: Grundriss) => g.wohnungen.filter(x => !x.aussenplatz).length, flaeche = (g: Grundriss) => g.wohnungen.reduce((t, x) => t + x.hnf, 0);
+        dgSchlicht = true;
+        const schlicht = planeGeschoss(k.geschosse.find(g => g.art === 'attika')!);
+        if (ohnePlatz(schlicht) < ohnePlatz(mit) || (ohnePlatz(schlicht) === ohnePlatz(mit) && flaeche(schlicht) > flaeche(mit) + 0.05)) grundrisse[iDach] = schlicht;
+        else { befundeH.splice(b0, Infinity, ...bef); offenH.splice(o0, Infinity, ...off); }
+      }
       // Ein Dachgeschoss ohne Wohnung ist ein Estrich: es zählt nicht, und das Dach liegt auf der Decke.
       const estrich = dr && !grundrisse.some(g => g.dachraum && g.wohnungen.length);
       if (estrich) { grundrisse = grundrisse.filter(g => !g.dachraum); offenH.push(`${name}: unter dem Schrägdach hat keine Wohnung Platz, die alle Mindestmasse hält: Estrich, keine Nutzfläche.`); }
@@ -868,7 +924,12 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     if (!erg) return;
     offen.push(...erg.offenH);
     befundeAlle.push(...erg.befundeH);
-    if (erg.haus) { haeuser.push(erg.haus); dachJeHaus.push(daecher[hi]); }
+    if (erg.haus) {
+      haeuser.push(erg.haus);
+      // Wohnt unter dem Dach jemand, gilt der First, mit dem sein Dachgeschoss geplant ist.
+      const d = daecher[hi];
+      dachJeHaus.push(d?.quer && erg.haus.dachraum && !erg.haus.dachraum.quer ? { dach: d.dach, neigung: d.neigung } : d);
+    }
   });
 
   /**
@@ -974,6 +1035,15 @@ function ohneLiftImDach(c: Kern): Kern {
   return { ...c, lift: null, nebenraeume: [estrich, ...c.nebenraeume] };
 }
 
+/** Das Treppenhaus unter dem Dach eines Kopfbaus: was seitlich unter die Schräge reicht (Schacht, Vorplatz vor dem Lift), gehört zum Estrich dahinter. */
+/** Ob im Dachgeschoss ein Quergiebel steht (dachgeschoss.ts). */
+export const hatQuergiebel = (g: Pick<Grundriss, 'wohnungen'>): boolean => g.wohnungen.some(w => w.raeume.some(r => r.fenster.some(f => f.quergiebel)));
+
+function kernSchmal(c: Kern, band: Rechteck): Kern {
+  const teile = (r: Raum) => r.teile.map(t => ({ ...t, x0: Math.max(t.x0, band.x0), x1: Math.min(t.x1, band.x1) })).filter(t => t.x1 - t.x0 > 0.2), neu = (r: Raum): Raum[] => { const t = teile(r); return t.length ? [{ ...r, teile: t, umriss: [], m2: t.reduce((s, q) => s + rechteckM2(q), 0) }] : []; };
+  return { ...c, rahmen: { ...c.rahmen, x0: Math.max(c.rahmen.x0, band.x0), x1: Math.min(c.rahmen.x1, band.x1) }, treppenhaus: neu(c.treppenhaus)[0], nebenraeume: c.nebenraeume.flatMap(neu) };
+}
+
 type AttikaKern = 'ganz' | 'ohneSchacht' | 'treppe';
 /**
  * Der Kern im Attika, schmaler dort, wo er im Rücksprung steht: ohne Schacht und Technik daneben, oder nur mit der Treppe. Was hinter dem Rücksprung
@@ -1024,8 +1094,8 @@ function dachBefunde(v: Variante, haeuser: Haus[], recht: Parameters<typeof baup
     const d = h.dachraum!, voll = Math.max(...h.koerper.geschosse.filter(g => g.art === 'voll').map(g => g.bis)), t = Math.tan((d.neigung * Math.PI) / 180);
     const luk = h.grundrisse.flatMap(g => g.wohnungen).flatMap(x => x.raeume).flatMap(x => x.fenster).filter(f => f.dach === 'lukarne');
     const ein = h.grundrisse.flatMap(g => g.wohnungen).flatMap(x => x.raeume).filter(x => x.einschnitt);
-    const breite = Math.max(...(['vorn', 'hinten'] as const).map(s => luk.filter(f => f.seite === s).length * LUKARNE.breite + ein.filter(x => x.einschnitt === s).reduce((t, x) => t + x.teile[0].x1 - x.teile[0].x0, 0)));
-    return { h, d, traufe: voll + d.kniestock, first: (t * h.koerper.tiefe) / 2, luk: breite, anteil: breite / h.koerper.laenge };
+    const breite = Math.max(...(['vorn', 'hinten'] as const).map(s => luk.filter(f => f.seite === s).reduce((t, f) => t + aufbauBreite(f), 0) + ein.filter(x => x.einschnitt === s).reduce((t, x) => t + x.teile[0].x1 - x.teile[0].x0, 0)));
+    return { h, d, traufe: voll + d.kniestock, first: (t * (d.quer ? h.koerper.laenge : h.koerper.tiefe)) / 2, luk: breite, anteil: breite / h.koerper.laenge };
   });
   const anteil = recht?.dachaufbau?.wert ?? 1 / 3, einschnitte = mit.flatMap(h => h.grundrisse).flatMap(g => g.wohnungen).flatMap(x => x.raeume).filter(x => x.einschnitt).length;
   const s0 = satz.reduce((a, x) => (x.first > a.first ? x : a));
@@ -1044,7 +1114,7 @@ function dachBefunde(v: Variante, haeuser: Haus[], recht: Parameters<typeof baup
     b.push({ regel: 'Dachgeschoss und Ausnützung', hart: false, ok: innen <= frei + 0.5 || v.ziffer.erreicht + innen - frei <= v.ziffer.zulaessig + 0.5, ist: `${de(innen)} m² im Dachgeschoss, frei sind ${de(frei)} m²${innen > frei + 0.5 ? `; ${de(innen - frei)} m² zählen` : ''}`, soll: 'frei bis zur zulässigen Fläche je Vollgeschoss, der Rest zählt zur Ziffer', quelle: { art: 'Gesetz', text: '§ 255 Abs. 2 PBG ZH' } });
   }
   // Die Treppe läuft an der Traufseite hoch: über dem Podest an der Aussenwand ist die Schräge am tiefsten.
-  const kopf = Math.min(...mit.filter(h => h.grundrisse.some(x => x.dachraum && x.kerne.length)).map(h => { const g = h.grundrisse.find(x => x.dachraum)!; const gh = h.koerper.geschosse.find(x => x.art === 'voll'); return lichtBei(h.dachraum!, g.kerne[0].rahmen.y0) + (gh ? (gh.bis - gh.von) : 3) * (1 - (h.grundrisse.filter(x => x.geschoss.art === 'voll').sort((a, b) => b.geschoss.bis - a.geschoss.bis)[0]?.kerne[0]?.podestAnteil ?? 0.5)); }));
+  const kopf = Math.min(...mit.filter(h => h.grundrisse.some(x => x.dachraum && x.kerne.length)).map(h => { const g = h.grundrisse.find(x => x.dachraum)!; const gh = h.koerper.geschosse.find(x => x.art === 'voll'); return (h.dachraum!.quer ? Math.min(...[treppenloch(g.kerne[0]).x0, treppenloch(g.kerne[0]).x1].map(x => lichtBei(h.dachraum!, vonTraufe(h.dachraum!, h.koerper, x, 0)))) : lichtBei(h.dachraum!, g.kerne[0].rahmen.y0)) + (gh ? (gh.bis - gh.von) : 3) * (1 - (h.grundrisse.filter(x => x.geschoss.art === 'voll').sort((a, b) => b.geschoss.bis - a.geschoss.bis)[0]?.kerne[0]?.podestAnteil ?? 0.5)); }));
   if (Number.isFinite(kopf)) b.push({ regel: 'Treppe unter der Schräge', hart: false, ok: kopf >= 2.1 - 1e-6, ist: `${(kopf).toFixed(2)} m über dem obersten Zwischenpodest an der Aussenwand`, soll: '≥ 2.10 m über Treppen', quelle: { art: 'Empfehlung', text: 'bfu 2.007 Tabelle 1: lichte Höhe über Treppen 2.10 m' } });
   if (mit.some(h => h.grundrisse.some(g => g.dachraum && g.kerne.some(c => c.lift)))) b.push({ regel: 'Lift bis ins Dachgeschoss', hart: false, ok: true, ist: `Schachtkopf ${SCHACHTKOPF.toFixed(2)} m über dem obersten Boden, als technischer Aufbau in der Dachfläche gezeichnet`, soll: `jede Wohnung mit Lift; ${kantonsRecht(recht?.kanton).aufbau}`, quelle: { ...kantonsRecht(recht?.kanton).zugang, text: `${kantonsRecht(recht?.kanton).zugang.text}; Schachtkopf 3.40 m: Annahme` } });
   return b;

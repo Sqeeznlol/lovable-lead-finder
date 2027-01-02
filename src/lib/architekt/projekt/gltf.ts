@@ -13,7 +13,7 @@
  * Erdgeschossboden. Wer das Modell auf die Karte setzt, verschiebt es dorthin und auf die Kote des Erdgeschosses.
  */
 import { gemeinsam, ohne, vereint, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
-import { ansicht, fassadeLage, VORDACH } from './ansicht';
+import { ansicht, fassadeLage, ruhefelderFrei, VORDACH, zierFrei } from './ansicht';
 import { bauteile, kasten, type Bauteil, type BauteilArt, type Bauteilliste, type Hoehe } from './bauteile';
 import { band } from './garage';
 import { garageTeile } from './garage-teile';
@@ -22,31 +22,38 @@ import { flaecheInsNetz, koerperInsNetz, leeresNetz, rastern, type Netz, type V3
 import { gelaendeAmHaus, mitGelaende, type Ort } from './ort';
 import { MAUER, mauernVon } from './stuetzmauer';
 import { stueckHoehe } from './weg';
-import { kleidVon, type Kleid, type Toene, type Ton } from './kleid';
+import { hellerTon, kleidVon, mischTon, oberKleid, type Kleid, type Toene, type Ton } from './kleid';
+import { zierTafeln, zierTon, type ZierArt } from './zier';
 import type { Bauprojekt, Haus, Seite } from './typen';
 
-export type Stoff = 'fassade' | 'basis' | 'sockel' | 'innen' | 'boden' | 'beton' | 'flachdach' | 'ziegel' | 'blech' | 'glas' | 'tuer' | 'gelaender' | 'gelaende' | 'belag' | 'parkfeld';
+/** Die flachen Felder der Fassade (zier.ts, ansicht.ts), dünne Tafeln auf der Wand: Gliederung, Band des Treppenhauses, ruhiges Feld. */
+type Feldstoff = ZierArt | 'attika' | 'ruhe' | 'treppenband' | 'treppenfeld';
+const FELDER: Feldstoff[] = ['laden', 'fasche', 'saeule', 'band', 'turm', 'eingang', 'attika', 'ruhe', 'treppenband', 'treppenfeld'];
+const feldTon = (k: Kleid, s: Feldstoff): Ton => (s === 'ruhe' ? mischTon(k.toene.wand, mischTon(k.toene.wand, k.toene.feld)) : s === 'treppenband' ? hellerTon(k.toene.rahmen, 0.12) : s === 'treppenfeld' ? k.toene.feld : zierTon(k, s));
+const istFeld = (s: Stoff): s is Feldstoff => (FELDER as Stoff[]).includes(s);
+export type Stoff = Feldstoff | 'fassade' | 'basis' | 'sockel' | 'innen' | 'boden' | 'beton' | 'flachdach' | 'ziegel' | 'blech' | 'glas' | 'tuer' | 'gelaender' | 'gelaende' | 'belag' | 'parkfeld';
 type Farbton = [number, number, number, number];
-const STOFFE: Record<Exclude<Stoff, 'fassade' | 'basis'>, { name: string; ton: Farbton; rau?: number; metall?: number; durchsichtig?: true }> = {
+const STOFFE: Record<Exclude<Stoff, 'fassade' | 'basis' | Feldstoff>, { name: string; ton: Farbton; rau?: number; metall?: number; durchsichtig?: true }> = {
   sockel: { name: 'Sockel und Keller', ton: [0.62, 0.61, 0.59, 1] }, innen: { name: 'Innenwand', ton: [0.95, 0.95, 0.94, 1] }, boden: { name: 'Boden', ton: [0.75, 0.66, 0.54, 1] },
   beton: { name: 'Beton', ton: [0.72, 0.72, 0.7, 1] }, flachdach: { name: 'Flachdach', ton: [0.6, 0.62, 0.56, 1] }, ziegel: { name: 'Ziegel', ton: [0.5, 0.25, 0.19, 1] },
   blech: { name: 'Blech', ton: [0.36, 0.38, 0.4, 1], rau: 0.6, metall: 0.2 }, glas: { name: 'Glas', ton: [0.4, 0.55, 0.66, 0.55], rau: 0.1, durchsichtig: true }, tuer: { name: 'Tür', ton: [0.33, 0.24, 0.17, 1] },
   gelaender: { name: 'Geländer', ton: [0.2, 0.21, 0.22, 1], rau: 0.5, metall: 0.4 }, gelaende: { name: 'Gelände', ton: [0.5, 0.6, 0.38, 1] }, belag: { name: 'Belag', ton: [0.74, 0.72, 0.68, 1] }, parkfeld: { name: 'Parkfeld', ton: [0.6, 0.6, 0.6, 1] },
 };
 /** Name des Stoffs in der Datei. */
-export const stoffName = (s: Stoff) => (s === 'fassade' || s === 'basis' ? 'Fassade' : STOFFE[s].name);
-const ALLE = ['fassade', 'basis', ...Object.keys(STOFFE)] as Stoff[];
+export const stoffName = (s: Stoff) => (s === 'fassade' || s === 'basis' || istFeld(s) ? 'Fassade' : STOFFE[s].name);
+const ALLE = ['fassade', 'basis', ...FELDER, ...Object.keys(STOFFE)] as Stoff[];
 /** Die Farben, die aus dem Kleid eines Hauses kommen (kleid.ts), linear gerechnet, wie glTF sie verlangt. */
 const KLEIDSTOFF: Partial<Record<Stoff, keyof Toene>> = { fassade: 'wand', basis: 'basis', sockel: 'sockel', ziegel: 'dach', blech: 'blech', tuer: 'tuer', gelaender: 'gelaender' };
 const linear = (t: Ton): Farbton => [...t.map(c => { const x = c / 255; return Math.round((x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4) * 1000) / 1000; }), 1] as unknown as Farbton;
 
 /** Woraus ein Bauteil ist: Seiten, Oberseite, Unterseite. Die Stirn einer Decke liegt in der Fassade. */
-function stoffe(b: Bauteil, keller: boolean, basis = false): { seite: Stoff; oben: Stoff; unten: Stoff } {
+function stoffe(b: Bauteil, keller: boolean, basis = false, attika = false): { seite: Stoff; oben: Stoff; unten: Stoff } {
   const g = (s: Stoff) => ({ seite: s, oben: s, unten: s });
   if (b.von === 'garage' || b.von === 'rampe') return g(b.art === 'gelaender' ? 'gelaender' : 'beton');
-  const je: Partial<Record<BauteilArt, Stoff>> = { aussenwand: keller ? 'sockel' : basis ? 'basis' : 'fassade', tragwand: 'innen', wand: 'innen', abseite: 'innen', fundament: 'sockel', treppe: 'beton', podest: 'beton', balkon: 'beton', stuetze: 'blech', sitzplatz: 'belag', vordach: 'blech', dachrand: 'blech', dach: 'ziegel', lukarneWand: 'blech', lukarneDach: 'blech', aufbau: 'blech', kamin: 'blech', glas: 'glas', tuerblatt: 'tuer', gelaender: 'gelaender' };
-  if (b.art === 'decke' || b.art === 'dachplatte') return { seite: keller ? 'sockel' : basis ? 'basis' : 'fassade', oben: b.art === 'dachplatte' ? 'flachdach' : 'boden', unten: 'innen' };
-  if (b.art === 'dach') return { seite: 'ziegel', oben: 'ziegel', unten: 'innen' };
+  const je: Partial<Record<BauteilArt, Stoff>> = { aussenwand: keller ? 'sockel' : basis ? 'basis' : attika ? 'attika' : 'fassade', tragwand: 'innen', wand: 'innen', abseite: 'innen', fundament: 'sockel', treppe: 'beton', podest: 'beton', balkon: 'beton', stuetze: 'blech', sitzplatz: 'belag', vordach: 'blech', dachrand: 'blech', dach: 'ziegel', lukarneWand: 'blech', lukarneDach: 'blech', aufbau: 'blech', kamin: 'blech', glas: 'glas', tuerblatt: 'tuer', gelaender: 'gelaender' };
+  if (b.art === 'decke' || b.art === 'dachplatte') return { seite: keller ? 'sockel' : basis ? 'basis' : attika ? 'attika' : 'fassade', oben: b.art === 'dachplatte' ? 'flachdach' : 'boden', unten: 'innen' };
+  if (b.quer && b.art === 'lukarneWand') return g('fassade');
+  if (b.art === 'dach' || (b.quer && b.art === 'lukarneDach')) return { seite: 'ziegel', oben: 'ziegel', unten: 'innen' };
   return g(je[b.art] ?? 'fassade');
 }
 
@@ -64,12 +71,12 @@ export function modellTeile(p: Bauprojekt, u: ModellUmfeld = {}): ModellTeil[] {
   const k0 = p.haeuser[0].koerper, m = k0.mitte, kote0 = k0.kote ?? 0, aus = new Map<string, ModellTeil>();
   const teil = (name: string, extras: ModellTeil['extras']) => { const da = aus.get(name) ?? { name, extras, netze: {} }; aus.set(name, da); return (s: Stoff) => (da.netze[s] ??= leeresNetz()); };
   /** Alle Bauteile einer Liste; `dz`: ihr Nullpunkt über ±0.00 des Modells. */
-  const setzen = (l: Bauteilliste, k: Haus['koerper'], dz: number, wer: string, haus: number | null, keller: (g?: string) => boolean, basis?: string) => {
+  const setzen = (l: Bauteilliste, k: Haus['koerper'], dz: number, wer: string, haus: number | null, keller: (g?: string) => boolean, basis?: string, attika?: string) => {
     const { inLandesnetz } = achsen(k), welt = (q: Punkt, z: number): V3 => { const w = inLandesnetz(q); return [w[0] - m[0], z + dz, m[1] - w[1]]; };
     for (const b of l.teile) {
       if (b.art === 'raum') continue;
       const worte = [wer, b.geschoss, b.art, b.von, b.seite, b.nr].filter(Boolean), zu = teil(worte.join(' · '), { ...(haus != null ? { haus } : {}), art: b.art, ...(b.geschoss ? { geschoss: b.geschoss } : {}), ...(b.von ? { von: b.von } : {}), ...(b.seite ? { seite: b.seite } : {}), ...(b.nr ? { nr: b.nr } : {}) });
-      const s = stoffe(b, keller(b.geschoss), basis != null && b.geschoss === basis), rein = (f: Flaeche, unten: Hoehe, oben: Hoehe, nurSeiten = false) => koerperInsNetz({ oben: zu(s.oben), unten: zu(s.unten), seite: zu(s.seite) }, f, unten, oben, welt, l.knicke, nurSeiten);
+      const s = stoffe(b, keller(b.geschoss), basis != null && b.geschoss === basis, attika != null && b.geschoss === attika), rein = (f: Flaeche, unten: Hoehe, oben: Hoehe, nurSeiten = false) => koerperInsNetz({ oben: zu(s.oben), unten: zu(s.unten), seite: zu(s.seite) }, f, unten, oben, welt, l.knicke, nurSeiten);
       if (b.art !== 'gelaender') { rein(b.flaeche, b.unten, b.oben); continue; }
       const r = kasten(b.flaeche), quer = r.x1 - r.x0 < r.y1 - r.y0, [a, z] = quer ? [r.y0, r.y1] : [r.x0, r.x1], um = (h: Hoehe, d: number): Hoehe => (typeof h === 'number' ? h + d : q => h(q) + d), n = Math.max(1, Math.round((z - a) / STAB.je)), h = STAB.dick / 2, mitte = quer ? (r.x0 + r.x1) / 2 : (r.y0 + r.y1) / 2;
       rein(b.flaeche, um(b.oben, -STAB.handlauf), b.oben);
@@ -84,7 +91,8 @@ export function modellTeile(p: Bauprojekt, u: ModellUmfeld = {}): ModellTeil[] {
   const merk = new Map<number, number>(), zB = (q: Punkt) => { if (!hang) return 0; const k = Math.round(q[0] * 1e4) * 1e8 + Math.round(q[1] * 1e4), da = merk.get(k); if (da !== undefined) return da; const z = boden([q[0] + m[0], q[1] + m[1]]); merk.set(k, z); return z; }, lokal = (f: Flaeche): Flaeche => f.map(v => v.map(r => r.map((q): Punkt => [q[0] - m[0], q[1] - m[1]])));
   p.haeuser.forEach((h, i) => {
     const unter = new Set(h.grundrisse.filter(g => g.geschoss.art === 'unter').map(g => g.kurz));
-    setzen(bauteile(h, gel, p.haeuser), h.koerper, versatz[i], h.name, i, g => !!g && unter.has(g), kleidVon(h, p.wand).sockelgeschoss ? h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.kurz : undefined);
+    setzen(bauteile(h, gel, p.haeuser), h.koerper, versatz[i], h.name, i, g => !!g && unter.has(g), kleidVon(h, p.wand).sockelgeschoss ? h.grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')?.kurz : undefined, oberKleid(h, kleidVon(h, p.wand)));
+    felderSetzen(h, i);
     // Die Aussentreppe vor einer höheren Schwelle, wie die Ansicht sie zeichnet.
     if (hang) for (const s of ['vorn', 'hinten', 'anfang', 'ende'] as Seite[]) for (const t of ansicht(h, s, p.wand ?? 0.4, gel, versatz[i]).treppen ?? []) {
       const l = fassadeLage(h, s), P = (x: number, vor: number): Punkt => [l.o[0] + x * l.d[0] + vor * l.n[0] - m[0], l.o[1] + x * l.d[1] + vor * l.n[1] - m[1]], T = VORDACH.tiefe, uk = Math.min(...[t.u0, t.u1].flatMap(x => [zB(P(x, 0)), zB(P(x, T))]));
@@ -92,6 +100,22 @@ export function modellTeile(p: Bauprojekt, u: ModellUmfeld = {}): ModellTeil[] {
       for (let n = 0; n < t.stufen; n++) quader(teil(`${h.name} · Aussentreppe ${s}`, { haus: i, art: 'aussentreppe', seite: s })('beton'), n ? [P(t.u0, T + (n - 1) * 0.32), P(t.u1, T + (n - 1) * 0.32), P(t.u1, T + n * 0.32), P(t.u0, T + n * 0.32)] : [P(t.u0, 0), P(t.u1, 0), P(t.u1, T), P(t.u0, T)], uk - 0.2, t.z1 - n * ((t.z1 - uk) / t.stufen));
     }
   });
+
+  /** Was die Ansicht flach auf die Wand malt: Gliederung, Band des Treppenhauses und ruhige Felder, als Tafeln von 1.2 cm neben den Öffnungen. */
+  function felderSetzen(h: Haus, i: number) {
+    const andere = p.haeuser.filter(x => x !== h);
+    for (const s of ['vorn', 'hinten', 'anfang', 'ende'] as Seite[]) {
+      const a = ansicht(h, s, p.wand ?? 0.4, gel, versatz[i]), felder = [...zierFrei(a, h, andere).map(q => ({ q, stoff: q.art as Feldstoff })), ...ruhefelderFrei(a, h, andere).map(q => ({ q, stoff: 'ruhe' as const })), ...a.treppenfelder.map(q => ({ q, stoff: q.band ? 'treppenband' as const : 'treppenfeld' as const }))];
+      if (!felder.length) continue;
+      const l = fassadeLage(h, s), loecher = [...a.fenster.map((f, n) => ({ ...f, z1: a.storen[n]?.z1 ?? f.z1 })), ...a.loggien, ...a.eingaenge, ...(a.kellerfenster ?? [])], attika = h.grundrisse.find(g => g.geschoss.art === 'attika' && !g.dachraum), zA = a.geschosse.find(g => g.attika)?.z0 ?? Infinity;
+      // Das Attika steht hinter der Flucht des Hauses.
+      const w = p.wand ?? 0.4, zurueck = !attika ? 0 : s === 'vorn' ? attika.band.y1 + w - h.koerper.tiefe : s === 'hinten' ? w - attika.band.y0 : s === 'ende' ? attika.band.x1 + w - h.koerper.laenge : w - attika.band.x0;
+      for (const { q, stoff } of felder) for (const r of zierTafeln(q, loecher)) {
+        const vor = r.z0 >= zA - 0.01 ? zurueck : 0, P = (x: number, d: number): Punkt => [l.o[0] + x * l.d[0] + (vor + d) * l.n[0] - m[0], l.o[1] + x * l.d[1] + (vor + d) * l.n[1] - m[1]];
+        quader(teil(`${h.name} · Gliederung ${s} · ${stoff}`, { haus: i, art: 'gliederung', seite: s })(stoff), [P(r.u0, 0), P(r.u1, 0), P(r.u1, 0.012), P(r.u0, 0.012)], r.z0, r.z1);
+      }
+    }
+  }
 
   // ---- Garage und Rampe.
   const fuesse = p.haeuser.map(h => h.koerper.geschosse[0].umriss), g = k0.garage ? garageTeile(k0, gel, fuesse) : null;
@@ -178,7 +202,7 @@ export function glb(p: Bauprojekt, u: ModellUmfeld = {}): ArrayBuffer {
     meshes.push({ name: t.name, primitives });
   }
   // Zuerst die Stoffe ohne Haus (Gelände, Garage), dann dieselben je Haus in den Farben seines Kleids.
-  const material = (s: Stoff, k: Kleid) => { const x = s === 'fassade' || s === 'basis' ? { name: 'Fassade', ton: [1, 1, 1, 1] } as { name: string; ton: Farbton; rau?: number; metall?: number; durchsichtig?: true } : STOFFE[s], aus = KLEIDSTOFF[s]; return { name: x.name, ...(x.durchsichtig ? { alphaMode: 'BLEND', doubleSided: true } : {}), pbrMetallicRoughness: { baseColorFactor: aus ? linear(k.toene[aus]) : x.ton, metallicFactor: x.metall ?? 0, roughnessFactor: x.rau ?? 0.9 } }; };
+  const material = (s: Stoff, k: Kleid) => { const x = s === 'fassade' || s === 'basis' || istFeld(s) ? { name: 'Fassade', ton: [1, 1, 1, 1] } as { name: string; ton: Farbton; rau?: number; metall?: number; durchsichtig?: true } : STOFFE[s], aus = KLEIDSTOFF[s]; return { name: x.name, ...(x.durchsichtig ? { alphaMode: 'BLEND', doubleSided: true } : {}), pbrMetallicRoughness: { baseColorFactor: istFeld(s) ? linear(feldTon(k, s)) : aus ? linear(k.toene[aus]) : x.ton, metallicFactor: x.metall ?? 0, roughnessFactor: x.rau ?? 0.9 } }; };
   const kleider = [kleidVon(p.haeuser[0], p.wand), ...p.haeuser.map(h => kleidVon(h, p.wand))];
   const laenge = pos.byteLength + nor.byteLength + idx.byteLength;
   const json = {

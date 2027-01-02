@@ -38,7 +38,7 @@ import { ohne, type Punkt } from '@/lib/architekt/geometrie';
 import { achsen } from './index';
 import { gruppenVon, versatzVon } from './sprache';
 import { DACHRAND } from './hoehe';
-import { DACHFENSTER, einschnittTiefe, kniestockVon, LUKARNE, LUKARNE_BLECH, LUKARNE_FLACH_BIS, SCHACHTKOPF } from './dachgeschoss';
+import { DACHFENSTER, einschnittTiefe, giebelSeiten, kniestockVon, LUKARNE, QUERGIEBEL, LUKARNE_BLECH, LUKARNE_FLACH_BIS, SCHACHTKOPF } from './dachgeschoss';
 import type { Bauprojekt, Fenster, Haus, Raum, Seite } from './typen';
 
 export type P3 = [number, number, number];
@@ -48,7 +48,7 @@ export { LUKARNE };
 /** Kamin: 0.60 m im Quadrat, 0.50 m über dem First, auf zwei Dritteln der Länge (Annahme). */
 export const KAMIN = { seite: 0.6, ueberFirst: 0.5, bei: 0.66 };
 /** Was die Zeichnung des Dachs annimmt, in einem Satz (Fussnote der Ansichten). */
-export const DACH_QUELLE = 'Dach: Neigung aus den Nachbarn, Kniestock 0.90 m, 0.40 m hinter der Fassade gemessen (§ 275 Abs. 2 PBG), Traufe und Ortgang 0.40 m vorstehend; Walm mit gleicher Neigung; Fenster des Dachgeschosses aus seinen Räumen: im Giebel und in Lukarnen von 1.40 m, mit den Dacheinschnitten zusammen höchstens so breit, wie die Bauordnung es sagt (sonst ein Drittel); Dacheinschnitt mit 1.00 m Brüstung im Dach; Schachtkopf des Lifts 3.40 m über dem obersten Boden; Kamin 0.50 m über dem First (Annahmen)';
+export const DACH_QUELLE = 'Dach: Neigung aus den Nachbarn, Kniestock 0.90 m, 0.40 m hinter der Fassade gemessen (§ 275 Abs. 2 PBG), Traufe und Ortgang 0.40 m vorstehend; Walm mit gleicher Neigung; Fenster des Dachgeschosses aus seinen Räumen: im Giebel, in Lukarnen von 1.40 m und im Quergiebel von 3.00 bis 4.20 m über dem Wohnen, mit den Dacheinschnitten zusammen höchstens so breit, wie die Bauordnung es sagt (sonst ein Drittel); Dacheinschnitt mit 1.00 m Brüstung im Dach; Schachtkopf des Lifts 3.40 m über dem obersten Boden; Kamin 0.50 m über dem First (Annahmen)';
 
 /** `knie`: die Aussenwand zwischen dem obersten Vollgeschoss und der Traufe (Kniestock); `giebelFenster`, `dachFenster`: Glas des Dachgeschosses. */
 /** `einschnitt`: die Öffnung eines Dacheinschnitts in der Dachfläche; `einschnittWand`, `einschnittBoden`, `einschnittGlas` liegen darin (`in`). `aufbau`, `aufbauDach`: Schachtkopf des Lifts. */
@@ -77,6 +77,8 @@ export interface DachTeil {
   normale: P3;
   /** Zu welcher Dachfläche ein Aufbau gehört (Index in `teile`): er wird gleich nach ihr gemalt. */
   auf?: number;
+  /** Teil eines Quergiebels (dachgeschoss.ts): seine Stirn ist Fassade, sein Dach Ziegel, nicht Blech. */
+  quer?: true;
   /** Liegt in dieser Öffnung (Index in `teile`): die Zeichnung schneidet ihn auf sie zu. */
   in?: number;
   /** Nur Loggia im Giebel: die Glastür in ihrer Rückwand, in die Ebene der Öffnung gezogen (Ansicht und Planset zeichnen sie). */
@@ -89,6 +91,8 @@ export interface Lukarne {
   fuss: Punkt[]; dach: P3[][];
   /** Rahmen neben dem Glas, Brüstung über `z0`, Sturz unter `z1`, Dicke des Dächleins. */
   rahmen: number; bruestung: number; sturz: number; dicke: number;
+  /** Ein Quergiebel: er steht in der Flucht der Fassade und reicht bis auf den Boden des Dachgeschosses. */
+  quer?: true;
 }
 
 export interface Dachmodell {
@@ -175,14 +179,17 @@ const zVon = (e: Ebene, p: Punkt) => e.A * p[0] + e.B * p[1] + e.C;
 export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: number[] = versatzVon(p.haeuser)): Dachmodell {
   const v = VORDACH_DACH;
   const roh = p.haeuser.map((h, i) => ({ h, i, r: (r => ({ ...r, top: r.top + versatz[i] }))(hausRechteck(h, wand)), g: h.gestalt })).filter(x => x.g && x.g.dach !== 'flach' && x.g.neigung);
+  /** Ein Kopfbau (sprache.ts): sein First läuft quer, auch wenn ein anderes Haus an seine Stirn stösst. */
+  const kopf = (i: number) => !!p.haeuser[i].gestalt?.firstQuer && p.haeuser[i].gestalt!.dach === 'sattel';
   // ---- Flügel: Häuser in einer Flucht, gleich tief und aneinander, werden ein Flügel.
   const fluegel: Fluegel[] = [];
   for (const x of roh) {
     const t = Math.tan((x.g!.neigung! * Math.PI) / 180);
-    const art = x.g!.dach === 'walm' ? 'walm' : 'sattel';
+    const art = x.g!.dach === 'walm' ? 'walm' : 'sattel', quer = kopf(x.i);
     const { O, ex, ey, L, T } = x.r;
     const neu: Fluegel = { O, ex, ey, L, T, top: x.r.top, knie: x.r.knie, t, art, enden: [art === 'walm' ? 'walm' : 'giebel', art === 'walm' ? 'walm' : 'giebel'], hinein: [0, 0], stoss: [null, null], tiefer: [false, false], haeuser: [{ i: x.i, x0: 0, x1: L }] };
-    const passt = fluegel.find(f => {
+    const passt = quer ? undefined : fluegel.find(f => {
+      if (kopf(f.haeuser[0].i)) return false;
       if (Math.abs(f.ex[0] * neu.ex[1] - f.ex[1] * neu.ex[0]) > 0.01 || Math.abs(f.T - neu.T) > EPS || Math.abs(f.top - neu.top) > EPS || f.art !== neu.art) return false;
       // Gleiche Flucht quer und Enden aneinander, in der Richtung des Flügels f.
       const oy = dot(sub(neu.O, f.O), f.ey) + (dot(neu.ey, f.ey) < 0 ? -neu.T : 0);
@@ -215,15 +222,15 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
     if (Math.abs(x) > EPS && Math.abs(x - g.L) > EPS) return false;
     return Math.min(Math.max(a, b), g.T) - Math.max(Math.min(a, b), 0) > 0.3 && (Math.abs(f.T - g.T) > EPS || Math.abs(Math.min(a, b)) > EPS);
   });
-  const frontal = new Map(fluegel.map(f => [f, [stirnAn(f, 0), stirnAn(f, 1)]]));
-  for (const f of fluegel) {
-    if (frontal.get(f)!.some(Boolean)) continue;
-    if (f.T <= f.L + 1e-6 || amAnderen(f, 0) || amAnderen(f, 1) || f.haeuser.length > 1) continue;
+  const vorher = new Map(fluegel.map(f => [f, stirnAn(f, 0) || stirnAn(f, 1)])), kopfbauten = fluegel.filter(f => kopf(f.haeuser[0].i));
+  for (const f of [...kopfbauten, ...fluegel.filter(x => !kopfbauten.includes(x))]) {
+    if (!kopfbauten.includes(f) && (vorher.get(f) || f.T <= f.L + 1e-6 || amAnderen(f, 0) || amAnderen(f, 1) || f.haeuser.length > 1)) continue;
     f.O = [f.O[0] + f.ex[0] * f.L, f.O[1] + f.ex[1] * f.L];
     [f.ex, f.ey] = [f.ey, [-f.ex[0], -f.ex[1]]];
     [f.L, f.T] = [f.T, f.L];
     f.haeuser = f.haeuser.map(q => ({ ...q, x0: 0, x1: f.L }));
   }
+  const frontal = new Map(fluegel.map(f => [f, [stirnAn(f, 0), stirnAn(f, 1)]]));
   // ---- Offene Enden: ein Ende, das auf der Längsseite eines anderen Flügels steht, läuft in dessen Dach bis zum First.
   for (const f of fluegel) for (const e of [0, 1] as const) {
     if (frontal.get(f)![e]) { f.enden[e] = 'giebel'; continue; }
@@ -346,6 +353,36 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
   // ---- Lukarnen: nur im Dachgeschoss, an den Traufseiten, auf Fensterachsen; nur wo die ganze Lukarne auf derselben
   // Dachfläche steht (nicht über einem Walm oder einer Kehle).
   const lukarnen: Lukarne[] = [];
+  /**
+   * Ein Quergiebel: die Fassade geht über die Traufe hinaus und endet in einem Giebel mit der Neigung des Dachs; dahinter läuft sein Satteldach bis zur Kehle
+   * in die Dachfläche. Davor steht keine Traufe vor: das Dach ist dort bis an die Fassade ausgeschnitten.
+   */
+  function quergiebelSetzen(f: Fluegel, haus: number, fe: Fenster, seite: Seite, vorneF: boolean, xm: number) {
+    const b = fe.quergiebel![1] - fe.quergiebel![0], a = xm - b / 2, e = xm + b / 2, boden = f.top - f.knie, z1 = boden + QUERGIEBEL.wand, zf = z1 + (f.t * b) / 2, vs = QUERGIEBEL.vorstand, ins = (y: number) => (vorneF ? y : f.T - y);
+    const W = (x: number, y: number, z: number): P3 => { const q = welt(f, x, ins(y)); return [q[0], q[1], z]; }, hinten = (z: number) => (z - f.top) / f.t, zl = z1 - f.t * vs, wo = z1 - QUERGIEBEL.dicke, go = zf - QUERGIEBEL.dicke;
+    const raus: P3 = vorneF ? [-f.ey[0], -f.ey[1], 0] : [f.ey[0], f.ey[1], 0], links: P3 = [-f.ex[0], -f.ex[1], 0], rechts: P3 = [f.ex[0], f.ex[1], 0];
+    // Die Ziegelfläche dahinter verliert ihren Vorstand vor dem Giebel.
+    const weg: Punkt[] = [[a - vs, -2], [e + vs, -2], [e + vs, 0], [a - vs, 0]].map(([x, y]) => welt(f, x, ins(y)));
+    for (const t of [...teile]) if (t.art === 'ziegel' && t.haus === haus) {
+      const rest = ohne([[t.punkte.map(q => [q[0], q[1]] as Punkt)]], [[weg]]).map(v => v[0]).filter(r => Math.abs(flaeche2(r)) > 0.01);
+      if (rest.length === 1 && Math.abs(Math.abs(flaeche2(rest[0])) - Math.abs(flaeche2(t.punkte.map(q => [q[0], q[1]] as Punkt)))) < 1e-4) continue;
+      const z = (q: Punkt) => t.punkte[0][2] - (t.normale[0] * (q[0] - t.punkte[0][0]) + t.normale[1] * (q[1] - t.punkte[0][1])) / t.normale[2];
+      const neu = rest.map((r): DachTeil => { let pk = r.map((q): P3 => [q[0], q[1], z(q)]); if (normaleVon(pk)[2] < 0) pk = pk.reverse(); return { ...t, punkte: pk }; });
+      teile.splice(teile.indexOf(t), 1, neu[0]); teile.push(...neu.slice(1));
+    }
+    const auf = teile.findIndex(t => t.art === 'ziegel' && t.haus === haus && innen(t.punkte.map(q => [q[0], q[1]] as Punkt), welt(f, xm, ins(0.5))));
+    const push = (pk: P3[], art: DachArt, aussen: P3) => { let n = normaleVon(pk); if (n[0] * aussen[0] + n[1] * aussen[1] + n[2] * aussen[2] < 0) { pk.reverse(); n = normaleVon(pk); } teile.push({ punkte: pk, art, haus, normale: n, quer: true, ...(auf >= 0 ? { auf } : {}) }); };
+    // Die Mauern enden unter seinem Dach.
+    push([W(a, 0, f.top), W(e, 0, f.top), W(e, 0, wo), W(xm, 0, go), W(a, 0, wo)], 'lukarneWand', raus);
+    const g0 = xm - Math.hypot(fe.b[0] - fe.a[0], fe.b[1] - fe.a[1]) / 2, g1 = 2 * xm - g0;
+    push([W(g0, 0, boden), W(g1, 0, boden), W(g1, 0, boden + fe.oben!), W(g0, 0, boden + fe.oben!)], 'lukarneFenster', raus);
+    push([W(a, 0, f.top), W(a, 0, wo), W(a, hinten(wo), wo)], 'lukarneWand', links);
+    push([W(e, 0, f.top), W(e, 0, wo), W(e, hinten(wo), wo)], 'lukarneWand', rechts);
+    const d1 = (): P3[] => [W(a - vs, -vs, zl), W(xm, -vs, zf), W(xm, hinten(zf), zf), W(a - vs, hinten(zl), zl)], d2 = (): P3[] => [W(xm, -vs, zf), W(e + vs, -vs, zl), W(e + vs, hinten(zl), zl), W(xm, hinten(zf), zf)];
+    push(d1(), 'lukarneDach', [0, 0, 1]); push(d2(), 'lukarneDach', [0, 0, 1]);
+    lukarnen.push({ haus, seite, x0: fe.quergiebel![0], x1: fe.quergiebel![1], z0: f.top, z1, rahmen: g0 - a, bruestung: boden - f.top, sturz: z1 - boden - fe.oben!, dicke: QUERGIEBEL.dicke, quer: true,
+      fuss: [[a, 0], [e, 0], [e, hinten(zf)], [a, hinten(zf)]].map(([x, y]) => welt(f, x, ins(y))), dach: [d1(), d2()] });
+  }
   for (const f of fluegel) for (const hq of f.haeuser) {
     const h = p.haeuser[hq.i];
     if (!h.grundrisse.some(g => g.geschoss.art === 'attika')) continue;
@@ -365,11 +402,12 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
       const host: 'vorn' | 'hinten' = traufeY === 0 ? 'vorn' : 'hinten';
       const ins = (yy: number) => (traufeY === 0 ? yy : f.T - yy);
       const mitteVon = (fe: (typeof fenster)[number]) => lokal(ha.inLandesnetz([(fe.a[0] + fe.b[0]) / 2, (fe.a[1] + fe.b[1]) / 2]))[0];
-      const xs = dgFenster ? dgFenster.filter(fe => fe.dach === 'lukarne').map(mitteVon) : [...new Set(mitten.map(m => Math.round(m[0] * 10) / 10))].sort((a, b) => Math.abs(a - (hq.x0 + hq.x1) / 2) - Math.abs(b - (hq.x0 + hq.x1) / 2));
+      const xs = dgFenster ? dgFenster.filter(fe => fe.dach === 'lukarne' && !fe.quergiebel).map(mitteVon) : [...new Set(mitten.map(m => Math.round(m[0] * 10) / 10))].sort((a, b) => Math.abs(a - (hq.x0 + hq.x1) / 2) - Math.abs(b - (hq.x0 + hq.x1) / 2));
       const z0 = f.top + LUKARNE.ueberTraufe, z1 = z0 + LUKARNE.hoehe;
       // Auf flachen Dächern sähe das Satteldächlein von oben wie eine Pfeilspitze aus, weil es weit in die Dachfläche hineinläuft:
       // dort trägt die Lukarne ein flaches Blechdach (Abnahme 25. Dezember).
       const flach = f.t < Math.tan((LUKARNE_FLACH_BIS * Math.PI) / 180), firstL = flach ? LUKARNE_BLECH : LUKARNE.first;
+      for (const fe of dgFenster ?? []) if (fe.dach === 'lukarne' && fe.quergiebel) quergiebelSetzen(f, hq.i, fe, seite, traufeY === 0, mitteVon(fe));
       if (f.top + f.t * f.T / 2 - firstL < z1) continue;
       const yf = (z0 - f.top) / f.t, yr = (z1 + firstL - f.top) / f.t;
       const e = ebene(f, host);
@@ -432,9 +470,10 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
     // Eine Loggia im Giebel ist eine Öffnung in der Giebelwand bis zum Boden (aussenplatz.ts), sonst wie ein Giebelfenster.
     const raeume = h.grundrisse.filter(g => g.dachraum).flatMap(g => [...g.kerne.map(c => c.treppenhaus), ...g.wohnungen.flatMap(w => w.raeume)]);
     type Oeffnung = Fenster & { loggia?: true; glas?: Fenster };
-    const oeffnung = (r: Raum): Oeffnung[] => (r.offen ?? []).filter(s => s === 'anfang' || s === 'ende').map(s => {
-      const t = r.teile[0], x = s === 'anfang' ? t.x0 : t.x1, glas = raeume.flatMap(q => q.fenster).find(q => q.seite === 'loggia' && q.zu === s && [q.a, q.b].every(e => e[0] > t.x0 - 0.2 && e[0] < t.x1 + 0.2 && e[1] > t.y0 - 0.2 && e[1] < t.y1 + 0.2));
-      return { a: [x, t.y0], b: [x, t.y1], seite: s, dach: 'giebel', oben: r.oben, flaeche: (t.y1 - t.y0) * (r.oben ?? 0), loggia: true, ...(glas?.oben != null ? { glas } : {}) };
+    const amGiebel = giebelSeiten(h.dachraum);
+    const oeffnung = (r: Raum): Oeffnung[] => (r.offen ?? []).filter(s => amGiebel.includes(s)).map(s => {
+      const t = r.teile[0], x = s === 'anfang' ? t.x0 : t.x1, y = s === 'hinten' ? t.y0 : t.y1, quer = s === 'vorn' || s === 'hinten', glas = raeume.flatMap(q => q.fenster).find(q => q.seite === 'loggia' && q.zu === s && [q.a, q.b].every(e => e[0] > t.x0 - 0.2 && e[0] < t.x1 + 0.2 && e[1] > t.y0 - 0.2 && e[1] < t.y1 + 0.2));
+      return { a: quer ? [t.x0, y] : [x, t.y0], b: quer ? [t.x1, y] : [x, t.y1], seite: s, dach: 'giebel', oben: r.oben, flaeche: (quer ? t.x1 - t.x0 : t.y1 - t.y0) * (r.oben ?? 0), loggia: true, ...(glas?.oben != null ? { glas } : {}) };
     });
     for (const fe of [...raeume.flatMap(r => r.fenster), ...raeume.filter(r => r.art === 'loggia' && r.oben).flatMap(oeffnung)] as Oeffnung[]) {
       const q = ([fe.a, fe.b] as Punkt[]).map(x => { const w = sub(ha.inLandesnetz(x), f.O); return [dot(w, f.ex), dot(w, f.ey)] as Punkt; });
@@ -467,7 +506,7 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
   for (const f of fluegel) for (const hq of f.haeuser) {
     const h = p.haeuser[hq.i], dr = h.dachraum;
     if (!dr) continue;
-    const ha = achsen(h.koerper), boden = f.top - f.knie, T = h.koerper.tiefe;
+    const ha = achsen(h.koerper), boden = f.top - f.knie, T = h.koerper.tiefe, quer = !!dr.quer;
     const W = (x: number, y: number, z: number): P3 => { const q = ha.inLandesnetz([x, y]); return [q[0], q[1], z]; };
     const oben = (y: number) => f.top + f.t * Math.min(y, T - y);
     const push = (pk: P3[], art: DachArt, aus: P3, mehr: Partial<DachTeil>) => { let n = normaleVon(pk); if (n[0] * aus[0] + n[1] * aus[1] + n[2] * aus[2] < 0) { pk.reverse(); n = normaleVon(pk); } teile.push({ punkte: pk, art, haus: hq.i, normale: n, ...mehr }); return teile.length - 1; };
@@ -490,11 +529,10 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
       for (const c of g.kerne) if (c.lift) {
         // Der Schachtkopf ragt an der Traufseite über die Dachfläche; seine Wände beginnen in ihr.
         const q = c.lift.teile[0], x0 = q.x0 - 0.2, x1 = q.x1 + 0.2, y0 = q.y0 - 0.2, y1 = q.y1 + 0.2, z = boden + SCHACHTKOPF;
-        const auf = flaecheBei((x0 + x1) / 2, (y0 + y1) / 2), a = auf >= 0 ? { auf } : {}, u = (y: number) => Math.min(z, oben(y));
-        push([W(x0, y0, u(y0)), W(x1, y0, u(y0)), W(x1, y0, z), W(x0, y0, z)], 'aufbau', neg(ey), a);
-        if (z > u(y1) + 0.02) push([W(x0, y1, u(y1)), W(x1, y1, u(y1)), W(x1, y1, z), W(x0, y1, z)], 'aufbau', ey, a);
-        push([W(x0, y0, u(y0)), W(x0, y1, u(y1)), W(x0, y1, z), W(x0, y0, z)], 'aufbau', neg(ex), a);
-        push([W(x1, y0, u(y0)), W(x1, y1, u(y1)), W(x1, y1, z), W(x1, y0, z)], 'aufbau', ex, a);
+        // Die Dachfläche an einer Ecke des Schachts: quer zum First, längs oder quer zum Haus.
+        const auf = flaecheBei((x0 + x1) / 2, (y0 + y1) / 2), a = auf >= 0 ? { auf } : {}, u = (x: number, y: number) => Math.min(z, quer ? f.top + f.t * Math.min(x, h.koerper.laenge - x) : oben(y));
+        for (const [xa, ya, xb, yb, aus] of [[x0, y0, x1, y0, neg(ey)], [x0, y1, x1, y1, ey], [x0, y0, x0, y1, neg(ex)], [x1, y0, x1, y1, ex]] as [number, number, number, number, P3][])
+          if (Math.max(z - u(xa, ya), z - u(xb, yb)) > 0.02) push([W(xa, ya, u(xa, ya)), W(xb, yb, u(xb, yb)), W(xb, yb, z), W(xa, ya, z)], 'aufbau', aus, a);
         push([W(x0, y0, z), W(x1, y0, z), W(x1, y1, z), W(x0, y1, z)], 'aufbauDach', [0, 0, 1], a);
       }
     }

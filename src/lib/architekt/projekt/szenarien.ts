@@ -21,7 +21,7 @@
 import type { Baukoerper, Baurecht, Variante } from '@/lib/architekt/typen';
 import type { FigurArt } from '@/lib/architekt/figuren';
 import { mitWohnsonne, unterMindestwert } from '@/lib/architekt/bewertung';
-import { achsen, bauprojekt, fugenVon, UNGEPLANT, ungeplant } from './index';
+import { achsen, bauprojekt, fugenVon, hatQuergiebel, UNGEPLANT, ungeplant } from './index';
 import { BEGEHBAR_REGEL } from './begehbar';
 import { MIX } from './katalog';
 import { FIGUR_NAME } from '@/lib/architekt/figuren';
@@ -215,10 +215,25 @@ export function hausPlanen(v: Variante, recht: SzenarienRecht | undefined, s: Vo
   if (recht?.rechtPruefen) { p.recht = recht.rechtPruefen(p, variante); p.befunde.push(...rechtBefunde(p.recht)); zifferAmHaus(variante, p.recht); }
   if (recht?.vorbehaltPruefen) p.vorbehalt = recht.vorbehaltPruefen(p, variante);
   if (p === da?.projekt && da.freigabe) p.freigabe = da.freigabe;
-  return { art, wand, u: uWert(wand), dicke, projekt: p, hnf: p.flaechen.HNF, ausnuetzung, rot: p.befunde.filter(b => b.hart && !b.ok), variante };
+  const f: Fassade = { art, wand, u: uWert(wand), dicke, projekt: p, hnf: p.flaechen.HNF, ausnuetzung, rot: p.befunde.filter(b => b.hart && !b.ok), variante };
+  if (!p.haeuser.some(h => h.grundrisse.some(hatQuergiebel))) return f;
+  // Ein Quergiebel ist Gestalt, kein Grund, ein Haus zu verlieren: verletzt es mit ihm eine Regel, gilt dasselbe Haus ohne ihn, wenn es aufgeht; dasselbe nach der Freigabe.
+  const ohne = () => hausPlanen(figur ? v : { ...v, koerper: schlicht(v.koerper) }, recht, s, art, figur && { ...figur, koerper: schlicht(figur.koerper) }, { nachher });
+  if (f.rot.length) { const g = ohne(); if (g && !g.rot.length) return g; }
+  OHNE_GIEBEL.set(p, ohne);
+  return f;
 }
+const schlicht = (ks: Baukoerper[]): Baukoerper[] => ks.map(k => ({ ...k, ohneQuergiebel: true as const }));
+const OHNE_GIEBEL = new WeakMap<Bauprojekt, () => Fassade | null>();
 /** Die Freigabe misst jede Zeichnung nach und kostet so viel wie der halbe Plan: erst, wenn das Haus als Variante dasteht. */
-export const freigabeMessen = (f: Fassade, recht?: SzenarienRecht): Fassade => { f.projekt.freigabe ??= freigabe(f.projekt, f.variante, { bezeichnet: recht?.bezeichnet }); return f; };
+export function freigabeMessen(f: Fassade, recht?: SzenarienRecht): Fassade {
+  const messen = (x: Fassade) => (x.projekt.freigabe ??= freigabe(x.projekt, x.variante, { bezeichnet: recht?.bezeichnet })), ohne = OHNE_GIEBEL.get(f.projekt);
+  if (messen(f).frei || !ohne) return f;
+  OHNE_GIEBEL.delete(f.projekt);
+  const g = ohne();
+  if (g && g.rot.length <= f.rot.length && messen(g).frei) Object.assign(f, g);
+  return f;
+}
 /** Wie viele Zimmer zur Strasse schauen. */
 const zimmerZurStrasse = (p: Bauprojekt, ort: Variante['ort']): number => p.haeuser.reduce((t, h) => {
   const { winkel } = achsen(h.koerper);
@@ -250,6 +265,8 @@ export function szenarien(v: Variante, recht?: SzenarienRecht, nachher?: Nachher
     const projekt = projektFuer(v, da.projekt), variante = varianteZu(v, projekt, figur);
     if (variante.bewertung) variante.bewertung = da.variante.bewertung;
     if (projekt.recht) zifferAmHaus(variante, projekt.recht);
+    const ohne = OHNE_GIEBEL.get(da.projekt);
+    if (ohne) OHNE_GIEBEL.set(projekt, ohne);
     return { ...da, projekt, variante };
   };
   const geprueft = (f: Fassade): Fassade => freigabeMessen(f, recht);

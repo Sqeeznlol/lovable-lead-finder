@@ -33,14 +33,15 @@
  */
 import { gemeinsam, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { rasterVon, stufenRinge } from '@/lib/architekt/gelaende-raster';
-import { ansicht, fassadeLage, FLUEGEL, ruhefelderFrei, STOREN, VORDACH } from './ansicht';
+import { ansicht, fassadeLage, FLUEGEL, ruhefelderFrei, STOREN, VORDACH, zierFrei } from './ansicht';
+import { zierTon } from './zier';
 import { anFassade, bauteile, kasten, type Bauteilliste } from './bauteile';
 import { STUETZE } from './balkonstuetzen';
 import { eingaengeVon } from './eingang';
 import { band } from './garage';
 import { fahrbahnHoehe, GARAGE_BAU, garageTeile } from './garage-teile';
 import { achsen, fugenVon } from './index';
-import { gesimsUeber, hellerTon, imSchatten, kleidVon, mischTon, type Ton } from './kleid';
+import { gesimsUeber, hellerTon, imSchatten, kleidVon, mischTon, oberKleid, type Ton } from './kleid';
 import { gelaendeAmHaus, GRUBE, mitGelaende, type Gelaende } from './ort';
 import { gruppenVon, versatzVon } from './sprache';
 import { MAUER, mauernVon } from './stuetzmauer';
@@ -64,11 +65,13 @@ export function blicke(p: Pick<Bauprojekt, 'haeuser'>): readonly Blick[] {
   const h = p.haeuser.reduce((a, b) => (b.koerper.laenge * b.koerper.tiefe > a.koerper.laenge * a.koerper.tiefe ? b : a)), n = fassadeLage(h, 'vorn').n, w = (((Math.atan2(n[1], n[0]) * 180) / Math.PI) % 90 + 90) % 90;
   return Math.abs(w - 45) < 22.5 ? BLICKE_GERADE : BLICKE;
 }
+/** So viele Punkte zählt ein Blick von der Sonnenseite, neben 10 für jeden Hauseingang und 16 für einen Quergiebel. */
+const SONNENSEITE = 8;
 export function blickWahl(p: Pick<Bauprojekt, 'haeuser'>): Blick {
   const wert = (b: Blick) => p.haeuser.reduce((s, h) => {
     const n = Object.fromEntries((['vorn', 'hinten', 'anfang', 'ende'] as Seite[]).map(x => [x, fassadeLage(h, x).n])) as Record<Seite, Punkt>, da = (x: Seite) => n[x][0] * b.e + n[x][1] * b.n > 0.1;
     const raeume = h.grundrisse.flatMap(g => g.wohnungen).flatMap(w => w.raeume);
-    return s + 10 * eingaengeVon(h).filter(e => da(e.seite)).length + 2 * raeume.flatMap(r => r.fenster).filter(q => q.dach === 'lukarne' && q.seite !== 'loggia' && da(q.seite)).length
+    return s + 10 * eingaengeVon(h).filter(e => da(e.seite)).length + 2 * raeume.flatMap(r => r.fenster).filter(q => q.dach === 'lukarne' && q.seite !== 'loggia' && da(q.seite)).reduce((t, q) => t + (q.quergiebel ? 8 : 2), 0)
       + raeume.filter(r => r.art === 'loggia').reduce((t, r) => t + (r.einschnitt ? 2 : 0.5) * Number((r.offen ?? []).some(da)), 0) + 0.5 * h.grundrisse.flatMap(g => g.plaetze ?? []).filter(q => da(q.seite)).length;
   }, 0);
   const alle = blicke(p);
@@ -87,7 +90,11 @@ export function blickWahl(p: Pick<Bauprojekt, 'haeuser'>): Blick {
     }
     return summe;
   };
-  return alle.reduce((a, b) => (wert(b) + sprung(b) > wert(a) + sprung(a) + 1e-9 ? b : a), alle[0]);
+  // Von der Sonnenseite liegt der Schatten hinter dem Haus statt auf dem Platz davor, und man sieht, wohin die Wohnungen schauen.
+  const sonne = (b: Blick) => (b.n < -0.1 ? SONNENSEITE : b.n < 0.1 ? SONNENSEITE / 2 : 0), summe = (b: Blick) => wert(b) + sprung(b) + sonne(b);
+  // Der Hauseingang des ersten Hauses ist immer im Bild (Abnahme 24. Dezember); erst unter den Richtungen, die ihn zeigen, entscheidet der Rest.
+  const tueren = eingaengeVon(p.haeuser[0]).map(e => fassadeLage(p.haeuser[0], e.seite).n), mitTuer = alle.filter(b => tueren.some(n => n[0] * b.e + n[1] * b.n > 0.1)), wahl = mitTuer.length ? mitTuer : alle;
+  return wahl.reduce((a, b) => (summe(b) > summe(a) + 1e-9 ? b : a), wahl[0]);
 }
 /** Sonne aus Süden, steil: Dachflächen und Wände, die nach Süden schauen, sind hell (Annahme fürs Bild). */
 const hell = (n: readonly number[]) => -n[1] * 0.8 + n[2] * 0.6 + 0.15 * -n[0] > 0.35;
@@ -138,7 +145,7 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
   const kanten = new Map<string, P3[]>(), kante = (a: P3, b: P3, dz: number) => [0, 1, 2].map(i => Math.round(((a[i] + b[i]) / 2 + (i === 2 ? dz : 0) - (i < 2 ? m[i] : 0)) * 20)).join();
   je.forEach((l, hi) => { for (const t of l.dachTeile) if (t.art === 'ziegel') t.punkte.forEach((a, i) => { const k = kante(a, t.punkte[(i + 1) % t.punkte.length], versatz[hi]); kanten.set(k, [...(kanten.get(k) ?? []), t.normale]); }); });
   for (const [hi, h] of p.haeuser.entries()) {
-    const kleid = kleidVon(h, wand), toene = kleid.toene, licht = (t: Ton, sonne: boolean): Ton => (sonne ? t : imSchatten(t, 0.78));
+    const kleid = kleidVon(h, wand), oben = oberKleid(h, kleid), toene = kleid.toene, licht = (t: Ton, sonne: boolean): Ton => (sonne ? t : imSchatten(t, 0.78));
     const { inLandesnetz } = achsen(h.koerper), vs = versatz[hi], liste = je[hi], bilder = Object.fromEntries((['vorn', 'hinten', 'anfang', 'ende'] as Seite[]).map(s => [s, ansicht(h, s, wand, hang, vs)])) as Record<Seite, ReturnType<typeof ansicht>>;
     const lang = (s: Seite) => s === 'vorn' || s === 'hinten', an = (r: ReturnType<typeof kasten>, s: Seite) => anFassade(r, s, h.koerper);
     // Wo ein anderes Haus der Figur ganz anliegt (Brandmauer), ist die Fassade innen: nicht zeichnen.
@@ -259,7 +266,7 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
         const unterkante = (q: Punkt) => { const u = (q[0] + m[0] - lage.o[0]) * lage.d[0] + (q[1] + m[1] - lage.o[1]) * lage.d[1]; return vs + Math.min(...liste.teile.flatMap(b => (b.art === 'decke' ? [b.unten as number] : b.art === 'fundament' && b.seite === seite && (([a, c]) => u > a - 0.01 && u < c + 0.01)(an(kasten(b.flaeche), seite)) ? [b.unten as number] : []))); };
         const unten = hangBild ? fuss(A, B).map(([q, z]): [Punkt, number] => [q, Math.max(z, unterkante(q))]) : ([[A, z0], [B, z0]] as [Punkt, number][]);
         const P3 = ([q, z]: [Punkt, number]) => bild(q[0], q[1], z);
-        const sonne = sonnig(nx, ny), basis = kleid.sockelgeschoss && istEG, wandTon = licht(basis ? toene.basis : toene.wand, sonne);
+        const sonne = sonnig(nx, ny), basis = kleid.sockelgeschoss && istEG, wandTon = licht(basis ? toene.basis : g.kurz === oben ? zierTon(kleid, 'attika') : toene.wand, sonne);
         f.push({ punkte: [...unten.map(([q, z]) => P3([q, Math.max(z, z0)])), bild(B[0], B[1], z1), bild(A[0], A[1], z1)], art: sonne ? 'wand' : 'wandSchatten', ton: wandTon });
         if (hangBild) {
           const zs = h.koerper.gelaendeSpanne && h.grundrisse.some(x => x.geschoss.nurNebenraeume) ? hangBild.sockel[2][1] : z0 + 0.3;
@@ -287,11 +294,12 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
           }
         }
         // Das Feld des Treppenhauses fasst seine Fenster zu einem Band, und das Gesims über dem Sockelgeschoss (wie die Ansicht).
+        const zurueck = seite === 'vorn' ? y1 - h.koerper.tiefe : seite === 'hinten' ? -y0 : seite === 'ende' ? x1 - h.koerper.laenge : -x0;
+        for (const q of zierFrei(bildSeite, h, p.haeuser.filter(x => x !== h))) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0, zurueck), D3(q.u1, a0, zurueck), D3(q.u1, a1, zurueck), D3(q.u0, a1, zurueck)], art: 'bank', ton: licht(zierTon(kleid, q.art), sonne) }); }
         for (const q of ruhefelderFrei(bildSeite, h, p.haeuser.filter(x => x !== h))) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(mischTon(toene.wand, mischTon(toene.wand, toene.feld)), sonne) }); }
         for (const q of bildSeite.treppenfelder) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(q.band ? hellerTon(toene.rahmen, 0.12) : toene.feld, sonne) }); }
         if (gesimsUeber(h, g.geschoss)) f.push({ punkte: [bild(A[0], A[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 + GESIMS / 2), bild(A[0], A[1], z1 + GESIMS / 2)], art: 'gesims', ton: licht(istEG && kleid.sockelgeschoss ? hellerTon(toene.basis, 0.35) : toene.blech, sonne) });
         // Was in dieser Fassade sitzt und vor ihr steht, aus der Liste der Bauteile. Das Attika liegt zurück.
-        const zurueck = seite === 'vorn' ? y1 - h.koerper.tiefe : seite === 'hinten' ? -y0 : seite === 'ende' ? x1 - h.koerper.laenge : -x0;
         const hier = liste.teile.filter(b => b.geschoss === g.kurz && b.seite === seite), zs = (b: { unten: unknown; oben: unknown }): [number, number] => [(b.unten as number) + vs, (b.oben as number) + vs];
         const tafel = (u0: number, u1: number, a0: number, a1: number, vor: number): Punkt[] => [D3(u0, a0, vor), D3(u1, a0, vor), D3(u1, a1, vor), D3(u0, a1, vor)];
         for (const o of liste.oeffnungen) if (o.geschoss === g.kurz && o.seite === seite && o.art === 'haustuer') f.push({ punkte: tafel(...an(o.r, seite), o.z0 + vs, o.z1 + vs, 0), art: 'tuer', ton: licht(toene.tuer, sonne) });
@@ -319,9 +327,9 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
         const e = ([[q.x0, q.y0], [q.x1, q.y0], [q.x1, q.y1], [q.x0, q.y1]] as Punkt[]).map(p => W(...p)), teil: AxoFlaeche[] = [];
         for (const i of [0, 1, 3]) {
           const A = e[i], B = e[(i + 1) % 4], nx = -(B[1] - A[1]), ny = B[0] - A[0];
-          if (zu(nx, ny) > 1e-9) teil.push({ punkte: [bild(A[0], A[1], z0), bild(B[0], B[1], z0), bild(B[0], B[1], z1), bild(A[0], A[1], z1)], art: sonnig(nx, ny) ? 'wand' : 'wandSchatten', ton: licht(toene.wand, sonnig(nx, ny)) });
+          if (zu(nx, ny) > 1e-9) teil.push({ punkte: [bild(A[0], A[1], z0), bild(B[0], B[1], z0), bild(B[0], B[1], z1), bild(A[0], A[1], z1)], art: sonnig(nx, ny) ? 'wand' : 'wandSchatten', ton: licht(zierTon(kleid, 'attika'), sonnig(nx, ny)) });
         }
-        teil.push({ punkte: e.map(p => bild(p[0], p[1], z1)), art: 'dach' });
+        teil.push(...flachdach(e, z1, licht));
         const n = W(0, -1), o = W(0, 0);
         if (zu(n[0] - o[0], n[1] - o[1]) > 0) f.push(...teil); else f.unshift(...teil);
       }
@@ -354,14 +362,21 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
             continue;
           }
           // Eine Loggia im Giebel ist ein Raum, keine Fläche (sechste Abnahme: schwarz, ohne Geländer, Glas und Tiefe).
-          if (t.art === 'giebelLoggia') { const seite = (['anfang', 'ende'] as const).find(x => { const n = fassadeLage(h, x).n; return n[0] * t.normale[0] + n[1] * t.normale[1] > 0.99; }); if (seite) loggien(h.grundrisse.find(x => x.dachraum)!.kurz, seite, f, t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2]))); continue; }
+          if (t.art === 'giebelLoggia') { const seite = (['anfang', 'ende', 'vorn', 'hinten'] as const).find(x => { const n = fassadeLage(h, x).n; return n[0] * t.normale[0] + n[1] * t.normale[1] > 0.99; }); if (seite) loggien(h.grundrisse.find(x => x.dachraum)!.kurz, seite, f, t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2]))); continue; }
           const art: AxoFlaeche['art'] = t.art === 'einschnitt' ? 'einschnitt' : t.art === 'aufbau' || t.art === 'aufbauDach' ? (hell(t.normale) ? 'blech' : 'blechSchatten') : t.art === 'lukarneDach' || t.art === 'lukarneWand' ? (hell(t.normale) ? 'blech' : 'blechSchatten') : t.art === 'ziegel' ? (hell(t.normale) ? 'ziegel' : 'ziegelSchatten') : t.art === 'giebel' || t.art === 'knie' ? (hell(t.normale) ? 'wand' : 'wandSchatten') : t.art === 'lukarneFenster' ? 'loggia' : t.art === 'giebelFenster' || t.art === 'dachFenster' ? 'fenster' : 'kamin';
           const sonneD = hell(t.normale), pk = t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2]));
+          // Im Quergiebel sitzt ein Fenster wie in der Fassade darunter, mit Leibung und Geländer.
+          if (t.quer && t.art === 'lukarneFenster') {
+            const seite = (['vorn', 'hinten', 'anfang', 'ende'] as const).find(x => { const n = fassadeLage(h, x).n; return n[0] * t.normale[0] + n[1] * t.normale[1] > 0.99; })!, l = fassadeLage(h, seite), D3 = (u: number, z: number, vor = 0) => bild(l.o[0] + u * l.d[0] + vor * l.n[0] - m[0], l.o[1] + u * l.d[1] + vor * l.n[1] - m[1], z);
+            const us = t.punkte.map(q => (q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1]), zs = t.punkte.map(q => q[2]), [u0, u1, z0, z1] = [Math.min(...us), Math.max(...us), Math.min(...zs), Math.max(...zs)], sonne = sonneDort(t.normale);
+            f.push(...fensterBild(D3, u0, u1, z0, z1, 0, sonne, { blende: true }), { punkte: [D3(u0, z0), D3(u1, z0), D3(u1, z0 + 1), D3(u0, z0 + 1)], art: 'gelaender', ton: toene.gelaender, deckt: 0.34 });
+            continue;
+          }
           // Was in Giebel und Lukarne sitzt, hat denselben Rahmen wie die Fenster der Fassade.
           if (t.art === 'giebelFenster' || t.art === 'lukarneFenster' || t.art === 'dachFenster') { f.push({ punkte: pk, art, ton: t.art === 'dachFenster' ? [112, 129, 140] : sonneD ? [104, 121, 132] : [84, 99, 110] }, { punkte: [], art: 'linie', strich: 0.08, ton: toene.rahmen, ringe: [[...pk, pk[0]], ...(Math.hypot(t.punkte[0][0] - t.punkte[1][0], t.punkte[0][1] - t.punkte[1][1]) > FLUEGEL && pk.length === 4 ? [[[(pk[0][0] + pk[1][0]) / 2, (pk[0][1] + pk[1][1]) / 2], [(pk[2][0] + pk[3][0]) / 2, (pk[2][1] + pk[3][1]) / 2]] as Punkt[]] : [])] }); continue; }
-          const blech = t.art.startsWith('aufbau') || t.art.startsWith('lukarne') || t.art === 'kamin', ton = t.art === 'ziegel' ? (sonneD ? toene.dach : imSchatten(toene.dach, 0.74)) : blech ? licht(t.art.endsWith('Dach') || t.normale[2] > 0.5 ? hellerTon(toene.blech, 0.14) : toene.blech, sonneD) : t.art === 'giebel' || t.art === 'knie' ? licht(toene.wand, sonneDort(t.normale)) : undefined;
+          const blech = t.art.startsWith('aufbau') || t.art.startsWith('lukarne') || t.art === 'kamin', ton = t.art === 'ziegel' || (t.quer && t.art === 'lukarneDach') ? (sonneD ? toene.dach : imSchatten(toene.dach, 0.74)) : t.quer ? licht(toene.wand, sonneDort(t.normale)) : blech ? licht(t.art.endsWith('Dach') || t.normale[2] > 0.5 ? hellerTon(toene.blech, 0.14) : toene.blech, sonneD) : t.art === 'giebel' || t.art === 'knie' ? licht(toene.wand, sonneDort(t.normale)) : undefined;
           f.push({ punkte: pk, art, ...(ton ? { ton } : {}), ...(t.art === 'ziegel' ? { dach: { haus: hi, punkte: t.punkte.map((q): P3 => [q[0], q[1], q[2] - vs]) } } : {}) });
-          if (t.art === 'ziegel') f.push(...dachDetail(t, sonneD));
+          if (t.art === 'ziegel' || (t.quer && t.art === 'lukarneDach')) f.push(...dachDetail(t, sonneD));
           // Der Schatten des Ortgangs auf dem Giebel.
           if (t.art === 'giebel' && sonneDort(t.normale)) { const o = t.punkte.reduce((a, b) => (b[2] > a[2] ? b : a)), i = t.punkte.indexOf(o), B3 = (q: P3, um = 0) => bild(q[0] - m[0], q[1] - m[1], q[2] - um); for (const q of [t.punkte[(i + 1) % t.punkte.length], t.punkte[(i + t.punkte.length - 1) % t.punkte.length]]) f.push({ punkte: [B3(o), B3(q), B3(q, 0.4), B3(o, 0.4)], art: 'schlagschatten' }); }
         }

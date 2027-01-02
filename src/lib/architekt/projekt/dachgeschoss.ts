@@ -24,6 +24,15 @@ import type { Dachraum, Fenster, Haus, Quelle, Raum, Rechteck, Seite } from './t
 export const DG = { kniestock: 0.9, hinter: 0.4, licht: 1.5, tiefeMin: 3.4 } as const;
 /** Lukarne: Breite und Höhe der Front, Front über der Traufe, First über der Front, Vorstand des Dächleins, Anteil an der Fassade. */
 export const LUKARNE = { breite: 1.4, hoehe: 1.35, ueberTraufe: 0.25, first: 0.45, vorstand: 0.12, anteil: 1 / 3, abstand: 0.8, rahmen: 0.12, bruestung: 0.15, sturz: 0.12 };
+/**
+ * Quergiebel (Zwerchhaus): die Fassade geht über die Traufe hinaus und endet in einem eigenen Giebel. Er steht über dem Wohnen an der besonnten Traufe und
+ * ersetzt dort die einzelnen Lukarnen; der Raum reicht bis an die Fassade. Ein Dachaufbau: mit Lukarnen und Einschnitten zusammen höchstens so breit, wie die
+ * Bauordnung es sagt. Breiten, Höhe seiner Wand über dem Boden, Höhe des Glases (bis zum Boden, mit Geländer), Mauer neben dem Glas, Vorstand und Dicke des
+ * Dachs, Abstand unter dem First (Annahmen; ob ein Aufbau in der Flucht der Fassade stehen darf, ist mit dem Bauamt zu klären).
+ */
+export const QUERGIEBEL = { breiten: [4.2, 3.9, 3.6, 3.3, 3.0], wand: 2.45, glas: 2.1, glasBreit: 2.7, neben: 0.45, vorstand: 0.3, dicke: 0.25, unterFirst: 0.15, /** So viel Baumasse bringt einer höchstens, m³. */ m3: 18 } as const;
+/** So breit steht ein Aufbau auf der Dachfläche, Meter. */
+export const aufbauBreite = (f: Pick<Fenster, 'quergiebel'>) => (f.quergiebel ? f.quergiebel[1] - f.quergiebel[0] : LUKARNE.breite);
 /** Dachflächenfenster: Breite und Länge in der Schräge, Unterkante so hoch über dem Boden (Annahme). */
 export const DACHFENSTER = { breite: 1.14, laenge: 1.6, unten: 1.0 };
 /**
@@ -49,11 +58,17 @@ export function kniestockAnFassade(neigung: number, bewohnt: boolean): number {
 /** Kniestock eines Hauses: wie geplant; ohne geplanten Dachraum aus Neigung und Dachgeschoss. */
 export function kniestockVon(h: Pick<Haus, 'grundrisse' | 'gestalt' | 'dachraum'>): number {
   if (!h.gestalt || h.gestalt.dach === 'flach' || !h.gestalt.neigung) return 0;
-  return h.dachraum?.kniestock ?? kniestockAnFassade(h.gestalt.neigung, h.grundrisse.some(g => g.geschoss.art === 'attika'));
+  return h.dachraum?.kniestock ?? h.gestalt.knie ?? kniestockAnFassade(h.gestalt.neigung, h.grundrisse.some(g => g.geschoss.art === 'attika'));
 }
 
 /** Lichte Höhe im Dachraum, `d` Meter hinter der Traufwand (aussen gemessen). */
 export const lichtBei = (r: Pick<Dachraum, 'kniestock' | 'neigung'>, d: number) => r.kniestock + tan(r.neigung) * d - DACH_AUFBAU;
+
+/** Abstand eines Orts von der nächsten Traufe (und vom Walm), aussen gemessen: quer zum First, ob er längs oder quer zum Haus läuft. */
+export const vonTraufe = (r: Pick<Dachraum, 'quer' | 'walmEnden'>, haus: { laenge: number; tiefe: number }, x: number, y: number) => r.quer ? Math.min(x, haus.laenge - x) : Math.min(y, haus.tiefe - y, r.walmEnden[0] ? x : Infinity, r.walmEnden[1] ? haus.laenge - x : Infinity);
+/** An welchen Seiten das Dach seine Traufen hat und an welchen seine Giebel. */
+export const traufSeiten = (r: { quer?: true } | null | undefined): [Seite, Seite] => (r?.quer ? ['ende', 'anfang'] : ['vorn', 'hinten']);
+export const giebelSeiten = (r: { quer?: true } | null | undefined): [Seite, Seite] => (r?.quer ? ['hinten', 'vorn'] : ['anfang', 'ende']);
 
 /**
  * Stehhöhe unter der Schräge, Meter: so hoch ist es über jeder Tür in ihrer ganzen Breite und vor jeder Küchenzeile, 0.60 m tief
@@ -62,9 +77,9 @@ export const lichtBei = (r: Pick<Dachraum, 'kniestock' | 'neigung'>, d: number) 
 export const STEHHOEHE = 2.0;
 export interface Hoch { /** Für das Gedächtnis der Suche: dieselbe Schräge am selben Ort. */ key: string; bei: (x: number, y: number) => number; hoch: (r: Rechteck) => boolean }
 export function hochVon(dr: Dachraum, haus: { laenge: number; tiefe: number }): Hoch {
-  const bei = (x: number, y: number) => lichtBei(dr, Math.min(y, haus.tiefe - y, dr.walmEnden[0] ? x : Infinity, dr.walmEnden[1] ? haus.laenge - x : Infinity));
+  const bei = (x: number, y: number) => lichtBei(dr, vonTraufe(dr, haus, x, y));
   const hoch = (r: Rechteck) => Math.min(bei(r.x0, r.y0), bei(r.x1, r.y0), bei(r.x0, r.y1), bei(r.x1, r.y1)) >= STEHHOEHE - 1e-6;
-  return { key: [dr.neigung, dr.kniestock, haus.tiefe, ...dr.walmEnden.map((w, i) => (w ? (i ? haus.laenge : 0) : 'g'))].join(), bei, hoch };
+  return { key: dr.quer ? [dr.neigung, dr.kniestock, 'quer', haus.laenge].join() : [dr.neigung, dr.kniestock, haus.tiefe, ...dr.walmEnden.map((w, i) => (w ? (i ? haus.laenge : 0) : 'g'))].join(), bei, hoch };
 }
 
 /**
@@ -72,7 +87,9 @@ export function hochVon(dr: Dachraum, haus: { laenge: number; tiefe: number }): 
  * null, wenn unter der Schräge keine 3.40 m Tiefe bleiben (darunter gibt es keinen Grundriss, raeume.ts): dann ist es
  * ein Estrich und zählt nicht.
  */
-export function dachraum(o: { neigung: number; art: 'sattel' | 'walm'; walmEnden: [boolean, boolean]; laenge: number; tiefe: number; raumhoehe: number; kniestockMax?: number | null }): Dachraum | null {
+export function dachraum(o: { neigung: number; art: 'sattel' | 'walm'; walmEnden: [boolean, boolean]; laenge: number; tiefe: number; raumhoehe: number; kniestockMax?: number | null; quer?: boolean }): Dachraum | null {
+  // Liegt der First quer, spannt das Dach über die Länge des Hauses: dieselbe Rechnung mit vertauschten Seiten.
+  if (o.quer) { const r = dachraum({ ...o, quer: false, laenge: o.tiefe, tiefe: o.laenge, art: 'sattel', walmEnden: [false, false] }); return r && { ...r, quer: true }; }
   const t = tan(o.neigung), n = Number(o.walmEnden[0]) + Number(o.walmEnden[1]);
   const kniestock = Math.min(kniestockAnFassade(o.neigung, true), o.kniestockMax ?? Infinity);
   if (kniestock < DACH_AUFBAU - 1e-9) return null;
@@ -155,6 +172,7 @@ export function vomGrat(dr: Pick<Dachraum, 'neigung' | 'kniestock'>, art: 'lukar
  * im Giebel mit beiden oberen Ecken unter der Schräge und nur neben einer Fuge (`fugen`: dort steht das andere Haus davor), an der Traufseite Lukarnen auf den Achsen der Fenster darunter.
  */
 export function dachFenster(r: Raum, dr: Dachraum, band: Rechteck, haus: { laenge: number; tiefe: number }, bel: DachBelegung, achsen: Record<'vorn' | 'hinten', number[]>, fugen: { seite: Seite; von: number; bis: number }[] = []): void {
+  if (dr.quer) return querFenster(r, dr, band, haus, bel, fugen);
   const wohn = r.art === 'wohnen' || r.art === 'zimmer', treppe = r.art === 'treppenhaus';
   // Das Glas zur Loggia im Giebel bleibt, so hoch, wie die Schräge es dort lässt.
   const aus: Fenster[] = r.fenster.filter(f => f.seite === 'loggia').map(f => {
@@ -196,7 +214,8 @@ export function dachFenster(r: Raum, dr: Dachraum, band: Rechteck, haus: { laeng
     for (const lage of ['achse', 'mitte', 'ecke'] as const) {
       const b = kopieBelegung(bel), neu: Fenster[] = [];
       const summe = () => licht0 + neu.reduce((t, f) => t + f.flaeche, 0);
-      const wand = (['vorn', 'hinten'] as const).flatMap(seite => { const y = seite === 'vorn' ? band.y1 : band.y0; return stuecke(r.teile.filter(t => Math.abs((seite === 'vorn' ? t.y1 : t.y0) - y) < 0.01).map(t => [t.x0, t.x1])).map(([x0, x1]) => ({ seite, x0, x1 })); });
+      // An einer Traufe, an die ein anderes Haus stösst (nur bei querem First), liegt dessen Dach davor.
+      const wand = (['vorn', 'hinten'] as const).filter(s => !fugen.some(f => f.seite === s)).flatMap(seite => { const y = seite === 'vorn' ? band.y1 : band.y0; return stuecke(r.teile.filter(t => Math.abs((seite === 'vorn' ? t.y1 : t.y0) - y) < 0.01).map(t => [t.x0, t.x1])).map(([x0, x1]) => ({ seite, x0, x1 })); });
       const stellen = (w: (typeof wand)[number], halb: number, art: 'achse' | 'mitte' | 'ecke' | 'raster'): number[] => {
         const h = halb + 0.1, len = w.x1 - w.x0, n = Math.max(1, Math.round(len / 3.6));
         const xs = art === 'achse' ? achsen[w.seite] : art === 'mitte' ? Array.from({ length: n }, (_, i) => w.x0 + (len * (i + 0.5)) / n) : art === 'ecke' ? [w.x0 + h, w.x1 - h] : Array.from({ length: Math.max(0, Math.floor((len - 2 * h) / 0.4)) }, (_, i) => w.x0 + h + 0.4 * (i + 1));
@@ -223,6 +242,57 @@ export function dachFenster(r: Raum, dr: Dachraum, band: Rechteck, haus: { laeng
   }
   r.fenster = aus;
   r.fassaden = [...new Set(aus.filter(f => f.seite !== 'loggia').map(f => f.seite as Seite))];
+}
+
+/**
+ * Dasselbe Dach, um 90° gedreht: der Raum wird gespiegelt (x und y getauscht), bekommt seine Fenster wie unter einem First längs des Hauses und
+ * wird zurückgedreht. Lukarnen trägt ein Kopfbau keine: sein Licht kommt aus den zwei Giebeln, dazu Dachflächenfenster.
+ */
+function querFenster(r: Raum, dr: Dachraum, band: Rechteck, haus: { laenge: number; tiefe: number }, bel: DachBelegung, fugen: { seite: Seite; von: number; bis: number }[]): void {
+  const D = (q: Rechteck): Rechteck => ({ x0: q.y0, x1: q.y1, y0: q.x0, y1: q.x1 }), S = { vorn: 'ende', hinten: 'anfang', anfang: 'hinten', ende: 'vorn' } as const, P = (p: [number, number]): [number, number] => [p[1], p[0]];
+  const um = (f: Fenster): Fenster => ({ ...f, a: P(f.a), b: P(f.b), seite: f.seite === 'loggia' ? 'loggia' : S[f.seite], ...(f.zu ? { zu: S[f.zu] } : {}), ...(f.blick ? { blick: S[f.blick] } : {}) });
+  const g: Raum = { ...r, teile: r.teile.map(D), fenster: r.fenster.map(um) }, b = kopieBelegung(bel);
+  b.frei = { vorn: 0, hinten: 0 };
+  dachFenster(g, { ...dr, quer: undefined }, D(band), { laenge: haus.tiefe, tiefe: haus.laenge }, b, { vorn: [], hinten: [] }, fugen.map(f => ({ ...f, seite: S[f.seite] })));
+  bel.sitz = b.sitz;
+  r.fenster = g.fenster.map(um);
+  r.fassaden = [...new Set(r.fenster.filter(f => f.seite !== 'loggia').map(f => f.seite as Seite))];
+}
+
+/**
+ * Ersetzt die Lukarnen des Wohnens an der Traufe `seite` durch einen Quergiebel, wo er Platz hat: breit genug im Anteil der Aufbauten, unter dem First, neben
+ * Einschnitt, Dachfenster und Grat, und mit so viel Glas, wie der Raum verlangt. `wand`: Dicke der Aussenwand; `zuschlag`: so viele m² darf der Raum wachsen.
+ * Gibt zurück, ob er steht.
+ */
+export function quergiebelSetzen(r: Raum, dr: Dachraum, band: Rechteck, haus: { laenge: number; tiefe: number }, bel: DachBelegung, achsen: Record<'vorn' | 'hinten', number[]>, seite: 'vorn' | 'hinten', wand: number, zuschlag: number, moebelFrei: (q: Rechteck) => boolean = () => true): boolean {
+  if (dr.quer) return false;
+  const vorn = seite === 'vorn', weg = r.fenster.filter(f => f.dach === 'lukarne' && f.seite === seite), t = tan(dr.neigung), first = dr.kniestock + (t * haus.tiefe) / 2;
+  const mitte = (f: Fenster) => (f.a[0] + f.b[0]) / 2, front = stuecke(r.teile.filter(q => Math.abs((vorn ? q.y1 : q.y0) - (vorn ? band.y1 : band.y0)) < 0.01).map(q => [q.x0, q.x1]));
+  const sitz = bel.sitz[seite].filter(([x]) => !weg.some(f => Math.abs(mitte(f) - x) < 1e-6)), frei = bel.frei[seite] + weg.length * LUKARNE.breite, W = 0.12;
+  // Was vom Raum bis an die Fassade dazukommt, ohne die zwei Wangen.
+  const nische = (m: number, b: number): Rechteck => ({ x0: m - b / 2 + W, x1: m + b / 2 - W, y0: vorn ? band.y1 : wand, y1: vorn ? haus.tiefe - wand : band.y0 }), tief = vorn ? haus.tiefe - wand - band.y1 : band.y0 - wand;
+  if (tief < 0.3) return false;
+  const rest = r.fenster.filter(f => !weg.includes(f)).reduce((s, f) => s + f.flaeche, 0);
+  for (const b of QUERGIEBEL.breiten) {
+    const wf = QUERGIEBEL.wand + (t * b) / 2, grat = (wf - dr.kniestock) / t + QUERGIEBEL.vorstand, glas = Math.min(QUERGIEBEL.glasBreit, b - 2 * QUERGIEBEL.neben), plus = (b - 2 * W) * tief;
+    if (b > frei + 1e-9 || wf > first - QUERGIEBEL.unterFirst || plus > zuschlag || rest + glas * QUERGIEBEL.glas < (r.m2 + plus) / 10) continue;
+    const rand = dr.walmEnden.map(w => (w ? Math.max(1, grat) : 1) + b / 2);
+    for (const [a, z] of front) {
+      const von = Math.max(a - W + b / 2, rand[0]), bis = Math.min(z + W - b / 2, haus.laenge - rand[1]);
+      if (bis < von - 1e-9) continue;
+      // Auf einer Achse der Fenster darunter, am liebsten nahe der Mitte des Hauses, sonst in der Mitte der Wand.
+      const lagen = [haus.laenge / 2, ...[...achsen[seite]].sort((p, q) => Math.abs(p - haus.laenge / 2) - Math.abs(q - haus.laenge / 2)), (von + bis) / 2].filter((m, i) => m >= von - 1e-6 && m <= bis + 1e-6 && (i > 0 || achsen[seite].some(x => Math.abs(x - m) < 0.3)));
+      const m = lagen.find(x => sitz.every(([q, h]) => Math.abs(q - x) >= h + b / 2 + LUKARNE.abstand - 1e-9) && moebelFrei(nische(x, b)));
+      if (m == null) continue;
+      const n = nische(m, b), y = vorn ? haus.tiefe - wand : wand;
+      bel.sitz[seite] = [...sitz, [m, b / 2]]; bel.frei[seite] = frei - b;
+      r.teile = [...r.teile, n]; r.m2 += plus; r.umriss = [];
+      r.fenster = [...r.fenster.filter(f => !weg.includes(f)), { a: [m - glas / 2, y], b: [m + glas / 2, y], seite, flaeche: glas * QUERGIEBEL.glas, unten: 0, oben: QUERGIEBEL.glas, dach: 'lukarne', quergiebel: [m - b / 2, m + b / 2] }];
+      r.fassaden = [...new Set([...r.fassaden, seite])];
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Zusammenhängende Strecken: was sich berührt oder nur durch eine leichte Wand getrennt ist, zählt als eine. */

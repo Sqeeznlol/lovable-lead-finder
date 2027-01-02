@@ -28,6 +28,8 @@ export function koerperWie(basis: Baukoerper, t: Teil, richtung: number): Baukoe
 const ECKE = fall('lindengarten').lage.parzelle.umriss[0][0][0];
 export const LINDENGARTEN: { richtung: number; teile: Teil[] } = { richtung: 2.197616, teile: [
   { mitte: [ECKE[0] + 16.923326, ECKE[1] - 25.180913], laenge: 10.5, tiefe: 11.5, oben: 5.5 }, { mitte: [ECKE[0] + 10.502653, ECKE[1] - 18.872935], laenge: 7.25, tiefe: 8.5 }] };
+/** Dieselbe Lage, das Haupthaus 0.25 m länger und der Flügel schmaler: mit drei Vollgeschossen ein Kopfbau mit dem Giebel zur Strasse (sprache.ts). */
+export const KOPFBAU: Teil[] = [{ mitte: [ECKE[0] + 16.494857, ECKE[1] - 24.589314], laenge: 10.75, tiefe: 11.5, oben: 5.5 }, { mitte: [ECKE[0] + 9.595914, ECKE[1] - 18.473385], laenge: 7.25, tiefe: 7.5 }];
 /** Satteldachquartier wie an der Lindengartenstrasse gemessen, ohne die Umgebung zu laden. */
 export const SATTEL = { ...hausformAusUmgebung(null, true), satz: 'Annahme für den Test: Satteldach 30°.', neigung: 30 };
 
@@ -36,11 +38,11 @@ type Regeln = NonNullable<Parameters<typeof bauprojekt>[1]>;
  * Haupthaus und Flügel als Variante, und das Bauprojekt dazu. `flach`: mit Attika unter dem Flachdach. `zwei`: jeder Teil mit eigenem
  * Treppenhaus (versetztes Haus). `regeln`: was die Bauordnung im Test anders sagt.
  */
-export function fluegelhaus(o: { flach?: boolean; zwei?: boolean; teile?: Teil[]; richtung?: number; regeln?: Partial<Regeln> } = {}) {
+export function fluegelhaus(o: { flach?: boolean; zwei?: boolean; teile?: Teil[]; richtung?: number; regeln?: Partial<Regeln>; /** Nur so viele Vollgeschosse wie gesagt. */ voll?: number; /** Ohne Quergiebel (dachgeschoss.ts). */ schlicht?: boolean } = {}) {
   const f = fall('lindengarten'), v0 = variante(f.lage, f.recht, 'realistisch', o.flach ? {} : { schraegdach: true });
   if ('grund' in v0) throw new Error(v0.grund);
-  const teile = o.teile ?? LINDENGARTEN.teile, ks = teile.map(t => koerperWie(v0.koerper[0], t, o.richtung ?? LINDENGARTEN.richtung));
-  const koerper = ks.map((k, i): Baukoerper => ({ ...k, ...(o.zwei ? {} : { erschliessung: i ? { rolle: 'gast', wirt: ks[0].mitte } : { rolle: 'wirt' } }) }));
+  const teile = o.teile ?? LINDENGARTEN.teile, ks = teile.map(t => koerperWie(o.voll ? { ...v0.koerper[0], geschosse: v0.koerper[0].geschosse.filter(g => g.art !== 'voll' || v0.koerper[0].geschosse.filter(x => x.art === 'voll' && x.von < g.von).length < o.voll!) } : v0.koerper[0], t, o.richtung ?? LINDENGARTEN.richtung));
+  const koerper = ks.map((k, i): Baukoerper => ({ ...k, ...(o.schlicht ? { ohneQuergiebel: true as const } : {}), ...(o.zwei ? {} : { erschliessung: i ? { rolle: 'gast', wirt: ks[0].mitte } : { rolle: 'wirt' } }) }));
   const v: Variante = { ...v0, koerper }, recht = { ...f.recht, kanton: 'ZH', hausform: o.flach ? null : SATTEL, ...o.regeln };
   const ergebnis = bauprojekt(v, recht, { wand: wandDicke(WANDAUFBAUTEN.putz) });
   return { f, v, recht, ergebnis };

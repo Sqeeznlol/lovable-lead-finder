@@ -465,6 +465,8 @@ export interface Baukoerper {
   zone?: string;
   /** Höchstens so viele Wohnungen in diesem Haus (Lachen W2: Art. 19 Abs. 3 PBR); das Projekt plant dann eine Wohnung je Geschoss. */
   wohnungenHoechstens?: number;
+  /** Ohne Quergiebel geplant (projekt/dachgeschoss.ts): mit ihm hielt das Haus eine Regel oder die Freigabe nicht. */
+  ohneQuergiebel?: true;
   /** Schrägdach statt Attika, wie das Bauprojekt es plant (plan.ts); `bewohnt`: ein Dachgeschoss mit Wohnungen, sonst Estrich. */
   schraegdach?: { art: 'sattel' | 'walm'; neigung: number; bewohnt: boolean };
 }

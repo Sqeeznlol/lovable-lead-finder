@@ -73,8 +73,8 @@ const breiteOben = (q: [number, number][], z: number) => { const u = q.filter(p 
 
 /** Der Grundriss: Schrägen im Dachgeschoss, ein Attika mit senkrechten Wänden oder die Klappe in den Estrich. */
 function dachImPlan(h: Haus): DachBild {
-  const dg = h.grundrisse.find(g => g.dachraum), d = dg?.dachraum, eg = egVon(h), ex = achsen(h.koerper).ex;
-  if (dg && d) return { bild: 'im Grundriss', geneigt: true, oben: dg.geschoss.von - eg + d.lichtFirst + DACH_AUFBAU, traufe: dg.geschoss.von - eg + d.kniestock, neigung: d.neigung, richtung: grad(ex) };
+  const dg = h.grundrisse.find(g => g.dachraum), d = dg?.dachraum, eg = egVon(h), { ex, ey } = achsen(h.koerper);
+  if (dg && d) return { bild: 'im Grundriss', geneigt: true, oben: dg.geschoss.von - eg + d.lichtFirst + DACH_AUFBAU, traufe: dg.geschoss.von - eg + d.kniestock, neigung: d.neigung, richtung: grad(d.quer ? ey : ex) };
   // Ohne Dachgeschoss zeigt der oberste Plan nur, ob eine Klappe in den Estrich führt (Grundriss.tsx).
   const estrich = !h.grundrisse.some(g => g.geschoss.art === 'attika') && !!h.gestalt && h.gestalt.dach !== 'flach';
   return { bild: 'im Grundriss', geneigt: estrich, oben: estrich ? null : Math.max(...h.grundrisse.map(g => g.geschoss.bis)) - eg };

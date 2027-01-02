@@ -14,6 +14,7 @@ import type { Fassade, Szenario, SzenarienErgebnis, SzenarioId } from '@/lib/arc
 import { mauerKoerper } from '@/lib/architekt/projekt/stuetzmauer';
 import { U_SOLL, WAND_QUELLE, wandDicke, type Wandaufbau, type WandArt } from '@/lib/architekt/projekt/wand';
 import { css, hellerTon, imSchatten, kleidSatz, kleidVon, KLEID_QUELLE, type Kleid } from '@/lib/architekt/projekt/kleid';
+import { zierTon } from '@/lib/architekt/projekt/zier';
 import type { Gelaende } from '@/lib/architekt/projekt/ort';
 import type { Variante } from '@/lib/architekt/typen';
 import type { CalcWerte } from '@/lib/architekt/calc-werte';
@@ -139,17 +140,24 @@ function FassadeBild({ a, id, schraeg }: { a: Ansicht; id: string; schraeg: bool
   return (
     <g data-teil="fassade">
       {geschosse.map(g => {
-        const basis = sg != null && g.z1 <= sg + 0.01, farbe = css(basis ? t.basis : t.wand), m = basis ? basisMuster : muster;
+        // Das Attika trägt seinen eigenen Stoff: so setzt es sich vom Haus ab, statt als blasse Wand darauf zu stehen.
+        const basis = sg != null && g.z1 <= sg + 0.01, farbe = css(basis ? t.basis : g.attika ? zierTon(k, 'attika') : t.wand), m = basis ? basisMuster : g.attika ? (k.stoff === 'putz' ? `url(#${id}-holz)` : null) : muster;
         return (
           <g key={g.name} data-teil="geschoss">
             {g.zurueck && <R q={g} fill={HELL} />}
-            <R q={g} fill={farbe} stroke={g.zurueck ? undefined : farbe} strokeWidth="0.02" opacity={g.zurueck ? 0.72 : 1} data-zurueck={g.zurueck ? 'ja' : undefined} />
-            {m && <R q={g} fill={m} opacity={g.zurueck ? 0.6 : 1} />}
+            <R q={g} fill={farbe} stroke={g.zurueck ? undefined : farbe} strokeWidth="0.02" opacity={g.zurueck ? 0.86 : 1} data-zurueck={g.zurueck ? 'ja' : undefined} />
+            {m && <R q={g} fill={m} opacity={g.zurueck ? 0.7 : 1} />}
           </g>
         );
       })}
       {/* Sockel über dem Gelände, unter Fenstern und Türen. */}
       <path data-teil="sockel" d={`M${sockel.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`} fill={css(t.sockel)} />
+      {/* Die Gliederung zwischen den Fenstern (zier.ts): Läden mit Lamellen, die übrigen Felder flach. */}
+      {(a.zier ?? []).map((q, i) => <g key={`zi${i}`} data-teil={`zier-${q.art}`}>
+        <R q={q} fill={css(zierTon(k, q.art))} />
+        {q.art === 'turm' && muster && <R q={q} fill={muster} />}
+        {q.art === 'laden' && <><path d={Array.from({ length: Math.max(1, Math.floor((q.z1 - q.z0 - 0.1) / 0.12)) }, (_, j) => `M${r2(q.u0 + 0.05)},${r2(Y(q.z1) + 0.1 + 0.12 * j)}H${r2(q.u1 - 0.05)}`).join('')} stroke="hsl(230 18% 10% / 0.28)" strokeWidth="0.03" /><R q={q} fill="none" stroke="hsl(230 18% 10% / 0.45)" strokeWidth="0.03" /></>}
+      </g>)}
       {/* Ein flaches, ruhiges Feld im Stoff der Wand: mit Rillen las es sich als Lüftungsgitter oder zugemauerte Öffnung (Abnahme 1. Januar 2027). */}
       {a.ruhefelder.map((q, i) => <g key={`rf${i}`} data-teil="ruhefeld"><R q={q} fill={css(t.feld)} opacity={0.3} /><path d={`M${r2(q.u0)},${r2(Y(q.z0))}V${r2(Y(q.z1))}H${r2(q.u1)}`} fill="none" stroke={SCHATTEN} strokeWidth="0.06" /></g>)}
       {/* Das Feld des Treppenhauses, 6 cm zurück: es fasst die Fenster an den Podesten zu einem Band. */}
@@ -203,8 +211,8 @@ function FassadeBild({ a, id, schraeg }: { a: Ansicht; id: string; schraeg: bool
       {(a.aufbauten ?? []).map((q, i) => (
         <g key={`au${i}`} data-teil="aufbau">
           <R q={q} fill={HELL} />
-          <R q={q} fill={css(t.wand)} opacity={q.dahinter ? 0.8 : 1} stroke={TINTE} strokeWidth="0.03" />
-          <rect x={r2(q.u0 - 0.05)} y={r2(Y(q.z1 + 0.3))} width={r2(q.u1 - q.u0 + 0.1)} height={0.3} fill={css(t.wand)} stroke={TINTE} strokeWidth="0.03" />
+          <R q={q} fill={css(zierTon(k, 'attika'))} opacity={q.dahinter ? 0.8 : 1} stroke={TINTE} strokeWidth="0.03" />
+          <rect x={r2(q.u0 - 0.05)} y={r2(Y(q.z1 + 0.3))} width={r2(q.u1 - q.u0 + 0.1)} height={0.3} fill={css(t.blech)} stroke={TINTE} strokeWidth="0.03" />
         </g>
       ))}
       {/* Geländer vor raumhohen Fenstern ohne Balkon oder Boden davor (1.00 m, BFU 2.003). */}
@@ -257,7 +265,10 @@ function DachTeilBild({ t, id }: { t: AnsichtDachTeil; id: string }) {
       {t.traufen.map((q, i) => <path key={i} data-teil="traufe" d={linie(q)} stroke={css(f.blech)} strokeWidth="0.14" strokeLinecap="butt" fill="none" />)}
     </g>
   );
-  if (t.art === 'giebel') return (
+  // Die Stirn eines Quergiebels ist ein Stück Fassade, seine Wangen auch; sein Dach ist Ziegel (dach.ts).
+  if (t.quer && t.art === 'lukarneDach') return <g><path d={d} fill={css(imSchatten(f.dach, 0.9))} /><path d={d} data-teil="quergiebel" fill={`url(#${id}-z)`} stroke={TINTE} strokeWidth="0.04" strokeLinejoin="round" /></g>;
+  if (t.quer && t.art === 'lukarneFenster' && w > 0.3) return <g data-teil="lukarnenfenster"><FensterBild u0={u0} u1={u1} z0={z0} z1={z1} n={Math.max(1, Math.ceil(w / FLUEGEL - 1e-9))} k={k} id={id} leibung={0.14} /><GelaenderBild u0={u0} u1={u1} z0={z0} z1={z0 + 1} farbe={css(f.gelaender)} /></g>;
+  if (t.art === 'giebel' || (t.quer && t.art === 'lukarneWand')) return (
     <g>
       {/* Ohne Strich an der Unterkante: die Giebelwand ist eine Mauer vom Boden bis zum First. */}
       <path d={d} data-teil="giebelwand" fill={css(f.wand)} stroke={css(f.wand)} strokeWidth="0.1" strokeLinejoin="round" />
@@ -440,6 +451,13 @@ export function AnsichtBild({ a }: { a: Ansicht }) {
   );
 }
 
+/** Im Dunkeln liegt das Gelände dunkel da: in den hellen Tönen stand das Bild als heller Kasten auf der Seite (2. Januar 2027). Die Häuser behalten ihre Farbe. */
+const NACHT: Record<string, string> = {
+  gelaende: 'dark:fill-[rgb(46_48_50)] dark:stroke-[rgb(78_80_82)]', gelaendeKante: 'dark:fill-[rgb(66_63_58)] dark:stroke-[rgb(84_80_74)]', gelaendeKanteSchatten: 'dark:fill-[rgb(52_49_45)] dark:stroke-[rgb(84_80_74)]', grundstueck: 'dark:fill-[rgb(62_76_58)]',
+  weg: 'dark:fill-[rgb(108_103_95)]', parkfeld: 'dark:fill-[rgb(92_91_88)]', platz: 'dark:fill-[rgb(140_128_110)]', treppe: 'dark:fill-[rgb(112_109_103)]', treppeOben: 'dark:fill-[rgb(138_134_127)]', stuetzmauer: 'dark:fill-[rgb(104_101_96)]', mauerKrone: 'dark:fill-[rgb(138_134_128)]',
+  schatten: 'dark:fill-[rgb(0_0_0_/_0.34)]', hoehenlinie: 'dark:stroke-[rgb(210_212_200_/_0.28)]', grenze: 'dark:stroke-[rgb(225_226_220_/_0.6)]',
+};
+
 export function Axonometrie({ s, f: fa, grundstueck, gelaende }: { s: Szenario; f: Fassade; grundstueck: Variante['baufeld']['grundstueck']; gelaende: Gelaende | null }) {
   const { flaechen, rahmen, blick } = axonometrie(fa.projekt, fa.dicke, grundstueck, gelaende);
   const [x0, y0, x1, y1] = rahmen, rand = 0.5;
@@ -467,7 +485,7 @@ export function Axonometrie({ s, f: fa, grundstueck, gelaende }: { s: Szenario; 
     <figure className="min-w-0 space-y-1">
       <figcaption className={ETIKETT}>Axonometrie von {blick.name} · Schatten zur Mittagszeit, Grundstück{amHang ? ', Höhenlinien alle Meter' : ''}</figcaption>
       <svg viewBox={`${x0 - rand} ${y0 - rand} ${x1 - x0 + 2 * rand} ${y1 - y0 + 2 * rand}`} className="block h-auto max-h-[600px] w-full" role="img" aria-label={`Axonometrie der Variante ${s.name}`}>
-        {flaechen.map((f, i) => { const [farbe, breit] = strich(f); return <path key={i} d={(f.ringe ?? [f.punkte]).map(r => `M${r.map(p => p.map(r2).join(',')).join('L')}${ohneFuellung(f.art) ? '' : 'Z'}`).join('')} fill={fill(f)} stroke={farbe} strokeDasharray={f.art === 'grundstueck' || f.art === 'grenze' ? '0.8 0.3 0.15 0.3' : undefined} strokeWidth={breit} strokeLinejoin="round" strokeLinecap="round" data-art={f.art} />; })}
+        {flaechen.map((f, i) => { const [farbe, breit] = strich(f); return <path key={i} d={(f.ringe ?? [f.punkte]).map(r => `M${r.map(p => p.map(r2).join(',')).join('L')}${ohneFuellung(f.art) ? '' : 'Z'}`).join('')} fill={fill(f)} stroke={farbe} strokeDasharray={f.art === 'grundstueck' || f.art === 'grenze' ? '0.8 0.3 0.15 0.3' : undefined} strokeWidth={breit} strokeLinejoin="round" strokeLinecap="round" className={NACHT[f.art]} data-art={f.art} />; })}
       </svg>
     </figure>
   );

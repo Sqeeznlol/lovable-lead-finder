@@ -10,7 +10,7 @@ import { lageKuerzen } from '@/lib/architekt/lage';
 import { RECHNET_NOCH, varianteMitZiffer, volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Geschoss, Lage, Variante } from '@/lib/architekt/typen';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
-import { bauprojekt, type Bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
+import { bauprojekt, hatQuergiebel, type Bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
 import { estrichSatz, estrichWege, ganzeHnf, KNAPP_UNTER, SUCHE_HOECHST, zeilenprojekt, type ZeilenErgebnis } from '@/lib/architekt/projekt/zeile';
 import { schnittStelleStadt } from '@/components/architekt/schnitt-stadt';
 import type { Vorrat } from '@/lib/architekt/projekt/zeile-spaenner';
@@ -154,7 +154,7 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, get
     const nachFassung = (v0: Variante, beideFassungen: boolean, nurDieses = false): Variante => {
       // Das Haus mit Familienbonus misst sich mit seinem eigenen Wohnungsmix (szenarien.ts), nicht mit dem üblichen.
       if (!studie.recht.ziffer || v0.planKoerper || kanton === 'SZ' || bezeichnet) { if (v0.art === 'realistisch') geteilt.bleibt?.(kanton !== 'SZ' && !bezeichnet); return v0; }
-      const messen = (v: Variante) => {
+      const messen = (v: Variante): { v: Variante; hnf: number; schlecht: RechtMass[]; zuViel: RechtMass[]; hoeher: number | null; auf: boolean; woran: string } => {
         const haus = hausSchluessel(v), da = geteilt.probiert.get(haus);
         // Mit einer Kopie: das Projekt schreibt Boden und Dach in seine Körper.
         const p = da ? projektFuer(v, da.projekt) : bauprojekt({ ...v, koerper: v.koerper.map(k => ({ ...k })) }, recht, GRUNDMIX);
@@ -162,6 +162,14 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, get
         const ms = da ? null : rechtPruefen(p, v), schlecht = da?.schlecht ?? ms!.filter(x => !x.ok), hoehe = da?.hoehe ?? Math.max(0, ...ms!.filter(x => x.regel === 'Höhe über Boden').map(x => x.ist)), rot = p.befunde.find(b => b.hart && !b.ok), frei = da ? da.frei : schlecht.length || rot ? null : freigabe(p, varianteZu(v, p)), zu = frei?.gruende[0];
         if (!da) geteilt.probiert.set(haus, { projekt: projektFuer(v, p), schlecht, hoehe, frei: frei ?? null });
         geplant.set(v, { projekt: p, ...(frei ? { freigabe: frei } : {}) });
+        // Geht das Haus mit Quergiebel nicht auf, gilt dasselbe ohne ihn, bevor die Suche ein kleineres nimmt (dachgeschoss.ts).
+        if ((schlecht.length || rot || zu) && p.haeuser.some(h => h.grundrisse.some(hatQuergiebel))) {
+          const mit = geplant.get(v)!, markieren = (an: boolean) => { for (const k of v.koerper) if (an) k.ohneQuergiebel = true; else delete k.ohneQuergiebel; };
+          markieren(true);
+          const ohne = messen(v);
+          if (ohne.auf) return ohne;
+          markieren(false); geplant.set(v, mit);
+        }
         return { v, hnf: p.flaechen.HNF, schlecht, zuViel: schlecht.filter(x => NACH_ZIFFER.includes(x.regel)), hoeher: schlecht.some(x => x.regel === 'Grenzabstand' || x.regel === 'Gebäudeabstand') ? hoehe : null, auf: !schlecht.length && !rot && !zu, woran: rot ? `${rot.regel}: ${rot.ist}` : schlecht[0]?.satz ?? zu?.satz ?? '' };
       };
       let hoehe: number | undefined;

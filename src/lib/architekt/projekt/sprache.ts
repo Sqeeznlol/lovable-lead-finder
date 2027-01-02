@@ -35,8 +35,10 @@ export interface Hausgestalt {
   dach: Dachform;
   /** Neigung des Satteldachs in Grad (nur bei «sattel»). */
   neigung: number | null;
-  /** Tiefer als lang und frei stehend: der First läuft quer zum Haus, von Traufseite zu Traufseite (dach.ts). */
+  /** Der First läuft quer zum Haus, von Traufseite zu Traufseite (dach.ts): tiefer als lang und frei stehend, oder der Kopfbau einer Figur (`kopfbau`). */
   firstQuer?: true;
+  /** Kniestock, Meter, wo ihn nicht das eigene Dachgeschoss bestimmt: neben einem Kopfbau laufen alle Traufen auf einer Höhe. */
+  knie?: number;
   /** Walmdach: welche Stirnseiten (Anfang, Ende) abgewalmt sind; an einer Fuge zum Nachbarhaus keine. */
   walmEnden?: [boolean, boolean];
   attika: AttikaForm;
@@ -98,11 +100,15 @@ export function architektursprache(haeuser: Haus[], recht?: Parameters<typeof fo
     g.dach = dachJe[i]!.dach;
     g.neigung = dachJe[i]!.neigung;
     if (g.dach === 'walm') { const fu = fugenVon(haeuser[i].koerper, haeuser.filter((_, j) => j !== i).map(h => h.koerper)); g.walmEnden = [!fu.some(x => x.seite === 'anfang'), !fu.some(x => x.seite === 'ende')]; }
-    if (gruppe[i].length === 1 && haeuser[i].koerper.tiefe > haeuser[i].koerper.laenge + 0.01) g.firstQuer = true;
+    if (dachJe[i]!.quer || (gruppe[i].length === 1 && haeuser[i].koerper.tiefe > haeuser[i].koerper.laenge + 0.01)) g.firstQuer = true;
+    // Neben dem Kopfbau liegt jede Traufe gleich hoch: sonst stiesse das Dach des Flügels eine Handbreite tiefer an seine Wand.
+    const kopf = gruppe[i].find(j => dachJe[j]?.quer && haeuser[j].dachraum);
+    if (kopf != null && !haeuser[i].dachraum && Math.abs(haeuser[kopf].koerper.geschosse.filter(x => x.art === 'voll').reduce((m, x) => Math.max(m, x.bis), 0) - haeuser[i].koerper.geschosse.filter(x => x.art === 'voll').reduce((m, x) => Math.max(m, x.bis), 0)) < 0.01) g.knie = haeuser[kopf].dachraum!.kniestock;
     g.attika = 'keins';
     if (g.typ === 'villa') { g.typ = 'stadthaus'; g.typName = g.dach === 'walm' ? 'Haus mit Walmdach' : 'Haus mit Satteldach'; }
     g.grund = g.grund.replace(/Villa mit raumhoher/, 'Haus mit raumhoher').replace(/: Villa neben/, ': eigenes Haus neben');
-    g.grund = `${g.grund} ${f.satz}${g.neigung < f.neigung! ? ` Hier ${g.neigung}°: ${neigungGrund(recht ?? null, g.neigung)}.` : ''}`;
+    const satz = dachJe[i]!.quer ? f.satz.replace('First längs des Hauses', 'First quer zum Haus, mit dem Giebel nach vorn und hinten') : f.satz, quergiebel = haeuser[i].grundrisse.flatMap(x => x.wohnungen).flatMap(w => w.raeume).filter(r => r.fenster.some(x => x.quergiebel)).length;
+    g.grund = `${g.grund} ${satz}${quergiebel ? ` ${quergiebel === 1 ? 'Ein Quergiebel' : `${quergiebel} Quergiebel`} über dem Wohnen, zur Sonne und bündig mit der Fassade: gerechnet im zulässigen Anteil der Dachaufbauten (Annahme, mit dem Bauamt klären).` : ''}${g.neigung < f.neigung! ? ` Hier ${g.neigung}°: ${neigungGrund(recht ?? null, g.neigung)}.` : ''}`;
     g.quellen = [...g.quellen, { art: 'Annahme', text: 'Dachform der Nachbarn aus swissBUILDINGS3D 3.0 (Dachflächen geschätzt, nicht amtlich)' }];
   });
   // Auch das Flachdach steht mit seinem Grund da, wo die Umgebung gemessen ist (Lachen: 7 flache gegen 7 geneigte):
@@ -163,7 +169,20 @@ function formAmOrt(recht: RechtDach | null, form: Hausform | null): Hausform | n
  * Dach und Neigung je Haus, schon bevor die Grundrisse stehen (unter der Schräge sind die Räume schmaler); null beim
  * Flachdach. Das Dach einer Figur richtet sich nach ihrer ganzen Länge in Richtung des ersten Hauses.
  */
-export function dachWahlJeHaus(koerper: Haus['koerper'][], recht: Parameters<typeof formAmOrt>[0], form: Hausform | null): ({ dach: 'sattel' | 'walm'; neigung: number } | null)[] {
+export interface DachWahlHaus { dach: 'sattel' | 'walm'; neigung: number; /** Kopfbau: der First quer zum Haus, der Giebel zur Strasse. */ quer?: true }
+/**
+ * Welcher Teil einer Figur der Kopfbau ist (Bauplan hausformen.md, Abschnitt 7): sein First steht quer, sein Giebel schaut zur Strasse, und die anderen Teile
+ * stossen mit ihrem First an seine Seite. Das ist ein Teil, der tiefer als lang ist; die anderen sind höchstens so tief, wie er lang ist, sonst läge ihr First
+ * über seinem. Höchstens einer je Figur: zwischen zwei Giebeln nebeneinander läge eine Rinne im Haus. Null, wo keiner passt.
+ */
+export function kopfbau(koerper: Haus['koerper'][], gruppe: number[]): number | null {
+  if (gruppe.length < 2) return null;
+  const richtung = (a: number, b: number) => Math.abs(Math.sin(koerper[a].richtung - koerper[b].richtung)) < 0.01;
+  return gruppe.filter(i => koerper[i].tiefe > koerper[i].laenge + 0.01 && gruppe.every(j => j === i || (richtung(i, j) && koerper[j].tiefe <= koerper[i].laenge + 0.01 && fugenVon(koerper[i], [koerper[j]]).some(f => f.seite === 'anfang' || f.seite === 'ende'))))
+    .sort((a, b) => koerper[b].tiefe - koerper[a].tiefe)[0] ?? null;
+}
+
+export function dachWahlJeHaus(koerper: Haus['koerper'][], recht: Parameters<typeof formAmOrt>[0], form: Hausform | null): (DachWahlHaus | null)[] {
   const f = formAmOrt(recht, form), kern = !!recht && /kern/i.test(`${recht.zone ?? ''} ${recht.kuerzel ?? ''}`);
   if (!f || f.dach === 'flach' || f.neigung == null) return koerper.map(() => null);
   const gruppe = gruppenVon(koerper.map(k => ({ koerper: k })));
@@ -178,7 +197,7 @@ export function dachWahlJeHaus(koerper: Haus['koerper'][], recht: Parameters<typ
       laenge = Math.max(...us) - Math.min(...us);
     }
     const dach = kern ? f.dach : dachFuerHaus(f, laenge, k0.tiefe);
-    return dach === 'flach' ? null : { dach, neigung: neigungNachRecht(f.neigung!, spanne, recht) };
+    return dach === 'flach' ? null : { dach, neigung: neigungNachRecht(f.neigung!, spanne, recht), ...(dach === 'sattel' && kopfbau(koerper, g) === i ? { quer: true as const } : {}) };
   });
 }
 

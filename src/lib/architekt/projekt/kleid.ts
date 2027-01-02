@@ -35,6 +35,19 @@ export interface Kleid {
   sockelgeschoss: boolean;
   /** Auch in den Zimmern Fenster bis zum Boden, mit Geländer; sonst Lochfenster mit Brüstung (fassadenordnung.ts). */
   zimmerRaumhoch?: true;
+  /** Was zwischen den Fenstern liegt (zier.ts); fehlt: nichts. */
+  bild?: Fassadenbild;
+  /** Warum dieses Motiv, als Satzteil. */
+  bildSatz?: string;
+}
+export type Fassadenbild = 'laden' | 'fasche' | 'saeule' | 'band' | 'ruhig';
+/** Das Motiv einer Fassade aus Dach, Höhe und Länge des Hauses, mit dem Grund (zier.ts). `laenge`: die ganze Figur. */
+export function fassadenbild(o: { schraeg: boolean; voll: number; laenge: number; tiefe: number; stoff: WandArt }): { bild: Fassadenbild; satz: string } {
+  if (o.schraeg && o.voll <= 2) return { bild: 'laden', satz: 'Schiebeläden an den besonnten Seiten, weil das Haus niedrig ist und ein Schrägdach trägt' };
+  if (!o.schraeg && o.voll <= 2) return { bild: 'band', satz: 'Fenster zu Bändern verbunden, weil das Haus niedrig ist und ein Flachdach trägt' };
+  if (Math.max(o.laenge, o.tiefe) <= 1.3 * Math.min(o.laenge, o.tiefe)) return { bild: 'saeule', satz: 'Fenster zu senkrechten Streifen verbunden, weil das Haus höher wirkt als lang' };
+  if (o.schraeg && o.stoff !== 'holz') return { bild: 'fasche', satz: 'Fenster mit Einfassung, wie am Stadthaus mit Schrägdach' };
+  return { bild: 'band', satz: 'Fenster zu Bändern verbunden, weil das Haus lang ist' };
 }
 export const KLEID_QUELLE = { art: 'Annahme' as const, text: 'Annahme: Farbe und Oberfläche der Fassade sind ein Vorschlag, je Grundstück aus einer abgestimmten Reihe' };
 
@@ -118,8 +131,21 @@ export function kleiderSetzen(haeuser: Haus[], gruppen: number[][], grund: Flaec
       const gross = g.reduce((a, b) => (b.laenge * b.tiefe > a.laenge * a.tiefe + 0.01 ? b : a)), klein = h.koerper !== gross && eigenerTeil(h.koerper, gross);
       if (klein) { const z = kleidAus(art === 'putz' ? 'holz' : 'putz', nr, voll, dorf); k = { ...z, toene: { ...z.toene, sockel: erstes.toene.sockel, dach: erstes.toene.dach, blech: erstes.toene.blech } }; }
     }
-    h.gestalt.kleid = raumhoch ? { ...k, zimmerRaumhoch: true } : k;
+    // Der kleinere Teil in eigenem Stoff bleibt ruhig; sonst trägt die ganze Figur ein Motiv.
+    const gross = g.reduce((a, b) => (b.laenge * b.tiefe > a.laenge * a.tiefe + 0.01 ? b : a)), schraegH = h.gestalt.dach !== 'flach';
+    const b = k.stoff !== erstes.stoff ? null : fassadenbild({ schraeg: schraegH, voll, laenge: g.length > 1 ? g.reduce((t, x) => t + x.laenge, 0) : gross.laenge, tiefe: gross.tiefe, stoff: k.stoff });
+    h.gestalt.kleid = { ...k, bild: b?.bild ?? 'ruhig', ...(b ? { bildSatz: b.satz } : {}), ...(raumhoch ? { zimmerRaumhoch: true as const } : {}) };
   });
+}
+
+/**
+ * Das oberste Geschoss unter dem Flachdach in eigenem Stoff (`zierTon`, «attika»): das Attika, und wo keines steht, am verputzten Haus das oberste
+ * Vollgeschoss. Ein verputzter Würfel mit Flachdach war sonst von oben bis unten eine Fläche (2. Januar 2027, vier von 58 Lagen). Der Kurzname des Geschosses.
+ */
+export function oberKleid(h: Pick<Haus, 'gestalt' | 'grundrisse'>, k: Kleid): string | undefined {
+  if (h.gestalt && h.gestalt.dach !== 'flach') return undefined;
+  const attika = h.grundrisse.find(g => g.geschoss.art === 'attika' && !g.dachraum), voll = h.grundrisse.filter(g => g.geschoss.art === 'voll' && g.geschoss.von > -0.5).sort((a, b) => b.geschoss.bis - a.geschoss.bis);
+  return attika?.kurz ?? (h.gestalt?.kleid && k.stoff === 'putz' && voll.length > 1 ? voll[0].kurz : undefined);
 }
 
 /** Das Kleid eines Hauses; wo keines gesetzt ist, das erste seiner Aussenwand. */
@@ -154,5 +180,7 @@ export function andereOberflaeche(haeuser: Haus[], dicke?: number): string {
 export function kleidSatz(haeuser: Haus[], dicke?: number): string {
   const je = new Map<string, string[]>();
   for (const h of haeuser) { const k = kleidVon(h, dicke), t = `${k.name}${k.sockelgeschoss ? ', das Erdgeschoss als Sockelgeschoss abgesetzt' : ''}`; je.set(t, [...(je.get(t) ?? []), h.name]); }
-  return je.size < 2 ? `${[...je.keys()][0]}.` : `${[...je].map(([t, n]) => `${n.length > 1 ? `${n.slice(0, -1).join(', ')} und ${n[n.length - 1]}` : n[0]}: ${t}`).join('; ')}.`;
+  const motiv = [...new Set(haeuser.flatMap(h => kleidVon(h, dicke).bildSatz ?? []))].map(s => ` ${s}.`).join('');
+  const oben = [...new Set(haeuser.flatMap(h => { const k = kleidVon(h, dicke), g = h.gestalt?.kleid && oberKleid(h, k); return g ? [`${h.grundrisse.some(x => x.kurz === g && x.geschoss.art === 'attika') ? 'Attika' : 'Oberstes Geschoss'} ${k.stoff === 'putz' ? 'mit Holz' : 'mit Blech'} verkleidet`] : []; }))].map(t => ` ${t}.`).join('');
+  return (je.size < 2 ? `${[...je.keys()][0]}.` : `${[...je].map(([t, n]) => `${n.length > 1 ? `${n.slice(0, -1).join(', ')} und ${n[n.length - 1]}` : n[0]}: ${t}`).join('; ')}.`) + oben + motiv;
 }

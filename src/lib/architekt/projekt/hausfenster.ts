@@ -17,7 +17,7 @@
  */
 import { achsLage, ansicht, bodenBei, PODEST_OBEN, PODEST_UNTEN, STURZ_UNTER_DECKE } from './ansicht';
 import { hinterKueche } from './begehbar';
-import { DACHFENSTER, LUKARNE, vomGrat } from './dachgeschoss';
+import { aufbauBreite, DACHFENSTER, LUKARNE, vomGrat } from './dachgeschoss';
 import { fassadenOrdnen } from './fassadenordnung';
 import { imGlas, spanneVon } from './vor-glas';
 import { achsen, fugenVon } from './index';
@@ -95,9 +95,9 @@ function lukarnenAufAchsen(h: Haus): void {
   const raeume = dg.wohnungen.flatMap(w => w.raeume), L = h.koerper.laenge, halb = LUKARNE.breite / 2, mitte = (f: Fenster) => (f.a[0] + f.b[0]) / 2;
   const rand = dr.walmEnden.map(w => (w ? Math.max(1, vomGrat(dr, 'lukarne')) : 1) + halb);
   for (const seite of ['vorn', 'hinten'] as const) {
-    const ziele = traufAchsen(h, seite), y = seite === 'vorn' ? dg.band.y1 : dg.band.y0, alle = raeume.flatMap(r => r.fenster.filter(f => f.dach === 'lukarne' && f.seite === seite).map(f => ({ r, f })));
+    const ziele = traufAchsen(h, seite), y = seite === 'vorn' ? dg.band.y1 : dg.band.y0, alle = raeume.flatMap(r => r.fenster.filter(f => f.dach === 'lukarne' && !f.quergiebel && f.seite === seite).map(f => ({ r, f })));
     // Was sonst im Dach sitzt: Dachflächenfenster, Einschnitte und der Schachtkopf des Lifts.
-    const sitz: [number, number][] = [...raeume.flatMap(r => r.fenster).filter(f => f.dach === 'dachfenster' && f.seite === seite).map((f): [number, number] => [mitte(f), DACHFENSTER.breite / 2 + 0.4]), ...raeume.filter(r => r.einschnitt === seite).map((r): [number, number] => [(r.teile[0].x0 + r.teile[0].x1) / 2, (r.teile[0].x1 - r.teile[0].x0) / 2 + 0.4]),
+    const sitz: [number, number][] = [...raeume.flatMap(r => r.fenster).filter(f => f.quergiebel && f.seite === seite).map((f): [number, number] => [mitte(f), aufbauBreite(f) / 2 + LUKARNE.abstand]), ...raeume.flatMap(r => r.fenster).filter(f => f.dach === 'dachfenster' && f.seite === seite).map((f): [number, number] => [mitte(f), DACHFENSTER.breite / 2 + 0.4]), ...raeume.filter(r => r.einschnitt === seite).map((r): [number, number] => [(r.teile[0].x0 + r.teile[0].x1) / 2, (r.teile[0].x1 - r.teile[0].x0) / 2 + 0.4]),
       ...(seite === 'hinten' ? dg.kerne.flatMap(c => (c.lift ? [[(c.lift.teile[0].x0 + c.lift.teile[0].x1) / 2, (c.lift.teile[0].x1 - c.lift.teile[0].x0) / 2 + 0.6] as [number, number]] : [])) : [])];
     const wand = (r: Raum): [number, number][] => r.teile.filter(t => Math.abs((seite === 'vorn' ? t.y1 : t.y0) - y) < 0.01).map((t): [number, number] => [t.x0, t.x1]).sort((p, q) => p[0] - q[0]).reduce<[number, number][]>((l, q) => { const v = l[l.length - 1]; if (v && q[0] <= v[1] + 0.3) v[1] = Math.max(v[1], q[1]); else l.push([...q]); return l; }, []);
     const paare = alle.flatMap(({ r, f }) => ziele.map(z => ({ r, f, z, d: Math.abs(z - mitte(f)) }))).filter(p => p.d <= LUKARNE_RUECKT && p.d > 1e-4).sort((p, q) => p.d - q.d), fertig = new Set<Fenster>(alle.filter(x => ziele.some(z => Math.abs(z - mitte(x.f)) < 1e-4)).map(x => x.f));

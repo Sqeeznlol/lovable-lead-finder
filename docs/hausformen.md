@@ -308,6 +308,9 @@ Tests: `hang-winkel.test.ts`, `aussenraum.test.ts`, `abnahme-achte-runde.test.ts
   Flügel nicht näher als 45° davorsteht (Annahme).
 - **Kopfbau mit Giebel zur Strasse** (Person B, `dach.ts`, `dachgeschoss.ts`, `dachplan.ts`): ist der Wirt tiefer als lang, läuft sein First quer, und der Flügel stösst mit seinem First an dessen Seite.
   Die Wohnung im Dach muss dafür um 90° gedreht geplant werden. Das gibt der Lindengartenstrasse an der Strasse ein anderes Gesicht.
+  **Gebaut (2. Januar 2027):** `kopfbau` in `sprache.ts`, `dachraum({ quer })` in `dachgeschoss.ts`, `dach.ts` und `bauteile.ts`. Das Dachgeschoss wird mit beiden Firsten geplant, und der quer
+  liegende gilt nur, wenn das Haus damit höchstens 1 % Hauptnutzfläche verliert. An den 58 gemessenen Lagen gewinnt er nirgends: an der Lindengartenstrasse 6 muss der Lift mit neun Wohnungen bis unter
+  das Dach (§ 239a PBG), und mit drei Vollgeschossen bringt der First längs mit einem Quergiebel 6 m² mehr. Das andere Gesicht zur Strasse gibt dort der Quergiebel (Abschnitt 9).
 - **Eine Wand in der Fuge** statt zwei zu 0.47 m (Person B zuletzt; greift in alle Dateien, die `band.x0` als Wanddicke lesen). Gewinn rund 0.47 m × Länge der Fuge je Geschoss.
 
 ## 8. Was bewusst nicht gebaut wird, und was offen ist
@@ -350,5 +353,18 @@ G ändert weder Hauptnutzfläche noch Recht: kein Raum, keine Ziffer, kein Absta
 - **Dach**: Lukarnen rücken höchstens 1.60 m auf die Achse des Fensters darunter, wo Raum und Nachbarn es zulassen. Die Axonometrie zählt den Versatz mit (`blickWahl`).
 
 Wer daran etwas ändert, lässt `fassade.test.ts` laufen und malt die Bilder neu.
+
+**Gebaut (2. Januar 2027), damit sich auch zwei Rechtecke unterscheiden:**
+
+- **Quergiebel** (`quergiebelSetzen` in `dachgeschoss.ts`): über dem Wohnen an der besonnten Traufe steht die Fassade durch bis unter einen eigenen Giebel, 3.00 bis 4.20 m breit, statt einzelner Lukarnen.
+  Seine Breite zählt ganz an den Anteil der Dachaufbauten (Kloten ein Drittel, Maur die Hälfte). Keiner in der Kernzone, und keiner, wo die Baumasse ausgeschöpft ist. Er gilt nur, wo das Dachgeschoss ohne ihn
+  nicht mehr Fläche und nicht mehr Aussenräume hätte; hält das Haus mit ihm eine Regel oder die Freigabe nicht, steht dasselbe Haus ohne ihn da (`ohneQuergiebel`). Dass er bündig mit der Fassade als Dachaufbau gilt, ist Annahme.
+- **Gliederung** (`zier.ts`, gewählt in `kleid.ts`, `fassadenbild`): ein Motiv je Haus aus Dach, Höhe und Länge, mit dem Grund im Satz: Schiebeläden am niedrigen Haus mit Schrägdach, Einfassungen am Stadthaus,
+  senkrechte Streifen am kurzen hohen, Bänder am langen oder niedrigen flachen. Dazu das Feld um die Haustür und ab 24 m Länge die Zone des Treppenhauses in eigenem Ton.
+- **Oberstes Geschoss unter dem Flachdach** in eigenem Stoff (`oberKleid`): das Attika in Holz oder Blech, und wo keines steht, am verputzten Haus das oberste Vollgeschoss in Holz.
+- **Axonometrie** schaut lieber von der Sonnenseite und auf den Quergiebel (`blickWahl`), und im Dunkeln liegt das Gelände dunkel da. Das 3D-Modell trägt dieselbe Gliederung als Tafeln von 1.2 cm.
+
+Nicht gebaut: eine Nische am Eingang (sie nähme dem Erdgeschoss Fläche) und Loggien über Eck als eigene Regel; sie stehen nur, wo der Grundriss sie ohnehin an die Ecke legt. Wer daran etwas ändert, lässt
+`gestalt.test.ts` und `fassade.test.ts` laufen und sieht sich die Bilder an.
 
 **Drei Flügel** (Wirt, Gast und Trakt) folgen gleich nach Etappe 1, vor dem Hang: der verlorene Bau hatte an der Lindengartenstrasse damit 546 m². Darum ist `rechtecke` eine Liste ohne feste Länge.

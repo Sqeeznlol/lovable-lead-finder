@@ -110,11 +110,12 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
       const treffer = (u: number, z: number) => strahl.an(u, z), 
         // Die Fassade ohne das, was vor ihr steht.
         dichte = (u: number, z: number) => treffer(u, z).filter(q => q.stoff !== GELAENDER && q.t < 0.02 && !DAVOR.includes(q.art));
-      const dachVor = (art: string) => dach.filter(t => t.art === art && t.normale[0] * l.n[0] + t.normale[1] * l.n[1] > 0.9).map(t => t.punkte.map((q): Punkt => [(q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1], q[2] - m.versatz[hi] - eg]));
+      const dachVor = (art: string, quer = false) => dach.filter(t => t.art === art && !!t.quer === quer && t.normale[0] * l.n[0] + t.normale[1] * l.n[1] > 0.9).map(t => t.punkte.map((q): Punkt => [(q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1], q[2] - m.versatz[hi] - eg]));
       const rect = (r: AnsichtRechteck): Punkt[] => [[r.u0, r.z0], [r.u1, r.z0], [r.u1, r.z1], [r.u0, r.z1]];
       const oeffnung: { wort: string; r: Punkt[]; soll: 'Glas' | 'Tür' | 'offen' }[] = [
         ...a.eingaenge.map(e => ({ wort: 'die Haustür', r: rect(e), soll: 'Tür' as const })), ...[...a.fenster, ...(a.kellerfenster ?? [])].map(f => ({ wort: 'ein Fenster', r: rect(f), soll: 'Glas' as const })),
         ...a.loggien.map(x => ({ wort: 'eine Loggia', r: rect(x), soll: 'offen' as const })), ...dachVor('giebelFenster').map(r => ({ wort: 'ein Fenster im Giebel', r, soll: 'Glas' as const })), ...dachVor('giebelLoggia').map(r => ({ wort: 'eine Loggia im Giebel', r, soll: 'offen' as const })),
+        ...dachVor('lukarneFenster', true).map(r => ({ wort: 'ein Fenster im Quergiebel', r, soll: 'Glas' as const })),
       ];
       // Vor den Fenstern eines zurückversetzten Attikas steht der Dachrand des Geschosses darunter.
       const raender = schraeg ? [] : (a.dachraender ?? []), hinten = (z: number) => a.geschosse.some(g => g.z0 - 0.02 < z && g.z1 > z && h.grundrisse.some(x => x.kurz === g.name && x.geschoss.art === 'attika'));
@@ -130,6 +131,7 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
       }
       const handlauf = (u: number, z: number, was: string, vor = -Infinity) => { if (!treffer(u, z - 0.025).some(q => q.stoff === GELAENDER && q.t > vor)) nein(`${wo}: im Modell fehlt das Geländer ${was}`); else if (treffer(u, z + 0.03).some(q => q.stoff === GELAENDER && q.t > vor && q.t < vor + 3)) nein(`${wo}: das Geländer ${was} steht im Modell zu hoch`); };
       for (const f of a.fenster) if (f.mitGelaender) handlauf((f.u0 + f.u1) / 2, f.z0 + 1, 'vor einem Fenster', hinten(f.z0) ? -6 : -0.6);
+      for (const r of dachVor('lukarneFenster', true)) handlauf((Math.min(...r.map(q => q[0])) + Math.max(...r.map(q => q[0]))) / 2, Math.min(...r.map(q => q[1])) + 1, 'im Quergiebel', -0.6);
       for (const x of a.loggien) { handlauf((x.u0 + x.u1) / 2, x.gelaender, 'einer Loggia', -0.6); if (x.glas && !dichte((x.glas.u0 + x.glas.u1) / 2, (x.glas.z0 + x.glas.z1) / 2).slice(0, 1).some(q => q.stoff === 'Glas')) nein(`${wo}: hinter einer Loggia fehlt im Modell das Glas`); }
       for (const t of dach) if (t.art === 'giebelLoggia' && t.normale[0] * l.n[0] + t.normale[1] * l.n[1] > 0.9) {
         const lage = (q: readonly number[]): Punkt => [(q[0] - l.o[0]) * l.d[0] + (q[1] - l.o[1]) * l.d[1], q[2] - m.versatz[hi] - eg], us = t.punkte.map(q => lage(q)[0]), g = t.glas?.map(lage);
@@ -146,7 +148,7 @@ export function modellWidersprueche(datei: ArrayBuffer, p: Bauprojekt, gel: Ort[
       for (const x of a.sitzplaetze ?? []) { const u = (x.u0 + x.u1) / 2; if (!treffer(u, x.z1 - 0.03).some(q => q.art === 'sitzplatz') || treffer(u, x.z1 + 0.03).some(q => q.art === 'sitzplatz')) nein(`${wo}: ein Sitzplatz liegt im Modell nicht auf ${z2(x.z1)}`); }
 
       // ---- Das Raster: jede Stelle der Fassade, die keine Öffnung ist, ist Wand oder Dachrand.
-      const giebel = [...dachVor('giebel'), ...dachVor('knie')], waende = [...a.geschosse.filter(g => !schraeg || g.z0 < Math.max(...a.geschosse.map(x => x.z1)) - 0.01).map(rect), ...giebel], hoch = Math.max(...waende.flat().map(q => q[1]), ...raender.map(r => r.z1)), traufe = schraeg ? a.dach - 0.3 : Infinity,
+      const giebel = [...dachVor('giebel'), ...dachVor('knie'), ...dachVor('lukarneWand', true)], waende = [...a.geschosse.filter(g => !schraeg || g.z0 < Math.max(...a.geschosse.map(x => x.z1)) - 0.01).map(rect), ...giebel], hoch = Math.max(...waende.flat().map(q => q[1]), ...raender.map(r => r.z1)), traufe = schraeg ? a.dach - 0.3 : Infinity,
         // An der Traufe steht das Dach vor der Wand, von seiner Unterseite (um DACH_AUFBAU tiefer) bis zum Ziegel: dort sieht man nicht die Fassade.
         amDach = (z: number) => z > traufe - DACH_AUFBAU - NAH && z < traufe + 0.35;
       const dachBei = (u: number) => (m.dach.hoehe([l.o[0] + u * l.d[0] - 0.05 * l.n[0], l.o[1] + u * l.d[1] - 0.05 * l.n[1]], hi) ?? -Infinity) - m.versatz[hi] - eg;

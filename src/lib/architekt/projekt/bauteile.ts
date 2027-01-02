@@ -46,6 +46,8 @@ export interface Bauteil {
   von?: 'fenster' | 'loggia' | 'lukarne' | 'dachfenster' | 'einschnitt' | 'balkon' | 'terrasse' | 'treppe' | 'haustuer' | 'garage' | 'rampe';
   /** Seite der Fassade, zu der es gehört, und die Wohnung. */
   seite?: Seite; nr?: string;
+  /** Teil eines Quergiebels: Mauer und Ziegel statt Blech. */
+  quer?: true;
 }
 /** Wo ein Rechteck an der Fassade `s` liegt: von links nach rechts gesehen (u wie in der Ansicht). */
 export function anFassade(r: Rechteck, s: Seite, k: { laenge: number; tiefe: number }): [number, number] {
@@ -189,7 +191,9 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
     for (const r of raeume) {
       for (const f of r.fenster) {
         // Lukarnen und Dachflächenfenster sitzen in der Dachfläche, nicht in einer Wand.
-        if (f.dach === 'lukarne' || f.dach === 'dachfenster') continue;
+        if ((f.dach === 'lukarne' && !f.quergiebel) || f.dach === 'dachfenster') continue;
+        // Das Glas des Quergiebels und seine Stirn über der Traufe setzt das Dach unten.
+        if (f.quergiebel) { const q = wandVor(f, wand); if (q) { auf.push({ r: q.r, u: 0, o: 99, art: 'fenster' }); oeffnungen.push({ art: 'fenster', r: q.r, z0: von, z1: von + f.oben!, geschoss: k }); setzen('gelaender', fl(streifen(q.s, q.bei, q.p0, q.p1, q.d - GELAENDER.dick, q.d)), von, von + GELAENDER.hoch, { geschoss: k, von: 'fenster', seite: q.s }); } continue; }
         const w = wandVor(f, wand);
         if (!w) continue;
         const [u, o] = fensterHoehe(f, bis - von), m = w.d / 2;
@@ -209,12 +213,12 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
     // ---- Wände: ohne die Öffnungen bis unter Decke oder Dach, darin Brüstung und Sturz.
     const innenVoll = dg && i ? folge[i - 1].innen : g.innen, abseite: Flaeche = [];
     if (dg) {
-      const aussenF = ohne(fl(weit(g.band, LEICHT)), fl(g.band), ...g.kerne.map(c => fl(weit(c.rahmen, 0.01))), ...raeume.filter(r => r.einschnitt).map(r => fl(r.teile[0])));
+      const aussenF = ohne(fl(weit(g.band, LEICHT)), fl(g.band), ...g.kerne.map(c => fl(weit(c.rahmen, 0.01))), ...raeume.filter(r => r.einschnitt).map(r => fl(r.teile[0])), ...raeume.flatMap(r => r.fenster).filter(f => f.quergiebel).map(f => fl({ x0: f.quergiebel![0], x1: f.quergiebel![1], y0: f.seite === 'vorn' ? T / 2 : -1, y1: f.seite === 'vorn' ? T + 1 : T / 2 })));
       abseite.push(...gemeinsam(aussenF, innenVoll));
       // Neben dem Treppenhaus, wo es über die Abseite hinaus an die Fassade reicht, stehen seine Wände weiter.
       for (const c of g.kerne) for (const [y0, y1] of [[c.rahmen.y0, g.band.y0]]) if (y1 - y0 > 0.02) for (const x of [c.rahmen.x0 - MASSE.wandTragend, c.rahmen.x1]) setzen('tragwand', gemeinsam(fl({ x0: x, x1: x + MASSE.wandTragend, y0, y1: y1 - LEICHT + 0.001 }), innenVoll), von, uk, { geschoss: k });
     }
-    const lukAuf = dg ? lukarnen.map(l => { const q = l.fuss.map(lokal); return { r: { x0: Math.min(...q.map(p => p[0])), x1: Math.max(...q.map(p => p[0])), y0: Math.min(...q.map(p => p[1])) - 9, y1: Math.max(...q.map(p => p[1])) + 9 }, u: zuHaus(l.z0) - von, o: 99, seite: l.seite }; }) : [];
+    const lukAuf = dg ? lukarnen.filter(l => !l.quer).map(l => { const q = l.fuss.map(lokal); return { r: { x0: Math.min(...q.map(p => p[0])), x1: Math.max(...q.map(p => p[0])), y0: Math.min(...q.map(p => p[1])) - 9, y1: Math.max(...q.map(p => p[1])) + 9 }, u: zuHaus(l.z0) - von, o: 99, seite: l.seite }; }) : [];
     const wandTeile = (art: BauteilArt, f: Flaeche, off: { r: Rechteck; u: number; o: number }[]) => {
       if (!f.length) return;
       const da = off.map(q => ({ ...q, f: imRechteck(f, weit(q.r, 0.002)) })).filter(q => flaecheMass(q.f) > 1e-4);
@@ -231,7 +235,8 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
     wandTeile('tragwand', g.tragend, auf);
     wandTeile('wand', ohneTeil(g.waende, g.tragend), auf);
     // Vor einer Lukarne reicht die Abseite nur bis zu ihrem Sims.
-    for (const s of ['vorn', 'hinten'] as const) wandTeile('abseite', imRechteck(abseite, { x0: -1, x1: L + 1, y0: s === 'vorn' ? T / 2 : -1, y1: s === 'vorn' ? T + 1 : T / 2 }), lukAuf.filter(q => q.seite === s));
+    if (g.dachraum?.quer) wandTeile('abseite', abseite, []);
+    else for (const s of ['vorn', 'hinten'] as const) wandTeile('abseite', imRechteck(abseite, { x0: -1, x1: L + 1, y0: s === 'vorn' ? T / 2 : -1, y1: s === 'vorn' ? T + 1 : T / 2 }), lukAuf.filter(q => q.seite === s));
 
     // ---- Decke unter dem Geschoss: so weit das obere oder das untere reicht, ohne Treppenauge und Schacht.
     const unter = folge[i - 1], loecher: Rechteck[] = [];
@@ -302,8 +307,17 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
       const quer = (a: number, b: number): Rechteck => ({ x0, x1, y0: Math.min(yf + innen * a, yf + innen * b), y1: Math.max(yf + innen * a, yf + innen * b) }), front = quer(0, LEICHT), lr = l.rahmen;
       const flaechen = l.dach.map(d => ({ ring: d.map(lokal), z: ((pk): ((p: Punkt) => number) => { const n = normal(pk); return p => { const w = inLandesnetz(p); return zuHaus(pk[0][2] - (n[0] * (w[0] - pk[0][0]) + n[1] * (w[1] - pk[0][1])) / n[2]); }; })(d) }));
       const uk = (p: Punkt) => Math.min(...flaechen.map(f => f.z(p))) - l.dicke;
-      for (const f of flaechen) setzen('lukarneDach', [[f.ring]], p => f.z(p) - l.dicke, f.z, { geschoss: k, von: 'lukarne', seite: l.seite });
+      for (const f of flaechen) setzen('lukarneDach', [[f.ring]], p => f.z(p) - l.dicke, f.z, { geschoss: k, von: 'lukarne', seite: l.seite, ...(l.quer ? { quer: true as const } : {}) });
       setzen('raum', auf, p => (dach(p) ?? z0) - DACH_AUFBAU, p => Math.max(dach(p) ?? z0, uk(p)), { geschoss: k, von: 'lukarne' });
+      if (l.quer) {
+        // Die Stirn ist die Aussenwand, in voller Dicke bis unter das Dach des Giebels; das Glas steht in ihr bis zum Boden.
+        const stirn = quer(0, wand), loch = { ...stirn, x0: x0 + lr, x1: x1 - lr }, glasUnten = z0 + l.bruestung, glasOben = z1 - l.sturz, mehr = { geschoss: k, von: 'lukarne' as const, seite: l.seite, quer: true as const };
+        for (const w of [{ ...stirn, x1: x0 + lr }, { ...stirn, x0: x1 - lr }]) setzen('aussenwand', fl(w), p => unterDach(p), uk, mehr);
+        setzen('aussenwand', fl(loch), glasOben, uk, mehr);
+        setzen('glas', fl({ ...quer(0.08, 0.08 + GLAS_DICK), x0: x0 + lr, x1: x1 - lr }), glasUnten, glasOben, mehr);
+        for (const x of [x0, x1 - LEICHT]) setzen('lukarneWand', gemeinsam(fl({ x0: x, x1: x + LEICHT, y0: vorn ? -1 : wand, y1: vorn ? T - wand : T + 1 }), auf), p => unterDach(p), p => Math.max(unterDach(p), uk(p)), mehr);
+        continue;
+      }
       const wange = [{ ...front, x1: x0 + lr }, { ...front, x0: x1 - lr }], loch = { ...front, x0: x0 + lr, x1: x1 - lr };
       for (const w of wange) setzen('lukarneWand', fl(w), p => unterDach(p), uk, { geschoss: k, von: 'lukarne', seite: l.seite });
       setzen('lukarneWand', fl(loch), p => unterDach(p), z0 + l.bruestung, { geschoss: k, von: 'lukarne', seite: l.seite });
@@ -343,10 +357,10 @@ export interface DachgeschossPlan { schwarz: Flaeche; grau: Flaeche; duenn: Flae
 export function dachgeschossPlan(h: Haus, g: Grundriss, alle: Haus[]): DachgeschossPlan | null {
   if (!g.dachraum) return null;
   const l = bauteile(h, null, alle), z = g.geschoss.von - (h.grundrisse.find(x => x.geschoss.name === 'Erdgeschoss')?.geschoss.von ?? 0) + PLAN_HOEHE, eigen = l.teile.filter(b => b.geschoss === g.kurz);
-  const voll = [...h.grundrisse].filter(x => x.geschoss.art === 'voll').sort((a, b) => b.geschoss.bis - a.geschoss.bis)[0], T = h.koerper.tiefe, L = h.koerper.laenge, b = g.band, [w0, w1] = g.dachraum.walmEnden;
+  const voll = [...h.grundrisse].filter(x => x.geschoss.art === 'voll').sort((a, b) => b.geschoss.bis - a.geschoss.bis)[0], T = h.koerper.tiefe, L = h.koerper.laenge, b = g.band, [w0, w1] = g.dachraum.walmEnden, quer = !!g.dachraum.quer;
   // Der Giebel, so weit das Dach dort höher als die Planhöhe liegt; an einer abgewalmten Stirn steht keiner.
-  const ab = Math.min(b.y0, Math.max(0, (PLAN_HOEHE + DACH_AUFBAU - g.dachraum.kniestock) / Math.tan((g.dachraum.neigung * Math.PI) / 180)));
-  const giebel = gemeinsam(ohne(voll.aussen, voll.innen), fl({ x0: w0 ? L / 2 : -1, x1: w1 ? L / 2 : L + 1, y0: ab, y1: T - ab }));
+  const ab = Math.min(quer ? b.x0 : b.y0, Math.max(0, (PLAN_HOEHE + DACH_AUFBAU - g.dachraum.kniestock) / Math.tan((g.dachraum.neigung * Math.PI) / 180)));
+  const giebel = gemeinsam(ohne(voll.aussen, voll.innen), fl(quer ? { x0: ab, x1: L - ab, y0: -1, y1: T + 1 } : { x0: w0 ? L / 2 : -1, x1: w1 ? L / 2 : L + 1, y0: ab, y1: T - ab }));
   const grau = eigen.filter(x => (x.art === 'abseite' || x.art === 'lukarneWand') && typeof x.unten === (x.art === 'abseite' ? 'number' : 'function') && typeof x.oben === 'function')
     // Die Wangen einer Lukarne nur, wo das Dach unter der Planhöhe liegt; weiter innen sind sie Schräge über dem Raum.
     .flatMap(x => (x.art === 'abseite' ? x.flaeche : [{ y0: -1, y1: ab }, { y0: T - ab, y1: T + 1 }].flatMap(r => gemeinsam(x.flaeche, fl({ x0: -1, x1: L + 1, ...r })))));

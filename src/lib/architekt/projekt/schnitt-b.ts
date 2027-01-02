@@ -10,7 +10,7 @@
 import type { Flaeche, Punkt } from '@/lib/architekt/geometrie';
 import { DECKE_DICKE } from './wand';
 import { DACH_AUFBAU } from '../anbau-raeume';
-import { kniestockVon, lichtBei, LUKARNE } from './dachgeschoss';
+import { aufbauBreite, kniestockVon, lichtBei, LUKARNE, QUERGIEBEL } from './dachgeschoss';
 import { VORDACH_DACH } from './dach';
 import { achsen } from './index';
 import { bauteile, type Bauteilliste } from './bauteile';
@@ -91,7 +91,7 @@ const blickA = (h: Haus): -1 | 1 => { const { ex } = achsen(h.koerper); return e
  * läuft: dort stand ein schwarzes Stück über dem geschlossenen Dach (sechste Abnahme).
  */
 const freiBei = (h: Haus, x: number) => h.grundrisse.every(g => linieDurch(g.waende, x).every(([a, b]) => b - a <= 0.6))
-  && h.grundrisse.flatMap(g => [...g.wohnungen.flatMap(w => w.raeume), ...g.kerne.map(c => c.treppenhaus)]).flatMap(r => r.fenster).every(f => { const d = Math.abs(x - (f.a[0] + f.b[0]) / 2) - LUKARNE.breite / 2; return f.dach !== 'lukarne' || d < -LUKARNE.rahmen - 0.03 || d > LUKARNE.vorstand + 0.03; });
+  && h.grundrisse.flatMap(g => [...g.wohnungen.flatMap(w => w.raeume), ...g.kerne.map(c => c.treppenhaus)]).flatMap(r => r.fenster).every(f => { const d = Math.abs(x - (f.a[0] + f.b[0]) / 2) - aufbauBreite(f) / 2, [rahmen, vor] = f.quergiebel ? [QUERGIEBEL.neben + 0.3, QUERGIEBEL.vorstand] : [LUKARNE.rahmen, LUKARNE.vorstand]; return f.dach !== 'lukarne' || d < -rahmen - 0.03 || d > vor + 0.03; });
 /** Ob die Linie bei x auch durch jedes andere Haus quer zu seinen Wänden läuft: kein Stück Wand über 1 m (dieselbe Zahl sperrt die Freigabe). */
 const freiDurch = (h: Haus, x: number, alle: Haus[]): boolean => { const { ex, ey, inLandesnetz } = achsen(h.koerper), e: Ebene = { o: inLandesnetz([x, 0]), u: ey, n: ex }; return alle.every(k => { if (k === h) return true; const l = imHaus(e, k.koerper); return k.grundrisse.every(g => [...abschnitteVon(g.waende, l), ...ohneStrecken(abschnitteVon(g.aussen, l), abschnitteVon(g.innen, l))].every(([a, b]) => b - a <= WAND_LAENGS)); }); };
 /** Strecken ohne die Teile, die `weg` deckt: die Aussenwand auf einer Linie ist der äussere Umriss ohne den inneren. */
@@ -133,7 +133,7 @@ export function dachSchnitt(h: Haus, x = beiA(h)): SchnittDach | null {
     const zw = h.gestalt.dach === 'walm' ? traufe : z - a / 2;
     return { band: [...oben, ...[...oben].reverse().map(([p, q]) => [p, q - a] as Punkt)], knie: [{ t0: 0, t1: w0, z0: boden, z1: zw }, { t0: T - w0, t1: T, z0: boden, z1: zw }], abseiten: [], traufe,
       // Die Kote nennt den First des Hauses, auch wo die Ebene neben ihm liegt (schnittAStelle).
-      first: traufe + (t * Math.min(T, h.koerper.laenge)) / 2, hoehe: 'Estrich' };
+      first: traufe + (t * Math.min(T, h.koerper.laenge)) / 2, hoehe: h.dachraum ? `RH ${h.dachraum.lichtRand.toFixed(2)} bis ${h.dachraum.lichtFirst.toFixed(2)}` : 'Estrich' };
   }
   const wand = h.grundrisse[0].band.x0, dg = h.grundrisse.find(g => g.dachraum), d = dg?.dachraum, walm = h.gestalt.walmEnden ?? [false, false];
   /** Abstand der Ebene von der nächsten abgewalmten Stirnseite. */

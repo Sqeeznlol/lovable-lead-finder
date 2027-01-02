@@ -36,6 +36,8 @@ export interface Fenster {
   a: Punkt; b: Punkt; seite: Seite | 'loggia'; flaeche: number; zu?: Seite; blick?: Seite;
   /** Im Dachgeschoss unter dem Schrägdach (dachgeschoss.ts): im Giebel, in einer Lukarne oder in der Dachfläche. */
   dach?: 'giebel' | 'lukarne' | 'dachfenster' | 'einschnitt';
+  /** Nur Lukarne: ein Quergiebel (dachgeschoss.ts, `QUERGIEBEL`), von wo bis wo er an der Traufe steht, Aussenkanten; das Fenster sitzt in der Fassade. */
+  quergiebel?: [number, number];
   /** Oberkante über dem Boden, wo sie nicht 0.50 m unter der Decke liegt (Giebel unter der Schräge). */
   oben?: number;
   /** Unterkante über dem Boden: gesetzt an den Fenstern von Treppenhaus und Keller (hausfenster.ts). */
@@ -52,6 +54,8 @@ export interface Aussenplatz { nr: string; art: 'sitzplatz' | 'balkon' | 'terras
 /** Der Raum unter einem Schrägdach (dachgeschoss.ts), Meter: `rand` von der Fassade bis zur Innenkante der Räume. */
 export interface Dachraum {
   neigung: number; art: 'sattel' | 'walm'; walmEnden: [boolean, boolean];
+  /** Der First läuft quer zum Haus (Kopfbau, dach.ts): die Traufen liegen an den Stirnseiten, die Giebel vorn und hinten. Nur beim Satteldach. */
+  quer?: true;
   /** Oberkante Dach an der Fassade über dem Boden des Dachgeschosses. */
   kniestock: number;
   rand: number;
