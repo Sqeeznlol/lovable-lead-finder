@@ -10,13 +10,13 @@ import { lageKuerzen } from '@/lib/architekt/lage';
 import { RECHNET_NOCH, varianteMitZiffer, volumenstudie, type StudieWahl, type Volumenstudie } from '@/lib/architekt/studie';
 import type { Geschoss, Lage, Variante } from '@/lib/architekt/typen';
 import type { ZonenRegeln } from '@/lib/machbarkeit';
-import { bauprojekt, hatQuergiebel, type Bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
+import { bauprojekt, type Bauprojekt, type ProjektErgebnis } from '@/lib/architekt/projekt';
 import { estrichSatz, estrichWege, ganzeHnf, KNAPP_UNTER, SUCHE_HOECHST, zeilenprojekt, type ZeilenErgebnis } from '@/lib/architekt/projekt/zeile';
 import { schnittStelleStadt } from '@/components/architekt/schnitt-stadt';
 import type { Vorrat } from '@/lib/architekt/projekt/zeile-spaenner';
 import { hoeheIm } from '@/lib/architekt/gelaende-raster';
 import { gelaendeBei } from '@/lib/architekt/volumen';
-import { hausSchluessel, projektFuer, szenarien, SZENARIEN, type Geplant, type Gerechnet, type SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
+import { amQuergiebel, hausSchluessel, projektFuer, szenarien, SZENARIEN, type Geplant, type Gerechnet, type SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { hausformAusUmgebung, type Hausform } from '@/lib/architekt/projekt/hausform';
 import { varianteZu } from '@/lib/architekt/projekt/stand';
 import { formenPruefen, formWaende, type FormenErgebnis, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
@@ -163,7 +163,7 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, get
         if (!da) geteilt.probiert.set(haus, { projekt: projektFuer(v, p), schlecht, hoehe, frei: frei ?? null });
         geplant.set(v, { projekt: p, ...(frei ? { freigabe: frei } : {}) });
         // Geht das Haus mit Quergiebel nicht auf, gilt dasselbe ohne ihn, bevor die Suche ein kleineres nimmt (dachgeschoss.ts).
-        if ((schlecht.length || rot || zu) && p.haeuser.some(h => h.grundrisse.some(hatQuergiebel))) {
+        if (amQuergiebel(p, [...schlecht.map(x => x.regel), ...p.befunde.filter(b => b.hart && !b.ok).map(b => b.regel), ...(frei?.gruende ?? []).map(g => g.regel)])) {
           const mit = geplant.get(v)!, markieren = (an: boolean) => { for (const k of v.koerper) if (an) k.ohneQuergiebel = true; else delete k.ohneQuergiebel; };
           markieren(true);
           const ohne = messen(v);

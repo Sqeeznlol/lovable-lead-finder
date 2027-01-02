@@ -219,16 +219,21 @@ export function hausPlanen(v: Variante, recht: SzenarienRecht | undefined, s: Vo
   if (!p.haeuser.some(h => h.grundrisse.some(hatQuergiebel))) return f;
   // Ein Quergiebel ist Gestalt, kein Grund, ein Haus zu verlieren: verletzt es mit ihm eine Regel, gilt dasselbe Haus ohne ihn, wenn es aufgeht; dasselbe nach der Freigabe.
   const ohne = () => hausPlanen(figur ? v : { ...v, koerper: schlicht(v.koerper) }, recht, s, art, figur && { ...figur, koerper: schlicht(figur.koerper) }, { nachher });
-  if (f.rot.length) { const g = ohne(); if (g && !g.rot.length) return g; }
+  if (amQuergiebel(p, f.rot.map(b => b.regel))) { const g = ohne(); if (g && !g.rot.length) return g; }
   OHNE_GIEBEL.set(p, ohne);
   return f;
 }
+/** Was sich mit dem Quergiebel nicht ändert: scheitert ein Haus (auch) daran, hilft es nicht, es ohne ihn noch einmal zu planen. */
+const OHNE_EINFLUSS = new Set(['Stufenloser Zugang', 'Zugang zum Haus', 'Weg zum Hauseingang', 'Zugang über Nachbarland', 'Keller am Hang', 'Grenzabstand', 'Gebäudeabstand', 'Strassenabstand', 'Gebäudelänge', 'Überbauungsziffer', 'Abgrabung', 'Untergeschoss', 'Erdgeschossboden', 'Höhe über Boden', 'weg', 'rampe', 'boeschung', 'mauer', 'schutz']);
+/** Ob das Haus einen Quergiebel trägt und jeder dieser Gründe an ihm liegen kann. */
+export const amQuergiebel = (p: Pick<Bauprojekt, 'haeuser'>, gruende: string[]): boolean => gruende.length > 0 && gruende.every(g => !OHNE_EINFLUSS.has(g)) && p.haeuser.some(h => h.grundrisse.some(hatQuergiebel));
 const schlicht = (ks: Baukoerper[]): Baukoerper[] => ks.map(k => ({ ...k, ohneQuergiebel: true as const }));
 const OHNE_GIEBEL = new WeakMap<Bauprojekt, () => Fassade | null>();
 /** Die Freigabe misst jede Zeichnung nach und kostet so viel wie der halbe Plan: erst, wenn das Haus als Variante dasteht. */
 export function freigabeMessen(f: Fassade, recht?: SzenarienRecht): Fassade {
   const messen = (x: Fassade) => (x.projekt.freigabe ??= freigabe(x.projekt, x.variante, { bezeichnet: recht?.bezeichnet })), ohne = OHNE_GIEBEL.get(f.projekt);
-  if (messen(f).frei || !ohne) return f;
+  const m = messen(f);
+  if (m.frei || !ohne || !amQuergiebel(f.projekt, m.gruende.map(g => g.regel))) return f;
   OHNE_GIEBEL.delete(f.projekt);
   const g = ohne();
   if (g && g.rot.length <= f.rot.length && messen(g).frei) Object.assign(f, g);

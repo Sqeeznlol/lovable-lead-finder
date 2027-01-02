@@ -27,6 +27,7 @@ import { achsen, bauprojekt } from '@/lib/architekt/projekt';
 import { ansicht } from '@/lib/architekt/projekt/ansicht';
 import { wohnungBegehbar } from '@/lib/architekt/projekt/begehbar';
 import { dachmodell } from '@/lib/architekt/projekt/dach';
+import { QUERGIEBEL } from '@/lib/architekt/projekt/dachgeschoss';
 import { glb } from '@/lib/architekt/projekt/gltf';
 import { hausformAusUmgebung } from '@/lib/architekt/projekt/hausform';
 import { gelaendeAmHaus } from '@/lib/architekt/projekt/ort';
@@ -148,12 +149,13 @@ it('N4: im 3D-Modell ist der Giebel jeder Lukarne geschlossen, und die Prüfung 
   for (const neigung of [38, 45]) {
     const name = `${neigung}°`, p = bauprojekt(v, { ...f.recht, hausform: { ...hausformAusUmgebung(null, true), neigung } });
     if ('grund' in p) throw new Error(p.grund);
-    const gel = v.ort?.gelaende ?? null, b = glb(p, { gel, grundstueck: v.baufeld.grundstueck }), mitte = p.haeuser[0].koerper.mitte, d = dachmodell(p, p.wand ?? 0.4, versatzVon(p.haeuser)), wand = glbLesen(b).filter(x => x.art === 'lukarneWand');
+    const gel = v.ort?.gelaende ?? null, b = glb(p, { gel, grundstueck: v.baufeld.grundstueck }), mitte = p.haeuser[0].koerper.mitte, d = dachmodell(p, p.wand ?? 0.4, versatzVon(p.haeuser)), alle = glbLesen(b);
     for (const t of d.teile) if (t.art === 'lukarneWand' && t.punkte.length === 5) {
       giebel++;
+      // Die Stirn eines Quergiebels ist die Aussenwand, bis unter die Dicke seines Dachs.
       // Unter dem First: 5 cm unter der Spitze des Giebels steht Wand, in ihrer Ebene.
-      const spitze = t.punkte.reduce((x, q) => (q[2] > x[2] ? q : x)), nah = wand.filter(x => x.p.every(q => Math.hypot(q[0] - spitze[0] + mitte[0], -q[2] - spitze[1] + mitte[1]) < 1.6)), eg = p.haeuser[0].grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')!.geschoss.von;
-      expect(Math.max(...nah.flatMap(x => x.p.map(q => q[1]))), name).toBeGreaterThan(spitze[2] - eg - 0.15);
+      const spitze = t.punkte.reduce((x, q) => (q[2] > x[2] ? q : x)), nah = alle.filter(x => x.art === (t.quer ? 'aussenwand' : 'lukarneWand') && x.p.every(q => Math.hypot(q[0] - spitze[0] + mitte[0], -q[2] - spitze[1] + mitte[1]) < 1.6)), eg = p.haeuser[0].grundrisse.find(g => g.geschoss.name === 'Erdgeschoss')!.geschoss.von;
+      expect(Math.max(...nah.flatMap(x => x.p.map(q => q[1]))), name).toBeGreaterThan(spitze[2] - eg - (t.quer ? 0.15 + QUERGIEBEL.dicke : 0.15));
     }
     expect(modellWidersprueche(b, p, gel).join()).not.toMatch(/Lukarne/);
   }
