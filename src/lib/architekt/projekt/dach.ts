@@ -319,7 +319,9 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
   const ueber = (pt: Punkt, haus: number): number | null => {
     const eigen = hoehe(pt, haus), top = fluegel.find(f => f.haeuser.some(q => q.i === haus))?.top;
     if (eigen == null || top == null) return eigen;
-    return stuecke.reduce((z, s) => (Math.abs(s.f.top - top) < EPS && innen(s.poly, pt) ? Math.max(z, zVon(s.e, pt)) : z), eigen);
+    // Liegt das andere Dach höher oder tiefer, zählt nur das Stück über seinem Haus und bis zur Kehle, nicht sein Vorstand: wie oben beim Verdecken.
+    const ueberIhm = (f: Fluegel) => { const x = dot(sub(pt, f.O), f.ex), y = dot(sub(pt, f.O), f.ey); return x >= -f.hinein[0] - EPS && x <= f.L + f.hinein[1] + EPS && y >= -EPS && y <= f.T + EPS; };
+    return stuecke.reduce((z, s) => ((Math.abs(s.f.top - top) < EPS || ueberIhm(s.f)) && innen(s.poly, pt) ? Math.max(z, zVon(s.e, pt)) : z), eigen);
   };
   // ---- Giebel aus Mauerwerk an den Enden des Satteldachs.
   for (const f of fluegel) for (const e of [0, 1] as const) {

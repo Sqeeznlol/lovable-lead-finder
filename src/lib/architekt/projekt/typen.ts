@@ -133,6 +133,10 @@ export interface Wohnung {
   fluchtweg: number;
   /** Grundrissmuster (raeume.ts, `dach`: dachplan.ts): `laerm` Nebenraumschicht an der Strasse, `eck` Wohnen über Eck. */
   muster?: 'korridor' | 'ohne' | 'einbuendig' | 'laerm' | 'eck' | 'dach';
+  /** Nur im Trakt (trakt.ts): Zimmer und Bad einer Wohnung nebenan, mit deren Nummer und Zimmerzahl. Gezählt wird sie dort (`ganzeWohnungen`). */
+  teil?: true;
+  /** Zu dieser Wohnung gehören die Räume im Trakt mit diesem Namen; `zimmer` zählt sie mit, `raeume` und `hnf` nicht. */
+  trakt?: string;
 }
 
 export interface Kern {
@@ -191,12 +195,12 @@ export interface Grundriss {
   tragend: Flaeche;
   tueren: Tuer[];
   /**
-   * Nur beim Gast (`Baukoerper.erschliessung`): die Tür durch die Fuge auf das Podest des Wirts, an der Stirnseite `seite`. `bei` und
+   * Nur beim Gast und beim Trakt (`Baukoerper.erschliessung`): die Tür durch die Fuge auf das Podest des Wirts oder in die Wohnung nebenan, an der Stirnseite `seite`. `bei` und
    * `wand` wie bei `Tuer`, im Achssystem dieses Hauses. Der Wirt zeichnet dieselbe Öffnung in seinem eigenen Achssystem.
    */
   vomPodest?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number] };
-  /** Nur beim Wirt: dieselben Türen, je Gast eine, in seinem Achssystem (gast.ts, `imWirt`); ohne Blatt, das hängt beim Gast. */
-  zuGaesten?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number]; /** Auf das Zwischenpodest: so hoch über diesem Geschoss. */ hoehe?: number }[];
+  /** Nur beim Wirt: dieselben Türen, je Gast eine, in seinem Achssystem (gast.ts, `imWirt`); ohne Blatt, das hängt beim Gast. In einen Trakt auch an einer Längsseite (Winkel). */
+  zuGaesten?: { seite: Seite; bei: number; wand: [number, number]; /** Auf das Zwischenpodest: so hoch über diesem Geschoss. */ hoehe?: number }[];
   /** Nur im Erdgeschoss: die Haustüren (eingang.ts), auch als Tür in `tueren`. */
   eingaenge?: Hauseingang[];
   /** Attika: Treppenhausaufbau über dem Rücksprung, mit Aussenwand (Ansicht, Axonometrie und Schnitt zeichnen ihn). */

@@ -1,8 +1,8 @@
 /** Wann ein Haus mit einer Form das heutige ersetzt (formen-wahl.ts): je Bedingung ein Gegenfall, und einmal ganz an der Kehlhofstrasse 22. */
 import { describe, expect, it, vi } from 'vitest';
-import { FORM_GRENZEN, stirnKuerzen } from '@/lib/architekt/formen';
+import { FORM_GRENZEN, FORM_GRENZEN_DREI, FORM_GRENZEN_TRAKT, stirnKuerzen } from '@/lib/architekt/formen';
 import { rechteckMit } from '@/lib/architekt/geometrie';
-import { formenPruefen, formErsetzt, formWaende, massstabVon, mitForm, nachgestellt, verschiedene, woranEsFehlt, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
+import { formenPruefen, formErsetzt, formWaende, massstabVon, mitForm, mixFehler, nachgestellt, naechsteForm, schlechtererMix, verschiedene, woranEsFehlt, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
 import type { Fassade, Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { rechtMessen } from '@/lib/architekt/rechtspruefung';
 import { volumenstudie } from '@/lib/architekt/studie';
@@ -48,6 +48,32 @@ describe('Die Regel', () => {
     expect(massstabVon(e(fassade({ hnf: 300, park: [3, 5] }), fassade({ hnf: 290 })))).toMatchObject({ hnf: 300, offenePlaetze: 2, wahl: 'realistisch.ruhig', wand: 'putz' });
     expect(massstabVon(e(fassade({ hnf: 300 }), fassade({ hnf: 320 }))).hnf).toBe(320);
     expect(massstabVon(e(fassade({ hnf: 300, rot: [{ regel: 'x' }] }), fassade({ hnf: 320, rot: [{ regel: 'x' }] }), false))).toMatchObject({ hnf: 0, offenePlaetze: Infinity, wahl: null });
+  });
+});
+
+describe('Der Wohnungsmix in der Wahl', () => {
+  const mix = (t: string) => t.split(' ').map(x => { const [anzahl, zimmer] = x.split('x').map(Number); return { anzahl, zimmer, hnf: 0 }; }) as unknown as Fassade['projekt']['mix'];
+  const form = (name: string, hnf: number, m: string, neu = false) => ({ name, neu, f: { hnf, projekt: { mix: mix(m) } } as unknown as Fassade }), ordnung = () => 0;
+  it('misst Kleinstwohnungen, riesige Wohnungen und den Abstand zum Mix des heutigen Hauses', () => {
+    expect(mixFehler(mix('1x2.5 4x3.5'), mix('1x2.5 4x3.5'))).toBe(0);
+    expect(mixFehler(mix('5x1.5 1x2.5 3x3.5'), mix('1x2.5 4x3.5'))).toBeGreaterThan(mixFehler(mix('4x4.5'), mix('1x2.5 4x3.5')));
+    expect(mixFehler(mix('2x6.5'), undefined)).toBe(1);
+  });
+  it('bis 3 % weniger Fläche gewinnt der bessere Mix, darüber die Fläche', () => {
+    const klein = form('klein', 500, '6x1.5 2x3.5'), gut = form('gut', 486, '4x3.5 1x4.5'), heute = mix('5x3.5');
+    expect(naechsteForm([klein, gut], heute, ordnung).name).toBe('gut');
+    expect(naechsteForm([klein, form('gut', 484, '4x3.5 1x4.5')], heute, ordnung).name).toBe('klein');
+  });
+  it('was ohne Rücksicht auf den Mix gewonnen hätte, kostet er keine Fläche: nur Formen, die mindestens so gross sind, kommen dafür in Frage', () => {
+    const bisher = form('bisher', 287.2, '1x1.5 1x4.5 1x5.5'), besser = form('besser', 281.8, '3x3.5'), trakt = form('trakt', 290, '2x3.5 1x4.5', true), heute = mix('3x3.5');
+    expect(naechsteForm([bisher, besser], heute, ordnung, x => !x.neu).name).toBe('bisher');
+    expect(naechsteForm([bisher, besser, trakt], heute, ordnung, x => !x.neu).name).toBe('trakt');
+  });
+  it('ein Trakt, der kaum Fläche bringt und nur die Wohnungen vergrössert, ersetzt das heutige Haus nicht', () => {
+    const m: Massstab = { ...heute, hnf: 381, mix: mix('1x4.5 2x5.5') };
+    expect(schlechtererMix(form('', 382.7, '1x3.5 2x6.5').f, m)).toMatch(/kaum mehr Fläche, aber 2 × 6\.5 Zimmer/);
+    expect(schlechtererMix(form('', 382.7, '1x3.5 2x4.5').f, m)).toBeNull();
+    expect(schlechtererMix(form('', 420, '1x3.5 2x6.5').f, m)).toBeNull();
   });
 });
 
@@ -110,13 +136,13 @@ describe('Maur, Kehlhofstrasse 22: ein versetztes Haus statt des Blocks', () => 
     expect(x.fassaden[0].projekt.freigabe).toEqual({ frei: true, gruende: [] });
     expect(x.fassaden[0].variante.bewertung!.unter).toEqual([]);
     expect(formErsetzt(x, m)).toEqual({ ja: true, warum: null });
-    expect(e.gezaehlt.plaene).toBeLessThanOrEqual(FORM_GRENZEN.plaene + FORM_GRENZEN.nachgestellt);
+    expect(e.gezaehlt.plaene).toBeLessThanOrEqual([FORM_GRENZEN, FORM_GRENZEN_TRAKT, FORM_GRENZEN_DREI].reduce((t, g) => t + g.plaene + g.nachgestellt, 0));
     expect(e.gezaehlt.freigaben).toBeLessThanOrEqual(FORM_GRENZEN.freigaben);
     const mitWaenden = formWaende(v, recht, e).szenario!;
     expect(mitWaenden.fassaden.map(y => y.art).sort()).toEqual(['holz', 'klinker', 'putz']);
     const gross = formenPruefen(v, recht, { ...m, hnf: 5000 });
     expect(gross.szenario).toBeNull();
-    expect(gross.nicht.map(y => y.id).sort()).toEqual(['fluegel', 'versatz']);
+    expect(gross.nicht.map(y => y.id).sort()).toEqual(['fluegel', 'trakt', 'versatz', 'winkelhaus']);
     for (const y of gross.nicht) expect(y.grund.length).toBeGreaterThan(20);
     // Ins Ergebnis gesetzt ist sie empfohlen, mit beiden Zahlen; ohne Sieger bleibt alles, und der Grund steht dabei.
     const da = { szenarien: [{ ...x, id: 'ruhig', name: 'Ruhig', hnf: 390, gegen: '' }], empfohlen: 'ruhig', zuerst: 'ruhig', grund: 'vorher', nichtErreicht: [] } as unknown as SzenarienErgebnis;

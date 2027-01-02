@@ -11,7 +11,7 @@ import { STUETZE } from '@/lib/architekt/projekt/balkonstuetzen';
 import { eckstuetze, ringe } from '@/lib/architekt/projekt/raum';
 import { ausstattung, wohnungMoebel, type Moebel } from '@/lib/architekt/projekt/moebel';
 import type { Schnittmarke } from '@/lib/architekt/projekt/schnitt-b';
-import { RH_MIN, rhQuelle, raumstempel, wohnungKurz, type Raumstempel } from '@/lib/architekt/projekt/stempel';
+import { RH_MIN, rhQuelle, raumLauf, raumstempel, wohnungKurz, type Raumstempel } from '@/lib/architekt/projekt/stempel';
 
 /**
  * Ein Geschoss des Bauprojekts, gezeichnet wie ein Wettbewerbsplan 1:200
@@ -132,7 +132,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
   const hoehe = geschoss.geschoss.bis - geschoss.geschoss.von;
   const stempel: { r: Raum; s: Raumstempel }[] = [
     ...geschoss.kerne.flatMap(c => kernRaeume(c)).map((r, i) => ({ r, s: raumstempel(r, 'TH', i + 1, hoehe, geschoss.dachraum) })),
-    ...geschoss.wohnungen.flatMap(w => w.raeume.map((r, i) => ({ r, s: raumstempel(r, wohnungKurz(w.nr), i + 1, hoehe, geschoss.dachraum) }))),
+    ...geschoss.wohnungen.flatMap(w => w.raeume.map((r, i) => ({ r, s: raumstempel(r, wohnungKurz(w.nr), raumLauf(w, i), hoehe, geschoss.dachraum) }))),
     ...geschoss.frei.map((r, i) => ({ r, s: raumstempel(r, 'F', i + 1, hoehe, geschoss.dachraum) })),
   ];
 

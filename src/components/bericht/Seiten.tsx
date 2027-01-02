@@ -264,7 +264,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
   // Eine Zeile, sonst brauchen die Fussnoten ein eigenes Blatt: ein Haus mit einer Form heisst nach ihr, ohne das Geschoss unter dem Dach.
   const haeuser = v ? gebaeudeVon(v.koerper) : [], form = haeuser.length === 1 && haeuser[0].art !== 'haus' ? haeuser[0].art : null;
   const kurzAussage = unzulaessig ? unzulaessig : v && p
-    ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${form ? (form === 'fluegel' ? gebaeudeText(v.koerper, { dativ: true }) : 'einem versetzten Haus') : `${HAUS_WORT[haeuser.length] ?? de(haeuser.length)} ${haeuser.length === 1 ? 'Haus' : 'Häusern'}${attika || dachgeschoss ? ` mit ${attika ? 'Attika' : 'Dachgeschoss'}` : ''}`}`
+    ? `${zahlwort(p.wohnungen.length)} Wohnungen in ${form ? (form === 'versatz' ? 'einem versetzten Haus' : gebaeudeText(v.koerper, { dativ: true })) : `${HAUS_WORT[haeuser.length] ?? de(haeuser.length)} ${haeuser.length === 1 ? 'Haus' : 'Häusern'}${attika || dachgeschoss ? ` mit ${attika ? 'Attika' : 'Dachgeschoss'}` : ''}`}`
     : v ? `${flaecheText(b.gezeichnet[v.art] ?? { wohnungen: v.hnf, laden: 0 })} in ${gebaeudeText(v.koerper, { dativ: true, zahl: n => HAUS_WORT[n] ?? de(n) })}` : 'Hier lässt die Studie kein Haus zu';
   /** Luftbild mit der Parzelle; `voll` füllt das ganze Feld (Titel), Bild und Umriss gleich beschnitten, die Parzelle in der Mitte. */
   const luftbild = (bildLabel: string, voll = false) => (

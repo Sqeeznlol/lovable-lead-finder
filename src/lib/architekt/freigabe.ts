@@ -315,7 +315,7 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
     const wege = wegeImHaus(h, wand, v, achsen(h.koerper).inLandesnetz, hs);
     if (wege.length) nein('wege', `${h.name}, ${wege[0].geschoss}, ${wege[0].ziel}: ${wege[0].grund}${wege.length > 1 ? ` (${wege.length} Stellen)` : ''}.`);
     for (const g of h.grundrisse) for (const w of g.wohnungen) {
-      if (!w.raeume.some(r => r.kuecheZeilen?.length)) nein('wege', `${h.name}, ${g.kurz}, ${w.nr}: keine Küche gezeichnet.`);
+      if (!w.teil && !w.raeume.some(r => r.kuecheZeilen?.length)) nein('wege', `${h.name}, ${g.kurz}, ${w.nr}: keine Küche gezeichnet.`);
       if (w.aussenplatz && !w.raeume.some(r => r.fenster.some(f => f.tuer))) nein('wege', `${h.name}, ${g.kurz}, ${w.nr}: zum Aussenraum führt keine Tür.`);
       const m2 = w.raeume.filter(r => r.art === 'wohnen').flatMap(r => r.teile).reduce((s, t) => s + (t.x1 - t.x0) * (t.y1 - t.y0), 0);
       if (m2 > saalAb(w.zimmer) + 0.05) nein('wohnen', `${h.name}, ${g.kurz}, ${w.nr}: ${Math.round(m2)} m² Wohnen in ${w.zimmer} Zimmern, höchstens ${Math.round(saalAb(w.zimmer))} m².`);

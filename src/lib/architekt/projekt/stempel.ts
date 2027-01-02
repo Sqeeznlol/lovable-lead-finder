@@ -23,6 +23,8 @@ export interface Raumstempel { nr: string; name: string; flaeche: string; ff: nu
 const zwei = (n: number) => n.toLocaleString('de-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const wohnraum = (r: Raum) => r.art === 'wohnen' || r.art === 'zimmer';
 
+/** Nummern der Räume einer Wohnung ab 1; im Trakt ab 21, damit im selben Haus keine zweimal steht («EG-1.01» in beiden Flügeln, 2. Januar 2027). */
+export const raumLauf = (w: { teil?: boolean }, i: number) => i + (w.teil ? 21 : 1);
 /** `wohnung`: Kurzname wie «EG-1» (Kern: «TH»), `lauf` ab 1. */
 export function raumstempel(r: Raum, wohnung: string, lauf: number, geschosshoehe: number, dach?: Pick<Dachraum, 'lichtRand' | 'lichtFirst'>): Raumstempel {
   const ff = r.fenster.length ? Math.round(r.fenster.reduce((s, f) => s + f.flaeche, 0) * 100) / 100 : null;

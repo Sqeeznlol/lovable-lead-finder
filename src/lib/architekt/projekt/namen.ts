@@ -4,7 +4,7 @@
  */
 import type { Baukoerper } from '@/lib/architekt/typen';
 import { achsen, fugenVon } from './index';
-import { gaesteVon, istGast, wirtVon } from './gast';
+import { gaesteVon, istGast, trakteVon, wirtVon } from './gast';
 
 const ZAHL = ['null', 'einem', 'zwei', 'drei', 'vier', 'fünf', 'sechs'];
 /** Allein «Haus», sonst mit Buchstabe; Haupthaus und Flügel an einer Treppe heissen «Flügel A» und «Flügel B». */
@@ -24,12 +24,15 @@ function versetztAn(a: Baukoerper, b: Baukoerper): boolean {
   return Math.abs(a.tiefe - b.tiefe) > 0.05 || Math.abs(quer) > 0.05;
 }
 export interface Gebaeude { teile: number[]; art: 'haus' | 'fluegel' | 'versatz' }
+/** Alles, was an diesem Haus hängt: Flügel an seiner Treppe, Trakte an seinen Wohnungen und an denen der Flügel. */
+const anhang = (k: Baukoerper, alle: Baukoerper[]): Baukoerper[] => [...gaesteVon(k, alle).flatMap(g => [g, ...trakteVon(g, alle)]), ...trakteVon(k, alle)];
 /** Die Baukörper nach Gebäuden: Haupthaus mit Flügeln, versetztes Haus, jedes andere für sich. */
 export function gebaeudeVon(koerper: Baukoerper[]): Gebaeude[] {
   const aus: Gebaeude[] = [], weg = new Set<number>();
   koerper.forEach((k, i) => {
     if (weg.has(i) || (istGast(k) && wirtVon(k, koerper))) return;
-    const gaeste = gaesteVon(k, koerper).map(o => koerper.indexOf(o)), neben = gaeste.length || k.erschliessung ? [] : koerper.flatMap((o, j) => (j > i && !weg.has(j) && !o.erschliessung && versetztAn(k, o) ? [j] : []));
+    // Stösst ein Haus mit eigenem Treppenhaus an, gehört es mit allem, was an ihm hängt, zum selben Gebäude.
+    const gaeste = anhang(k, koerper).map(o => koerper.indexOf(o)), hier = [k, ...gaeste.map(j => koerper[j])], neben = koerper.flatMap((o, j) => (j > i && !weg.has(j) && !gaeste.includes(j) && !istGast(o) && (gaeste.length || o.erschliessung ? [o, ...anhang(o, koerper)].some(a => hier.some(b => versetztAn(b, a))) : versetztAn(k, o)) ? [j, ...anhang(o, koerper).map(x => koerper.indexOf(x))] : []));
     for (const j of [...gaeste, ...neben]) weg.add(j);
     aus.push({ teile: [i, ...gaeste, ...neben], art: gaeste.length ? 'fluegel' : neben.length ? 'versatz' : 'haus' });
   });

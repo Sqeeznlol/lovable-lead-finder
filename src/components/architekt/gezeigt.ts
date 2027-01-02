@@ -12,6 +12,7 @@
  *
  * Ob etwas noch rechnet, nicht geht oder dasteht, sagt nur `wahlStand`: «noch kein Ergebnis» ist nie «geht nicht».
  */
+import { istFormArt } from '@/lib/architekt/figuren';
 import type { Ergebnis } from '@/components/architekt/plan';
 import { FIGUR_NAME, type FigurArt } from '@/lib/architekt/figuren';
 import { SZENARIEN } from '@/lib/architekt/projekt/szenarien';
@@ -21,7 +22,7 @@ import type { WandArt } from '@/lib/architekt/projekt/wand';
 export type Rechnung = Pick<Extract<Ergebnis, { fehler: null }>, 'studie' | 'projekte' | 'szenarien' | 'zeilen' | 'vorlaeufig' | 'fehlt'>;
 export const WAND_KURZ: Record<WandArt, string> = { putz: 'Putz', holz: 'Holz', klinker: 'Klinker' };
 
-const istForm = (id: string | null | undefined) => id === 'versatz' || id === 'fluegel';
+const istForm = istFormArt;
 /** Was die Wahl nennt: gerechnet (auch wenn die Antwort «kein Haus» heisst), noch in Rechnung, oder hier nicht zu haben. */
 export function wahlStand(e: Rechnung, wahl: string): 'da' | 'rechnet' | 'nie' {
   const [art, id, wand] = wahl.split('.'), i = e.studie.varianten.findIndex(v => v.art === art), v = e.studie.varianten[i];

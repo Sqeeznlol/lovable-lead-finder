@@ -95,9 +95,15 @@ export function gebaeudeAus(p: Bauprojekt): Gebaeude[] {
   }
   return gruppen.map(g => {
     const ringe = g.map(x => x.ring), fassaden = ringe.flatMap((r, ri) => r.flatMap((a, i): Fassade[] => {
-      const b = r[(i + 1) % r.length], L = hypot(b[0] - a[0], b[1] - a[1]), t: Punkt = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: Punkt = [t[1], -t[0]], m: Punkt = [(a[0] + b[0]) / 2 + n[0] * 0.05, (a[1] + b[1]) / 2 + n[1] * 0.05];
-      // An der Brandmauer zwischen zwei Teilen liegt keine Fassade.
-      return L < 0.3 || ringe.some((q, qi) => qi !== ri && drin(q, m)) ? [] : [{ a, b, n, t, front: a[0] * n[0] + a[1] * n[1] }];
+      const b = r[(i + 1) % r.length], L = hypot(b[0] - a[0], b[1] - a[1]), t: Punkt = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n: Punkt = [t[1], -t[0]];
+      if (L < 0.3) return [];
+      // An der Brandmauer zwischen zwei Teilen liegt keine Fassade; was daneben frei bleibt, ist eine (am Winkel fiel die ganze Längsseite weg, wenn der Trakt
+      // mehr als die halbe deckt, und mit ihr ihr Abstand).
+      const bei = (u: number, um = 0.05): Punkt => [a[0] + t[0] * u + n[0] * um, a[1] + t[1] * u + n[1] * um], andere = ringe.filter((_, qi) => qi !== ri);
+      const schnitte = andere.flatMap(q => q.flatMap((c, k) => { const d = q[(k + 1) % q.length], sc = (c[0] - bei(0)[0]) * n[0] + (c[1] - bei(0)[1]) * n[1], sd = (d[0] - bei(0)[0]) * n[0] + (d[1] - bei(0)[1]) * n[1]; if ((sc > 0) === (sd > 0)) return []; const f = sc / (sc - sd), x: Punkt = [c[0] + (d[0] - c[0]) * f, c[1] + (d[1] - c[1]) * f]; return [(x[0] - a[0]) * t[0] + (x[1] - a[1]) * t[1]]; })).filter(u => u > 0 && u < L);
+      const grenzen = [0, ...schnitte.sort((x, y) => x - y), L], frei: [number, number][] = [];
+      for (let k = 0; k + 1 < grenzen.length; k++) { const [u, w] = [grenzen[k], grenzen[k + 1]]; if (w - u < 1e-6 || andere.some(q => drin(q, bei((u + w) / 2)))) continue; const l = frei[frei.length - 1]; if (l && Math.abs(l[1] - u) < 1e-6) l[1] = w; else frei.push([u, w]); }
+      return frei.filter(([u, w]) => w - u >= 0.3).map(([u, w]): Fassade => ({ a: u ? bei(u, 0) : a, b: w < L ? bei(w, 0) : b, n, t, front: a[0] * n[0] + a[1] * n[1] }));
     }));
     return { namen: g.map(x => x.h.name), haeuser: g.map(x => x.h), ringe, fassaden };
   });

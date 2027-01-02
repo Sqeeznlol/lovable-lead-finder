@@ -23,7 +23,8 @@ import { dachPlaene, WERT } from './dachplan';
 import { schneidet, tuerRechteck } from './raster';
 import { gangVon, tiefTeilen, type Zone } from './tiefhaus';
 import { gebaeudeVon, hausName, namenZusammen } from './namen';
-import { istHalb, gaesteVon, imWirt, istGast, istWirt, podestFuer, stirnFuge, treppenVon, wirtVon, wohnungenJeTreppe } from './gast';
+import { istHalb, fugeMit, gaesteVon, ganzeWohnungen, imWirt, insHaus, istGast, istTrakt, istWirt, podestFuer, punktAn, stirnFuge, trakteVon, treppenVon, wandAn, wirtVon, wohnungenIn, wohnungenJeTreppe } from './gast';
+import { traktPlaene, tuerInDenTrakt, type TraktPlan, type TraktTuer } from './trakt';
 import { kleinwohnung, saalAb, TEILEN_QUELLE, wohnenTeilen, WOHNEN_MAX, WOHNUNG_GROSS, WOHNUNG_MAX } from './teilen';
 import type { Hausform } from './hausform';
 import { DACHRAND, hoeheNachRecht, hoeheWoher, messweise, tiefstesGelaende } from './hoehe';
@@ -97,6 +98,9 @@ export function leereGeschosse(haeuser: Haus[]): string[] {
 const GAST_MUSTER = ['korridor', 'ohne', 'laerm', 'einbuendig'] as const;
 
 const alsFlaeche = (r: Rechteck): Flaeche => [[ring(r)]];
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+/** So viele Lagen der Räume eines Trakts versucht ein Haus (Zahl, Bad und Tür verschieden, trakt.ts), und von so vielen, die aufgehen, gilt die beste. */
+const TRAKT_LAGEN = 14, TRAKT_GENUG = 2, TRAKT_GROSS = 4;
 
 /** Warum es für ein Haus der Quartiererhaltungszone kein Projekt aus Rechtecken gibt (plan.ts ersetzt den Satz durch das Ergebnis von zeile.ts). */
 export const ZEILE_GRUND = 'Das Haus füllt seine Hülle in der Zeile; Grundrisse aus Rechtecken wären ein anderes Haus als das gerechnete.';
@@ -122,12 +126,18 @@ export interface ProjektWahl {
   ohneOrtMuster?: boolean;
   /** Was ein Treppenhaus in der Belegung kostet (Vorgabe 0.3): tiefer gibt mehr, kleinere Wohnungen. */
   kernKosten?: number;
+  /** Nur geschätzt (formen-wahl.ts): neben einem Trakt gilt die erste Lage, die aufgeht, statt der besseren von zweien. */
+  probe?: boolean;
+  /** Bei einer Probe: für so viele Vollgeschosse steht das eine, das geplant wird. Neben einem Trakt zählen die Wohnungen danach, ob das Haus einen Lift braucht. */
+  geschosse?: number;
 }
 
 export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel'> & Partial<Pick<Baurecht, 'gemeinde' | 'grundabstand' | 'dachgeschosse' | 'dachaufbau' | 'attikaaufbau' | 'vollgeschosse' | 'hoehe' | 'hoeheNach' | 'dachhoehe' | 'dachneigung' | 'fassung' | 'abstaendeGelesen' | 'ueberbauung'>> & { kanton?: string; /** Hausform aus der Umgebung (hausform.ts); ohne: Annahme nach Zone. */ hausform?: Hausform | null }, wahl: ProjektWahl = {}): ProjektErgebnis {
   // Wo die Geschosse dem Baufeld folgen (Zonen ohne Ziffer, huelle-q.ts), zeichnet zeile.ts das gerechnete Haus. Bis zum
   // 24. Dezember entstand hier ein Rechteck darin: ein anderes Haus als das gerechnete.
   if (v.planKoerper) return { variante: v.art, grund: ZEILE_GRUND };
+  // Ein Trakt Stirn an Stirn hat dieselbe Wohnseite wie die Wohnung, zu der er gehört: hinten und vorn heissen in beiden dasselbe.
+  if (v.koerper.some(istTrakt)) v = { ...v, koerper: v.koerper.map(k => { const w = istTrakt(k) ? wirtVon(k, v.koerper) : undefined; return w && Math.abs(Math.sin(k.richtung - w.richtung)) < 0.01 ? { ...k, vorn: achsen(w).vorn } : k; }) };
   const kr = kantonsRecht(recht?.kanton);
   const kernzone = !!recht && /kern|zentrum/i.test(`${recht.zone} ${recht.kuerzel}`);
   // Lochfenster nur, wo die Fassade sie hat (sprache.ts: Kernzone), nicht im Zentrum.
@@ -146,7 +156,119 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
    * Dachgeschoss, entscheidet dann `planeTreppe` für beide zusammen.
    */
   type Form = { ohneOben?: boolean; lift?: boolean; liftInsDach?: boolean; imAttika?: AttikaKern; /** Nur beim Haupthaus: seine fertigen Flügel, deren Türen es auf seinem Podest zeichnet. */ gaeste?: Haus[] };
-  const planeKoerper = (hi: number, form?: Form): { haus: Haus | null; offenH: string[]; befundeH: Befund[] } => {
+  /** `trakte`: die Teile, die zu Wohnungen dieses Hauses gehören, mit ihrer Nummer in `v.koerper`. */
+  interface Geplant { haus: Haus | null; offenH: string[]; befundeH: Befund[]; trakte?: [number, Haus][] }
+  /**
+   * Ein Haus mit Trakten plant sie mit: je Trakt gelten die Lagen seiner Räume der Reihe nach, bis in jedem Vollgeschoss eine Wohnung dazu aufgeht. Ohne Trakt
+   * ist es `planeAllein`.
+   */
+  function planeKoerper(hi: number, form?: Form): Geplant {
+    const k0 = v.koerper[hi], zu = trakteVon(k0, v.koerper);
+    if (!zu.length) return planeAllein(hi, form, []);
+    const plaene = zu.map(o => traktTeile(v.koerper.indexOf(o), k0)), hnf = (h: Haus) => h.grundrisse.reduce((s, g) => s + g.wohnungen.reduce((t, x) => t + x.hnf, 0), 0);
+    const fehlt = plaene.find((p): p is { grund: string } => 'grund' in p);
+    if (fehlt) return { haus: null, offenH: [fehlt.grund], befundeH: [] };
+    const gut = plaene as Exclude<(typeof plaene)[number], { grund: string }>[];
+    let best: (Geplant & { wert: number }) | null = null, letzte: Geplant | null = null, gehen = 0, gross = 0;
+    for (let nr = 0; nr < TRAKT_LAGEN && gehen < (wahl.probe ? 1 : TRAKT_GENUG) && gross < TRAKT_GROSS; nr++) {
+      const lagen = gut.map(p => p[Math.min(nr, p.length - 1)]);
+      if (nr && lagen.every((x, i) => x === gut[i][Math.min(nr - 1, gut[i].length - 1)])) break;
+      const e = planeAllein(hi, form, lagen);
+      letzte ??= e;
+      if (!e.haus) continue;
+      // Ohne Wohnung nebenan gehören die Zimmer niemandem: dann gilt diese Lage nicht.
+      const h = e.haus, trakte = lagen.map((x): [number, Haus] => [v.koerper.indexOf(x.k), x.haus(h)]);
+      if (trakte.some(([, t]) => t.grundrisse.some(g => g.geschoss.art === 'voll' && !g.wohnungen.length))) { letzte = { haus: null, offenH: [`${h.name}: neben dem Trakt geht keine Wohnung auf, die seine Zimmer mitnimmt.`], befundeH: [] }; continue; }
+      // Eine Wohnung über 150 m² sucht niemand (teilen.ts): dann gilt diese Lage nur, wenn keine der nächsten eine kleinere gibt.
+      const zuGross = ganzeWohnungen([h, ...trakte.map(([, t]) => t)]).some(x => x.trakt && x.hnf > WOHNUNG_GROSS + 0.5);
+      if (zuGross) gross++; else gehen++;
+      const wert = hnf(h) + trakte.reduce((s, [, t]) => s + hnf(t), 0) - (zuGross ? 1000 : 0) - lagen.reduce((s, x) => s + x.kostet, 0);
+      if (!best || wert > best.wert + 1e-6) best = { ...e, trakte, wert };
+    }
+    return best ?? letzte!;
+  }
+  /** Das neue Gelände an einem Haus: schon abgegraben, soweit es am Haus zulässig ist. */
+  function bodenAm(k: Baukoerper, netz: (p: Punkt) => Punkt, egBoden: number) {
+    const gegraben = !k.graben && grubeAmHaus({ koerper: k }, netz, egBoden, v.ort?.gelaende, v.baufeld.grundstueck) === 'ganz' ? { ...k, graben: [{ mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden: k.kote! + egBoden, ...(k.abgraben != null ? { tief: k.abgraben } : {}) }] } : k;
+    return gelaendeAmHaus(gegraben, v.ort?.gelaende);
+  }
+  /** Der Raum unter dem Satteldach eines Hauses, so hoch, wie es die zulässige Höhe lässt; null: Estrich. */
+  const dachraumFuer = (k: Baukoerper, dachart: NonNullable<(typeof daecher)[number]>, art: 'sattel' | 'walm', walmEnden: [boolean, boolean], quer = false) => dachraum({ neigung: dachart.neigung, art, ...(quer ? { quer: true } : {}), walmEnden, laenge: k.laenge, tiefe: k.tiefe, raumhoehe: kernzone ? 2.3 : 2.4,
+    // Gemessen wird ab dem tiefsten gewachsenen Gelände rund um das Haus (hoehe.ts), am Hang also talseitig.
+    kniestockMax: recht?.hoehe && recht.hoehe.name !== 'Gesamthöhe' ? Math.max(0, recht.hoehe.wert - Math.max(...k.geschosse.filter(g => g.art === 'voll').map(g => g.bis)) + Math.min(0, tiefstesGelaende(k, v.ort?.gelaende).z)) : null });
+  /** Was ein Trakt in einem Geschoss an die Wohnung nebenan abgibt; `haus`: sein Name, `tuer`: seine Tür im Haus der Wohnung, `weit`: der weiteste Weg von der Fuge, Meter. */
+  interface TraktGeschoss { g: Geschoss; haus: string; tuer: TraktTuer; abStirn: number; plan: TraktPlan; hnf: number; /** Bad oder Dusche im Trakt: das separate WC der Wohnung (ab 4.5 Zimmern). */ nass: boolean; /** Seine Räume mit den Seiten, wie sie im Haus der Wohnung heissen: für die Regeln nach Himmelsrichtung. */ imWirt: Raum[]; weit: number }
+  interface TraktTeil { k: Baukoerper; /** Was seine Zimmer am Ort kosten, m² (`amOrt`). */ kostet: number; /** Die Tür in den Vollgeschossen und im Keller, im Haus der Wohnung; `ende`: an welchem Ende ihre Wohnung liegt. */ tuer: TraktTuer; ende: 'anfang' | 'ende'; /** Je Geschoss eine Lage, unter dem Dach mehrere zur Wahl. */ je: TraktGeschoss[]; /** Sein Haus, sobald die Wohnungen nebenan stehen. */ haus: (wirt: Haus) => Haus }
+  /** Die Lagen der Räume eines Trakts, die in jedem Vollgeschoss aufgehen, die beste zuerst (trakt.ts). Unter seinem Satteldach liegen Zimmer der Wohnung im Dach nebenan, wo sie Platz haben, sonst Estrich. */
+  function traktTeile(ti: number, wirt: Baukoerper): TraktTeil[] | { grund: string } {
+    const k = v.koerper[ti], name = hausName(v.koerper, ti), L = k.laenge, T = k.tiefe, dachart = daecher[ti];
+    const gast = istGast(wirt) ? podestFuer(wirt, v.koerper, w) : null, korridor = (gast ? gast.vorplatz[1] : w + KERN_TIEFE) - MASSE.korridor / 2;
+    const f = stirnFuge(k, wirt), fw = fugeMit(wirt, k);
+    if (!f || !fw) return { grund: `${name}: liegt nicht mit einer Stirn an der Wohnung, zu der er gehört.` };
+    // An einer Längsseite (Winkel) gehört er zur Wohnung an dem Ende, das näher liegt.
+    const quer = fw.seite === 'vorn' || fw.seite === 'hinten', ende = quer ? ((fw.von + fw.bis) / 2 < wirt.laenge / 2 ? 'anfang' as const : 'ende' as const) : fw.seite as 'anfang' | 'ende';
+    const { inLandesnetz, winkel, vorn } = achsen(k), insTrakt = insHaus(k), vomWirt = achsen(wirt).inLandesnetz;
+    const voll: Rechteck = { x0: w, y0: w, x1: L - w, y1: T - w }, s = f.seite === 'anfang' ? 1 as const : -1 as const, wandTuer: [number, number] = s === 1 ? [0, w] : [L - w, L];
+    const fugenK = fugenVon(k, v.koerper.filter(o => o !== k)), egBoden = k.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0, boden = bodenAm(k, inLandesnetz, egBoden);
+    const tuer = (bei: number): Tuer => ({ achse: 'y', bei: r3(bei), wand: wandTuer, breite: MASSE.tuer, auf: s });
+    /** Höhen der Tür, im Haus der Wohnung und im Trakt: am Korridor der Wohnung, oder weiter vorn, wo ihr Wohnen bis an die Fuge reicht. */
+    const tuerlagen = (ab: number, schritt: number) => { const aus: { y: number; bei: number }[] = []; for (let y = quer ? w + MASSE.tuer / 2 + 0.05 : ab; y < (quer ? wirt.laenge : wirt.tiefe) - w - MASSE.tuer / 2 - 0.05; y += schritt) { const bei = insTrakt(vomWirt(punktAn(wirt, fw.seite, y)))[1]; if (bei - MASSE.tuer / 2 >= f.von + 0.05 && bei + MASSE.tuer / 2 <= f.bis - 0.05) aus.push({ y, bei }); } return aus; };
+    const wirtWinkel = achsen(wirt).winkel, seiteImWirt = (x: Seite): Seite => (['vorn', 'hinten', 'anfang', 'ende'] as Seite[]).reduce((a, b) => (Math.cos(wirtWinkel(b) - winkel(x)) > Math.cos(wirtWinkel(a) - winkel(x)) ? b : a));
+    const geschossMit = (g: Geschoss, p: TraktPlan, bei: number, y: number, band: Rechteck, dg: Dachraum | null): TraktGeschoss | null => {
+      const raeume = p.raeume.map(r => ({ ...r })), hier = { L, T, netz: inLandesnetz, gelaende: (q: Punkt) => boden(q) + egBoden - g.von }, bel = neueBelegung(L, recht?.dachaufbau?.wert);
+      for (const r of raeume) {
+        // Ein Gang an der Fassade hat ein Fenster wie ein Zimmer: sonst stünde dort eine blinde Wand (so gesehen in Stäfa, zum See hin).
+        const wie: Raum = r.art === 'korridor' ? { ...r, art: 'zimmer' } : r;
+        fensterSetzen(wie, band, [], sd => nordwaerts(winkel(sd)), lochfenster); ohneFuge(wie, fugenK); doppelteWeg(wie);
+        r.fenster = wie.fenster; r.fassaden = wie.fassaden;
+        if (dg) dachFenster(r, dg, band, { laenge: L, tiefe: T }, bel, { vorn: [], hinten: [] }, fugenK); else bruestungAmHang(r, hier, g.bis - g.von);
+      }
+      // Jedes Zimmer hat sein Licht, auch neben der Fuge und am Hang; sonst gilt diese Lage nicht.
+      if (raeume.some(r => r.art === 'zimmer' && r.fenster.reduce((t, x) => t + x.flaeche, 0) < r.m2 / 10 - 1e-6)) return null;
+      return { g, haus: name, tuer: { seite: fw.seite, bei: y }, abStirn: ende === 'ende' ? wirt.laenge - w - y : y - w, plan: { ...p, raeume, tueren: p.tueren.map(t => ({ ...t })) }, hnf: raeume.filter(r => r.flaechenart === 'HNF').reduce((t, r) => t + r.m2, 0), nass: raeume.some(r => r.art === 'bad' || r.art === 'dusche'), imWirt: raeume.map(r => ({ ...r, fassaden: r.fassaden.map(seiteImWirt), fenster: r.fenster.map(x => ({ ...x, seite: x.seite === 'loggia' ? x.seite : seiteImWirt(x.seite) })) })), weit: Math.max(...raeume.flatMap(r => r.teile.flatMap(ring)).map(e => Math.hypot(e[0] - (s === 1 ? 0 : L), e[1] - bei))) };
+    };
+    /** Was eine Lage am Ort kostet, m² Hauptnutzfläche: jedes Zimmer, das nur nach Norden oder nur zur Strasse schaut, je drei (Annahme, wie bei den Wohnungen). */
+    const amOrt = (p: TraktPlan, band: Rechteck) => p.raeume.filter(r => r.art === 'zimmer').reduce((t, r) => {
+      const an = (['vorn', 'hinten', s === 1 ? 'ende' : 'anfang'] as Seite[]).filter(x => !fugenK.some(q => q.seite === x) && r.teile.some(q => Math.abs(x === 'vorn' ? q.y1 - band.y1 : x === 'hinten' ? q.y0 - band.y0 : x === 'ende' ? q.x1 - band.x1 : q.x0 - band.x0) < 0.01)).map(winkel);
+      return t + (an.every(x => nachNorden(x)) ? 3 : 0) + (an.every(x => zurStrasse(x, v.ort)) ? 3 : 0);
+    }, 0);
+    // Unter dem Satteldach: je Zimmerzahl die besten Lagen, jede mit ihrer eigenen Tür; welche passt, entscheidet die Wohnung im Dach nebenan.
+    const dachG = k.geschosse.find(g => g.art === 'attika'), dr = dachG && !quer && dachart?.dach === 'sattel' ? dachraumFuer(k, dachart, 'sattel', [false, false]) : null, imDach: TraktGeschoss[] = [];
+    const bandDach: Rechteck | null = dr ? { x0: w, y0: Math.max(w, dr.rand), x1: L - w, y1: Math.min(T - w, T - dr.rand) } : null;
+    if (dr && bandDach) {
+      const hoch = hochVon(dr, { laenge: L, tiefe: T }), steht = (t: Tuer) => hoch.hoch(tuerRechteck(t)), da = new Map<string, number>();
+      const alle = tuerlagen(w + MASSE.tuer / 2 + 0.05, 0.25).filter(x => steht(tuer(x.bei))).flatMap(x => traktPlaene(bandDach, s, x.bei, 2, steht).map(p => ({ ...x, p: { ...p, wert: p.wert - amOrt(p, bandDach) } }))).sort((a, b) => b.p.wert - a.p.wert);
+      for (const { p, bei, y } of alle) { const n = `${p.zimmer}${p.bad}`, z = da.get(n) ?? 0; if (z >= 6) continue; const g = geschossMit(dachG!, p, bei, y, bandDach, dr); if (g) { da.set(n, z + 1); imDach.push(g); } }
+    }
+    // In den Vollgeschossen die Tür zuerst am Korridor der Wohnung; je Zimmerzahl die zwei besten Lagen, abwechselnd nach ihrer Zimmerzahl.
+    const jeArt = new Map<string, { p: TraktPlan & { kostet: number }; bei: number; y: number }[]>();
+    for (const { y, bei } of tuerlagen(korridor, 0.5)) for (const p0 of traktPlaene(voll, s, bei)) { const kostet = amOrt(p0, voll), p = { ...p0, wert: p0.wert - kostet, kostet }; jeArt.set(`${p.zimmer}${p.bad}`, [...(jeArt.get(`${p.zimmer}${p.bad}`) ?? []), { p, bei, y }]); }
+    const arten = [...jeArt.values()].map(x => x.sort((a, b) => b.p.wert - a.p.wert || a.y - b.y).filter((q, i, l) => i === 0 || Math.abs(q.y - l[0].y) > 0.9).slice(0, 2)).sort((a, b) => b[0].p.wert - a[0].p.wert), lagen = [0, 1].flatMap(i => arten.flatMap(x => (x[i] ? [x[i]] : [])));
+    const aus: TraktTeil[] = [];
+    for (const { p, bei, y } of lagen) {
+      const vg = k.geschosse.filter(x => x.art === 'voll'), je: TraktGeschoss[] = [];
+      for (const g of vg) { const x = geschossMit(g, p, bei, y, voll, null); if (!x) break; je.push(x); }
+      if (je.length < vg.length) continue;
+      aus.push({ k, kostet: p.kostet * vg.length, tuer: { seite: fw.seite, bei: y }, ende, je: [...je, ...imDach], haus: wirtHaus => {
+        const grundrisse = k.geschosse.flatMap((g): Grundriss[] => {
+          const unterDach = g.art === 'attika', keller = g.art === 'unter', gw = wirtHaus.grundrisse.find(x => Math.abs(x.geschoss.von - g.von) < 0.01), nebenan = gw?.wohnungen.find(x => x.trakt === name);
+          const da = nebenan && [...je, ...imDach].find(x => x.g === g && gw!.zuGaesten?.some(q => q.seite === fw.seite && Math.abs(q.bei - r3(x.tuer.bei)) < 0.002)), band = unterDach ? bandDach! : voll;
+          if (unterDach && !da) return [];
+          const beiHier = da ? insTrakt(vomWirt(punktAn(wirt, fw.seite, da.tuer.bei)))[1] : bei, raeume = keller ? [raum('reduit', 'Keller und Technik (Haus)', [band], 'NNF')] : da ? da.plan.raeume : [raum('frei', 'nicht geplant', [band], 'AF')];
+          const tueren = [...(da ? da.plan.tueren : []), tuer(beiHier)], m2 = (a: Raum['flaechenart']) => raeume.filter(r => r.flaechenart === a).reduce((t, r) => t + r.m2, 0);
+          const wohnung: Wohnung | null = !nebenan || !da ? null : { nr: nebenan.nr, haus: name, geschoss: gw!.geschoss.name, zimmer: nebenan.zimmer, raeume, hnf: m2('HNF'), nnf: m2('NNF'), vf: m2('VF'), balkon: 0, teil: true, fluchtweg: nebenan.fluchtweg, ausrichtung: [...new Set(raeume.filter(r => r.art === 'zimmer').flatMap(r => r.fassaden.map(q => himmel(winkel(q)))))] };
+          if (wohnung) moebelStellen(raeume, tueren);
+          umrisseSetzen(raeume);
+          const innen = alsFlaeche(band);
+          return [{ geschoss: unterDach ? { ...g, name: DACHGESCHOSS } : g, kurz: unterDach ? 'DG' : kurzName(g), vomPodest: { seite: f.seite, bei: r3(beiHier), wand: wandTuer }, innen, aussen: alsFlaeche({ x0: band.x0 - w, y0: band.y0 - w, x1: band.x1 + w, y1: band.y1 + w }), band, kerne: [], wohnungen: wohnung ? [wohnung] : [], frei: wohnung ? [] : raeume, waende: ohne(innen, ...raeume.flatMap(x => ringe(x).map(r => [[r]] as Flaeche))), tragend: [], tueren, hinweise: [], ...(unterDach ? { dachraum: dr! } : {}) }];
+        });
+        const bewohnt = grundrisse.some(g => g.dachraum);
+        return { name, koerper: bewohnt ? k : { ...k, geschosse: k.geschosse.filter(g => g.art !== 'attika') }, typ: 'einspaenner', vorn, typText: `Trakt ohne eigenes Treppenhaus: Zimmer der Wohnungen in ${wirtHaus.name}`, achsen: [w, L - w], grundrisse, ...(bewohnt ? { dachraum: dr! } : {}) };
+      } });
+    }
+    return aus.length ? aus : { grund: `${name}: mit ${de(L, 1)} × ${de(T, 1)} m haben neben dem Gang keine Zimmer Platz, die alle Mindestmasse halten.` };
+  }
+  const planeAllein = (hi: number, form: Form | undefined, trakte: TraktTeil[]): Geplant => {
     const k0 = v.koerper[hi];
     // Der Körper, der geplant wird: `k0`, oder derselbe ohne sein oberstes Geschoss (unten).
     let k: Baukoerper = form?.ohneOben ? { ...k0, geschosse: k0.geschosse.filter(g => g.art !== 'attika') } : k0;
@@ -157,6 +279,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     // Erst ohne Lift; hat das Haus dann fünf Wohnungen oder mehr, mit Lift (Schwelle je Kanton: kantonsRecht).
     // `unter`: steht schon mit der Belegung der Vollgeschosse fest, dass das Haus so viele Wohnungen erreicht, wird es nicht
     // zu Ende geplant (`viele`): gefragt war nur, ob es einen Lift braucht oder der Lift bis ins Dach fährt.
+    const jeGeschoss = trakte.length ? wahl.geschosse ?? 1 : 1;
     let quer = true, saalNot = false, mitReduit = false, walmWeg = false, andersrum = false, podestTuer = false;
     // Wie viel vom Treppenhaus im Rücksprung des Attikas steht (§ 292 lit. b PBG): alles, ohne den Schacht, oder nur die Treppe.
     let imAttika: AttikaKern = form?.imAttika ?? 'ganz';
@@ -187,8 +310,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       // Grenzabstände); mit einer Überbauungsziffer keiner, weil nicht gelesen ist, ob er zur überbauten Fläche zählt.
       const egBoden = k.geschosse.find(x => x.name === 'Erdgeschoss')?.von ?? 0;
       // Geplant wird mit dem Gelände, das gezeichnet wird: am Haus schon abgegraben (gelaende-neu.ts).
-      const gegraben = !k.graben && grubeAmHaus({ koerper: k }, inLandesnetz, egBoden, v.ort?.gelaende, v.baufeld.grundstueck) === 'ganz' ? { ...k, graben: [{ mitte: k.mitte, laenge: k.laenge, tiefe: k.tiefe, richtung: k.richtung, boden: k.kote! + egBoden, ...(k.abgraben != null ? { tief: k.abgraben } : {}) }] } : k;
-      const boden = gelaendeAmHaus(gegraben, v.ort?.gelaende), bodenRoh = gelaendeAmHaus(k, v.ort?.gelaende, true);
+      const boden = bodenAm(k, inLandesnetz, egBoden), bodenRoh = gelaendeAmHaus(k, v.ort?.gelaende, true);
       const platzOrt = (g: Geschoss): PlatzOrt => ({
         L, T, netz: inLandesnetz, gelaende: p => boden(p) + egBoden - g.von, gewachsen: p => bodenRoh(p) + egBoden - g.von, grund: v.baufeld.grundstueck, baufeld: v.baufeld.flaeche, tief: k.abgraben,
         andere: v.koerper.filter(x => x !== k0).map(x => ({ umriss: x.geschosse.find(y => y.art === 'voll')!.umriss, figur: fugenVon(k, [x]).length > 0 })),
@@ -213,17 +335,22 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       if (istGast(k0) && !gast) { offenH.push(`${name}: das Podest des Treppenhauses nebenan liegt nicht an der gemeinsamen Wand, oder die Wohnungstür hat dort keinen Platz.`); return null; }
       if (gaeste.length && regel.gf + gaeste.reduce((t, o) => t + (o.geschosse.find(x => x.art === 'voll')?.gf ?? 0), 0) > 900) { offenH.push(`${name}: mit dem Flügel über 900 m² je Geschoss an einem Treppenhaus, verlangt wären zwei (VKF 16-15).`); return null; }
       if (gast) { lageRegel.vorplatz = gast.vorplatz; lageRegel.kernVorn = gast.vorplatz[1]; }
-      const spiegeln = fugeZu ? fugeZu === 'ende' : (stirnFrei(nachSonne ? 'ende' : 'anfang') || !stirnFrei(nachSonne ? 'anfang' : 'ende') ? nachSonne : !nachSonne) !== andersrum;
+      // Was in den Trakten an seinen beiden Enden liegt, je Geschoss (trakt.ts).
+      const traktAn = (s: 'anfang' | 'ende', g: Geschoss): TraktGeschoss[] => trakte.find(t => t.ende === s)?.je.filter(q => Math.abs(q.g.von - g.von) < 0.01) ?? [];
+      if (trakte.some(x => x.ende === fugeZu || (gast && x.ende === gast.seite))) { offenH.push(`${name}: am Trakt steht das Treppenhaus.`); return null; }
+      // An einem Trakt liegt die Wohnung, nicht das Treppenhaus.
+      const nebenTrakt = trakte.length === 1 ? trakte[0].ende : undefined;
+      const spiegeln = fugeZu ? fugeZu === 'ende' : nebenTrakt ? nebenTrakt === 'anfang' : (stirnFrei(nachSonne ? 'ende' : 'anfang') || !stirnFrei(nachSonne ? 'anfang' : 'ende') ? nachSonne : !nachSonne) !== andersrum;
       const zmMax = Math.max(0, Math.min(4, Math.round((wahl.zimmerMax ?? 5.5) - 1.5)));
       // Ein Haus mit Grenze der Wohnungen (Lachen W2) bekommt eine Wohnung je Geschoss neben dem Treppenhaus.
-      const belegenMit = (lg: Lage, vk = kb) => belegen(w, L - w, lg, kerneMin, kb, spiegeln, wahl.mix, wahl.mixGewicht, k.wohnungenHoechstens ? 4 : zmMax, wahl.kernKosten, einspaenner || gaeste.length > 0 || !!k.wohnungenHoechstens, undefined, schmalst, vk);
+      const belegenMit = (lg: Lage, vk = kb) => belegen(w, L - w, lg, kerneMin, kb, spiegeln, wahl.mix, wahl.mixGewicht, k.wohnungenHoechstens ? 4 : zmMax, wahl.kernKosten, einspaenner || gaeste.length > 0 || !!k.wohnungenHoechstens, undefined, schmalst, vk, trakte.length ? { anfang: traktAn('anfang', regel)[0], ende: traktAn('ende', regel)[0] } : undefined);
       // Ein tiefes Haus wird quer geteilt: hinten und vorn je eigene Wohnungen, dazwischen ein Gang (tiefhaus.ts).
-      let teilung = quer && !form && !einspaenner && !k.wohnungenHoechstens ? tiefTeilen(w, T - w, yKern) : null;
+      let teilung = quer && !form && !einspaenner && !k.wohnungenHoechstens && !trakte.length ? tiefTeilen(w, T - w, yKern) : null;
       const belQuer = teilung && belegenMit({ ...lageRegel, ...teilung.hinten }, 0);
       if (!belQuer) teilung = null;
       const bel = gast ? { muster: 'einspaenner' as const, kerne: 0, kosten: 0, teile: [{ art: 'wohnung' as const, vorKern: 0, s: gast.s, x0: w, breite: L - 2 * w }] } : belQuer ?? belegenMit(lageRegel);
       if (!bel) { offenH.push(`${name}: mit ${de(L, 1)} × ${de(T, 1)} m lässt sich neben einem Treppenhaus von ${de(kb, 2)} m keine Wohnung planen, die alle Mindestmasse hält.`); return null; }
-      if ((teilung ? 2 : 1) * bel.teile.filter(t => t.art === 'wohnung').length * k.geschosse.filter(g => g.art === 'voll').length >= unter) { viele = true; return null; }
+      if ((teilung ? 2 : 1) * bel.teile.filter(t => t.art === 'wohnung').length * k.geschosse.filter(g => g.art === 'voll').length * jeGeschoss >= unter) { viele = true; return null; }
       const ueberEingang = k.geschosse.filter(g => g.art !== 'unter').length - 1, unterEingang = k.geschosse.filter(g => g.art === 'unter').length;
       const trage = ueberEingang > 5 || unterEingang > 5;
       const achsenX = [w, ...bel.teile.map(t => t.x0 + t.breite + MASSE.wandTragend / 2).slice(0, -1), L - w];
@@ -237,9 +364,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       // Der Dachraum mit dem First längs des Hauses, wo dieser mehr Wohnfläche bringt als der quer liegende (unten).
       let drLaengs: Dachraum | null = null;
       if (dachart && k.geschosse.some(g => g.art === 'attika')) {
-        const dachraumMit = (art: 'sattel' | 'walm', querFirst = false) => { const walm = (s: Seite) => art === 'walm' && !fugenK.some(f => f.seite === s); return dachraum({ neigung: dachart.neigung, art, ...(querFirst ? { quer: true } : {}), walmEnden: [walm('anfang'), walm('ende')], laenge: L, tiefe: T, raumhoehe: kernzone ? 2.3 : 2.4,
-          // Gemessen wird ab dem tiefsten gewachsenen Gelände rund um das Haus (hoehe.ts), am Hang also talseitig.
-          kniestockMax: recht?.hoehe && recht.hoehe.name !== 'Gesamthöhe' ? Math.max(0, recht.hoehe.wert - obenVoll + Math.min(0, tiefstesGelaende(k, v.ort?.gelaende).z)) : null }); };
+        const dachraumMit = (art: 'sattel' | 'walm', querFirst = false) => { const walm = (s: Seite) => art === 'walm' && !fugenK.some(f => f.seite === s); return dachraumFuer(k, dachart, art, [walm('anfang'), walm('ende')], querFirst); };
         dr = dachraumMit(dachart.dach);
         // Steht das Treppenhaus an einer abgewalmten Stirnseite, endet die Treppe unter der Walmfläche (Zufallsprüfung 25. Dezember,
         // Winterthur: 1.0 m lichte Höhe auf dem Podest im Dachgeschoss, gefunden am berichtigten Schnitt B–B). Gemessen 0.30 m vor
@@ -302,7 +427,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           if (dg.walmEnden[1]) xa1 = Math.max(Math.min(L - w, L - dg.rand), ...kernX.map(t => t.x0 + t.breite));
         }
         const band: Rechteck = dg?.quer ? { x0: Math.max(w, dg.rand), y0: w, x1: Math.min(L - w, L - dg.rand), y1: T - w } : dg ? { x0: xa0, y0: Math.max(w, dg.rand), x1: xa1, y1: Math.min(T - w, T - dg.rand) } : { x0: xa0, y0: w + r + cy, x1: xa1, y1: T - w - r + cy };
-        const dachBel = neueBelegung(L, recht?.dachaufbau?.wert), anteilMeter = L * (recht?.dachaufbau?.wert ?? LUKARNE.anteil);
+        const dachBel = neueBelegung(L, recht?.dachaufbau?.wert, fugenK), anteilMeter = L * (recht?.dachaufbau?.wert ?? LUKARNE.anteil);
         // Das Geschoss mit den Gärten (aussen.ts): der Sockel am Hang, sonst das Erdgeschoss. Dort ersetzt der Sitzplatz
         // die Loggia (Jury 19. Dezember).
         const gartenGeschoss = k.sockel && k.grundriss === 'hang' && k.geschosse.some(x => x.art === 'unter' && !x.nurNebenraeume) ? g.art === 'unter' : g.name === 'Erdgeschoss';
@@ -345,7 +470,18 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           // 10 % weniger Hauptnutzfläche bringt als ein späteres (sonst bleibt der Ort ein Befund).
           // Im Sockel am Hang liegt nur die Talseite (vorn) über dem Erdreich: Zimmer und Wohnen dorthin, Bad und Reduit
           // bergseitig (§ 302 Abs. 2 PBG: Fenster von Wohnräumen über dem Erdreich).
-          const imSockel = g.art === 'unter' && !!k.sockel && k.grundriss === 'hang', alleMuster = !!gast || gaeste.length > 0;
+          const imSockel = g.art === 'unter' && !!k.sockel && k.grundriss === 'hang', alleMuster = !!gast || gaeste.length > 0 || trakte.length > 0;
+          // Die Zimmer im Trakt an der Stirn dieser Wohnung: sie zählen zu ihr, und die Tür dorthin steht mit dem Muster fest.
+          // Unter dem Dach sind es mehrere Lagen: je Grundriss gilt die erste, deren Tür an seinem Wohnen liegt.
+          const trakteHier = ecke && !klein && g.art !== 'unter' ? traktAn(t.s === 1 ? 'ende' : 'anfang', g) : [], zmHier = Math.max(0, zmMax - (trakteHier[0]?.plan.zimmer ?? 0));
+          let trakt: TraktGeschoss | undefined, ohneTrakt = false;
+          const mitTrakt = (p: WohnungsPlan): WohnungsPlan | { grund: string } => {
+            trakt = undefined;
+            if (!trakteHier.length || ohneTrakt) return p;
+            let tuer: Tuer | null = null;
+            for (const x of trakteHier) { tuer = tuerInDenTrakt(p, x.tuer, { anfang: w, ende: L - w, hinten: w, vorn: T - w }[x.tuer.seite], w); if (tuer && hoch && !hoch.hoch(tuerRechteck(tuer))) tuer = null; if (tuer) { trakt = x; break; } }
+            return tuer && trakt ? { ...p, tueren: [...p.tueren.slice(0, -1), tuer, p.tueren[p.tueren.length - 1]], zimmer: p.zimmer + trakt.plan.zimmer } : { grund: 'an der Tür in den Trakt liegt weder Korridor noch Wohnen' };
+          };
           const lagen: Lage[] = imSockel ? [{ ...lage, muster: 'laerm' as const }, { ...lage, muster: 'einbuendig' as const }]
             : attika && zone ? [{ ...lage, ...zone }]
             : attika && musterFuer(band.y1 - band.y0, false) !== 'einbuendig' ? [{ ...lage, muster: musterFuer(band.y1 - band.y0, false) }, lage]
@@ -357,7 +493,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           const ortMuster = lagen.length > 1 && !attika && !imSockel;
           const kand: (Kand | null)[] = [];
           const lautZimmer = (c: NonNullable<(typeof kand)[number]>) => c.wg.raeume.filter(r => r.art === 'zimmer' && r.fassaden.some(sd => zurStrasse(winkel(sd), v.ort))).length;
-          type Kand = { wg: Wohnung; bef: Befund[]; tueren: Tuer[]; hinweise: string[]; haus: Raum[]; dachBel: typeof dachBel; /** Zimmer, die teilen.ts aus dem Wohnen geschnitten hat. */ geteilt: number };
+          type Kand = { wg: Wohnung; bef: Befund[]; tueren: Tuer[]; hinweise: string[]; haus: Raum[]; trakt?: TraktGeschoss; dachBel: typeof dachBel; /** Zimmer, die teilen.ts aus dem Wohnen geschnitten hat. */ geteilt: number };
           /** Was eine fertige Wohnung wert ist, wo mehrere Grundrisse zur Wahl stehen: Fläche, Zimmer, Aussenraum zur Sonne und Ruhe, offene Befunde, Zimmer an der Strasse. */
           const wert = (c: Kand) => c.wg.hnf + WERT.zimmer * (c.wg.zimmer - 1.5) + (c.wg.aussenplatz ? 14 - (nachNorden(winkel(c.wg.aussenplatz.seite)) ? 4 : 0) - (zurStrasse(winkel(c.wg.aussenplatz.seite), v.ort) ? 4 : 0) : 0) - 2 * c.bef.filter(b => !b.ok).length - (k.grundriss === 'ueberEck' || k.grundriss === 'durchgesteckt' ? 8 : 3) * lautZimmer(c);
           // Ein Plan mit Fenstern, Küche, Entrée und Aussenraum, geprüft; null mit dem Grund, wo er nicht hält.
@@ -423,7 +559,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             // Ein Zimmer mehr ab 3.5 Zimmern verlangt ein Entrée: ohne Platz dafür wird nicht aufgeteilt.
             if (geteilt && !mitEntree) return null;
             if (p.muster === 'dach' && !mitEntree) { grund ||= 'kein Platz für ein Entrée'; return null; }
-            if (!imSockel && p.zimmer >= 3) wcSetzen(p.raeume, p.tueren, wekMin, band, hoch);
+            if (!imSockel && p.zimmer >= 3 && !trakt?.nass) wcSetzen(p.raeume, p.tueren, wekMin, band, hoch);
             // Was nur über den Korridor am Wohnen hängt, zählt nicht dazu (raum.ts).
             if (!imSockel && !dg) p.raeume = nischenTrennen(p.raeume, t => t.x0 < band.x0 + 0.01 || t.x1 > band.x1 - 0.01 || t.y0 < band.y0 + 0.01 || t.y1 > band.y1 - 0.01);
             const loggien = p.raeume.filter(x => x.art === 'loggia' && !x.einschnitt).flatMap(x => x.teile);
@@ -460,7 +596,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             const niedrig = (q: Rechteck) => (dg?.quer ? (q.x0 < band.x0 + 0.1 || q.x1 > band.x1 - 0.1 ? 2 : 0) : dg && (q.y0 < band.y0 + 0.1 || q.y1 > band.y1 - 0.1) ? 2 : 0);
             if (!wek || !(kuecheStellen(wek, p.raeume, p.tueren, p.zimmer + 1.5, niedrig, hoch) || badTuerVersetzen(wek, p.raeume, p.tueren, p.zimmer + 1.5, niedrig, hoch))) { grund ||= 'keine Wand für eine Küchenzeile, ohne einen Weg zu verstellen'; return null; }
             // Ein Zimmer mehr verlangt auch die Küche und das WC dazu: ab 4.5 Zimmern 3.60 m Zeile und ein zweites WC, sonst wird nicht aufgeteilt.
-            if (geteilt && p.zimmer >= 3 && (zeileLaenge(wek) < 3.6 - 1e-6 || !p.raeume.some(r => r.art === 'dusche'))) return null;
+            if (geteilt && p.zimmer >= 3 && (zeileLaenge(wek) < 3.6 - 1e-6 || !(trakt?.nass || p.raeume.some(r => r.art === 'dusche')))) return null;
             // Unter der Schräge hat jede Tür ihre lichte Höhe, auch wenn sie aus einem Muster ohne Schräge kommt (dachgeschoss.ts).
             if (hoch && p.tueren.some(t => !hoch.hoch(tuerRechteck(t)))) { grund ||= `eine Tür unter der Schräge mit weniger als ${STEHHOEHE.toFixed(2)} m lichter Höhe`; return null; }
             const wohnraeume = p.raeume.filter(x => x.art === 'wohnen' || x.art === 'zimmer');
@@ -471,7 +607,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
               hnf: p.raeume.filter(x => x.flaechenart === 'HNF').reduce((s, x) => s + x.m2, 0),
               nnf: p.raeume.filter(x => x.flaechenart === 'NNF').reduce((s, x) => s + x.m2, 0),
               vf: p.raeume.filter(x => x.flaechenart === 'VF').reduce((s, x) => s + x.m2, 0),
-              balkon: 0,
+              balkon: 0, ...(trakt ? { trakt: trakt.haus } : {}),
               ausrichtung: [...new Set(wohnraeume.flatMap(x => x.fassaden.map(s => himmel(winkel(s)))))],
               fluchtweg: Math.max(...ecken.map(e => Math.hypot(e[0] - p.eingang[0], e[1] - p.eingang[1]))),
               muster: p.muster,
@@ -488,7 +624,9 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
                   ?? (dg ? null : balkon(wg, band, auchNord ? po : { ...po, seiten: po.seiten.filter(s => !nachNorden(winkel(s))) }, raumArt));
             if ((schnitt || raumArt === 'zimmer' || auchNord) && !wg.aussenplatz) return null;
             wg.balkon = wg.aussenplatz?.m2 ?? 0;
-            const bef = befundeWohnung(wg, winkel, kernzone, recht?.kanton !== 'SZ');
+            // Gemessen wird die ganze Wohnung, mit ihren Zimmern im Trakt.
+            if (trakt) wg.fluchtweg = Math.max(wg.fluchtweg, ((q: Punkt) => Math.hypot(q[0] - p.eingang[0], q[1] - p.eingang[1]))(punktAn(k, trakt.tuer.seite, trakt.tuer.bei)) + trakt.weit);
+            const bef = befundeWohnung(trakt ? { ...wg, raeume: [...wg.raeume, ...trakt.imWirt], hnf: wg.hnf + trakt.hnf } : wg, winkel, kernzone, recht?.kanton !== 'SZ');
             const hart = bef.find(b => b.hart && !b.ok && !(saalErlaubt && b.regel === SAAL_REGEL));
 
             if (hart) { grund ||= `${hart.regel}: ${hart.ist}`; return null; }
@@ -500,7 +638,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             const verstellt = imSockel ? null : wohnungBegehbar(p.raeume, p.tueren, p.tueren.find(t => t.achse === 'y' && t.breite >= MASSE.tuer - 1e-6 && Math.abs(t.bei - p.eingang[1]) < 0.01 && Math.abs((t.wand[0] + t.wand[1]) / 2 - p.eingang[0]) < 0.3) ?? p.tueren[p.tueren.length - 1], w);
             if (verstellt) { grund ||= verstellt; return null; }
             for (const sd of ['vorn', 'hinten'] as const) belNeu.frei[sd] += offenBis;
-            return { wg, bef, tueren: p.tueren, hinweise: p.hinweise, haus: hausRaeume, dachBel: belNeu, geteilt };
+            return { wg, bef, tueren: p.tueren, hinweise: p.hinweise, haus: hausRaeume, ...(trakt ? { trakt } : {}), dachBel: belNeu, geteilt };
           };
           const planen = (mitLoggia: boolean, schnitt: Seite | null, raumArt: 'wohnen' | 'zimmer' = 'wohnen', auchNord = false) => {
           kand.length = 0;
@@ -508,8 +646,8 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             const ohneL = !!schnitt || (!mitLoggia && !!lg0.ohneLoggia);
             let gefunden: (typeof kand)[number] = null;
             const suchen = (ohneLoggia: boolean) => {
-              for (let zm = zmMax; zm >= 0 && !gefunden; zm--) {
-                const p = planeWohnung(st, { ...lg0, ohneLoggia }, zm);
+              for (let zm = zmHier; zm >= 0 && !gefunden; zm--) {
+                const p0 = planeWohnung(st, { ...lg0, ohneLoggia }, zm), p = 'grund' in p0 ? p0 : mitTrakt(p0);
                 if ('grund' in p) { grund ||= p.grund; continue; }
                 gefunden = probe(p, mitLoggia, schnitt, raumArt, auchNord);
               }
@@ -554,8 +692,10 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
             // Springt das Attika nirgends weit genug für eine Terrasse zurück, ist sie umsonst: in 60 Attikas aus der Zufallsprüfung
             // brauchte sie zwei Drittel der Rechenzeit und fand nie eine.
             const weiter = !!dg || Math.max(band.y0 - w, T - w - band.y1, band.x0 - w, L - w - band.x1) >= TERRASSE_MIN;
-            for (const [von, bis] of weiter ? [[0, 30], [30, 120]] : [[0, 30]]) for (const p of n ? [] : plaene(bis).slice(von)) {
+            for (const [von, bis] of weiter ? [[0, 30], [30, 120]] : [[0, 30]]) for (const p0 of n ? [] : plaene(bis).slice(von)) {
               if (n >= 4) break;
+              const p = mitTrakt(p0);
+              if ('grund' in p) continue;
               let c: Kand | null = null;
               if (dg) for (const s of seiten) {
                 const laengs = traufSeiten(dg).includes(s);
@@ -584,6 +724,12 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           let wahl = attika ? dachWahl() : null;
           // Ein Quergiebel kostet nie Wohnfläche: bringt die Suche ohne ihn mehr, gilt ihr Plan.
           if (wahl?.wg.raeume.some(r => r.fenster.some(f => f.quergiebel))) { ohneGiebel = true; const schlicht = dachWahl(); ohneGiebel = false; if (schlicht && schlicht.wg.hnf > wahl.wg.hnf + 0.05) wahl = schlicht; }
+          // Im Dach gehören die Zimmer des Trakts nur dazu, wenn die Wohnung mit ihnen mehr wert ist; sonst ist er dort Estrich.
+          if (attika && trakteHier.length) {
+            ohneTrakt = true;
+            const allein = dachWahl(), mehr = (c: Kand) => wert(c) + (c.trakt?.hnf ?? 0) + (c.wg.aussenplatz ? 20 : 0);
+            if (!wahl || (allein && mehr(allein) > mehr(wahl) + 1e-9)) wahl = allein;
+          }
           wahl ??= planen(false, null);
           // Im Erdgeschoss ersetzt der Sitzplatz die Loggia. Hält die Wohnung ihre Masse nur mit ihr, steht sie auch dort, wie in den
           // Geschossen darüber (sechste Abnahme, Horgen: 208 m² «nicht geplant» unter einer Wohnung, die mit Loggia aufging).
@@ -655,6 +801,9 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
         const zumPodest = (t: NonNullable<Grundriss['vomPodest']>, auf: 1 | -1 | null) => { vomPodest = t; if (auf) tueren.push({ achse: 'y', bei: t.bei, wand: t.wand, breite: MASSE.tuer, auf }); };
         const zuGaesten = (form?.gaeste ?? []).flatMap(h => { const halb = istHalb(h.koerper), t = h.grundrisse.find(x => Math.abs(x.geschoss.von - (halb ? g.bis : g.von)) < 0.01)?.vomPodest, q = t && imWirt(k, h.koerper, t, w); return q ? [{ ...q, ...(halb ? { hoehe: (g.bis - g.von) * (kerne[0]?.podestAnteil ?? 0.5) } : {}) }] : []; });
         for (const q of zuGaesten) tueren.push({ achse: 'y', bei: q.bei, wand: q.wand, breite: MASSE.tuer, auf: q.seite === 'ende' ? 1 : -1, ohneBlatt: true, ...(q.hoehe ? { hoehe: q.hoehe } : {}) });
+        // Ebenso die Tür in den Trakt; im Wohngeschoss hat sie die Wohnung schon gezeichnet.
+        const zumTrakt = (t: TraktTuer): [number, number] => { const wandS = wandAn(k, t.seite, w); zuGaesten.push({ seite: t.seite, bei: r3(t.bei), wand: wandS }); return wandS; };
+        if (keller) for (const { tuer: x } of trakte) { const wandS = zumTrakt(x); tueren.push({ achse: x.seite === 'anfang' || x.seite === 'ende' ? 'y' : 'x', bei: r3(x.bei), wand: wandS, breite: MASSE.tuer, auf: x.seite === 'ende' || x.seite === 'vorn' ? 1 : -1, ohneBlatt: true }); }
         if (geteilt) for (const [ti, t] of bel.teile.entries()) if (t.art === 'kern') {
           const ki = bel.teile.slice(0, ti).filter(x => x.art === 'kern').length, q = gangVon(geteilt, t.x0, t.x0 + t.breite);
           kerne[ki].nebenraeume = [...kerne[ki].nebenraeume, q.gang, ...q.neben];
@@ -717,6 +866,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
           // Die Wohnungstür des Flügels steht in der Mauer der Fuge, nicht in einer Wand neben einem Treppenhaus.
           if (gast && plan) for (const t of plan.tueren) if (t.achse === 'y' && t.breite >= MASSE.tuer - 1e-6 && Math.abs((gast.s === 1 ? t.wand[1] : t.wand[0]) - (gast.s === 1 ? w : L - w)) < 0.01) { t.wand = gast.s === 1 ? [0, w] : [L - w, L]; zumPodest({ seite: gast.seite, bei: t.bei, wand: t.wand }, null); }
           for (const wahl of [plan, zweite, ...vordere]) if (wahl) {
+            if (wahl.trakt) zumTrakt(wahl.trakt.tuer);
             Object.assign(dachBel, wahl.dachBel);
             befundeH.push(...wahl.bef);
             raeume.push(...wahl.haus); frei.push(...wahl.haus);
@@ -809,7 +959,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       const ohneLift = mitLift ? '' : `, ohne Lift (unter fünf Wohnungen, ${kr.lift})`;
       const haus: Haus = {
         name, koerper: k, typ: bel.muster, vorn,
-        typText: gast ? `Flügel ohne eigenes Treppenhaus: eine Wohnung je Geschoss am Geschosspodest von ${hausName(v.koerper, v.koerper.indexOf(wirtVon(k0, v.koerper)!))}` : (gaeste.length ? 'Haupthaus mit Treppenhaus am Flügel: je Geschoss eine Wohnung hier und eine im Flügel' : teilung ? `Tiefes Haus mit ${bel.kerne === 1 ? 'einem Treppenhaus' : `${bel.kerne} Treppenhäusern`}: Wohnungen hinten und vorn, dazwischen ein Gang` : bel.muster === 'einspaenner' ? 'Einspänner: eine Wohnung je Geschoss neben dem Treppenhaus'
+        typText: gast ? `Flügel ohne eigenes Treppenhaus: eine Wohnung je Geschoss am Geschosspodest von ${hausName(v.koerper, v.koerper.indexOf(wirtVon(k0, v.koerper)!))}` : (gaeste.length ? 'Haupthaus mit Treppenhaus am Flügel: je Geschoss eine Wohnung hier und eine im Flügel' : teilung ? `Tiefes Haus mit ${bel.kerne === 1 ? 'einem Treppenhaus' : `${bel.kerne} Treppenhäusern`}: Wohnungen hinten und vorn, dazwischen ein Gang` : bel.muster === 'einspaenner' ? (trakte.length ? 'Einspänner: eine Wohnung je Geschoss neben dem Treppenhaus, mit Zimmern im Trakt' : 'Einspänner: eine Wohnung je Geschoss neben dem Treppenhaus')
           : `Zweispänner mit ${bel.kerne === 1 ? 'einem Treppenhaus' : `${bel.kerne} Treppenhäusern`}: je Treppenhaus zwei Wohnungen`) + ohneLift,
         achsen: achsenX, grundrisse, ...(dr && !estrich ? { dachraum: dr } : {}),
       };
@@ -832,7 +982,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       return !form.gaeste || form.lift || !x.haus || k.kote == null || tuerGeht(x.haus) ? x : mitPodestTuer(() => planeHaus(false)) ?? x;
     }
     let erg = planeHaus(false, false, false, LIFT_AB_WOHNUNGEN);
-    const anzahl = (h: Haus | null) => (h ? h.grundrisse.reduce((s, g) => s + g.wohnungen.length, 0) : 0);
+    const anzahl = (h: Haus | null) => (h ? wohnungenIn(h) + (jeGeschoss - 1) * h.grundrisse.reduce((t, g) => t + (g.geschoss.art === 'voll' ? g.wohnungen.length : 0), 0) : 0);
     if (!erg.haus || anzahl(erg.haus) >= LIFT_AB_WOHNUNGEN) {
       let mit = planeHaus(true, false, false, daecher[hi] ? 9 : Infinity);
       // Über acht Wohnungen in den Vollgeschossen: der Lift fährt ohnehin bis ins Dachgeschoss (unten).
@@ -850,12 +1000,13 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
       // Fünf Wohnungen verlangen einen Lift, und mit ihm geht keine auf: dann bleibt das oberste Geschoss weg, und vier Wohnungen
       // brauchen keinen (Zufallsprüfung 25. Dezember: vier Vollgeschosse und ein Dachgeschoss, je eine Wohnung).
       const mitLift = !!erg.haus?.grundrisse.some(g => g.kerne.some(c => c.lift)), summe = (h: Haus | null) => (h ? h.grundrisse.reduce((s, g) => s + g.wohnungen.reduce((t, x) => t + x.hnf, 0), 0) : 0);
-      if ((!mitLift ? anzahl(erg.haus) >= LIFT_AB_WOHNUNGEN : anzahl(erg.haus) < LIFT_AB_WOHNUNGEN) && k0.geschosse.some(g => g.art === 'attika')) {
+      // Mit einem Trakt auch, wo der Lift aufgeht: vier ganze Wohnungen ohne ihn sind oft mehr als fünf mit ihm (Lindengartenstrasse 6: 453 gegen 392 m²).
+      if ((!mitLift ? anzahl(erg.haus) >= LIFT_AB_WOHNUNGEN : trakte.length > 0 || anzahl(erg.haus) < LIFT_AB_WOHNUNGEN) && k0.geschosse.some(g => g.art === 'attika')) {
         k = { ...k0, geschosse: k0.geschosse.filter(g => g.art !== 'attika') };
         const ohne = [planeHaus(false, false, false, LIFT_AB_WOHNUNGEN), planeHaus(false, false, true)].filter(x => x.haus && anzahl(x.haus) < LIFT_AB_WOHNUNGEN).sort((a, b) => summe(b.haus) - summe(a.haus))[0];
         if (ohne && (!mitLift || summe(ohne.haus) > summe(erg.haus))) {
           erg = ohne;
-          erg.offenH.push(`${name}: ohne Dachgeschoss und Attika gerechnet. Mit einer fünften Wohnung verlangte das Haus einen Lift, und neben ihm hält keine Wohnung ihre Mindestmasse.`);
+          erg.offenH.push(`${name}: ohne Dachgeschoss und Attika gerechnet. Mit einer fünften Wohnung verlangte das Haus einen Lift, und ${mitLift ? 'er kostete mehr Fläche, als das oberste Geschoss bringt' : 'neben ihm hält keine Wohnung ihre Mindestmasse'}.`);
         } else k = k0;
       }
       // Über acht Wohnungen müssen alle zugänglich sein (§ 239a PBG): dann fährt der Lift bis ins Dachgeschoss.
@@ -930,15 +1081,16 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
     }
     return erg;
   };
-  const fertig: (ReturnType<typeof planeKoerper> | undefined)[] = [];
+  const fertig: (Geplant | undefined)[] = [];
+  const mitTrakten = (hi: number, e: Geplant) => { fertig[hi] = e; for (const [i, haus] of e.trakte ?? []) fertig[i] = { haus, offenH: [], befundeH: [] }; };
   for (const [hi, k0] of v.koerper.entries()) {
     if (istGast(k0) && wirtVon(k0, v.koerper)) continue;
     const gi = gaesteVon(k0, v.koerper).map(o => v.koerper.indexOf(o));
-    if (!gi.length) { fertig[hi] = planeKoerper(hi); continue; }
+    if (!gi.length) { const e = planeKoerper(hi); if (!e.haus && trakteVon(k0, v.koerper).length) return { variante: v.art, grund: e.offenH.join(' ') }; mitTrakten(hi, e); continue; }
     const t = planeTreppe(hi, gi);
     // Scheitert ein Teil, scheitert die Form: ein Haupthaus ohne seinen Flügel ist ein anderes, kleineres Haus.
     if ('grund' in t) return { variante: v.art, grund: t.grund };
-    fertig[hi] = t.wirt; gi.forEach((i, j) => { fertig[i] = t.gaeste[j]; });
+    mitTrakten(hi, t.wirt); gi.forEach((i, j) => mitTrakten(i, t.gaeste[j]));
   }
   fertig.forEach((erg, hi) => {
     if (!erg) return;
@@ -957,9 +1109,9 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
    * Türen dorthin. Lift ab fünf Wohnungen, gezählt in beiden zusammen; ab neun fährt er bis ins Dachgeschoss, oder dort wohnt im
    * Flügel niemand. Es gilt, was mehr Hauptnutzfläche bringt.
    */
-  function planeTreppe(hi: number, gi: number[]): { wirt: ReturnType<typeof planeKoerper>; gaeste: ReturnType<typeof planeKoerper>[] } | { grund: string } {
-    type Erg = ReturnType<typeof planeKoerper>;
-    const k0 = v.koerper[hi], n = (h: Haus) => h.grundrisse.reduce((s, g) => s + g.wohnungen.length, 0), hnf = (h: Haus) => h.grundrisse.reduce((s, g) => s + g.wohnungen.reduce((t, x) => t + x.hnf, 0), 0), oben = (h: Haus) => h.grundrisse.some(g => g.geschoss.art === 'attika' && g.wohnungen.length);
+  function planeTreppe(hi: number, gi: number[]): { wirt: Geplant; gaeste: Geplant[] } | { grund: string } {
+    type Erg = Geplant;
+    const k0 = v.koerper[hi], n = wohnungenIn, hnf = (h: Haus) => h.grundrisse.reduce((s, g) => s + g.wohnungen.reduce((t, x) => t + x.hnf, 0), 0), oben = (h: Haus) => h.grundrisse.some(g => g.geschoss.art === 'attika' && g.wohnungen.length);
     const voll = k0.geschosse.filter(g => g.art === 'voll').length, schraeg = !!daecher[hi], merk = new Map<string, Erg>(), gruende: string[] = [];
     const gastPlan = (i: number, ohneOben: boolean) => { const key = `${i}${ohneOben}`; let e = merk.get(key); if (!e) merk.set(key, (e = planeKoerper(i, { ohneOben }))); return e; };
     const kasten = (h: Haus) => (recht?.attikaaufbau ? Math.max(0, ...h.grundrisse.filter(g => g.geschoss.art === 'attika' && !g.dachraum).map(g => (g.aufbauten ?? []).reduce((s, q) => s + q.x1 - q.x0, 0))) - recht.attikaaufbau.wert * h.koerper.laenge : 0);
@@ -998,7 +1150,7 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
   const befundeHaus: Befund[] = [], luecken = leereGeschosse(haeuser);
   if (luecken.length) befundeHaus.push({ regel: 'Jedes Geschoss ist geplant', hart: true, ok: false, ist: luecken.join('; '), soll: 'in jedem Vollgeschoss eine Wohnung, höchstens 5 % der Hauptnutzfläche «nicht geplant»', quelle: { art: 'Annahme', text: 'Annahme der Studie: wo keine Wohnung alle Mindestmasse hält, bleibt das Feld leer, statt eine zu zeichnen, die nicht geht; so ein Haus ist kein Vorschlag' } });
   if (haeuser.length < v.koerper.length) befundeHaus.push({ regel: 'Jedes Haus hat einen Grundriss', hart: true, ok: false, ist: `${haeuser.length} von ${v.koerper.length} Häusern: ${offen.filter(o => / m (lässt sich|zu wenig tief)/.test(o)).join(' ')}`, soll: 'ein Grundriss je gezeichnetem Haus', quelle: { art: 'Annahme', text: 'Annahme der Studie: ohne Grundriss ist ein Haus nur ein Volumen' } });
-  const wohnungen = haeuser.flatMap(h => h.grundrisse.flatMap(g => g.wohnungen));
+  const wohnungen = ganzeWohnungen(haeuser);
   const flaechen = flaechenVon(haeuser);
   const mix = [...new Set(wohnungen.map(x => x.zimmer))].sort((a, b) => a - b).map(z => ({ zimmer: z, anzahl: wohnungen.filter(x => x.zimmer === z).length }));
   const aussen = aussenraum(v, haeuser, wohnungen, flaechen.HNF, recht);
@@ -1039,9 +1191,9 @@ export function bauprojekt(v: Variante, recht?: Pick<Baurecht, 'zone' | 'kuerzel
 
 /** Küchenzeile nach Wohnungsgrösse und Entrée ab 3.5 Zimmern, je ein Befund über das Projekt. */
 function kuechenBefunde(haeuser: Haus[]): Befund[] {
-  const gs = haeuser.flatMap(h => h.grundrisse), w = gs.flatMap(g => g.wohnungen), wek = (x: Wohnung) => x.raeume.find(r => r.art === 'wohnen')!;
+  const gs = haeuser.flatMap(h => h.grundrisse), w = gs.flatMap(g => g.wohnungen).filter(x => !x.teil), wek = (x: Wohnung) => x.raeume.find(r => r.art === 'wohnen')!;
   const kurz = w.filter(x => zeileLaenge(wek(x)) < zeileSoll(x.zimmer) - 0.01);
-  const direkt = gs.flatMap(g => g.wohnungen.filter(x => x.zimmer >= 3.5 && !x.raeume.some(r => r.art === 'korridor' && g.tueren.some(t => t.breite === MASSE.tuer && t.achse === 'y' && !t.haus && !t.ohneBlatt && r.teile.some(q => t.bei > q.y0 && t.bei < q.y1 && (Math.abs(t.wand[0] - q.x1) < 0.02 || Math.abs(t.wand[1] - q.x0) < 0.02))))));
+  const direkt = gs.flatMap(g => g.wohnungen.filter(x => !x.teil && x.zimmer >= 3.5 && !x.raeume.some(r => r.art === 'korridor' && g.tueren.some(t => t.breite === MASSE.tuer && t.achse === 'y' && !t.haus && !t.ohneBlatt && r.teile.some(q => t.bei > q.y0 && t.bei < q.y1 && (Math.abs(t.wand[0] - q.x1) < 0.02 || Math.abs(t.wand[1] - q.x0) < 0.02))))));
   return [
     { regel: 'Küchenzeile nach Wohnungsgrösse', hart: false, ok: !kurz.length, ist: kurz.length ? `${kurz.length} von ${w.length} Wohnungen kürzer, z. B. ${kurz[0].nr}: ${de(zeileLaenge(wek(kurz[0])), 2)} m statt ${de(zeileSoll(kurz[0].zimmer), 2)} m` : `alle ${w.length} Wohnungen`, soll: '2.70 bis 4.80 m für 1.5 bis 5.5 Zimmer, an keiner Tür und keinem Glas', quelle: ZEILE_QUELLE, wo: kurz.map(x => x.nr).join(', ') || undefined },
     { regel: 'Entrée ab 3.5 Zimmern', hart: false, ok: !direkt.length, ist: direkt.length ? `${direkt.length} ${direkt.length === 1 ? 'Wohnungstür führt' : 'Wohnungstüren führen'} direkt ins Wohnen: ${direkt.map(x => x.nr).join(', ')}` : 'jede Wohnungstür führt in ein Entrée oder einen Korridor', soll: 'nicht direkt ins Wohnen, ausser bei 1.5 und 2.5 Zimmern', quelle: ENTREE_QUELLE, wo: direkt.map(x => x.nr).join(', ') || undefined },

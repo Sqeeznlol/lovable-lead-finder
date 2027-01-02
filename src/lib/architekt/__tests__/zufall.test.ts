@@ -14,6 +14,7 @@ import { testVariante } from '@/lib/architekt/projekt/__tests__/hilfe';
 import { hoechstesHaus } from '@/lib/architekt/projekt/hoehe';
 import { raum, umrisseVon } from '@/lib/architekt/projekt/raum';
 import { Raster } from '@/lib/architekt/projekt/raster';
+import { gesetzt, zahl } from '@/lib/architekt/projekt/bits';
 import { szenarien } from '@/lib/architekt/projekt/szenarien';
 import type { Baurecht, BodenArt, Lage, Variante } from '@/lib/architekt/typen';
 import { variante } from '@/lib/architekt/volumen';
@@ -153,10 +154,10 @@ it('die schnelle Suche im Raster findet dieselben Plätze wie die Summentafel', 
   const { n, ok } = R.platz(0.7);
   for (let j = 0; j < R.ny; j++) for (let i = 0; i < R.nx; i++) {
     let frei = i + n <= R.nx && j + n <= R.ny;
-    for (let b = 0; frei && b < n; b++) for (let a = 0; a < n; a++) if (!R.frei[(j + b) * R.nx + i + a]) { frei = false; break; }
-    if (!!ok[j * R.nx + i] !== frei) throw new Error(`${i}, ${j}`);
+    for (let b = 0; frei && b < n; b++) for (let a = 0; a < n; a++) if (!gesetzt(R.frei, i + a, j + b)) { frei = false; break; }
+    if (gesetzt(ok, i, j) !== frei) throw new Error(`${i}, ${j}`);
   }
-  expect(ok.some(x => x)).toBe(true);
+  expect(zahl(ok)).toBeGreaterThan(0);
 });
 
 it('mit Lift geht jede Hauslänge auf: keine Lücke zwischen einem und zwei Treppenhäusern', () => {

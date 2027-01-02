@@ -29,6 +29,8 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(p => p[0]))('%s', name => {
 
   it('kein Saal, kein Zimmer über 24 m² (hell bis 28); der Aussenraum liegt am Wohnen', () => {
     for (const { name: n, p } of holen(name)) for (const { h, w } of wohnungen(p)) {
+      // Im Trakt liegen nur Zimmer: das Wohnen steht im Haus nebenan.
+      if (w.teil) { for (const r of w.raeume) if (r.art === 'zimmer') expect(r.m2, `${n} ${w.nr} Zimmer im Trakt`).toBeLessThanOrEqual(24 + 1e-6); continue; }
       // Wo die Zone die Zahl der Wohnungen je Baute begrenzt (Lachen W2: drei) oder ein tiefes Haus nicht aufgeht (ab 18 m;
       // Lachen «Verdichtet», 57 × 20 und 24 × 19 m), bleibt der Plan stehen, aber rot und nie empfohlen.
       if ((h.koerper.wohnungenHoechstens || h.koerper.tiefe >= 18) && wohnen(w) > SAAL[Math.min(5.5, w.zimmer)]) { expect(p.befunde.some(b => b.regel === SAAL_REGEL && b.hart && !b.ok), `${n} ${w.nr} Saal ohne roten Befund`).toBe(true); continue; }

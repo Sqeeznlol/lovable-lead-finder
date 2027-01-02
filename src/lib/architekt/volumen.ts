@@ -39,8 +39,8 @@ import { baulinieText } from '@/lib/architekt/baulinien';
 import type { Annahme, Baukoerper, Baurecht, FormFigur, Geschoss, Herkunft, Lage, OhneHaus, Variante } from '@/lib/architekt/typen';
 import { KERNZONE_BEFUND } from '@/lib/architekt/zuerich-q';
 import { variantePerHuelle } from '@/lib/architekt/huelle-q';
-import { FIGUR_ANNAHMEN, FIGUR_MINDEST, FIGUR_NAME, figurenSuchen } from '@/lib/architekt/figuren';
-import { FORM_ANNAHMEN, FORM_GRENZEN, formenMischen, formenSuchen, gliederung, type FormKandidat, type FormSuche } from '@/lib/architekt/formen';
+import { FIGUR_ANNAHMEN, FIGUR_MINDEST, FIGUR_NAME, figurenSuchen, FORM_ARTEN, mitTrakt } from '@/lib/architekt/figuren';
+import { dritterTeil, FORM_ANNAHMEN, FORM_GRENZEN, FORM_GRENZEN_TRAKT, formenMischen, formenSuchen, gliederung, stehtQuer, stossenAn, winkelSuchen, type FormKandidat, type FormSuche } from '@/lib/architekt/formen';
 import { KERN_BREITE, KERN_BREITE_OHNE_LIFT } from '@/lib/architekt/projekt/katalog';
 import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { DACH_AUFBAU } from '@/lib/architekt/anbau-raeume';
@@ -1108,14 +1108,17 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
    * was das heutige Haus überschreitet. Gekürzt wird weg von der Fuge, sie bleibt stehen.
    */
   const formSetzen = (k: FormKandidat, h0: Rechteck, andere: Rechteck[], halb = false): NonNullable<Variante['formen']>[number] | NonNullable<Variante['formenNicht']>[number] => {
-    const fluegel = k.art === 'fluegel', wirtMin = fluegel ? k.kern + FORM_ANNAHMEN.wohnungMin + 2 * wandDicke(WANDAUFBAUTEN.putz) : FORM_ANNAHMEN.teilMin;
-    const mindest = k.rechtecke.map((_, i) => (fluegel ? (i ? { l: FORM_ANNAHMEN.gastMin, t: Math.min(...FORM_ANNAHMEN.gastTiefen) } : { l: wirtMin, t: FORM_ANNAHMEN.wirtTiefe }) : { l: FORM_ANNAHMEN.teilMin, t: FORM_ANNAHMEN.tiefen[0] }));
+    // Was jeder Teil ist und woran er hängt: bei zwei Teilen sagt es die Art, bei dreien der Fund.
+    const teile = k.teile ?? [{ rolle: k.art === 'fluegel' ? 'gast' as const : mitTrakt(k.art) ? 'trakt' as const : 'haus' as const, an: 0 }], drei = teile.length > 1;
+    const fluegel = teile[0].rolle === 'gast', trakt = teile.some(t => t.rolle === 'trakt'), quer = stehtQuer(k.rechtecke), wirtMin = fluegel ? k.kern + FORM_ANNAHMEN.wohnungMin + 2 * wandDicke(WANDAUFBAUTEN.putz) : FORM_ANNAHMEN.teilMin;
+    const mindest = k.rechtecke.map((_, i) => (i && teile[i - 1].rolle === 'trakt' ? { l: FORM_ANNAHMEN.traktMin, t: FORM_ANNAHMEN.traktTiefen[0] } : fluegel ? (i ? { l: FORM_ANNAHMEN.gastMin, t: Math.min(...FORM_ANNAHMEN.gastTiefen) } : { l: wirtMin, t: FORM_ANNAHMEN.wirtTiefe }) : { l: FORM_ANNAHMEN.teilMin, t: FORM_ANNAHMEN.tiefen[0] }));
     // Ohne Lift sind es höchstens vier Wohnungen an der Treppe: mit zwei Vollgeschossen bleibt das Dach dann leer.
     // Das gezeichnete Dach fasst etwas mehr, als die Suche schätzt (Bülach: 0.3 bis 0.9 % mehr Baumasse, und der Plan hielt die Ziffer nicht).
     const zulForm = az ? zulaessig : 0.99 * zulaessig;
     const mitDach = mitAttika && !(fluegel && k.kern === KERN_BREITE_OHNE_LIFT && n === 2);
     const stellen = (rs: Rechteck[]) => {
-      const x = bauen(mitUnten, mitDach, rs, halb ? 'halb' : fluegel ? 'einBoden' : true);
+      // Flügel und Trakt haben eine Tür durch die Fuge: ein Boden für beide.
+      const x = bauen(mitUnten, mitDach, rs, halb ? 'halb' : fluegel || trakt ? 'einBoden' : true);
       if (!andere.length) return { ...x, teile: x.koerper };
       const y = bauen(mitUnten, mitAttika, andere);
       return { ...x, teile: x.koerper, koerper: [...x.koerper, ...y.koerper], summe: (f: (g: Geschoss) => number, nur?: Geschoss['art']) => x.summe(f, nur) + y.summe(f, nur), volumen: x.volumen + y.volumen, erreicht: x.erreicht + y.erreicht };
@@ -1125,12 +1128,20 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const nein = (grund: string) => ({ art: k.art, grund });
     // Nur am Hang, wo der Flügel talseitig steht, und nur ohne Lift: er hält nicht auf halber Höhe.
     if (halb && (!fluegel || k.kern !== KERN_BREITE_OHNE_LIFT || k.rechtecke.length !== 2)) return nein('ein halbes Geschoss tiefer hält kein Lift');
+    /** Am Winkel: ob die Stirn des Trakts noch auf der Längsseite des Hauses liegt. */
+    const haengtAn = (rs: Rechteck[]) => { const [h, a] = rs, c = Math.cos(h.richtung), s = Math.sin(h.richtung), v = Math.abs((a.mitte[1] - h.mitte[1]) * c - (a.mitte[0] - h.mitte[0]) * s), u = Math.abs((a.mitte[0] - h.mitte[0]) * c + (a.mitte[1] - h.mitte[1]) * s); return Math.abs(v - h.tiefe / 2 - a.laenge / 2) < 0.01 && u + a.tiefe / 2 <= h.laenge / 2 + 0.01; };
+    /** Bei drei Teilen: ob jeder noch an dem hängt, zu dem er gehört. */
+    const haengen = (rs: Rechteck[]) => teile.every((t, i) => stossenAn(rs[t.an], rs[i + 1], Math.min(FORM_ANNAHMEN.beruehrung, rs[i + 1].tiefe)));
+    /** Bei drei Teilen: der mit dem meisten Spiel einen Viertelmeter kürzer, an einem Ende, an dem nichts hängt. */
+    const kuerzer = (rs: Rechteck[]): Rechteck[] | null => rs.map((x, j) => ({ j, spiel: x.laenge - mindest[j].l })).filter(x => x.spiel >= 0.25).sort((x, y) => y.spiel - x.spiel).flatMap(({ j }) => [1, -1].map(ende => rs.map((z, h) => (h === j ? kuerzen(z, ende, 0.25) : z)))).find(x => haengen(x)) ?? null;
     // Niedrigere Geschosse, bevor Fläche wegfällt: bis 2.93 m unter dem Schrägdach (Kopfhöhe über dem Podest an der Traufe), sonst bis 2.70 m.
     const ghVorher = gh, ghKleinst = Math.min(gh, wahl.schraegdach && dachErlaubt ? 2.93 : 2.7), kniestock = wahl.schraegdach && dachErlaubt ? HANG.ueberFassade - ueber : 0;
     try {
+    if (drei && !haengen(k.rechtecke)) return nein('ein Teil hinge nicht mehr am Haus');
     let rs = k.rechtecke, b = stellen(rs);
     for (let i = 0; i < FORM_GRENZEN.kuerzen && b.erreicht > zulForm + 0.5; i++) {
       // Der Teil mit mehr Spiel gibt nach.
+      if (drei) { const r = kuerzer(rs); if (!r) return nein('unter der Ziffer zu klein'); rs = r; b = stellen(rs); continue; }
       const spiel = rs.map((x, j) => x.laenge - mindest[j].l), j = spiel[0] >= spiel[1] ? 0 : 1;
       if (spiel[j] < 0.25) return nein('unter der Ziffer zu klein');
       rs = rs.map((x, h) => (h === j ? kuerzen(x, anker(rs, j), 0.25) : x)); b = stellen(rs);
@@ -1144,10 +1155,10 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       while (zuHoch(b, knie) > 0) {
         if (schritte++ >= FORM_GRENZEN.kuerzen) return false;
         const wahlen = rs.flatMap((x, j) => [
-          ...(x.laenge - 0.5 >= mindest[j].l ? [kuerzen(x, anker(rs, j), 0.5)] : []),
+          ...(x.laenge - 0.5 >= mindest[j].l ? (drei ? [1, -1] : [anker(rs, j)]).map(ende => kuerzen(x, ende, 0.5)) : []),
           // Weniger tief, von vorn oder von hinten.
           ...(x.tiefe - 0.5 >= mindest[j].t ? [0.25, -0.25].map(d => rechteckMit(x, x.laenge, x.tiefe - 0.5, [x.mitte[0] - Math.sin(x.richtung) * d, x.mitte[1] + Math.cos(x.richtung) * d])) : []),
-        ].map(y => rs.map((z, h) => (h === j ? y : z)))).filter(x => gliederung(x).ok);
+        ].map(y => rs.map((z, h) => (h === j ? y : z)))).filter(x => gliederung(x).ok && (drei ? haengen(x) : !quer || haengtAn(x)));
         let best: { rs: Rechteck[]; b: typeof b; z: number } | null = null;
         for (const w of wahlen) { const x = stellen(w), z = zuHoch(x, knie); if (!best || z < best.z - 1e-6) best = { rs: w, b: x, z }; }
         if (!best || best.z >= zuHoch(b, knie) - 1e-6 || best.b.erreicht < abErreicht) return false;
@@ -1163,12 +1174,12 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     const hoch = Math.max(...b.teile.map(x => { const z = umfangPunkte(x.geschosse.find(g => g.art === 'voll')!.umriss).map(p => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p)).filter((y): y is number => y != null); return x.hoehe + ueber + kniestock + (x.kote != null && z.length ? x.kote - Math.min(...z) : 0); }));
     if (recht.mehrlaenge.some(m => m.abHoehe != null && m.abHoehe > k.hoehe && hoch >= m.abHoehe - 0.05)) return nein(`stünde am Hang ${de(hoch, 1)} m hoch, und mit dieser Höhe verlangt die Bauordnung vor langen Fassaden mehr Abstand`);
     if (b.erreicht < FIGUR_MINDEST * erreicht) return nein(`brächte am Hang nur ${de(b.erreicht)} statt ${de(erreicht)} ${az ? 'm²' : 'm³'}`);
-    if (fluegel) { b.teile[0].erschliessung = { rolle: 'wirt' }; for (const g of b.teile.slice(1)) g.erschliessung = { rolle: 'gast', wirt: b.teile[0].mitte, ...(halb ? { halb: true as const } : {}) }; }
+    for (const [i, t] of teile.entries()) if (t.rolle !== 'haus') { const traeger = b.teile[t.an]; traeger.erschliessung ??= { rolle: 'wirt' }; b.teile[i + 1].erschliessung = { rolle: t.rolle, wirt: traeger.mitte, ...(halb && t.rolle === 'gast' ? { halb: true as const } : {}) } as Baukoerper['erschliessung']; }
     if (halb) { const v = vornFuerHalb(rs, b.teile[0].vorn ?? hauptseiteFuer(rs[0].richtung)); if (!v) return nein('der Flügel liegt nicht vor dem Zwischenpodest des Haupthauses'); for (const g of b.teile) g.vorn = v.vorn; }
     // Zusammengebaut wohnt niemand über Eck an der Fuge.
     for (const g of b.teile) if (g.grundriss === 'ueberEck') g.grundriss = 'durchgesteckt';
     const mass = (x: Rechteck) => `${de(x.laenge, 1)} × ${de(x.tiefe, 1)} m`, gl = gliederung(rs, ort.laerm), stufe = Math.max(gl.strasse, gl.garten);
-    const satz = `${fluegel ? `Haus von ${mass(rs[0])} mit einem Flügel von ${mass(rs[1])}, beide um ein Treppenhaus${halb ? ', der Flügel am Hang ein halbes Geschoss tiefer' : ''}` : `zwei Teile von ${mass(rs[0])} und ${mass(rs[1])} aneinander, je mit eigenem Treppenhaus`}, um ${de(stufe, 1)} m versetzt`;
+    const satz = drei ? `${fluegel ? `Haus von ${mass(rs[0])} mit einem Flügel von ${mass(rs[1])} um ein Treppenhaus` : teile[0].rolle === 'trakt' ? `Haus von ${mass(rs[0])} mit zwei Trakten von ${mass(rs[1])} und ${mass(rs[2])}, in denen Zimmer derselben Wohnungen liegen` : `zwei Teile von ${mass(rs[0])} und ${mass(rs[1])} aneinander, je mit eigenem Treppenhaus`}${teile[0].rolle === 'trakt' ? '' : `, dazu ein Trakt von ${mass(rs[2])} mit Zimmern einer Wohnung nebenan`}, um ${de(stufe, 1)} m gegliedert` : `${trakt ? `Haus von ${mass(rs[0])} mit einem Trakt von ${mass(rs[1])}${quer ? ' quer dazu' : ''}, in dem Zimmer derselben Wohnungen liegen` : fluegel ? `Haus von ${mass(rs[0])} mit einem Flügel von ${mass(rs[1])}, beide um ein Treppenhaus${halb ? ', der Flügel am Hang ein halbes Geschoss tiefer' : ''}` : `zwei Teile von ${mass(rs[0])} und ${mass(rs[1])} aneinander, je mit eigenem Treppenhaus`}, ${quer ? `${de(stufe, 1)} m vorgezogen` : `um ${de(stufe, 1)} m versetzt`}`;
     const us = rs.flatMap(x => x.ring.map(p => p[0] * Math.cos(rs[0].richtung) + p[1] * Math.sin(rs[0].richtung))), vs = rs.flatMap(x => x.ring.map(p => p[1] * Math.cos(rs[0].richtung) - p[0] * Math.sin(rs[0].richtung)));
     const innenF = b.summe(g => g.innen), anteilF = Math.round((b.erreicht / moeglich) * 100), wortF = az ? 'Ausnützung' : 'Baumasse', dachF = b.koerper.some(x => x.geschosse.some(g => g.art === 'attika')) ? ' und Attika' : '';
     return { art: k.art, name: FIGUR_NAME[k.art], rechtecke: rs, koerper: b.koerper, erreicht: b.erreicht,
@@ -1246,7 +1257,7 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       const andere = haeuser.filter(x => x !== h0), rest = zulaessig - andere.reduce((t, x) => t + r.bedarf(x.laenge, x.tiefe), 0);
       const auftraege = [h0.richtung, h0.richtung + Math.PI / 2].flatMap(richtung => hoehen.map((hoeheForm): FormSuche => {
         const hs = rechtSeite(richtung), merken = new Map<Flaeche, Map<string, Flaeche>>();
-        return { richtung, zulaessig: rest - (az ? 0 : 0.01 * zulaessig), tMax: a.tiefeRealistisch, lMax: recht.gebaeudelaenge?.wert ?? 60, mindestLaenge: a.mindestLaenge, basis: h0, bedarf: r.bedarf, kernBreiten, hoehe: hoeheForm, wand, mindest: mindest - (zulaessig - rest), strasse: ort.laerm, vorFassade: nachbargrenze.map(g => ({ a: g.a, b: g.b, abstand: (seite, laenge, tiefe) => grenzabstand(recht, seite < 2 ? laenge : tiefe, { hoehe: hoeheForm, gross: Math.cos(hs - richtung - [Math.PI / 2, -Math.PI / 2, 0, Math.PI][seite]) > 0.99, grund: g.streifen ? streifen!.abstand : undefined }) })),
+        return { richtung, zulaessig: rest - (az ? 0 : 0.01 * zulaessig), tMax: a.tiefeRealistisch, lMax: recht.gebaeudelaenge?.wert ?? 60, mindestLaenge: a.mindestLaenge, basis: h0, bedarf: r.bedarf, kernBreiten, hoehe: hoeheForm, wand, laengsSued: recht.hauptseiteRegel?.art === 'laengsSued', mindest: mindest - (zulaessig - rest), strasse: ort.laerm, vorFassade: nachbargrenze.map(g => ({ a: g.a, b: g.b, abstand: (seite, laenge, tiefe) => grenzabstand(recht, seite < 2 ? laenge : tiefe, { hoehe: hoeheForm, gross: Math.cos(hs - richtung - [Math.PI / 2, -Math.PI / 2, 0, Math.PI][seite]) > 0.99, grund: g.streifen ? streifen!.abstand : undefined }) })),
           feldFuer: (laenge, tiefe) => {
             const f = vorbereitet.fuer({ richtung, laenge, tiefe, hoehe: hoeheForm, hauptseite: hs }).flaeche;
             if (!andere.length || !f.length) return f;
@@ -1259,14 +1270,18 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       }));
       const funde = formenSuchen(auftraege, { felder: FORM_GRENZEN.felder - felder, zellen: FORM_GRENZEN.zellen - zellen });
       felder += funde.felder; zellen += funde.zellen;
-      return { h0, andere, auftraege, kandidaten: funde.kandidaten };
+      const winkel = winkelSuchen(auftraege.filter(x => x.hoehe === hoehen[hoehen.length - 1]));
+      // Ein dritter Teil nur, wo zwei die Ziffer nicht ausschöpfen: sonst brächte er keine Fläche, nur mehr Mauern.
+      const zwei = [...funde.kandidaten, ...winkel.kandidaten], bisher = Math.max(0, ...zwei.map(x => x.wert)), dritte = bisher >= 0.95 * (rest - 0.01) ? [] : auftraege.flatMap(o => dritterTeil(o, zwei.filter(x => x.hoehe === o.hoehe && x.rechtecke[0].richtung === o.richtung), 1.02 * bisher).kandidaten).sort((x, y) => y.wert - x.wert);
+      return { h0, andere, auftraege, kandidaten: [...zwei, ...dritte] };
     });
     for (const { h0, andere, kandidaten, auftraege } of jeHaus) {
       // Am Hang dazu die Flügel, die ein halbes Geschoss tiefer stehen können, zuerst, wo der Hang es am besten hergibt; die Hälfte so, dass die Wohnseite
       // bleibt, wie der Ort sie will. An welcher Seite der Flügel vorsteht, entscheidet hier, ob er das Zwischenpodest berührt: darum eine eigene Auswahl.
       const halbe = kandidaten.filter(k => k.art === 'fluegel' && k.kern === KERN_BREITE_OHNE_LIFT).map(k => ({ k, fall: Math.round(Math.min(fallVon(k.rechtecke), gh / 2) * 5), v: vornFuerHalb(k.rechtecke, grundrissAmOrt(hauptseiteFuer(k.rechtecke[0].richtung), ort, null).vorn) })).filter(x => x.v && x.fall >= Math.round(gh * 1.25)).sort((x, y) => y.fall - x.fall || y.k.wert - x.k.wert);
       const je = (gewendet: boolean) => formenMischen(halbe.filter(x => x.v!.gewendet === gewendet).map(x => x.k), FORM_GRENZEN.halbe), [bleibt, wendet] = [je(false), je(true)], halbeWahl = [...bleibt.slice(0, Math.max(FORM_GRENZEN.halbe / 2, FORM_GRENZEN.halbe - wendet.length)), ...wendet].slice(0, FORM_GRENZEN.halbe);
-      const mitHalben = [...halbeWahl.map(k => ({ k, halb: true })), ...formenMischen(kandidaten, Math.ceil(FORM_GRENZEN.kandidaten / jeHaus.length)).map(k => ({ k, halb: false }))];
+      const von = (art: (a: FormKandidat['art']) => boolean, n: number) => formenMischen(kandidaten.filter(k => art(k.art)), Math.ceil(n / jeHaus.length));
+      const mitHalben = [...halbeWahl.map(k => ({ k, halb: true })), ...[von(a => !mitTrakt(a), FORM_GRENZEN.kandidaten), von(a => a === 'trakt', FORM_GRENZEN_TRAKT.kandidaten), von(a => a === 'winkelhaus', FORM_GRENZEN_TRAKT.winkel), von(a => a === 'dreiteilig', FORM_GRENZEN_TRAKT.dritte)].flat().map(k => ({ k, halb: false }))];
       for (const { k, halb } of mitHalben) {
         const f = formSetzen(k, h0, andere, halb);
         if ('grund' in f) { if (!halb && !formenNicht.some(x => x.art === k.art && x.grund === f.grund)) formenNicht.push(f); continue; }
@@ -1285,7 +1300,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         formen.push(f);
       }
     }
-    for (const x of ['versatz', 'fluegel'] as const) if (!formen.some(f => f.art === x) && !formenNicht.some(f => f.art === x)) formenNicht.push({ art: x, grund: `im Baufeld haben keine zwei Teile Platz, die sichtbar versetzt sind und zusammen ${de(mindest)} ${az ? 'm²' : 'm³'} erreichen` });
+    // Der dritte Teil wird nur versucht, wo zwei nicht genügen: fehlt er, ist das kein Befund.
+    for (const x of FORM_ARTEN) if (x !== 'dreiteilig' && !formen.some(f => f.art === x) && !formenNicht.some(f => f.art === x)) formenNicht.push({ art: x, grund: `im Baufeld haben keine zwei Teile Platz, die sichtbar versetzt sind und zusammen ${de(mindest)} ${az ? 'm²' : 'm³'} erreichen` });
   }
   const begrenzt = grenzeVon(erreicht);
   const innen = summe(g => g.innen);

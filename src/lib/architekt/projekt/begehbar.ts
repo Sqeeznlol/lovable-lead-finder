@@ -19,7 +19,7 @@ import { enthaelt, type Punkt } from '@/lib/architekt/geometrie';
 import type { Variante } from '@/lib/architekt/typen';
 import { hochVon, lichtBei, STEHHOEHE } from './dachgeschoss';
 import { eingangRechteck, vorEingang } from './eingang';
-import { istHalb, imWirt, istGast, vorFuge, wirtVon } from './gast';
+import { istHalb, imWirt, istGast, istTrakt, vorFuge, wirtVon } from './gast';
 import { ESTRICH, istEstrich } from './estrich';
 import { GANG, gangPruefen, sackstreifen } from './gang';
 import { kernRaeume, treppenloch } from './kern';
@@ -143,7 +143,7 @@ function imGeschoss(h: Haus, g: Grundriss, wand: number, ab0: number[]): ImGesch
   for (const r of g.frei) if (!ohneBoden(r) && r.m2 > 1 && !erreicht(roh, wRoh, r.teile)) aus.push({ wohnung: -1, ziel: r.name, grund: 'keine Tür dorthin' });
   for (const [wi, w] of g.wohnungen.entries()) {
     const nein = (ziel: string, grund: string) => aus.push({ wohnung: wi, ziel, grund });
-    const erste = w.raeume.filter(r => r.art === 'korridor' || r.art === 'wohnen');
+    const erste = w.raeume.filter(r => r.art === 'korridor' || r.art === 'wohnen' || (w.teil && r.art === 'zimmer'));
     if (!erste.some(r => erreicht(roh, wHaus, r.teile))) nein('', 'die Wohnungstür ist vom Treppenhaus aus nicht mit 0.90 m erreichbar');
     for (const r of w.raeume) {
       const name = r.name, aussen = r.art === 'loggia';
@@ -222,17 +222,19 @@ const oeffnungenVon = (r: Raum, tueren: Tuer[], wand: number) => [...tueren.map(
  * man kommt auf seinem Podest mit 0.90 m bis in sie hinein. Der Weg bis auf das Podest selbst ist der des Haupthauses.
  */
 function durchDieFuge(h: Haus, wand: number, alle: Haus[], nein: (geschoss: string, ziel: string, grund: string) => void): void {
-  const wk = wirtVon(h.koerper, alle.map(x => x.koerper)), wirt = alle.find(x => x.koerper === wk);
-  if (!wirt) { nein('EG', 'Treppenhaus', 'das Haupthaus, an dessen Treppe der Flügel hängt, ist nicht gezeichnet'); return; }
+  const wk = wirtVon(h.koerper, alle.map(x => x.koerper)), wirt = alle.find(x => x.koerper === wk), trakt = istTrakt(h.koerper), ziel = trakt ? 'Tür in den Trakt' : 'Wohnungstür';
+  if (!wirt) { nein('EG', 'Treppenhaus', trakt ? 'die Wohnung, zu der die Zimmer gehören, ist nicht gezeichnet' : 'das Haupthaus, an dessen Treppe der Flügel hängt, ist nicht gezeichnet'); return; }
   for (const g of h.grundrisse) {
     const t = g.vomPodest, halb = istHalb(h.koerper), gw = wirt.grundrisse.find(x => Math.abs((halb ? x.geschoss.bis : x.geschoss.von) - g.geschoss.von) < 0.01);
-    if (!t) { nein(g.kurz, 'Wohnungstür', 'keine Tür durch die Fuge zum Treppenhaus gezeichnet'); continue; }
-    if (!gw?.kerne.length) { nein(g.kurz, 'Wohnungstür', 'auf diesem Geschoss hat das Haupthaus kein Treppenhaus'); continue; }
+    if (!t) { nein(g.kurz, ziel, 'keine Tür durch die Fuge zum Treppenhaus gezeichnet'); continue; }
+    if (!gw || !(gw.kerne.length || gw.vomPodest)) { nein(g.kurz, ziel, 'auf diesem Geschoss hat das Haupthaus kein Treppenhaus'); continue; }
+    // In einen Trakt geht es durch die Wohnung nebenan, mit ihren Zimmertüren und zwischen ihren Einbauten, und nur durch die, der er gehört.
+    if (trakt && g.wohnungen.length && !gw.wohnungen.some(w => w.trakt === h.name && w.nr === g.wohnungen[0].nr)) { nein(g.kurz, ziel, 'die Wohnung nebenan nimmt diese Zimmer nicht mit'); continue; }
     const soll = imWirt(wirt.koerper, h.koerper, t, wand), selbst = g.tueren.find(x => x.achse === 'y' && Math.abs(x.bei - t.bei) < 0.01 && Math.abs(x.wand[0] - t.wand[0]) < 0.01 && Math.abs(x.wand[1] - t.wand[1]) < 0.01);
-    const da = soll && gw.tueren.find(x => x.achse === 'y' && Math.abs(x.wand[0] - soll.wand[0]) < 0.01 && Math.abs(x.wand[1] - soll.wand[1]) < 0.01 && Math.abs(x.bei - soll.bei) < 0.5);
-    if (!selbst) { nein(g.kurz, 'Wohnungstür', 'die Tür zum Treppenhaus steht nicht im Grundriss des Flügels'); continue; }
-    if (!da) { nein(g.kurz, 'Wohnungstür', `im Haupthaus steht vor der Wohnungstür des Flügels eine Mauer`); continue; }
-    if (Math.abs(da.bei - soll!.bei) > 0.01 || Math.abs(da.breite - selbst.breite) > 0.01) { nein(g.kurz, 'Wohnungstür', `die Öffnungen in beiden Mauern der Fuge liegen ${Math.abs(da.bei - soll!.bei).toFixed(2)} m nebeneinander`); continue; }
+    const da = soll && gw.tueren.find(x => x.achse === (soll.seite === 'anfang' || soll.seite === 'ende' ? 'y' : 'x') && Math.abs(x.wand[0] - soll.wand[0]) < 0.01 && Math.abs(x.wand[1] - soll.wand[1]) < 0.01 && Math.abs(x.bei - soll.bei) < 0.5);
+    if (!selbst) { nein(g.kurz, ziel, 'die Tür zum Treppenhaus steht nicht im Grundriss des Flügels'); continue; }
+    if (!da) { nein(g.kurz, ziel, `im Haupthaus steht vor der Wohnungstür des Flügels eine Mauer`); continue; }
+    if (Math.abs(da.bei - soll!.bei) > 0.01 || Math.abs(da.breite - selbst.breite) > 0.01) { nein(g.kurz, ziel, `die Öffnungen in beiden Mauern der Fuge liegen ${Math.abs(da.bei - soll!.bei).toFixed(2)} m nebeneinander`); continue; }
     if (halb) {
       // Auf das Zwischenpodest: die Öffnung liegt ganz vor ihm, auf seiner Höhe, und das Podest reicht bis an die Mauer der Fuge.
       const c = gw.kerne[0], l = treppenloch(c), zP = (gw.geschoss.bis - gw.geschoss.von) * (c.podestAnteil ?? 0.5), stufe = Math.min(...c.laeufe.flatMap(x => x.stufen.map(s => s[0][1])));
@@ -244,8 +246,9 @@ function durchDieFuge(h: Haus, wand: number, alle: Haus[], nein: (geschoss: stri
       continue;
     }
     // Hinter der Fuge ein Meter Boden, so breit wie die Öffnung: dort muss man ganz ankommen.
-    const q = tuerRechteck(da), dahinter: Rechteck = soll!.seite === 'ende' ? { ...q, x0: q.x1, x1: q.x1 + 1 } : { ...q, x0: q.x0 - 1, x1: q.x0 }, R = rasterVon(wirt, gw, wand, false, false, [dahinter]);
-    if (!R.erreicht(R.gehen(gw.kerne.map(c => { const l = treppenloch(c); return { x0: l.x0, x1: l.x1, y0: l.y1, y1: c.rahmen.y1 }; }), BREITEN.haus), [dahinter])) nein(g.kurz, 'Wohnungstür', 'vom Podest des Haupthauses kommt man nicht mit 0.90 m durch die Fuge');
+    const q = tuerRechteck(da), dahinter: Rechteck = soll!.seite === 'ende' ? { ...q, x0: q.x1, x1: q.x1 + 1 } : soll!.seite === 'anfang' ? { ...q, x0: q.x0 - 1, x1: q.x0 } : soll!.seite === 'vorn' ? { ...q, y0: q.y1, y1: q.y1 + 1 } : { ...q, y0: q.y0 - 1, y1: q.y0 }, R = rasterVon(wirt, gw, wand, false, false, [dahinter]);
+    const ab = gw.kerne.length ? gw.kerne.map(c => { const l = treppenloch(c); return { x0: l.x0, x1: l.x1, y0: l.y1, y1: c.rahmen.y1 }; }) : [vorFuge(wirt.koerper, gw.vomPodest!)];
+    if (!R.erreicht(R.gehen(ab, trakt ? BREITEN.wohnung : BREITEN.haus), [dahinter])) nein(g.kurz, ziel, trakt ? 'durch die Wohnung kommt man nicht bis zu dieser Tür' : 'vom Podest des Haupthauses kommt man nicht mit 0.90 m durch die Fuge');
   }
 }
 

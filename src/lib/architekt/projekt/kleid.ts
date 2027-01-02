@@ -9,6 +9,7 @@
  *
  * Ansicht, Axonometrie, 3D-Modell, Planset und Bericht lesen die Farben nur hier.
  */
+import { istGast } from './gast';
 import type { Flaeche } from '@/lib/architekt/geometrie';
 import { WANDAUFBAUTEN, wandDicke, type WandArt } from './wand';
 import type { Haus } from './typen';
@@ -104,7 +105,7 @@ export const wandArtVon = (dicke: number | undefined): WandArt => (Object.values
 
 /** Ob ein angebauter Teil sichtbar ein eigener ist: ein Flügel ohne Treppenhaus, oder kürzer, schmaler oder aus der Flucht des ersten. */
 function eigenerTeil(k: Haus['koerper'], k0: Haus['koerper']): boolean {
-  if (k.erschliessung?.rolle === 'gast' || k0.erschliessung?.rolle === 'gast') return true;
+  if (istGast(k) || istGast(k0)) return true;
   const quer = Math.abs((k.mitte[0] - k0.mitte[0]) * -Math.sin(k0.richtung) + (k.mitte[1] - k0.mitte[1]) * Math.cos(k0.richtung));
   return quer > 0.5 || Math.abs(k.tiefe - k0.tiefe) > 0.5;
 }

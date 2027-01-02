@@ -21,6 +21,7 @@ import type { Baurecht } from '../typen';
 import { dachFuerHaus, hausformAusUmgebung, neigungNachRecht, type Hausform } from './hausform';
 import { fugenVon } from './index';
 import { gebaeudeVon } from './namen';
+import { istGast, wohnungenIn } from './gast';
 import { platzText } from './aussenplatz';
 
 export type Haustyp = 'villa' | 'stadthaus' | 'zeile';
@@ -79,9 +80,6 @@ export const SPRACHE_QUELLEN = {
   kernzone: { art: 'Annahme', text: 'Kernzone: Kernzonenvorschriften der Gemeinde verlangen in der Regel ein Schrägdach; nicht eingelesen, vor dem Entwurf lesen' },
 } satisfies Record<string, Quelle>;
 
-/** Wohnungen eines Hauses (im Regelgeschoss gezählt über alle Geschosse). */
-const wohnungenIn = (h: Haus) => h.grundrisse.reduce((s, g) => s + g.wohnungen.length, 0);
-
 /**
  * Die Sprache des Projekts. `zone`: Zonenname und Kürzel (Kernzone erkennt sich am Namen). `ort`: Strasse und
  * Aussicht (Talseite) aus der Ortsanalyse; ohne Ort wird nach Grösse gewählt. `dachJe`: das Dach jedes Hauses, mit dem
@@ -124,7 +122,8 @@ export function architektursprache(haeuser: Haus[], recht?: Parameters<typeof fo
     for (const g of gruppe) for (const j of g.slice(1)) Object.assign(gestalten[j], { typ: gestalten[g[0]].typ, typName: gestalten[g[0]].typName, dach: gestalten[g[0]].dach, neigung: gestalten[g[0]].neigung, gesims: gestalten[g[0]].gesims, wohnenRaumhoch: gestalten[g[0]].wohnenRaumhoch });
     // Ein gegliedertes Haus hat je Teil ein Dach und darf zwei Oberflächen haben (namen.ts, kleid.ts).
     const art = gebaeudeVon(haeuser.map(h => h.koerper)).find(g => g.art !== 'haus')?.art;
-    ausnahme = art === 'fluegel' ? 'Die Flügel teilen sich ein Treppenhaus: ein Gebäude, darum ein Typ; jeder Flügel hat sein eigenes Dach.'
+    ausnahme = art === 'fluegel' && gebaeudeVon(haeuser.map(h => h.koerper)).some(g => g.art === 'fluegel' && g.teile.filter(i => !istGast(haeuser[i].koerper)).length > 1) ? 'Die Flügel sind zusammengebaut: ein Gebäude, darum ein Typ; jeder Flügel hat sein eigenes Dach.'
+      : art === 'fluegel' ? 'Die Flügel teilen sich ein Treppenhaus: ein Gebäude, darum ein Typ; jeder Flügel hat sein eigenes Dach.'
       : art === 'versatz' ? 'Die Teile sind versetzt zusammengebaut (Brandmauer): ein Gebäude, darum ein Typ; jeder Teil hat sein eigenes Dach.'
         : 'Die Häuser sind zusammengebaut (Brandmauer): ein Gebäude mit einem Dach und einer Fassade, darum ein Typ.';
   } else if (gestalten.length > 1 && new Set(gestalten.map(g => g.typ)).size < 2) {

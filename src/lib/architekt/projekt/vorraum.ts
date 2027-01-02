@@ -25,19 +25,7 @@ export function tot(teile: Rechteck[]): number {
   if (n === undefined) TOT.set(teile, (n = totRechnen(teile)));
   return n;
 }
-function totRechnen(teile: Rechteck[]): number {
-  if (!teile.length) return Infinity;
-  const R = rasterUm(teile, 0.1);
-  // Belegt ist ein Feld, über dem irgendeine Lage des Quadrats steht: jede Lage reicht n Felder nach rechts und nach oben.
-  const { n, ok } = R.platz(1.0, 1, false), { nx, ny } = R, hoch = new Uint8Array(nx);
-  let s = 0;
-  for (let j = 0, k = 0; j < ny; j++) for (let i = 0, quer = 0; i < nx; i++, k++) {
-    quer = ok[k] ? n : quer && quer - 1;
-    hoch[i] = quer ? n : hoch[i] && hoch[i] - 1;
-    if (R.frei[k] && !hoch[i]) s++;
-  }
-  return s * 0.01;
-}
+const totRechnen = (teile: Rechteck[]): number => (teile.length ? rasterUm(teile, 0.1).unbestrichen(1.0) * 0.01 : Infinity);
 
 /** Der Einschnitt für den Raum `q`: er selbst und die leichte Wand, wo er ans Wohnen grenzt. */
 function mitWand(q: Rechteck, teile: Rechteck[]): Rechteck {
@@ -79,7 +67,7 @@ function zusammen(teile: Rechteck[]): boolean {
   }
   return da.size === teile.length;
 }
-export function schneiden(wek: Raum, tueren: Tuer[], q: Rechteck, tuerBreite: number, min: number, eigene: (t: Tuer) => boolean, offen: Raum[], zaehlt = 0, grenze = Infinity, hoch?: Hoch): Kandidat | null {
+export function schneiden(wek: Raum, tueren: Tuer[], q: Rechteck, tuerBreite: number, min: number, eigene: (t: Tuer) => boolean, offen: Raum[], zaehlt = 0, grenze = Infinity, hoch?: Hoch, /** Was vom Rest schon ohne den Weg durch ihn feststeht. */ vorab?: (rest: Rechteck[]) => boolean): Kandidat | null {
   if (drin(q, wek.teile) < rechteckM2(q) - 0.01) return null;
   const weg = mitWand(q, wek.teile);
   const teile = wek.teile.flatMap(t => abziehen(t, weg)).filter(t => rechteckM2(t) > 1e-4);
@@ -87,7 +75,7 @@ export function schneiden(wek: Raum, tueren: Tuer[], q: Rechteck, tuerBreite: nu
   if (m2 + zaehlt * rechteckM2(q) < min) return null;
   if (!zusammen(teile)) return null;
   // Schon die Fläche allein kostet so viel wie die beste Lage bisher: der Rest käme nur dazu.
-  if (wek.m2 - m2 >= grenze) return null;
+  if (wek.m2 - m2 >= grenze || (vorab && !vorab(teile))) return null;
   // Eine Tür geht ganz in den neuen Raum oder gar nicht.
   const bleiben: Tuer[] = [];
   for (const t of anWohnen(tueren, wek.teile)) {

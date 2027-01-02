@@ -108,8 +108,10 @@ export const giebelOben = (dr: Dachraum, tiefe: number, y0: number, y1: number) 
 
 /** Wo im Dachgeschoss schon Lukarnen, Einschnitte und Dachfenster sitzen, je Traufseite, und wie viele Meter Aufbau noch frei sind. */
 export interface DachBelegung { sitz: Record<'vorn' | 'hinten', [mitte: number, halb: number][]>; frei: Record<'vorn' | 'hinten', number> }
-export const neueBelegung = (laenge: number, anteil: number = LUKARNE.anteil): DachBelegung => ({ sitz: { vorn: [], hinten: [] }, frei: { vorn: laenge * anteil, hinten: laenge * anteil } });
+/** `fugen`: wo an der Traufe ein anderer Teil quer ansteht (Winkel). Sein Dach läuft dort in dieses hinein, und was dahinter läge, sähe niemand. */
+export const neueBelegung = (laenge: number, anteil: number = LUKARNE.anteil, fugen: { seite: Seite; von: number; bis: number }[] = []): DachBelegung => ({ sitz: { vorn: vorFuge(fugen, 'vorn'), hinten: vorFuge(fugen, 'hinten') }, frei: { vorn: laenge * anteil, hinten: laenge * anteil } });
 export const kopieBelegung = (b: DachBelegung): DachBelegung => ({ sitz: { vorn: [...b.sitz.vorn], hinten: [...b.sitz.hinten] }, frei: { ...b.frei } });
+const vorFuge = (fugen: { seite: Seite; von: number; bis: number }[], s: Seite): [number, number][] => fugen.filter(f => f.seite === s).map(f => [(f.von + f.bis) / 2, (f.bis - f.von) / 2]);
 /** Zwischen zwei Lukarnen 0.80 m Dach, neben Einschnitt und Dachflächenfenster 0.40 m (Annahme). */
 const abstandFrei = (bel: DachBelegung, s: 'vorn' | 'hinten', x: number, halb: number) => bel.sitz[s].every(([q, h]) => Math.abs(q - x) >= h + halb + (h === LUKARNE.breite / 2 && halb === h ? LUKARNE.abstand : 0.4) - 1e-9);
 

@@ -169,7 +169,8 @@ export function befundeWohnung(w: Wohnung, winkel: (s: Seite) => number, kernzon
     b.push({ regel: 'Zimmer ähnlich gross', hart: false, ok: gr <= 1.6 * kl + 1e-6, ist: `${de(gr)} gegen ${de(kl)} m²`, soll: 'grösstes ≤ 1.6 × kleinstes', quelle: ZIMMER_QUELLE, wo });
   }
   if (w.zimmer >= 4.5) {
-    const wc = w.raeume.filter(r => r.art === 'dusche');
+    // Ein zweites Bad (im Trakt) ist mehr als ein WC.
+    const wc = w.raeume.filter(r => r.art === 'dusche' || (r.art === 'bad' && r !== bad));
     b.push({ regel: 'Bad und separates WC ab 4.5 Zimmern', hart: false, ok: wc.length > 0, ist: wc.length ? wc.map(r => `${r.name} ${de(r.m2)} m²`).join(', ') : 'nur ein Bad', soll: 'Bad und Dusche/WC oder WC', quelle: Q.dusche, wo });
   }
   const innen = w.raeume.filter(r => (r.art === 'bad' || r.art === 'dusche') && !r.fenster.length);

@@ -96,16 +96,19 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
   p.tueren.splice(p.tueren.length - 1, 0, k.tuer);
   return true;
 
-  /** Was am Schnitt schlecht ist: tote Ecken, dunkler Rest, verlorene Sonne; unendlich, wenn das Wohnen Fassade oder Loggia verliert. */
-  function schlecht(k: Kandidat): number {
-    const rest = k.rest;
+  /** Was die verlorene Sonne kostet; unendlich, wenn das Wohnen Fassade oder Loggia verliert. Das steht fest, bevor jemand durch den Rest geht. */
+  function verlust(rest: Rechteck[]): number {
     const front = (s: Seite) => Math.max(0, ...strecken(rest, s, band).map(([a, z]) => z - a));
     // Das Wohnen behält eine Front von 2.60 m; verliert es dabei seine beste Seite, kostet es so viel wie die Sonne dort.
     const best = Math.max(0, ...offen.map(s => gut(s)!)), bleibt = offen.filter(s => front(s) >= 2.6).map(s => gut(s)!);
     if (!loggien.length && !bleibt.length) return Infinity;
     const sonne = 15 * Math.max(0, 0.6 * best - Math.max(0, ...bleibt));
     if (loggien.some(l => Math.max(0, ...rest.map(t => { const x = Math.min(t.x1, l.x1) - Math.max(t.x0, l.x0), y = Math.min(t.y1, l.y1) - Math.max(t.y0, l.y0); return x > -0.13 && x < 0.01 ? y : y > -0.13 && y < 0.01 ? x : 0; })) < 1.6)) return Infinity;
-    return sonne + 6 * Math.max(0, tot(rest) - tot(wek!.teile)) + 0.5 * dunkel(rest, band, offen, loggien);
+    return sonne;
+  }
+  /** Was am Schnitt schlecht ist: dazu tote Ecken und dunkler Rest. */
+  function schlecht({ rest }: Kandidat): number {
+    return verlust(rest) + 6 * Math.max(0, tot(rest) - tot(wek!.teile)) + 0.5 * dunkel(rest, band, offen, loggien);
   }
   /** Prüft die Lagen in der Reihenfolge ihrer Güte; nach `genug` gültigen gilt die beste: jede Prüfung läuft durch den ganzen Raum. */
   function besteLage(lagen: { q: Rechteck; g: number }[], tuer: number, min: number, genug: number): Kandidat | null {
@@ -113,7 +116,7 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
     for (const { q, g } of lagen.sort((x, y) => x.g - y.g)) {
       if (gueltig >= genug || versucht >= 90 || (best && g >= best.kosten)) break;
       versucht++;
-      const k = schneiden(wek!, p.tueren, q, tuer, min, () => false, gaenge, 0, Infinity, hoch);
+      const k = schneiden(wek!, p.tueren, q, tuer, min, () => false, gaenge, 0, Infinity, hoch, rest => g + verlust(rest) < 60);
       if (!k) continue;
       k.kosten = g + schlecht(k);
       if (k.kosten >= 60) continue;

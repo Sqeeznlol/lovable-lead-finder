@@ -397,8 +397,11 @@ export interface Garagenkoerper { umriss: Punkt[]; sohle: number; rampe?: import
  * rechnet `fugenVon` (projekt/index.ts) aus den Häusern, dann stimmt es auch, wenn ein Haus gedreht oder gekürzt wird.
  *
  * `halb`: der Gast steht am Hang ein halbes Geschoss tiefer, seine Wohnungstüren gehen auf die Zwischenpodeste des Wirts.
+ *
+ * Ein Trakt gehört zur Wohnung nebenan (projekt/trakt.ts): durch die Fuge führt eine Zimmertür, keine Wohnungstür. `wirt` ist dann das Haus,
+ * in dem diese Wohnung liegt, mit eigenem Treppenhaus oder selbst Gast.
  */
-export type Erschliessung = { rolle: 'wirt' } | { rolle: 'gast'; wirt: Punkt; halb?: true };
+export type Erschliessung = { rolle: 'wirt' } | { rolle: 'gast'; wirt: Punkt; halb?: true } | { rolle: 'trakt'; wirt: Punkt };
 
 /**
  * Ein Haus der Studie: ein Rechteck im Baufeld mit seinen Geschossen. Ein Haus mit Form ist kein Vieleck, sondern eine Figur aus

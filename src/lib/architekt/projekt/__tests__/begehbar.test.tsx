@@ -17,6 +17,7 @@ import { kern, kernRaeume, treppenloch } from '../kern';
 import { zeileLaenge } from '../kueche';
 import { ausstattung } from '../moebel';
 import { Raster } from '../raster';
+import { gesetzt, zahl } from '../bits';
 import { rechteckM2, ring, ringe } from '../raum';
 import { schnittB } from '../schnitt-b';
 import type { Haus } from '../typen';
@@ -82,7 +83,7 @@ describe.each(PRUEFFAELLE.map(p => p[0]))('%s', name => {
       for (const c of g.kerne) R.fuellen(c.rahmen, 1);
       for (const r of raeume) for (const t of r.teile) R.fuellen(t, 0);
       const { n: k, ok } = R.platz(0.45);
-      const i = ok.indexOf(1);
+      const i = zahl(ok) ? Array.from({ length: R.nx * R.ny }, (_, q) => q).findIndex(q => gesetzt(ok, q % R.nx, Math.floor(q / R.nx))) : -1;
       expect(i < 0 ? '' : `${n} ${h.name} ${g.kurz} bei ${(R.x0 + (i % R.nx) * 0.05).toFixed(1)}/${(Math.floor(i / R.nx) * 0.05).toFixed(1)} (${k})`).toBe('');
     }
   }, 900_000);

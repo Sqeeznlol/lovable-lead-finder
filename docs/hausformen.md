@@ -336,11 +336,58 @@ Nachgestellt wurde je Lage zuerst, woran die beste Form scheitert; behoben ist d
   das Dach (§ 239a PBG), und mit drei Vollgeschossen bringt der First längs mit einem Quergiebel 6 m² mehr. Das andere Gesicht zur Strasse gibt dort der Quergiebel (Abschnitt 9).
 - **Eine Wand in der Fuge** statt zwei zu 0.47 m (Person B zuletzt; greift in alle Dateien, die `band.x0` als Wanddicke lesen). Gewinn rund 0.47 m × Länge der Fuge je Geschoss.
 
+### Gebaut von Person A (2. Januar 2027)
+
+Drei neue Arten neben `versatz` und `fluegel`. Jede ist eine Liste von Rechtecken wie bisher, mit einer neuen Rolle `trakt` in `Erschliessung`:
+
+- **Haus mit Trakt** (`trakt`): ein angebauter Teil ohne Treppenhaus und ohne Wohnungstür. Durch die Fuge führt eine Tür vom Wohnen oder Korridor der Wohnung in einen Gang mit Zimmern, Bad und Reduit
+  (`projekt/trakt.ts`); ein kurzer Trakt ist ein einziges Zimmer. Die Wohnung zählt einmal, mit allen Zimmern (`ganzeWohnungen` in `gast.ts`, `Wohnung.teil`): kein Lift mehr wegen der Form. Auch unter dem
+  Satteldach des Trakts liegen Zimmer, wo sie Stehhöhe haben. Zimmer nach Norden oder zur Strasse kosten je 3 m² in der Wahl der Lage; ein Gang an der Fassade hat ein Fenster.
+- **Haus mit Querbau** (`winkelhaus`, ein Winkel): derselbe Trakt quer an der Längsseite, bündig mit einer Stirn oder bis 4 m daneben (`winkelSuchen`).
+- **Dreiteiliges Haus** (`dreiteilig`): an Versatz, Flügel oder Trakt ein Trakt als dritter Teil, an der freien Stirn oder quer (`dritterTeil`). Gesucht nur, wo zwei Teile unter 95 % der Ziffer bleiben, und nur, was
+  mindestens 2 % mehr bringt: sonst stünden drei Teile da, wo zwei genügen. Unter den 77 Lagen sind das zwei.
+
+**Nicht gebaut: ein Flügel mit eigener Wohnung quer zum Haupthaus.** Das Podest liegt hinter den Läufen mitten im Haus und berührt nur die Stirn, keine Längsseite. Eine Wohnungstür ginge dort nur
+mit einem Gang durch die Wohnung des Haupthauses. Einen Winkel um ein Treppenhaus gibt darum der Trakt, oder ein Flügel an der Stirn mit einem Trakt quer daran (`dreiteilig`).
+
+**Die Wahl:** zuerst Versatz und Flügel bis zum Sieger, genau wie in Etappe 1, dann die Trakte gegen ihn. Ein Trakt gewinnt nur mit mindestens so viel Fläche; so verliert keine Lage Form oder Fläche. Unter Formen mit
+höchstens 3 % Unterschied (`MIX_SPIEL`) gewinnt der bessere Wohnungsmix (`mixFehler`: weniger 1.5 und weniger ab 6.5 Zimmern, näher am Mix des heutigen Hauses), aber nie mit weniger Fläche als die Form, die ohne
+diese Regel gewonnen hätte. Bringt ein Trakt bis 3 % mehr und nur grössere Wohnungen, ersetzt er das heutige Haus nicht (`schlechtererMix`).
+
+**Beim Ansehen und Messen gefunden und behoben:**
+
+- Die Rechtsprüfung verlor am Winkel die ganze Längsseite, wenn der Trakt mehr als die halbe deckt, und mit ihr ihren Abstand (`gebaeudeAus` nahm die Mitte der Kante). Jetzt zählt jedes freie Stück.
+- Ein Dach, das tiefer liegt und in ein höheres läuft, fehlte in `dach.ueber`; Lukarnen und Einschnitte sassen vor der Traufe, an der der Trakt ansteht.
+- Der grosse Grundabstand «vor der längeren Seite» wechselt die Seite, wenn eine Form quer weiter reicht als längs: solche Trakte sucht die Studie nicht mehr.
+
+**Gemessen an allen 77 Lagen** (2. Januar 2027, gegen den Stand nach Etappe 1; Maschine mit drei Arbeitenden, darum Prozessorzeit eher zu hoch):
+
+| | Etappe 1 | jetzt | Ziel Etappe 3 |
+|---|---:|---:|---:|
+| empfohlen und freigegeben | 58 | 58 | ≥ 60 |
+| davon mit Form nach Abschnitt 2 | 21 | 29 | ≥ 36 |
+| HNF der Empfehlungen, m² | 38'275 | 38'976 | ≥ 39'000 |
+| Lagen mit weniger HNF oder ohne Form von Etappe 1 | – | 0 | 0 |
+| Prozessorzeit, Summe der 58 | 2'694 s | 2'328 s | |
+| Lagen mit mehr als 30 s zusätzlich gegen daaf821 | 13 | 7 | 0 |
+
+Vierzehn Lagen haben ein neues Haus: elf ein Haus mit Trakt (`l-staefa-7` 165 statt 119 m², `l-uster-2` 1'417 statt 1'334), zwei einen Querbau, eine drei Teile (`l-horgen-5` 2'379 statt
+2'130 m²). Der grösste Rest sind Lagen, an denen keine zwei Teile Platz haben oder das Rechteck die Ziffer schon ausschöpft.
+
+**Lindengartenstrasse 6** hat 465 m² in vier Wohnungen mit je 4.5 Zimmern (vorher 429 m² in neun, fünf davon mit 1.5), 5 von 5 Parkplätzen, kein Lift. Warum nicht 546 m²: in Kloten wächst der Grenzabstand um
+einen Drittel der Länge über 14 m. Das Baufeld hat bei 16 m Länge 364 m², bei 19 m 331, bei 25 m 267. Auf einem Raster von 0.5 m gerechnet hat darum kein Haus mehr als 153 m² innerhalb der Aussenwand je Geschoss, mit
+zwei Teilen gleich viel wie mit dreien. Vier Geschosse geben 612 m²; 546 m² Wohnfläche hiessen 89 % davon, üblich sind 75 bis 77 %. Was noch läge: die Wohnung im 3. Obergeschoss über eine eigene Treppe ins Dach
+verlängern (rund 50 m², geschätzt, keine fünfte Wohnung, kein Lift). Das ist nicht gebaut.
+
+**Weniger Rechnung, gleiches Ergebnis:** ein Drittel der Zeit ging in die Frage, ob man in einem Raum mit 0.80 m überall hinkommt und was unbrauchbarer Rest ist. Das Raster rechnet jetzt in Bits, 32 Felder auf einmal (`projekt/bits.ts`): an 3'000
+erfundenen Räumen Feld für Feld dasselbe, `bits.test.ts` rechnet es gegen eine einfache Warteschlange nach. Davon hat jedes Haus der Studie etwas, nicht nur die mit Form.
+
 ## 8. Was bewusst nicht gebaut wird, und was offen ist
 
 - **Keine Vielecke als Haus, keine schrägen Flügel.** Der Planer der Stadt (`zeile.ts`) zeichnet schönere Grundrisse an der Innenecke, aber weniger Reduits, keine Loggien und keinen Hang; ein
   Übersetzer in die gewöhnliche Kette wäre eine zweite Quelle für jede Regel.
-- **Keine drei Flügel, keine U-Form.** Erst nach Etappe 3 neu entscheiden. (Das Halbgeschoss im Treppenhaus stand auch hier; am Hang ist es seit dem 2. Januar 2027 gebaut, Abschnitt 6.) Der verlorene Bau hatte an der Lindengartenstrasse drei Flügel und 546 m²; das erreicht dieser Plan nicht.
+- **Keine U-Form.** Drei Teile gibt es seit dem 2. Januar 2027 nur, wo sie Fläche bringen; das Halbgeschoss im Treppenhaus am Hang (Abschnitt 6). Der verlorene Bau hatte an der Lindengartenstrasse drei Flügel
+  und 546 m²; das erreicht dieser Plan nicht (Abschnitt 7).
 - **Keine Einfamilienhäuser mit eigener Treppe.** Für einige der 17 Lagen ohne Haus wäre das der Weg, nicht die Form.
 - **Kleine Parzellen bleiben ein Rechteck:** Alte Winterthurerstrasse 5, Dietlikerstrasse 50 und 52. In keiner Richtung haben dort zwei Teile Platz. **Lachen und die
   Quartiererhaltungszonen** bleiben, wie sie sind. `VISUALISIERUNG_AN`, `VISUALISIERUNG_IM_BERICHT` und `STADT_GEPRUEFT` bleiben false.

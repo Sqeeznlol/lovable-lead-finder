@@ -15,18 +15,23 @@ import type { Punkt } from '@/lib/architekt/geometrie';
 import type { Baukoerper } from '@/lib/architekt/typen';
 import { achsen, fugenVon, KERN_TIEFE } from './index';
 import { MASSE } from './katalog';
-import type { Grundriss, Haus, Rechteck, Seite } from './typen';
+import type { Grundriss, Haus, Rechteck, Seite, Wohnung } from './typen';
 
 export type Stirn = 'anfang' | 'ende';
 const nah = (a: Punkt, b: Punkt) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01;
-export const istGast = (k: Pick<Baukoerper, 'erschliessung'>) => k.erschliessung?.rolle === 'gast';
+/** Ein Teil ohne eigenes Treppenhaus: ein Flügel am Podest nebenan oder ein Trakt. */
+export const istGast = (k: Pick<Baukoerper, 'erschliessung'>) => k.erschliessung?.rolle === 'gast' || istTrakt(k);
+/** Ein Teil, der zu einer Wohnung nebenan gehört (trakt.ts). */
+export const istTrakt = (k: Pick<Baukoerper, 'erschliessung'>) => k.erschliessung?.rolle === 'trakt';
 /** Ein Flügel, der am Hang ein halbes Geschoss tiefer steht: er hängt an den Zwischenpodesten und hat keinen Keller. */
 export const istHalb = (k: Pick<Baukoerper, 'erschliessung'>) => k.erschliessung?.rolle === 'gast' && !!k.erschliessung.halb;
 export const istWirt = (k: Pick<Baukoerper, 'erschliessung'>) => k.erschliessung?.rolle === 'wirt';
-/** Das Haus, an dessen Treppe dieser Flügel hängt; undefined, wenn er keiner ist oder der Wirt fehlt. */
-export const wirtVon = <K extends Baukoerper>(k: Baukoerper, alle: K[]): K | undefined => { const e = k.erschliessung; return e?.rolle === 'gast' ? alle.find(o => istWirt(o) && nah(o.mitte, e.wirt)) : undefined; };
+/** Das Haus, an dem dieser Teil hängt (Treppenhaus des Flügels, Wohnung des Trakts); undefined, wenn er keiner ist oder das Haus fehlt. */
+export const wirtVon = <K extends Baukoerper>(k: Baukoerper, alle: K[]): K | undefined => { const e = k.erschliessung; return e && e.rolle !== 'wirt' ? alle.find(o => (e.rolle === 'trakt' ? o !== k && !istTrakt(o) : istWirt(o)) && nah(o.mitte, e.wirt)) : undefined; };
 /** Die Flügel, die an der Treppe dieses Hauses hängen. */
 export const gaesteVon = <K extends Baukoerper>(k: Baukoerper, alle: K[]): K[] => (istWirt(k) ? alle.filter(o => o.erschliessung?.rolle === 'gast' && nah(o.erschliessung.wirt, k.mitte)) : []);
+/** Die Trakte, die zu Wohnungen dieses Hauses gehören. */
+export const trakteVon = <K extends Baukoerper>(k: Baukoerper, alle: K[]): K[] => alle.filter(o => o.erschliessung?.rolle === 'trakt' && nah(o.erschliessung.wirt, k.mitte));
 
 /** Ein Punkt des Landesnetzes im Achssystem eines Hauses. */
 export function insHaus(k: Baukoerper): (p: Punkt) => Punkt {
@@ -39,6 +44,16 @@ export function stirnFuge(k: Baukoerper, anderes: Baukoerper): { seite: Stirn; v
   const f = fugenVon(k, [anderes]).filter(q => q.seite === 'anfang' || q.seite === 'ende').sort((a, b) => b.bis - b.von - (a.bis - a.von))[0];
   return f ? { seite: f.seite as Stirn, von: f.von, bis: f.bis } : null;
 }
+
+/** An welcher Seite dieses Hauses das andere angebaut ist, auch an einer Längsseite (Winkel); null, wenn sie sich nicht berühren. */
+export function fugeMit(k: Baukoerper, anderes: Baukoerper): { seite: Seite; von: number; bis: number } | null {
+  const f = fugenVon(k, [anderes]).sort((a, b) => b.bis - b.von - (a.bis - a.von))[0];
+  return f ? { seite: f.seite, von: f.von, bis: f.bis } : null;
+}
+/** Eine Öffnung in der Aussenwand eines Hauses an der Seite `seite`, `bei` Meter entlang: wie eine Tür im Plan liegt. */
+export const wandAn = (k: Pick<Baukoerper, 'laenge' | 'tiefe'>, seite: Seite, wand: number): [number, number] => (seite === 'anfang' || seite === 'hinten' ? [0, wand] : seite === 'ende' ? [k.laenge - wand, k.laenge] : [k.tiefe - wand, k.tiefe]);
+/** Ein Punkt auf der Seite `seite` eines Hauses, `bei` Meter entlang, im Achssystem. */
+export const punktAn = (k: Pick<Baukoerper, 'laenge' | 'tiefe'>, seite: Seite, bei: number): Punkt => (seite === 'anfang' ? [0, bei] : seite === 'ende' ? [k.laenge, bei] : seite === 'hinten' ? [bei, 0] : [bei, k.tiefe]);
 
 /**
  * Das Podest des Wirts, wie der Gast es an seiner Stirn sieht: `vorplatz` ist der Streifen quer zum Haus, in dem seine Wohnungstür liegen
@@ -55,11 +70,11 @@ export function podestFuer(gast: Baukoerper, alle: Baukoerper[], wand: number): 
 }
 
 /** Die Tür durch die Fuge, wie der Gast sie zeichnet: dieselbe Öffnung im Achssystem des Wirts. */
-export function imWirt(wirt: Baukoerper, gast: Baukoerper, t: NonNullable<Grundriss['vomPodest']>, wand: number): { seite: Stirn; bei: number; wand: [number, number] } | null {
-  const w = stirnFuge(wirt, gast);
+export function imWirt(wirt: Baukoerper, gast: Baukoerper, t: NonNullable<Grundriss['vomPodest']>, wand: number): { seite: Seite; bei: number; wand: [number, number] } | null {
+  const w = fugeMit(wirt, gast);
   if (!w) return null;
-  const bei = insHaus(wirt)(achsen(gast).inLandesnetz([t.seite === 'anfang' ? 0 : gast.laenge, t.bei]))[1];
-  return { seite: w.seite, bei: Math.round(bei * 1000) / 1000, wand: w.seite === 'anfang' ? [0, wand] : [wirt.laenge - wand, wirt.laenge] };
+  const p = insHaus(wirt)(achsen(gast).inLandesnetz(punktAn(gast, t.seite, t.bei)));
+  return { seite: w.seite, bei: Math.round(p[w.seite === 'anfang' || w.seite === 'ende' ? 1 : 0] * 1000) / 1000, wand: wandAn(wirt, w.seite, wand) };
 }
 
 /** Der Platz auf dem Podest des Wirts vor der Tür des Gasts, im Achssystem des Gasts: dort beginnt der Weg durch seine Wohnungen (begehbar.ts). */
@@ -70,12 +85,23 @@ export const vorFuge = (k: Pick<Baukoerper, 'laenge'>, t: NonNullable<Grundriss[
  * je Geschoss gelten für alles, was an einer Treppe hängt, nicht für einen Flügel allein.
  */
 export function treppenVon<H extends Pick<Haus, 'koerper'>>(haeuser: H[]): H[][] {
-  const ks = haeuser.map(h => h.koerper), zu = (h: H) => { const w = wirtVon(h.koerper, ks); return w ? haeuser[ks.indexOf(w)] : h; };
+  // Ein Trakt kann an einem Flügel hängen, der selbst an der Treppe nebenan hängt: gefragt wird bis zum Treppenhaus.
+  const ks = haeuser.map(h => h.koerper), zu = (h: H): H => { const w = wirtVon(h.koerper, ks); return w ? zu(haeuser[ks.indexOf(w)]) : h; };
   return haeuser.filter(h => zu(h) === h).map(h => [h, ...haeuser.filter(o => o !== h && zu(o) === h)]);
 }
 /** Die Häuser an derselben Treppe wie dieses. */
 export const anTreppe = <H extends Pick<Haus, 'koerper'>>(haeuser: H[], h: H): H[] => treppenVon(haeuser).find(g => g.includes(h)) ?? [h];
+/** Wohnungen in diesem Haus: die Zimmer eines Trakts gehören zu einer Wohnung nebenan und zählen dort. */
+export const wohnungenIn = (h: Pick<Haus, 'grundrisse'>): number => h.grundrisse.reduce((t, g) => t + g.wohnungen.filter(w => !w.teil).length, 0);
 /** Wohnungen an der Treppe dieses Hauses, mit denen seiner Flügel. */
-export const wohnungenJeTreppe = (haeuser: Haus[], h: Haus): number => anTreppe(haeuser, h).reduce((s, x) => s + x.grundrisse.reduce((t, g) => t + g.wohnungen.length, 0), 0);
+export const wohnungenJeTreppe = (haeuser: Haus[], h: Haus): number => anTreppe(haeuser, h).reduce((s, x) => s + wohnungenIn(x), 0);
+/**
+ * Alle Wohnungen des Projekts, jede einmal und ganz: was von einer im Trakt liegt (`Wohnung.teil`), steht bei ihr, mit Räumen und Flächen. Die Räume behalten das
+ * Achssystem ihres Hauses: gezeichnet wird aus den Grundrissen, nie aus dieser Liste.
+ */
+export function ganzeWohnungen(haeuser: Pick<Haus, 'grundrisse'>[]): Wohnung[] {
+  const alle = haeuser.flatMap(h => h.grundrisse.flatMap(g => g.wohnungen)), teile = new Map(alle.filter(w => w.teil).map(w => [w.nr, w]));
+  return alle.filter(w => !w.teil).map(w => { const t = teile.get(w.nr); return t ? { ...w, raeume: [...w.raeume, ...t.raeume], hnf: w.hnf + t.hnf, nnf: w.nnf + t.nnf, vf: w.vf + t.vf, ausrichtung: [...new Set([...w.ausrichtung, ...t.ausrichtung])], fluchtweg: Math.max(w.fluchtweg, t.fluchtweg) } : w; });
+}
 /** Die Türen durch die Fuge an dieser Stirn, je Geschoss: beim Gast die vom Podest, beim Wirt die zu seinen Gästen. */
 export const fugenTueren = (h: Pick<Haus, 'grundrisse'>, seite: Seite) => h.grundrisse.flatMap(g => [...(g.vomPodest ? [g.vomPodest] : []), ...(g.zuGaesten ?? [])].filter(t => t.seite === seite).map(t => ({ ...t, g })));

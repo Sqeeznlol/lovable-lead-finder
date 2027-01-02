@@ -28,7 +28,7 @@ import { wegBreiten, zugangSatz } from '@/lib/architekt/projekt/aussen';
 import { SCHNITT_B_RAND, schnittA, schnittB, schnittmarken, type SchnittB } from '@/lib/architekt/projekt/schnitt-b';
 import { garageFelder } from '@/lib/architekt/projekt/garage-teile';
 import { bisBodenplatte, bodenOffen, ecken, ohneStrecken, strichVon, type Schnittbild, type Strich, type Umrissteil } from '@/lib/architekt/projekt/schnittbild';
-import { raumstempel, textPlatz, wohnungKurz } from '@/lib/architekt/projekt/stempel';
+import { raumLauf, raumstempel, textPlatz, wohnungKurz } from '@/lib/architekt/projekt/stempel';
 import { DECKE_DICKE, SCHRAFFUR, WANDAUFBAUTEN, wandDicke, type WandArt } from '@/lib/architekt/projekt/wand';
 
 /**
@@ -183,7 +183,7 @@ function grundrissZeichnen(doc: jsPDF, haus: Haus, g: Grundriss, x0: number, y0:
   // Raumstempel: Nummer, Name, Fläche mit zwei Stellen, FF und RH (stempel.ts).
   const hoehe = g.geschoss.bis - g.geschoss.von;
   const stempel = new Map<Raum, ReturnType<typeof raumstempel>>();
-  for (const w of g.wohnungen) w.raeume.forEach((r, i) => stempel.set(r, raumstempel(r, wohnungKurz(w.nr), i + 1, hoehe, g.dachraum)));
+  for (const w of g.wohnungen) w.raeume.forEach((r, i) => stempel.set(r, raumstempel(r, wohnungKurz(w.nr), raumLauf(w, i), hoehe, g.dachraum)));
   g.kerne.flatMap(c => kernRaeume(c)).forEach((r, i) => stempel.set(r, raumstempel(r, 'TH', i + 1, hoehe, g.dachraum)));
   // Jede Zeile auf weissem Saum: über Möbeln und Stufen war sie nicht zu lesen.
   const zeile = (t: string, x: number, y: number) => {

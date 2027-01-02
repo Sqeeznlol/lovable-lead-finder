@@ -9,6 +9,7 @@
  * `netzAusTeilen` legt das Netz, `begehen` läuft es. Beim Zusammenführen legt zeile-gang.ts sein Netz über die
  * Vielecke und nimmt `GANG`, `Netz`, `Ziel` und `begehen` von hier.
  */
+import { bitfeld, fluten, fuellen, gesetzt, kopie, schritte, schrumpfen, wachsen, zahl, type Bitfeld } from './bits';
 import { offeneKanten } from './kueche';
 import { schneidet, tuerRechteck } from './raster';
 import type { Fenster, KuechenZeile, Raum, Rechteck, Tuer } from './typen';
@@ -21,95 +22,85 @@ const STUECK_AB = 1.0;
 /** Wohin man kommen muss: eine der Stellen genügt. */
 export interface Ziel { name: string; orte: [number, number][] }
 export interface Gegangen { /** Stücke, in die der Raum zerfällt, m²; das erste ist das vor der ersten Tür. */ stuecke: number[]; /** Ziele, die von dort nicht zu erreichen sind. */ verstellt: string[] }
-/** Felder eines Raums; `boden` 1: frei, 0: Wand, Möbel oder draussen. Aussen herum liegt überall mindestens ein volles Feld. Gilt bis zum nächsten Netz. */
-export interface Netz { x0: number; y0: number; nx: number; ny: number; boden: Uint8Array }
+/** Felder eines Raums, gesetzt: frei; sonst Wand, Möbel oder draussen (bits.ts). Aussen herum liegt überall mindestens ein volles Feld. */
+export interface Netz { x0: number; y0: number; boden: Bitfeld }
 
 /** Das Netz über einen Raum aus Rechtecken, ohne was `weg` verstellt. */
 export function netzAusTeilen(teile: Rechteck[], weg: Rechteck[]): Netz {
   const F = GANG.feld, x0 = Math.min(...teile.map(t => t.x0)) - F, y0 = Math.min(...teile.map(t => t.y0)) - F;
   const nx = Math.ceil((Math.max(...teile.map(t => t.x1)) - x0) / F) + 1, ny = Math.ceil((Math.max(...teile.map(t => t.y1)) - y0) / F) + 1;
-  if (BODEN.length < nx * ny) BODEN = new Uint8Array(2 * nx * ny);
-  const boden = BODEN.fill(0, 0, nx * ny), a = (v: number, o: number) => Math.max(0, Math.ceil((v - o) / F - 0.5 - 1e-6)), b = (v: number, o: number, n: number) => Math.min(n - 1, Math.floor((v - o) / F - 0.5 - 1e-6));
-  const fuellen = (r: Rechteck, w: 0 | 1) => { const i1 = b(r.x1, x0, nx), j1 = b(r.y1, y0, ny); for (let j = a(r.y0, y0); j <= j1; j++) for (let i = a(r.x0, x0); i <= i1; i++) boden[j * nx + i] = w; };
-  for (const t of teile) fuellen(t, 1);
-  for (const w of weg) fuellen(w, 0);
-  return { x0, y0, nx, ny, boden };
+  const boden = bitfeld(nx, ny), a = (v: number, o: number) => Math.max(0, Math.ceil((v - o) / F - 0.5 - 1e-6)), b = (v: number, o: number, n: number) => Math.min(n - 1, Math.floor((v - o) / F - 0.5 - 1e-6));
+  for (const [rs, wert] of [[teile, 1], [weg, 0]] as const) for (const r of rs) fuellen(boden, a(r.x0, x0), a(r.y0, y0), b(r.x1, x0, nx), b(r.y1, y0, ny), wert);
+  return { x0, y0, boden };
 }
 
 /** So viele Felder um seine Mitte belegt der Kreis: kein volles Feld näher als 8 Felder (0.40 m, mit dem halben Feld des Rasters). */
 const RADIUS = 8, HALB = Array.from({ length: RADIUS }, (_, v) => Math.ceil(Math.sqrt(RADIUS * RADIUS - v * v)));
-/** Arbeitsspeicher der Suche, wiederverwendet: sie fragt zehntausend Mal. */
-let WAAGRECHT = new Uint8Array(1 << 16), STAPEL = new Int32Array(1 << 16), OK = new Uint8Array(1 << 16), NR = new Uint16Array(1 << 16), BODEN = new Uint8Array(1 << 16);
-/** Wo die Mitte des Kreises stehen kann, als 1. Je Zeile der Weg bis zum nächsten vollen Feld, dann sieben Zeilen darüber und darunter. */
-function stehen({ nx, ny, boden }: Netz): Uint8Array {
-  const n = nx * ny;
-  if (WAAGRECHT.length < n) { WAAGRECHT = new Uint8Array(2 * n); OK = new Uint8Array(2 * n); NR = new Uint16Array(2 * n); STAPEL = new Int32Array(2 * n); }
-  const w = WAAGRECHT, ok = OK.fill(0, 0, n);
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0, k = j * nx, z = 0; i < nx; i++, k++) { z = boden[k] ? (z < RADIUS ? z + 1 : z) : 0; w[k] = z; }
-    for (let i = nx - 1, k = j * nx + i, z = 0; i >= 0; i--, k--) { z = boden[k] ? (z < RADIUS ? z + 1 : z) : 0; if (z < w[k]) w[k] = z; }
-  }
-  for (let j = RADIUS - 1; j <= ny - RADIUS; j++) for (let i = 0, k = j * nx; i < nx; i++, k++) {
-    if (w[k] < RADIUS) continue;
-    let v = 1;
-    while (v < RADIUS && w[k - v * nx] >= HALB[v] && w[k + v * nx] >= HALB[v]) v++;
-    if (v === RADIUS) ok[k] = 1;
+/** Je Zeile darüber und darunter: so viele Felder neben der Mitte liegen noch unter dem Kreis (0.40 m und das halbe Feld des Rasters). */
+const DECKT = Array.from({ length: RADIUS + 1 }, (_, v) => Math.floor(Math.sqrt((GANG.breit / 2 / GANG.feld + 0.5) ** 2 - v * v)));
+
+/** Um `s` Spalten nach rechts (1 bis 31). */
+function nachRechts({ nx, ny, nw, z }: Bitfeld, s: number): Uint32Array {
+  const aus = bitfeld(nx, ny).z, t = 32 - s, rand = nx & 31 ? (1 << (nx & 31)) - 1 : -1;
+  for (let j = 0, k = 0; j < ny; j++) { for (let w = 0; w < nw; w++, k++) aus[k] = (z[k] << s) | (w ? z[k - 1] >>> t : 0); aus[k - 1] &= rand; }
+  return aus;
+}
+
+/** Wo die Mitte des Kreises stehen kann: je Zeile, wo links und rechts genug frei ist, dann sieben Zeilen darüber und darunter. */
+function stehen(boden: Bitfeld): Bitfeld {
+  const { nx, ny, nw } = boden, breite = new Map<number, Uint32Array>();
+  // `h` Felder nach beiden Seiten, das eigene mitgezählt: ein Streifen von 2h − 1 Feldern, in seiner Mitte abgelesen.
+  for (const h of new Set(HALB)) breite.set(h, nachRechts(schrumpfen(kopie(boden), 2 * h - 1, 1), h - 1));
+  const ok = bitfeld(nx, ny), je = HALB.map(h => breite.get(h)!);
+  for (let j = RADIUS - 1; j <= ny - RADIUS; j++) for (let w = 0, k = j * nw; w < nw; w++, k++) {
+    let x = je[0][k];
+    for (let v = 1; x && v < RADIUS; v++) x &= je[v][k - v * nw] & je[v][k + v * nw];
+    ok.z[k] = x;
   }
   return ok;
 }
 
-/** Je Zeile darüber und darunter: so viele Felder neben der Mitte liegen noch unter dem Kreis (0.40 m und das halbe Feld des Rasters). */
-const DECKT = Array.from({ length: RADIUS + 1 }, (_, v) => Math.floor(Math.sqrt((GANG.breit / 2 / GANG.feld + 0.5) ** 2 - v * v)));
-/** So viele freie Felder bestreicht der Kreis, wenn seine Mitte über alle Felder des Stücks `k` läuft. */
-function bestrichen({ nx, ny, boden }: Netz, nr: Uint16Array, k: number): number {
-  // Je Zeile der Weg zum nächsten Feld des Stücks, dann für jedes freie Feld die eigene Zeile und acht darüber und darunter.
-  const weit = WAAGRECHT;
-  let oben = ny, unten = -1;
-  for (let j = 0; j < ny; j++) {
-    let da = false;
-    for (let i = 0, q = j * nx, z = 99; i < nx; i++, q++) { if (nr[q] === k) { z = 0; da = true; } else if (z < 99) z++; weit[q] = z; }
-    if (!da) continue;
-    if (j < oben) oben = j;
-    unten = j;
-    for (let i = nx - 1, q = j * nx + i, z = 99; i >= 0; i--, q--) { if (nr[q] === k) z = 0; else if (z < 99) z++; if (z < weit[q]) weit[q] = z; }
+/** So viele freie Felder bestreicht der Kreis, wenn seine Mitte über alle Felder des Stücks läuft. */
+function bestrichen(boden: Bitfeld, stueck: Bitfeld): number {
+  const { ny, nw } = boden, breite = new Map<number, Uint32Array>();
+  for (const h of new Set(DECKT)) breite.set(h, wachsen(kopie(stueck), h + 1, 1, h).z);
+  const je = DECKT.map(h => breite.get(h)!), aus = bitfeld(boden.nx, ny);
+  for (let j = 0; j < ny; j++) for (let w = 0, k = j * nw; w < nw; w++, k++) {
+    if (!boden.z[k]) continue;
+    let x = je[0][k];
+    for (let v = 1; v <= RADIUS; v++) { if (j >= v) x |= je[v][k - v * nw]; if (j + v < ny) x |= je[v][k + v * nw]; }
+    aus.z[k] = x & boden.z[k];
   }
-  let zahl = 0;
-  for (let j = Math.max(0, oben - RADIUS); j <= Math.min(ny - 1, unten + RADIUS); j++) for (let i = 0, q = j * nx; i < nx; i++, q++) {
-    if (!boden[q]) continue;
-    if (weit[q] <= DECKT[0]) { zahl++; continue; }
-    for (let v = 1; v <= RADIUS; v++) if ((j >= v && weit[q - v * nx] <= DECKT[v]) || (j + v < ny && weit[q + v * nx] <= DECKT[v])) { zahl++; break; }
-  }
-  return zahl;
+  return zahl(aus);
 }
-
 /**
  * Läuft das Netz ab: zerfällt der Raum, und kommt man vor jedes Ziel? Die Fläche eines Stücks ist, was der Kreis darin bestreicht;
  * ohne `genau` steht für grosse Stücke nur die Fläche seiner Mitten da (die Suche fragt nur, ob es 1 m² ist).
  */
 export function begehen(n: Netz, ziele: Ziel[], genau = false): Gegangen {
-  const F = GANG.feld, { nx } = n, felder = nx * n.ny, ok = stehen(n), nr = NR.fill(0, 0, felder), zahl = [0], q = STAPEL;
-  // Am Rand liegt kein Boden: von einem Feld, auf dem der Kreis steht, geht es in jede der vier Richtungen ohne Prüfung.
-  for (let s = 0; s < felder; s++) {
-    if (!ok[s] || nr[s]) continue;
-    const k = zahl.length;
-    let e = 0, m = 0;
-    nr[s] = k; q[e++] = s;
-    while (e) {
-      const i = q[--e]; m++;
-      if (ok[i - 1] && !nr[i - 1]) { nr[i - 1] = k; q[e++] = i - 1; }
-      if (ok[i + 1] && !nr[i + 1]) { nr[i + 1] = k; q[e++] = i + 1; }
-      if (ok[i - nx] && !nr[i - nx]) { nr[i - nx] = k; q[e++] = i - nx; }
-      if (ok[i + nx] && !nr[i + nx]) { nr[i + nx] = k; q[e++] = i + nx; }
-    }
-    zahl.push(m);
+  const F = GANG.feld, { boden } = n, ok = stehen(boden), { nx, ny, nw } = ok;
+  const feld = ([x, y]: [number, number]): [number, number] => [Math.floor((x - n.x0) / F), Math.floor((y - n.y0) / F)];
+  const ab = (i: number, j: number): Bitfeld => { const da = bitfeld(nx, ny); da.z[j * nw + (i >> 5)] |= 1 << (i & 31); return fluten(da, ok, 1); };
+  /** Die Stücke in der Reihenfolge ihres ersten Felds; `ohne`: schon gefunden. */
+  const stuecke = (rest: Bitfeld): Bitfeld[] => {
+    const aus: Bitfeld[] = [];
+    for (let k = 0; k < rest.z.length; k++) while (rest.z[k]) { const da = ab(((k % nw) << 5) + 31 - Math.clz32(rest.z[k] & -rest.z[k]), Math.floor(k / nw)); aus.push(da); for (let q = k; q < rest.z.length; q++) rest.z[q] &= ~da.z[q]; }
+    return aus;
+  };
+  const start = ziele.length ? ziele[0].orte.map(feld).find(([i, j]) => gesetzt(ok, i, j)) : undefined;
+  let haupt: Bitfeld | null = start ? ab(...start) : null, andere: Bitfeld[] | null = null;
+  if (!ziele.length) {
+    // Ohne Ziel gilt das grösste Stück, unter gleich grossen das erste.
+    andere = stuecke(kopie(ok));
+    const gross = andere.map(s => zahl(s)), h = gross.indexOf(Math.max(...gross));
+    if (h >= 0) { haupt = andere[h]; andere = andere.filter((_, i) => i !== h); }
   }
-  const bei = ([x, y]: [number, number]) => { const i = Math.floor((x - n.x0) / F), j = Math.floor((y - n.y0) / F); return i < 0 || j < 0 || i >= n.nx || j >= n.ny ? 0 : nr[j * n.nx + i]; };
-  const haupt = ziele.length ? ziele[0].orte.map(bei).find(x => x > 0) ?? 0 : zahl.length > 1 ? zahl.indexOf(Math.max(...zahl)) : 0;
-  const verstellt = [...new Set(ziele.filter(z => !haupt || !z.orte.some(p => bei(p) === haupt)).map(z => z.name))];
+  const verstellt = [...new Set(ziele.filter(z => !haupt || !z.orte.some(p => gesetzt(haupt!, ...feld(p)))).map(z => z.name))];
   // Schon ein verstelltes Ziel genügt der Suche.
   if (!genau && verstellt.length) return { stuecke: [0], verstellt };
-  const m2 = zahl.map((m, k) => (!k || (!genau && (k === haupt || m * F * F >= STUECK_AB)) ? m : bestrichen(n, nr, k)) * F * F);
-  return { stuecke: [m2[haupt] ?? 0, ...m2.filter((m, k) => k && k !== haupt && m >= STUECK_AB).sort((p, q) => q - p)], verstellt };
+  if (!andere) { const rest = kopie(ok); if (haupt) for (let k = 0; k < rest.z.length; k++) rest.z[k] &= ~haupt.z[k]; andere = stuecke(rest); }
+  const m2 = (s: Bitfeld, istHaupt: boolean) => { const m = zahl(s); return (!genau && (istHaupt || m * F * F >= STUECK_AB) ? m : bestrichen(boden, s)) * F * F; };
+  return { stuecke: [haupt ? m2(haupt, true) : 0, ...andere.map(s => m2(s, false)).filter(m => m >= STUECK_AB).sort((p, q) => q - p)], verstellt };
 }
 
 /**
@@ -129,17 +120,9 @@ export function sackstreifen(teile: Rechteck[], ab = 0): number {
 }
 const STREIFEN = new Map<string, number>();
 function streifenRechnen(teile: Rechteck[]): number {
-  const n = netzAusTeilen(teile, []), { nx, ny } = n, B = Math.round(GANG.breit / GANG.feld) - 1, voll = Uint8Array.from(n.boden.subarray(0, nx * ny)), sum = new Int32Array((nx + 1) * (ny + 1));
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) sum[(j + 1) * (nx + 1) + i + 1] = voll[j * nx + i] + sum[j * (nx + 1) + i + 1] + sum[(j + 1) * (nx + 1) + i] - sum[j * (nx + 1) + i];
-  // Wo das Quadrat Platz hat, ist alles darunter breit genug: jede Lage zählt an ihren vier Ecken, die Summe sagt, welche Felder darunter liegen.
-  const lagen = new Int32Array((nx + 1) * (ny + 1)), weit = new Int32Array(nx * ny).fill(-1), q = new Int32Array(nx * ny);
-  let ende = 0;
-  for (let j = 0; j + B <= ny; j++) for (let i = 0; i + B <= nx; i++) if (sum[(j + B) * (nx + 1) + i + B] - sum[j * (nx + 1) + i + B] - sum[(j + B) * (nx + 1) + i] + sum[j * (nx + 1) + i] === B * B) { lagen[j * (nx + 1) + i]++; lagen[j * (nx + 1) + i + B]--; lagen[(j + B) * (nx + 1) + i]--; lagen[(j + B) * (nx + 1) + i + B]++; }
-  for (let j = 0; j < ny; j++) for (let i = 0, zeile = 0; i < nx; i++) { const k = j * (nx + 1) + i; zeile += lagen[k]; lagen[k] = zeile + (j ? lagen[k - nx - 1] : 0); if (lagen[k] > 0) { weit[j * nx + i] = 0; q[ende++] = j * nx + i; } }
-  if (!ende) return 0;
-  let best = 0;
-  for (let a = 0; a < ende; a++) { const k = q[a]; for (let r = 0; r < 4; r++) { const o = r === 0 ? k - 1 : r === 1 ? k + 1 : r === 2 ? k - nx : k + nx; if (voll[o] && weit[o] < 0) { weit[o] = weit[k] + 1; best = Math.max(best, weit[o]); q[ende++] = o; } } }
-  return best * GANG.feld;
+  // Was das Quadrat bestreicht, ist breit genug; was übrig bleibt, hat die Tiefe seines weitesten Felds davon.
+  const { boden } = netzAusTeilen(teile, []), B = Math.round(GANG.breit / GANG.feld) - 1, weit = wachsen(schrumpfen(kopie(boden), B, B), B, B);
+  return zahl(weit) ? schritte(weit, boden) * GANG.feld : 0;
 }
 const drin = (teile: Rechteck[], [x, y]: [number, number]) => teile.some(t => x > t.x0 && x < t.x1 && y > t.y0 && y < t.y1);
 /** Stellen, auf denen man vor einer Öffnung oder Zeile steht: die Mitte des Menschen 0.38 bis 0.60 m davor. */

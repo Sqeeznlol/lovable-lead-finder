@@ -21,11 +21,15 @@
  */
 import { drehen, flaecheMass, ohne, rahmen, rechteckMit, type Flaeche, type Punkt, type Rechteck } from '@/lib/architekt/geometrie';
 
-/** Häuser mit einer Form (formen.ts, docs/hausformen.md): zwei versetzte Häuser mit je einem Treppenhaus, oder ein Haus mit Flügel um eines. */
-export type FormArt = 'versatz' | 'fluegel';
+/** Häuser mit einer Form (formen.ts, docs/hausformen.md): zwei versetzte Häuser mit je einem Treppenhaus, ein Haus mit Flügel um eines, mit einem Trakt, der zu den Wohnungen nebenan gehört, mit einem Trakt quer an der Längsseite, oder zwei Teile mit einem Trakt als drittem. */
+export type FormArt = 'versatz' | 'fluegel' | 'trakt' | 'winkelhaus' | 'dreiteilig';
+export const FORM_ARTEN: readonly FormArt[] = ['versatz', 'fluegel', 'trakt', 'winkelhaus', 'dreiteilig'];
+/** Formen mit einem Trakt (projekt/trakt.ts): kein Lift mehr wegen der Form, die Wohnungen werden grösser statt mehr. */
+export const mitTrakt = (art: FormArt) => art === 'trakt' || art === 'winkelhaus' || art === 'dreiteilig';
+export const istFormArt = (id: string | null | undefined): id is FormArt => (FORM_ARTEN as readonly string[]).includes(id ?? '');
 export type FigurArt = 'zeile' | 'doppel' | 'winkel' | FormArt;
 
-export const FIGUR_NAME: Record<FigurArt, string> = { zeile: 'Zeile', doppel: 'Doppelhaus', winkel: 'Winkel', versatz: 'Versetztes Haus', fluegel: 'Haus mit Flügel' };
+export const FIGUR_NAME: Record<FigurArt, string> = { zeile: 'Zeile', doppel: 'Doppelhaus', winkel: 'Winkel', versatz: 'Versetztes Haus', fluegel: 'Haus mit Flügel', trakt: 'Haus mit Trakt', winkelhaus: 'Haus mit Querbau', dreiteilig: 'Dreiteiliges Haus' };
 
 /** Annahmen der Figuren (Praxis, nicht aus dem Recht): Tiefen und Längen, ab denen die Figur ihren Namen verdient. */
 export const FIGUR_ANNAHMEN = {
