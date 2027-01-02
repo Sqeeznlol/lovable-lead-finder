@@ -489,11 +489,11 @@ const BAND_LUECKE = 1;
 /** Ab dieser Länge bekommt ein Wandstück ohne jede Öffnung ein Feld, und so weit bleibt es von Hausecke und Öffnung weg, Meter (Annahme). */
 const WAND_LEER = 4, FELD_RAND = 0.45;
 /**
- * Lange Wandstücke ohne Öffnung über dem Erdgeschoss. Dahinter liegen Lift, Schacht, Treppenlauf oder Bäder: ein Fenster hätte dort keinen Raum. Ein flaches Feld,
+ * Lange Wandstücke ohne Öffnung über dem Erdgeschoss, nie in ihm: neben der Haustür las sich das Feld als Garagentor (Abnahme 1. Januar 2027, Tägernhügel 7). Dahinter liegen Lift, Schacht, Treppenlauf oder Bäder: ein Fenster hätte dort keinen Raum. Ein flaches Feld,
  * 3 cm zurück und einen halben Ton dunkler, gliedert sie (Annahme: Gestaltung, kein Mass der Bauordnung).
  */
 function ruhefelder(a: Pick<Ansicht, 'geschosse' | 'fenster' | 'loggien' | 'eingaenge' | 'balkone' | 'eg'>): AnsichtRechteck[] {
-  const voll = a.geschosse.filter(g => !g.keller && !g.zurueck && g.z0 >= a.eg - 0.01), oben = voll.filter(g => g.z0 > a.eg + 0.01), ueber = oben.length ? oben : voll;
+  const voll = a.geschosse.filter(g => !g.keller && !g.zurueck && g.z0 >= a.eg - 0.01), ueber = voll.filter(g => g.z0 > a.eg + 0.01);
   if (!ueber.length) return [];
   const breit = Math.max(...voll.map(g => g.u1 - g.u0)), reihe = ueber.filter(g => g.u1 - g.u0 > breit - 0.1), z0 = Math.min(...reihe.map(g => g.z0)), z1 = Math.max(...reihe.map(g => g.z1)), [u0, u1] = [Math.min(...reihe.map(g => g.u0)), Math.max(...reihe.map(g => g.u1))];
   const zu = [...a.fenster, ...a.loggien, ...(a.balkone ?? []), ...a.eingaenge.map(e => e.vordach)].filter(q => q.z1 > z0 + 0.05 && q.z0 < z1 - 0.05).map(q => [q.u0, q.u1]).sort((x, y) => x[0] - y[0]);
@@ -510,6 +510,19 @@ export function ruhefelderFrei(a: Pick<Ansicht, 'ruhefelder' | 'seite' | 'breite
   if (!a.ruhefelder.length || !andere.length) return a.ruhefelder;
   const fugen = fugenVon(h.koerper, andere.map(x => x.koerper)).filter(f => f.seite === a.seite).map(f => (a.seite === 'hinten' || a.seite === 'ende' ? [a.breite - f.bis, a.breite - f.von] : [f.von, f.bis]));
   return fugen.reduce((l, [v, b]) => l.flatMap(q => (b <= q.u0 || v >= q.u1 ? [q] : [{ ...q, u1: v - FELD_RAND }, { ...q, u0: b + FELD_RAND }].filter(x => x.u1 - x.u0 > WAND_LEER - 2 * FELD_RAND))), a.ruhefelder);
+}
+
+const GEGENUEBER: Record<Seite, Seite> = { vorn: 'hinten', hinten: 'vorn', anfang: 'ende', ende: 'anfang' };
+/**
+ * Die zwei Ansichten, die ein Blatt zeigt, wo nur zwei Platz haben: die mit dem Hauseingang, und wo ein Haus gegliedert ist, die, an der man am meisten vom zweiten
+ * Teil dahinter oder davor sieht; sonst die Seite gegenüber dem Eingang (Abnahme 1. Januar 2027: der Bericht zeigte weder Strasse noch Flügel).
+ */
+export function zweiAnsichten(bilder: Ansicht[]): Ansicht[] {
+  const erste = bilder.find(a => a.eingaenge.length) ?? bilder.find(a => a.nebenan?.some(n => n.a.eingaenge.length)) ?? bilder[0];
+  // Was vom zweiten Teil neben dem vorderen hervorsteht, Meter; der vordere ist der schmalere.
+  const neben = (a: Ansicht) => Math.max(0, ...(a.nebenan ?? []).filter(n => n.tiefe > 0.5).map(n => Math.max(0, -n.du) + Math.max(0, n.du + n.a.breite - a.breite)));
+  const rest = bilder.filter(a => a !== erste), best = rest.reduce<Ansicht | null>((a, b) => (neben(b) > (a ? neben(a) : 0.3) + 0.01 ? b : a), null);
+  return [erste, best ?? rest.find(a => a.seite === GEGENUEBER[erste?.seite]) ?? rest[0]].filter(Boolean);
 }
 
 /** Wie eine Fassade im Landesnetz liegt: Aussennormale, Richtung von u und der Punkt mit u = 0 in ihrer Ebene. */

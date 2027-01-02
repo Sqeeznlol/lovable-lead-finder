@@ -111,7 +111,7 @@ const familienAnteil = (p: Bauprojekt) => p.mix.filter(m => m.zimmer >= 4.5).red
  * (Jury 19. Dezember: «Viele Wohnungen» mit derselben Zahl Wohnungen). Massstab je Ziel, kein Geschmack:
  * mehr Zimmer, mehr Wohnungen, mindestens die Hälfte der Wohnungen ab 4.5 Zimmern.
  */
-function zielVerfehlt(id: SzenarioId, p: Bauprojekt, basis: Bauprojekt | undefined): string | null {
+export function zielVerfehlt(id: SzenarioId, p: Bauprojekt, basis: Bauprojekt | undefined): string | null {
   if (!basis || id === 'ruhig') return null;
   if (id === 'maximal' && p.wohnungen.length <= basis.wohnungen.length) return `nicht mehr als ${basis.wohnungen.length} Wohnungen; mit einem Treppenhaus passen hier nicht mehr`;
   if (id === 'zimmer' && zimmerSumme(p) <= zimmerSumme(basis)) return 'nicht mehr Zimmer als der Grundmix';

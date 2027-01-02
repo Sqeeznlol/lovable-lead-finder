@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { freigabe } from '@/lib/architekt/freigabe';
+import { glasWidersprueche } from '@/lib/architekt/bildpruefung';
 import { modellWidersprueche } from '@/lib/architekt/modellpruefung';
 import { achsen, fugenVon } from '..';
 import { wegeImHaus } from '../begehbar';
@@ -39,7 +40,9 @@ describe('Haupthaus und Flügel um ein Treppenhaus', () => {
     expect(treppenVon(P.haeuser)).toHaveLength(1);
     expect(wohnungenJeTreppe(P.haeuser, P.haeuser[1])).toBe(9);
     expect(P.haeuser[0].grundrisse.every(g => g.kerne[0].lift)).toBe(true);
-    const lift = P.befunde.find(b => b.regel === 'Lift')!;
+    const lift = P.befunde.find(b => b.regel === 'Lift')!, zugang = P.befunde.filter(b => b.regel === 'Stufenloser Zugang');
+    // Der Zugang zählte nur das Haupthaus (Abnahme 1. Januar 2027: «ab 5 Wohnungen ein Geschoss», § 239b, neben neun Wohnungen an der Tür).
+    expect(zugang).toHaveLength(1); expect(zugang[0]).toMatchObject({ hart: true, soll: 'ab 9 Wohnungen alle zugänglich' }); expect(zugang[0].quelle.text).toMatch(/239a/);
     expect(lift.ok).toBe(true);
     expect(lift.ist).toContain('Flügel A und B (9 Wohnungen)');
   });
@@ -161,6 +164,15 @@ describe('Wohnungen neben der Fuge', () => {
     expect(inDerFuge(q)).toHaveLength(1);
   });
 
+  it('vor keinem Fenster die Mauer des anderen Teils, das Ende eines Balkons oder eine Stütze; je ein Gegenfall', () => {
+    for (const p of [P, versetzt.p]) expect(glasWidersprueche(p)).toEqual([]);
+    const mit = (tun: (q: Bauprojekt) => void) => { const q = kopie(P); tun(q); return glasWidersprueche(q).join(' '); };
+    const fuge = fugenVon(P.haeuser[0].koerper, [P.haeuser[1].koerper])[0], x = fuge.seite === 'anfang' ? 0 : P.haeuser[0].koerper.laenge, raum = (q: Bauprojekt) => q.haeuser[0].grundrisse.find(g => g.kurz === '1.OG')!.wohnungen[0].raeume[0];
+    expect(mit(q => raum(q).fenster.push({ a: [x, fuge.bis - 0.1], b: [x, fuge.bis + 1.7], seite: fuge.seite, flaeche: 4 }))).toMatch(/0\.(09|10) m des Fensters liegen hinter der Mauer von Flügel B/);
+    const balkon = (q: Bauprojekt) => { const g = q.haeuser.flatMap(h => h.grundrisse).find(y => y.plaetze?.some(z => z.art === 'balkon'))!, w = g.plaetze!.find(z => z.art === 'balkon')!; return { g, w, i: w.seite === 'vorn' || w.seite === 'hinten' ? 0 : 1 }; };
+    expect(mit(q => { const { g, w, i } = balkon(q), r = g.wohnungen.find(y => y.nr === w.nr)!.raeume.find(y => y.fenster.some(f => f.tuer === 'balkon'))!, f = r.fenster.find(y => y.tuer === 'balkon')!, e = i ? w.rechteck.y1 : w.rechteck.x1, um = (p: [number, number], z: number): [number, number] => (i ? [p[0], z] : [z, p[1]]); r.fenster.push({ ...f, tuer: undefined, a: um(f.a, e - 0.2), b: um(f.b, e + 1.6) }); })).toMatch(/die Balkonplatte endet mitten im Fenster/);
+    expect(mit(q => { const { w, i } = balkon(q), f = q.haeuser.flatMap(h => h.grundrisse).find(y => y.plaetze?.includes(w))!.wohnungen.find(y => y.nr === w.nr)!.raeume.flatMap(r => r.fenster).find(y => y.tuer === 'balkon')!, m = (f.a[i] + f.b[i]) / 2, r = w.rechteck; w.stuetzen = [i ? { x: (r.x0 + r.x1) / 2, y: m, unten: -20 } : { x: m, y: (r.y0 + r.y1) / 2, unten: -20 }]; })).toMatch(/eine Balkonstütze steht vor dem Fenster/);
+  });
   it('ist die eine Stirn angebaut, hat die Dachwohnung ihre Loggia im Giebel am Treppenhaus (Uster: ohne Aussenraum)', () => {
     const b = versetzt.p.haeuser[1], dach = b.grundrisse.find(g => g.dachraum)!, fuge = fugenVon(b.koerper, [versetzt.p.haeuser[0].koerper])[0];
     const a = dach.wohnungen[0].aussenplatz!;

@@ -136,6 +136,18 @@ export function gesimsUeber(h: Pick<Haus, 'gestalt' | 'koerper'>, g: { art: stri
   return (k.sockelgeschoss && g.name === 'Erdgeschoss') || (k.stoff === 'holz' && voll.length >= 4);
 }
 
+/** Die Häuser, die etwas anderes tragen als das erste, mit ihrem Kleid; leer, wo alle dasselbe tragen. */
+const andereKleider = (haeuser: Haus[], dicke?: number) => haeuser.map(h => ({ h, k: kleidVon(h, dicke) })).filter((x, _, l) => x.k.name !== l[0].k.name);
+/** Das Kleid in einem Titel: «Kalkputz in Salbeigrün; Flügel B: senkrechte Schalung in Lärche natur». Mit einem Kleid sein ganzer Name. */
+export function kleidTitel(haeuser: Haus[], dicke?: number): string {
+  const a = andereKleider(haeuser, dicke), erstes = kleidVon(haeuser[0], dicke).name, kurz = (n: string) => n.split(',')[0];
+  return a.length ? `${kurz(erstes)}; ${a.map(x => x.h.name).join(', ')}: ${kurz(a[0].k.name).replace(/^Senkrechte/, 'senkrechte')}` : erstes;
+}
+/** Welcher Teil eine andere Oberfläche trägt als die Aussenwand des Projekts, als Zusatz: «, Flügel B mit Holz verkleidet»; sonst leer. */
+export function andereOberflaeche(haeuser: Haus[], dicke?: number): string {
+  const a = andereKleider(haeuser, dicke).filter(x => x.k.stoff !== kleidVon(haeuser[0], dicke).stoff);
+  return a.length ? `, ${a.map(x => x.h.name).join(', ')} ${a[0].k.stoff === 'holz' ? 'mit Holz verkleidet' : a[0].k.stoff === 'klinker' ? 'mit Klinker verkleidet' : 'verputzt'}` : '';
+}
 /** Was die Häuser tragen, als Satz: bei verschiedenen Kleidern je Haus. */
 export function kleidSatz(haeuser: Haus[], dicke?: number): string {
   const je = new Map<string, string[]>();

@@ -6,6 +6,7 @@
  *              Glases über die halbe Fassade. Je Haus gilt eine Höhe im Zimmer: raumhoch mit Geländer, oder als Lochfenster mit Brüstung (kleid.ts).
  *   Achsen     Räume, die übereinander liegen, bekommen dieselben Fenster an derselben Stelle. Wo ein Geschoss anders geteilt ist, nimmt es die Achsen der
  *              Geschosse darüber, soweit sie vor seinem Raum liegen.
+ *   Balkon     ein Fenster steht ganz hinter der Platte oder ganz daneben, nie halb vor ihrem Geländer.
  *   Rhythmus   jedes Fenster rückt in seinem Raum so, dass die Pfeiler links und rechts gleich breit werden; Balkontür, Loggia und Treppenhaus stehen fest.
  *
  * Kein Raum bekommt weniger Glas als vorher, keiner wird zum Nordzimmer (§ 301 PBG), und nirgends steht ein Fenster hinter der Küche, im Schrank, im Hang oder
@@ -15,7 +16,7 @@ import { gelaendeAmHaus, mitGelaende, type Gelaende } from './ort';
 import { achsen, fugenVon } from './index';
 import { gelaendeVor } from './glas-gelaende';
 import { nordAnteil } from './regeln';
-import { davor, insHaus, zuNah } from './vor-glas';
+import { davor, imGlas, insHaus, NEBEN_PLATTE, spanneVon, zuNah } from './vor-glas';
 import type { Fenster, Grundriss, Haus, Raum, Seite } from './typen';
 import type { Punkt } from '@/lib/architekt/geometrie';
 
@@ -84,6 +85,21 @@ export function fassadenOrdnen(h: Haus, o: { zimmerRaumhoch: boolean; gel?: Pick
       }
     }
     if (!stuecke.length) continue;
+    const platten = new Map(h.grundrisse.map(g => [g, (g.plaetze ?? []).filter(p => p.art === 'balkon' && p.seite === s).map(p => spanneVon(p, s))]));
+    /**
+     * Die Mitte, die `x` am nächsten liegt, von `lo` bis `hi`, an der in keinem dieser Geschosse eine Balkonplatte mitten im Glas endet, wo es geht auch keine
+     * weiter oben: dort stehen die Stützen (balkonstuetzen.ts). `x`, wo es keine gibt.
+     */
+    const nebenPlatte = (gs: Grundriss[], x: number, w: number, lo: number, hi: number): number => {
+      const hier = gs.flatMap(g => platten.get(g) ?? []), ueber = [...platten].flatMap(([g, ps]) => (gs.some(q => q.geschoss.von < g.geschoss.von - 0.1) ? ps : []));
+      for (const ps of [[...hier, ...ueber], hier]) {
+        const gut = (m: number) => !ps.some(p => imGlas(p, [m - w / 2, m + w / 2]));
+        if (gut(x)) return x;
+        const da = ps.flatMap(([p, q]) => [p + w / 2, q - w / 2, p - w / 2 - NEBEN_PLATTE, q + w / 2 + NEBEN_PLATTE]).filter(m => m >= lo - 1e-6 && m <= hi + 1e-6 && gut(m)).sort((m, n) => Math.abs(m - x) - Math.abs(n - x))[0];
+        if (da != null) return da;
+      }
+      return x;
+    };
     // ---- Gleiche Stücke übereinander sind ein Stapel; der höchste Stapel bestimmt die Achsen, die übrigen folgen ihm.
     const stapel: Stapel[] = [];
     for (const q of stuecke) { const da = stapel.find(t => Math.abs(t.a - q.a) < 0.1 && Math.abs(t.b - q.b) < 0.1 && t.stuecke[0].hoch === q.hoch && !t.stuecke.some(x => x.g === q.g)); if (da) da.stuecke.push(q); else stapel.push({ a: q.a, b: q.b, stuecke: [q], breiten: [], x: [] }); }
@@ -111,7 +127,7 @@ export function fassadenOrdnen(h: Haus, o: { zimmerRaumhoch: boolean; gel?: Pick
       const alle = [...reihe, ...fest] as { x: number; w: number }[];
       const links = Math.max(0, ...alle.filter(y => y !== q && y.x < q.x).map(y => y.x + y.w / 2)), rechts = Math.min(l, ...alle.filter(y => y !== q && y.x > q.x).map(y => y.x - y.w / 2));
       const imRaum = reihe.filter(y => y.t === q.t && y !== q), lo = Math.max(enger.get(q)![0], ...imRaum.filter(y => y.x < q.x).map(y => y.x + y.w / 2 + PFEILER + q.w / 2)), hi = Math.min(enger.get(q)![1], ...imRaum.filter(y => y.x > q.x).map(y => y.x - y.w / 2 - PFEILER - q.w / 2));
-      q.x = Math.max(lo, Math.min(hi, (links + rechts) / 2));
+      q.x = nebenPlatte(q.t.stuecke.map(y => y.g), Math.max(lo, Math.min(hi, (links + rechts) / 2)), q.w, lo, hi);
     }
     // Auf ganze Zentimeter ab der Hausecke: die Masskette im Grundriss geht sonst nicht auf.
     for (const q of reihe) q.x = cm(q.x);
@@ -124,6 +140,7 @@ export function fassadenOrdnen(h: Haus, o: { zimmerRaumhoch: boolean; gel?: Pick
       // Eigene Breiten, doch auf der nächsten Achse, wo sie Platz hat.
       const summe = b.reduce((u, x) => u + x, 0), p = (t.b - t.a - summe) / (b.length + 1), x = b.map((w, n) => t.a + p * (n + 1) + b.slice(0, n).reduce((u, y) => u + y, 0) + w / 2);
       if (b.length === 1) { const n = [...reihe.map(q => q.x), ...fest.map(q => q.x)].filter(q => q - b[0] / 2 >= t.a + RAND - 1e-6 && q + b[0] / 2 <= t.b - RAND + 1e-6).sort((u, v) => Math.abs(u - x[0]) - Math.abs(v - x[0]))[0]; if (n != null) x[0] = n; }
+      if (b.length === 1) x[0] = nebenPlatte(t.stuecke.map(q => q.g), x[0], b[0], t.a + RAND_SCHMAL + b[0] / 2, t.b - RAND_SCHMAL - b[0] / 2);
       t.breiten = b; t.x = x.map(cm);
     }
     // ---- Eintragen, Geschoss für Geschoss, wo es dort hält.
@@ -131,7 +148,7 @@ export function fassadenOrdnen(h: Haus, o: { zimmerRaumhoch: boolean; gel?: Pick
       const quer = q.alt[0].a[1 - i], punkt = (x: number): Punkt => (i ? [quer, x] : [x, quer]), lage = { L, T, netz: inLandesnetz, gelaende: (p: Punkt) => (boden ? boden(p) + eg - q.g.geschoss.von : -9) };
       const haelt = (f: Fenster) => {
         const [a, b] = spanne(f), unten = q.unten, z0 = (k.kote ?? 0) + q.g.geschoss.von + unten;
-        if (o.hinterKueche(q.r, f)) return false;
+        if (o.hinterKueche(q.r, f) || platten.get(q.g)!.some(p => imGlas(p, [a, b]))) return false;
         if (!boden || !roh) return true;
         const z = gelaendeVor(lage, s, a, b);
         if (z > 0.02 && unten < z + 0.15) return false;
@@ -158,7 +175,7 @@ export function fassadenOrdnen(h: Haus, o: { zimmerRaumhoch: boolean; gel?: Pick
       // derselben Achse; dann jedes alte an seiner Stelle im nächsten Format; sonst bleiben die alten, wie sie waren.
       const klemmen = (x: number, w: number) => cm(Math.max(q.a + RAND_SCHMAL + w / 2, Math.min(q.b - RAND_SCHMAL - w / 2, x))), formatFuer = (m2: number) => Object.values(FORMATE).find(w => w * q.hoch >= m2 - 0.01 && w + 2 * RAND_SCHMAL <= q.b - q.a);
       const einzeln = formatFuer(q.soll);
-      if (einzeln && [...t.x, (q.a + q.b) / 2].some(x => eintragen([klemmen(x, einzeln)], [einzeln]))) continue;
+      if (einzeln && [...t.x, (q.a + q.b) / 2].some(x => eintragen([klemmen(nebenPlatte([q.g], klemmen(x, einzeln), einzeln, q.a + RAND_SCHMAL + einzeln / 2, q.b - RAND_SCHMAL - einzeln / 2), einzeln)], [einzeln]))) continue;
       const alt = [...q.alt].sort((f, y) => mitteVon(f) - mitteVon(y)), je = alt.map(f => formatFuer(glas(f, hoehe)));
       if (alt.length > 1 && je.every(w => w != null)) {
         const xs = alt.map((f, n) => klemmen(mitteVon(f), je[n]!));

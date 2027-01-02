@@ -17,7 +17,8 @@
  *   schnitt    unter und über jedem Geschoss liegt eine Decke oder das Dach, jede Wand steht auf und reicht bis hinauf
  *              und keine Schnittlinie läuft mehr als 1 m in einer Wand entlang, in keinem Haus, das sie quert
  *   bild       jede Öffnung, jeder Balkon und jede Loggia auf einer Schnittlinie steht im Schnitt, jedes Dachteil in der Axonometrie,
- *              jedes Fenster und jede Lukarne des Plans in der Ansicht, die Rampe im Boden, unter keinem Haus Luft (bildpruefung.ts, eigene Rechnung)
+ *              jedes Fenster und jede Lukarne des Plans in der Ansicht, die Rampe im Boden, unter keinem Haus Luft, vor keinem Fenster die Mauer
+ *              des angebauten Hauses, das Ende eines Balkons oder seine Stütze (bildpruefung.ts, eigene Rechnung)
  *   weg        jeder Weg liegt in ganzer Breite auf dem eigenen Land, mit Höhenprofil und begrenzter Erdarbeit (aussenpruefung.ts)
  *   rampe      Zufahrt und Rampe sind befahrbar, die Garage liegt unter dem Boden (aussenpruefung.ts)
  *   boeschung  keine Böschung steiler als 1:1 ohne gezeichnete Stützmauer (aussenpruefung.ts)
@@ -36,7 +37,7 @@ import type { Punkt } from './geometrie';
 import { SCHUTZ_SATZ } from './schutz';
 import type { Baukoerper, Variante } from './typen';
 import { aussenPruefen } from './aussenpruefung';
-import { axoWidersprueche, bildAusTeilen, dachplanWidersprueche, fundamentWidersprueche, garageImSchnitt, mauernInAnsicht, messstand, planGegenAnsicht, schnittWidersprueche } from './bildpruefung';
+import { axoWidersprueche, bildAusTeilen, dachplanWidersprueche, fundamentWidersprueche, garageImSchnitt, glasWidersprueche, mauernInAnsicht, messstand, planGegenAnsicht, schnittWidersprueche } from './bildpruefung';
 import { DACH_AUFBAU } from './anbau-raeume';
 import { ansichtenVon, bodenBei, fassadeLage, type Ansicht } from './projekt/ansicht';
 import { axonometrie } from './projekt/axonometrie';
@@ -294,7 +295,7 @@ export function freigabe(p: Bauprojekt, v: Variante, o: { bezeichnet?: boolean }
   // Der Schnitt A–A der Seite zeigt alle Häuser, die seine Linie quert, nicht nur die angebauten.
   if (k0 && hs.length > 1) { const a = achseDurch(k0), l = wandLaengs(schnittbild(hs.map((h, index) => ({ liste: listen.get(h)!, koerper: h.koerper, dz: 0, index })), { o: a.o, u: a.u, n: a.blick }).teile); if (l > FREIGABE.wand) nein('schnitt', `Schnitt A–A: die Linie läuft ${zahl(l)} m in der Wand eines anderen Hauses entlang.`); }
   for (const x of axoWidersprueche(p, gel, axoBild)) nein('bild', `Axonometrie: ${x}.`);
-  for (const x of [...planGegenAnsicht(m), ...dachplanWidersprueche(m), ...mauernInAnsicht(p, gel), ...fundamentWidersprueche(p, gel, listen)]) nein('bild', `${x}.`);
+  for (const x of [...planGegenAnsicht(m), ...dachplanWidersprueche(m), ...mauernInAnsicht(p, gel), ...fundamentWidersprueche(p, gel, listen), ...glasWidersprueche(p)]) nein('bild', `${x}.`);
 
   // Stützmauern: die gezeichneten gegen eine frische Suche, und dieselbe Mauer in jeder Zeichnung.
   for (const x of mauernPruefen(p, v, gel, axoBild, hs.flatMap((h, i) => [{ name: 'Schnitt B–B', h, s: schnittB(h, gel, undefined, hs, listen) }, { name: 'Schnitt A–A', h, s: i === 0 ? schnittA(h, gel, hs, listen) : null }]).flatMap(q => (q.s ? [{ ...q, s: q.s }] : [])))) nein('mauer', `${x}.`);

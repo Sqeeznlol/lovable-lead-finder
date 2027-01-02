@@ -1091,8 +1091,17 @@ function ohneFuge(r: Raum, fugen: Fuge[]): void {
   // Liegt ein Fenster in der Fuge, der Raum reicht aber daneben an die freie Fassade, rückt es dorthin (Winkel: der
   // Raum an der inneren Ecke behält sein Fenster).
   r.fenster = r.fenster.flatMap(f => {
-    if (f.seite === 'loggia' || !inFuge(f.seite, f.a, f.b)) return [f];
+    if (f.seite === 'loggia') return [f];
     const s = f.seite, l = lang(s), w = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+    if (!inFuge(s, f.a, f.b)) {
+      // Nur mit dem Rahmen in der Fuge (bis 5 cm, Abnahme 1. Januar 2027: Glas hinter der Mauer des Flügels): es rückt das kleine Stück, nach Möglichkeit mit
+      // 20 cm Wand daneben, soweit der Raum reicht.
+      const i = l ? 0 : 1, von = Math.min(f.a[i], f.b[i]), bis = Math.max(f.a[i], f.b[i]), fu = fugen.find(x => x.seite === s && von < x.bis - 1e-3 && bis > x.von + 1e-3);
+      if (!fu) return [f];
+      const nachUnten = fu.von > von, r0 = Math.min(...r.teile.filter(t => (l ? t.x0 < bis && t.x1 > von : t.y0 < bis && t.y1 > von)).map(t => (l ? t.x0 : t.y0))), r1 = Math.max(...r.teile.filter(t => (l ? t.x0 < bis && t.x1 > von : t.y0 < bis && t.y1 > von)).map(t => (l ? t.x1 : t.y1)));
+      const d = nachUnten ? Math.max(fu.von - 0.2 - bis, Math.min(fu.von - bis, r0 + 0.05 - von)) : Math.min(fu.bis + 0.2 - von, Math.max(fu.bis - von, r1 - 0.05 - bis)), rueck = (q: Punkt): Punkt => (l ? [q[0] + d, q[1]] : [q[0], q[1] + d]);
+      return [{ ...f, a: rueck(f.a), b: rueck(f.b) }];
+    }
     const frei: [number, number][] = [];
     for (const t of r.teile) {
       const an = s === 'hinten' ? Math.abs(t.y0 - (l ? f.a[1] : 0)) < 1e-6 : s === 'vorn' ? Math.abs(t.y1 - f.a[1]) < 1e-6 : s === 'anfang' ? Math.abs(t.x0 - f.a[0]) < 1e-6 : Math.abs(t.x1 - f.a[0]) < 1e-6;

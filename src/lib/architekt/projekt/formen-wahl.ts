@@ -17,7 +17,7 @@ import { unterMindestwert } from '@/lib/architekt/bewertung';
 import { bauprojekt } from './index';
 import { ERDE_GENAU } from './aussen';
 import { WEG } from './weg';
-import { abstandVorbehalt, BODEN_RUECKEN, bodenVersetzt, freigabeMessen, haelt, hausPlanen, sonneAmWohnen, szenarioAus, SZENARIEN, type Fassade, type Nachher, type NichtErreicht, type SzenarienErgebnis, type SzenarienRecht, type Szenario, type Vorgabe } from './szenarien';
+import { abstandVorbehalt, BODEN_RUECKEN, bodenVersetzt, freigabeMessen, haelt, hausPlanen, sonneAmWohnen, szenarioAus, SZENARIEN, zielVerfehlt, type Fassade, type Nachher, type NichtErreicht, type SzenarienErgebnis, type SzenarienRecht, type Szenario, type Vorgabe } from './szenarien';
 import { standVon } from './stand';
 import { WOHNUNG_GROSS } from './teilen';
 import { WANDAUFBAUTEN, wandDicke, type WandArt } from './wand';
@@ -276,9 +276,15 @@ export function formWaende(v: Variante, recht: SzenarienRecht | undefined, e: Fo
   return { ...e, szenario: { ...s, fassaden: [...s.fassaden, ...andere] } };
 }
 
+/** Die Szenarien, deren Grund ein Ziel nennt (`zielVerfehlt`); die übrigen Einträge sind Figuren. */
+const ZIELE: string[] = ['maximal', 'zimmer', 'familien'];
 /** Das Ergebnis der Variante mit der Form darin: gewinnt sie, ist sie empfohlen, und der Satz nennt beide Zahlen. */
 export function mitForm(e: SzenarienErgebnis, f: FormenErgebnis, m: Massstab): SzenarienErgebnis {
-  const nichtErreicht = [...e.nichtErreicht, ...f.nicht.filter(x => !e.nichtErreicht.some(y => y.id === x.id))], s = f.szenario;
+  const s = f.szenario, grundmix = e.szenarien.find(x => x.id === 'ruhig')?.projekt;
+  // Gemessen waren die Ziele am Haus ohne Form. Was die Form erreicht, ist erreichbar (Abnahme 1. Januar 2027, Lindengartenstrasse 6: «nicht mehr als 5 Wohnungen»
+  // neben einem empfohlenen Haus mit 9).
+  const offen = s && grundmix ? e.nichtErreicht.filter(x => !ZIELE.includes(x.id) || zielVerfehlt(x.id, s.projekt, grundmix) != null) : e.nichtErreicht;
+  const nichtErreicht = [...offen, ...f.nicht.filter(x => !offen.some(y => y.id === x.id))];
   if (!s) return { ...e, nichtErreicht };
   const heute = e.szenarien.find(x => x.id === e.zuerst), satz = `«${s.name}» empfohlen: ${de(s.hnf)}${m.hnf ? ` statt ${de(m.gezeigt ?? m.hnf)}` : ''} m² Hauptnutzfläche`;
   const vorbehalt = e.unterVorbehalt && { id: s.id, satz: e.unterVorbehalt.satz };

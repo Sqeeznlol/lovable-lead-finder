@@ -94,8 +94,6 @@ function Material({ id, art }: { id: string; art: WandArt }) {
 }
 /** Schatten auf der Fassade, und wie weit er unter einem Vorsprung fällt: Sonne unter 45° (Annahme fürs Bild). */
 const SCHATTEN = 'hsl(230 18% 14% / 0.2)';
-/** Abstand der waagrechten Rillen in einem Ruhefeld (ansicht.ts): Kammputz, waagrechte Schalung oder vorstehende Schichten im Klinker, Meter. */
-const RILLE = 0.2;
 
 /** Aussenumriss gestapelter Geschosse (u0, u1, z0, z1) als Pfad: links hinauf, rechts hinunter, ohne innere Kanten. */
 function umrissPfad(gs: { u0: number; u1: number; z0: number; z1: number }[], Y: (z: number) => number): string {
@@ -152,7 +150,8 @@ function FassadeBild({ a, id, schraeg }: { a: Ansicht; id: string; schraeg: bool
       })}
       {/* Sockel über dem Gelände, unter Fenstern und Türen. */}
       <path data-teil="sockel" d={`M${sockel.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`} fill={css(t.sockel)} />
-      {a.ruhefelder.map((q, i) => <g key={`rf${i}`} data-teil="ruhefeld"><R q={q} fill={css(t.wand)} /><R q={q} fill={css(t.feld)} opacity={0.35} /><path d={Array.from({ length: Math.floor((q.z1 - q.z0) / RILLE - 1e-9) }, (_, n) => `M${r2(q.u0)},${r2(Y(q.z0 + (n + 1) * RILLE))}H${r2(q.u1)}`).join('')} fill="none" stroke={css(t.feld)} strokeWidth="0.035" /><path d={`M${r2(q.u0)},${r2(Y(q.z0))}V${r2(Y(q.z1))}H${r2(q.u1)}`} fill="none" stroke={SCHATTEN} strokeWidth="0.06" /></g>)}
+      {/* Ein flaches, ruhiges Feld im Stoff der Wand: mit Rillen las es sich als Lüftungsgitter oder zugemauerte Öffnung (Abnahme 1. Januar 2027). */}
+      {a.ruhefelder.map((q, i) => <g key={`rf${i}`} data-teil="ruhefeld"><R q={q} fill={css(t.feld)} opacity={0.3} /><path d={`M${r2(q.u0)},${r2(Y(q.z0))}V${r2(Y(q.z1))}H${r2(q.u1)}`} fill="none" stroke={SCHATTEN} strokeWidth="0.06" /></g>)}
       {/* Das Feld des Treppenhauses, 6 cm zurück: es fasst die Fenster an den Podesten zu einem Band. */}
       {a.treppenfelder.map((q, i) => <g key={`tf${i}`} data-teil="treppenfeld"><R q={q} fill={css(q.band ? hellerTon(t.rahmen, 0.12) : t.feld)} /><path d={`M${r2(q.u0)},${r2(Y(q.z1))}h${r2(q.u1 - q.u0)}v0.06h${r2(-(q.u1 - q.u0 - 0.06))}V${r2(Y(q.z0))}h-0.06Z`} fill={SCHATTEN} /></g>)}
       <path data-teil="umriss" d={umrissPfad(flucht, Y)} fill="none" stroke={TINTE} strokeWidth="0.045" strokeLinejoin="miter" />

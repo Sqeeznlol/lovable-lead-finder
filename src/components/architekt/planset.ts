@@ -741,7 +741,7 @@ function fassadeZeichnen(doc: jsPDF, a: Ansicht, X: (u: number) => number, Z: (z
     doc.setDrawColor(20); doc.setLineWidth(0.18); doc.line(X(q.u0), Z(q.z0), X(q.u0), Z(q.z1)); doc.line(X(q.u1), Z(q.z0), X(q.u1), Z(q.z1));
   }
   farbe(t.sockel); vieleck(doc, a.sockel.map(([u, z]) => [X(u), Z(z)] as Punkt), 'F');
-  for (const q of a.ruhefelder) { farbe(mischTon(t.wand, mischTon(t.wand, t.feld))); kasten(q); doc.setDrawColor(...t.feld); doc.setLineWidth(0.05); for (let z = q.z0 + 0.2; z < q.z1 - 0.05; z += 0.2) doc.line(X(q.u0), Z(z), X(q.u1), Z(z)); }
+  for (const q of a.ruhefelder) { const ton = mischTon(t.wand, mischTon(t.wand, t.feld)); farbe(ton); kasten(q); maserung(doc, k.stoff, ton, [[q.u0, q.z0], [q.u1, q.z0], [q.u1, q.z1], [q.u0, q.z1]], X, Z); }
   for (const q of a.treppenfelder) { farbe(q.band ? hellerTon(t.rahmen, 0.12) : t.feld); kasten(q); }
   for (const z of a.gesimse) { farbe(schattiert(t.wand)); doc.rect(X(0), Z(z) + 0.05 * s, a.breite * s, 0.1 * s, 'F'); farbe(sg != null && Math.abs(z - sg) < 0.01 ? hellerTon(t.basis, 0.35) : t.blech); doc.rect(X(-0.05), Z(z) - 0.05 * s, (a.breite + 0.1) * s, 0.1 * s, 'F'); }
   const oben = Math.max(...a.geschosse.filter(g => !g.zurueck).map(g => g.z1));

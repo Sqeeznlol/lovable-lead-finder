@@ -23,6 +23,7 @@ import type { Baurecht, Variante } from '@/lib/architekt/typen';
 import { fassadenstueck, platzName, vorFassade } from './aussenplatz';
 import { eingaengeVon, eingangPunkt, vorEingang } from './eingang';
 import { band, PARK, parkierung } from './garage';
+import { wohnungenJeTreppe } from './gast';
 import { gelaendeHoehe, GRUBE, himmelsrichtung, sonnenAnteil, zurGrenze } from './ort';
 import { WEG, WEG_NOT, wegprofil, type Wegprofil } from './weg';
 import { belagVorGlas, glasVon, insHaus } from './vor-glas';
@@ -373,7 +374,8 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
   // Was das Recht «zugänglich» nennt, endet nicht an der Haustür: über Stufen ist kein Geschoss zugänglich, auch nicht mit Lift
   // (Abnahme 25. Dezember, Neubrunnenstrasse: Lift «erfüllt», der Eingang 1.1 m über dem Gelände).
   for (const h of haeuser) {
-    const n = h.grundrisse.reduce((s, g) => s + g.wohnungen.length, 0), eigene = eingaenge.filter(e => (e.haus === h.name || e.haus.startsWith(`${h.name}, `)) && e.stufenlos != null), stufen = eigene.filter(e => !e.stufenlos);
+    // Gezählt je Treppe, wie beim Lift: an der Haustür des Haupthauses hängen auch die Wohnungen des Flügels (Abnahme 1. Januar 2027, Lindengartenstrasse 6: 9, gezählt waren 5).
+    const n = wohnungenJeTreppe(haeuser, h), eigene = eingaenge.filter(e => (e.haus === h.name || e.haus.startsWith(`${h.name}, `)) && e.stufenlos != null), stufen = eigene.filter(e => !e.stufenlos);
     if (!eigene.length) continue;
     const verlangt = n >= LIFT_AB_WOHNUNGEN && recht?.kanton !== 'SZ';
     befunde.push({ regel: 'Stufenloser Zugang', hart: verlangt, ok: !stufen.length || (!verlangt && n < LIFT_AB_WOHNUNGEN),
@@ -504,7 +506,7 @@ export function aussenraum(v: Variante, haeuser: Haus[], wohnungen: Wohnung[], h
        */
       const mitBogen = (b: Fund | null): Fund | null => {
         const hoehe = b?.profil?.treppen.reduce((s, t) => s + t.hoehe, 0) ?? 0;
-        if (!b || !hoehe || hoehe > BOGEN.hoehe || h.grundrisse.reduce((s, q) => s + q.wohnungen.length, 0) < LIFT_AB_WOHNUNGEN) return b;
+        if (!b || !hoehe || hoehe > BOGEN.hoehe || wohnungenJeTreppe(haeuser, h) < LIFT_AB_WOHNUNGEN) return b;
         return ueberPunkt(b, b.l + (2.5 * hoehe) / WEG.neigung, false) ?? b;
       };
       // Zuerst um die Gärten herum, wo der Umweg nicht zu weit ist (umweg) und keine Stufe dazukommt (Annahme); sonst nur um die

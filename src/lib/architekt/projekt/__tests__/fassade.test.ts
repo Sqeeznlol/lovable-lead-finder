@@ -63,6 +63,14 @@ describe('Ordnung', () => {
       for (const q of a.ruhefelder) expect(a.fenster.some(f => f.u0 < q.u1 && f.u1 > q.u0 && f.z0 < q.z1 && f.z1 > q.z0), `${n} ${a.richtung}: Feld über einem Fenster`).toBe(false);
     }
   });
+  it('im Erdgeschoss nie ein Feld: neben der Haustür sah es aus wie ein Garagentor (Tägernhügel 7, ein Vollgeschoss)', () => {
+    let eines = 0;
+    for (const { n, p } of alle) for (const h of p.haeuser) {
+      if (h.koerper.geschosse.filter(g => g.art === 'voll').length === 1) eines++;
+      for (const a of ansichten(h, p.wand ?? 0.4)) for (const q of a.ruhefelder) expect(q.z0, `${n} ${a.richtung}`).toBeGreaterThan(a.eg + 2);
+    }
+    expect(eines).toBeGreaterThan(0);
+  });
   it('kein Feld, wo ein anderes Haus der Figur angebaut ist', () => {
     const [h] = P.lindengarten[0].haeuser, k = h.koerper, { ex } = achsen(k), a = ansichten(h, 0.4).find(x => x.ruhefelder.length && (x.seite === 'anfang' || x.seite === 'ende'))!, s = a.seite === 'ende' ? 1 : -1;
     expect(a).toBeDefined(); expect(ruhefelderFrei(a, h, [])).toEqual(a.ruhefelder);
@@ -116,6 +124,8 @@ describe('Balkonstützen', () => {
   const bau = () => {
     const v = testVariante(16, 11, 3), h = structuredClone(P.lindengarten[0].haeuser[0]); h.koerper = v.koerper[0];
     h.grundrisse = h.grundrisse.filter(g => g.geschoss.art === 'voll').slice(0, 3);
+    // Die Fenster sind die eines anderen Hauses: hier zählen nur, die der Test setzt.
+    for (const g of h.grundrisse) for (const q of [...g.wohnungen.flatMap(y => y.raeume), ...g.kerne.map(k => k.treppenhaus)]) q.fenster = [];
     h.grundrisse.forEach((g, i) => { g.geschoss = v.koerper[0].geschosse[i]; g.plaetze = i ? [{ nr: '1', art: 'balkon', seite: 'vorn', rechteck: { x0: 4, x1: 8, y0: 11, y1: 13 }, m2: 8 } satisfies NonNullable<typeof g.plaetze>[number]] : []; });
     return { h, v };
   };
@@ -125,6 +135,12 @@ describe('Balkonstützen', () => {
     expect(s.map(x => x.length)).toEqual([2, 2]);
     expect(s[0].map(q => [q.x, q.y].map(z => Math.round(z * 100) / 100))).toEqual([[4.12, 12.88], [7.88, 12.88]]);
     expect(s[0][0].unten).toBeLessThanOrEqual(0); expect(s[1][0].unten).toBeCloseTo(3, 6);
+  });
+  it('stehen nie vor dem Glas darunter: sie rücken unter der Platte nach innen, und wo kein Platz bleibt, kragt sie aus', () => {
+    const glas = (x0: number, x1: number) => { const { h, v } = bau(), w = h.grundrisse[0].wohnungen[0], r = structuredClone(w.raeume.find(q => q.art === 'wohnen')!); r.fenster = [{ a: [x0, 11], b: [x1, 11], seite: 'vorn', flaeche: 4 }]; w.raeume = [r]; stuetzenSetzen([h], undefined, v.baufeld.grundstueck, null); return h.grundrisse[1].plaetze![0].stuetzen?.map(q => Math.round(q.x * 100) / 100); };
+    expect(glas(5, 7)).toEqual([4.12, 7.88]);
+    expect(glas(3.5, 4.3)).toEqual([4.42, 7.58]);
+    expect(glas(3.5, 6)).toBeUndefined();
   });
   it('stehen nie auf fremdem Land: reicht das Grundstück nicht so weit, kragen die Balkone aus', () => {
     const { h, v } = bau(), eng = [[rechteckMit({ ...v.koerper[0], ring: [] }, 17, 12).ring]]; stuetzenSetzen([h], undefined, eng, null);

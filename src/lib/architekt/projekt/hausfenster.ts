@@ -19,49 +19,62 @@ import { achsLage, ansicht, bodenBei, PODEST_OBEN, PODEST_UNTEN, STURZ_UNTER_DEC
 import { hinterKueche } from './begehbar';
 import { DACHFENSTER, LUKARNE, vomGrat } from './dachgeschoss';
 import { fassadenOrdnen } from './fassadenordnung';
-import { achsen } from './index';
+import { imGlas, spanneVon } from './vor-glas';
+import { achsen, fugenVon } from './index';
 import type { Gelaende } from './ort';
 import type { Fenster, Haus, Raum, Seite } from './typen';
 import type { Punkt } from '@/lib/architekt/geometrie';
 
 const SEITEN: Seite[] = ['vorn', 'hinten', 'anfang', 'ende'];
+/** So weit bleibt ein Fenster von der Mauer eines angebauten Hauses weg, wie in fassadenordnung.ts, Meter. */
+const FUGE_RAND = 0.2;
 /** So hoch über dem Geschossboden beginnt das untere Glas des Treppenhauses, und so dick ist das Zwischenpodest (bauteile.ts). */
 const TREPPE_UNTEN = 0.1, PODEST_DICKE = 0.2;
 
-/** Rückt die Fenster jeder Fassade auf die gemeinsamen Achsen, soweit ihr Raum und die Fenster daneben es zulassen; der Balkon folgt seiner Tür. */
-function aufAchsen(h: Haus, wand: number, geordnet: Set<Fenster> = new Set()): void {
+/**
+ * Rückt die Fenster jeder Fassade auf die gemeinsamen Achsen, soweit ihr Raum und die Fenster daneben es zulassen; der Balkon folgt seiner Tür. Nie hinter die Mauer
+ * eines angebauten Hauses (Abnahme 1. Januar 2027, Kehlhofstrasse 22: das Zimmer im Erdgeschoss nahm die Achse darüber und stand 0.09 m dahinter), und
+ * nie so, dass eine Balkonplatte mitten im Glas endet.
+ */
+function aufAchsen(h: Haus, wand: number, alleHaeuser: Haus[], geordnet: Set<Fenster> = new Set()): void {
+  const fugen = fugenVon(h.koerper, alleHaeuser.filter(x => x !== h).map(x => x.koerper));
   for (const s of SEITEN) {
     const i = s === 'vorn' || s === 'hinten' ? 0 : 1, alle = h.grundrisse.filter(g => !g.dachraum).flatMap(g => [...g.wohnungen.flatMap(w => w.raeume.map(r => ({ g, w: w as typeof w | null, r }))), ...g.kerne.map(c => ({ g, w: null, r: c.treppenhaus })), ...g.frei.filter(r => r.art === 'reduit' && !g.geschoss.nurNebenraeume).map(r => ({ g, w: null, r }))]
       .flatMap(x => x.r.fenster.filter(f => f.seite === s).map(f => ({ ...x, f }))));
-    const m = alle.map(x => (x.f.a[i] + x.f.b[i]) / 2);
+    const m = alle.map(x => (x.f.a[i] + x.f.b[i]) / 2), spanneF = (f: Fenster): [number, number] => [Math.min(f.a[i], f.b[i]), Math.max(f.a[i], f.b[i])];
+    /** Der Balkon, der mit dieser Tür rückt. */
+    const balkonVon = (n: number) => { const { g, w, f } = alle[n]; return f.tuer === 'balkon' ? g.plaetze?.find(q => q.nr === w?.nr && q.art === 'balkon') ?? null : null; };
     /** Ob das Fenster `n` mit seiner Mitte bei `z` in seinem Raum bleibt und keines daneben berührt. */
     const passt = (n: number, z: number) => {
       const { g, r, f } = alle[n], d = z - m[n], a = Math.min(f.a[i], f.b[i]) + d, b = Math.max(f.a[i], f.b[i]) + d;
       if (Math.abs(d) < 1e-3) return true;
       if (f.tuer && f.tuer !== 'balkon') return false;
+      const p = balkonVon(n), q = p && spanneVon(p, s), mit = q && ([q[0] + d, q[1] + d] as [number, number]);
+      if (fugen.some(x => x.seite === s && ((a < x.bis + FUGE_RAND && b > x.von - FUGE_RAND) || (mit && mit[0] < x.bis && mit[1] > x.von)))) return false;
+      if (mit ? alle.some((y, k) => k !== n && y.g === g && imGlas(mit, spanneF(y.f))) : (g.plaetze ?? []).some(x => x.art === 'balkon' && x.seite === s && imGlas(spanneVon(x, s), [a, b]))) return false;
       // Die Küche hat ihre Wand schon: raumhohes Glas rückt nicht hinter ihre Zeile (26. Dezember, Tägernhügel 7 mit Attika).
       if (hinterKueche(r, { ...f, a: i ? [f.a[0], f.a[1] + d] : [f.a[0] + d, f.a[1]], b: i ? [f.b[0], f.b[1] + d] : [f.b[0] + d, f.b[1]] }, wand)) return false;
       // Nur Stücke des Raums, die an dieser Fassade liegen: in einem Raum um die Ecke stünde das Fenster sonst vor der Loggia daneben (Horgen, 1. Januar 2027).
       const hier = r.teile.filter(t => Math.abs((s === 'vorn' ? t.y1 : s === 'hinten' ? t.y0 : s === 'ende' ? t.x1 : t.x0) - (s === 'vorn' ? g.band.y1 : s === 'hinten' ? g.band.y0 : s === 'ende' ? g.band.x1 : g.band.x0)) < 0.05);
       return (hier.length ? hier : r.teile).some(t => a >= (i ? t.y0 : t.x0) + 0.05 && b <= (i ? t.y1 : t.x1) - 0.05) && !alle.some((y, k) => k !== n && y.g === g && Math.min(y.f.a[i], y.f.b[i]) < b + 0.1 && Math.max(y.f.a[i], y.f.b[i]) > a - 0.1);
     };
-    // Die Mitte der Gruppe; kann eines nicht dorthin, rücken die anderen zu ihm. Geht auch das nicht, steht nur das Fenster für sich, das nicht
-    // passt, und die übrigen suchen ihre Achse neu (sonst hielt ein Fenster im Erdgeschoss die ganze Fassade darüber neben der Achse).
-    const gruppen: { nr: number[]; z: number }[] = [];
-    for (let rest = alle.map((_, n) => n); rest.length;) {
-      const lage = achsLage(rest.map(n => m[n])), nr = rest.filter((_, k) => lage[k] === lage[0]), ziele = [...nr.filter(n => geordnet.has(alle[n].f)).map(n => m[n]), lage[0], ...nr.map(n => m[n])], z = ziele.find(q => nr.every(n => passt(n, q)));
-      if (z != null) { gruppen.push({ nr, z }); rest = rest.filter(n => !nr.includes(n)); continue; }
-      const best = ziele.map(q => nr.filter(n => !passt(n, q))).reduce((x, y) => (y.length < x.length ? y : x));
-      rest = rest.filter(n => !best.includes(n));
-    }
-    for (const { nr, z } of gruppen) {
+    const ruecken = (nr: number[], z: number) => {
       for (const n of nr) {
-        const { g, w, f } = alle[n], d = z - m[n];
+        const { w, f } = alle[n], d = z - m[n];
         if (Math.abs(d) < 1e-6) continue;
-        const p = f.tuer === 'balkon' ? g.plaetze?.find(q => q.nr === w?.nr && q.art === 'balkon') : null;
+        const p = balkonVon(n);
         f.a = i ? [f.a[0], f.a[1] + d] : [f.a[0] + d, f.a[1]]; f.b = i ? [f.b[0], f.b[1] + d] : [f.b[0] + d, f.b[1]];
         if (p) { const q = p.rechteck; p.rechteck = i ? { ...q, y0: q.y0 + d, y1: q.y1 + d } : { ...q, x0: q.x0 + d, x1: q.x1 + d }; if (w?.aussenplatz) w.aussenplatz.rechteck = p.rechteck; }
       }
+    };
+    // Die Mitte der Gruppe; kann eines nicht dorthin, rücken die anderen zu ihm. Geht auch das nicht, steht nur das Fenster für sich, das nicht
+    // passt, und die übrigen suchen ihre Achse neu (sonst hielt ein Fenster im Erdgeschoss die ganze Fassade darüber neben der Achse).
+    for (let rest = alle.map((_, n) => n); rest.length;) {
+      const lage = achsLage(rest.map(n => m[n])), nr = rest.filter((_, k) => lage[k] === lage[0]), ziele = [...nr.filter(n => geordnet.has(alle[n].f)).map(n => m[n]), lage[0], ...nr.map(n => m[n])], z = ziele.find(q => nr.every(n => passt(n, q)));
+      // Gleich eingetragen: die nächste Gruppe misst sich an den Fenstern und Balkonen, wie sie jetzt stehen.
+      if (z != null) { ruecken(nr, z); rest = rest.filter(n => !nr.includes(n)); continue; }
+      const best = ziele.map(q => nr.filter(n => !passt(n, q))).reduce((x, y) => (y.length < x.length ? y : x));
+      rest = rest.filter(n => !best.includes(n));
     }
   }
 }
@@ -116,8 +129,8 @@ export function hausFensterSetzen(h: Haus, wand: number, gel?: Pick<Gelaende, 'n
     });
   }
   // Türen, Balkone und Treppenhaus zuerst auf ihre Achsen; dann ordnet sich der Rest der Fassade um sie (fassadenordnung.ts), und was übrig ist, folgt.
-  aufAchsen(h, wand);
-  aufAchsen(h, wand, fassadenOrdnen(h, { zimmerRaumhoch: !!h.gestalt?.kleid?.zimmerRaumhoch, gel, alle, nord: achsen(h.koerper).winkel, hinterKueche: (r, f) => hinterKueche(r, f, wand) }));
+  aufAchsen(h, wand, alle);
+  aufAchsen(h, wand, alle, fassadenOrdnen(h, { zimmerRaumhoch: !!h.gestalt?.kleid?.zimmerRaumhoch, gel, alle, nord: achsen(h.koerper).winkel, hinterKueche: (r, f) => hinterKueche(r, f, wand) }));
   lukarnenAufAchsen(h);
   // Die Lage zum Gelände und zur Haustür liest die Ansicht jeder Fassade: dort ist das Gelände gezeichnet.
   for (const s of SEITEN) {
