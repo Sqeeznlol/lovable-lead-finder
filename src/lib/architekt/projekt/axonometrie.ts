@@ -92,8 +92,9 @@ export function blickWahl(p: Pick<Bauprojekt, 'haeuser'>): Blick {
   };
   // Von der Sonnenseite liegt der Schatten hinter dem Haus statt auf dem Platz davor, und man sieht, wohin die Wohnungen schauen.
   const sonne = (b: Blick) => (b.n < -0.1 ? SONNENSEITE : b.n < 0.1 ? SONNENSEITE / 2 : 0), summe = (b: Blick) => wert(b) + sprung(b) + sonne(b);
-  // Der Hauseingang des ersten Hauses ist immer im Bild (Abnahme 24. Dezember); erst unter den Richtungen, die ihn zeigen, entscheidet der Rest.
-  const tueren = eingaengeVon(p.haeuser[0]).map(e => fassadeLage(p.haeuser[0], e.seite).n), mitTuer = alle.filter(b => tueren.some(n => n[0] * b.e + n[1] * b.n > 0.1)), wahl = mitTuer.length ? mitTuer : alle;
+  // Der Hauseingang des ersten Hauses ist im Bild (Abnahme 24. Dezember), ausser nur die andere Seite zeigt, wie das Haus gegliedert ist; unter diesen
+  // Richtungen entscheidet die Summe. Sonne und Quergiebel allein drehen das Bild nie vom Eingang weg.
+  const tueren = eingaengeVon(p.haeuser[0]).map(e => fassadeLage(p.haeuser[0], e.seite).n), tuer = (b: Blick) => tueren.some(n => n[0] * b.e + n[1] * b.n > 0.1), sprungTuer = Math.max(0, ...alle.filter(tuer).map(sprung)), mitTuer = alle.filter(b => tuer(b) || sprung(b) > sprungTuer + 1), wahl = mitTuer.length ? mitTuer : alle;
   return wahl.reduce((a, b) => (summe(b) > summe(a) + 1e-9 ? b : a), wahl[0]);
 }
 /** Der Blick auf die andere Seite: er zeigt genau die Fassaden, die im ersten Bild abgewandt sind. */
