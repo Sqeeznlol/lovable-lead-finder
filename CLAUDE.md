@@ -1196,6 +1196,10 @@ seit dem 15. November der Typ der Machbarkeit.
     Fenster steht die Mauer des anderen Teils, das Ende eines Balkons oder seine Stütze (`glasWidersprueche` in der Freigabe, mit eigener Rechnung); was eine Treppe teilt, zählt zusammen
     (`wohnungenJeTreppe`), auch beim stufenlosen Zugang; zuerst steht der Plan des ganzen Geschosses da (`GrundrissGanz.tsx`). Wer Suche, Wahl oder Fassade ändert, lässt
     `fluegel.test.ts`, `formen-wahl.test.ts` und `fassade.test.ts` laufen und sieht sich die Bilder an.
+  * Zwei Rechtecke sehen nicht gleich aus (2. Januar 2027, Julian: «warum sehen alle Häuser immer genau gleich langweilig aus wie ein Block»): über dem Wohnen an der besonnten Traufe steht ein
+    Quergiebel (`quergiebelSetzen`), gerechnet im Anteil der Dachaufbauten; er kostet nie Hauptnutzfläche oder einen Aussenraum, und scheitert das Haus an ihm, steht es ohne ihn da (`amQuergiebel`).
+    Jedes Haus trägt ein Motiv aus Dach, Höhe und Länge mit dem Grund im Satz (`zier.ts`, `fassadenbild`), das oberste Geschoss unter dem Flachdach einen eigenen Stoff (`oberKleid`). Nichts davon
+    zufällig, alles Annahme. Was neu auf die Fassade kommt, liegt nie vor einem Glas und steht in Ansicht, Axonometrie (beide Seiten), Planset und 3D-Modell. `gestalt.test.ts`, `docs/hausformen.md` Abschnitt 9.
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
     in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).

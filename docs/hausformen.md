@@ -362,7 +362,7 @@ Wer daran etwas ändert, lässt `fassade.test.ts` laufen und malt die Bilder neu
 - **Gliederung** (`zier.ts`, gewählt in `kleid.ts`, `fassadenbild`): ein Motiv je Haus aus Dach, Höhe und Länge, mit dem Grund im Satz: Schiebeläden am niedrigen Haus mit Schrägdach, Einfassungen am Stadthaus,
   senkrechte Streifen am kurzen hohen, Bänder am langen oder niedrigen flachen. Dazu das Feld um die Haustür und ab 24 m Länge die Zone des Treppenhauses in eigenem Ton.
 - **Oberstes Geschoss unter dem Flachdach** in eigenem Stoff (`oberKleid`): das Attika in Holz oder Blech, und wo keines steht, am verputzten Haus das oberste Vollgeschoss in Holz.
-- **Axonometrie** schaut lieber von der Sonnenseite und auf den Quergiebel (`blickWahl`), und im Dunkeln liegt das Gelände dunkel da. Das 3D-Modell trägt dieselbe Gliederung als Tafeln von 1.2 cm.
+- **Axonometrie** zeigt den Hauseingang, unter diesen Richtungen lieber die Sonnenseite und den Quergiebel (`blickWahl`); ein Knopf zeigt die andere Seite, und die Freigabe misst beide. Im Dunkeln liegt das Gelände dunkel da. Das 3D-Modell trägt dieselbe Gliederung als Tafeln von 1.2 cm.
 
 Nicht gebaut: eine Nische am Eingang (sie nähme dem Erdgeschoss Fläche) und Loggien über Eck als eigene Regel; sie stehen nur, wo der Grundriss sie ohnehin an die Ecke legt. Wer daran etwas ändert, lässt
 `gestalt.test.ts` und `fassade.test.ts` laufen und sieht sich die Bilder an.
