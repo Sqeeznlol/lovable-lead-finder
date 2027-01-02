@@ -2,7 +2,7 @@
  * Der Aui-Bericht an den Prüffällen: er übernimmt CALC unverändert, jede neue Zahl ist gekennzeichnet,
  * und gedruckt stehen weder der Name aus Aurora noch ein Angebot da.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auftragRechnen } from '@/components/architekt/plan';
@@ -14,6 +14,9 @@ import { eingabeAusStudie } from '@/lib/bericht/eingabe';
 import { geschossFaktor, preisliste } from '@/lib/bericht/preisliste';
 import { bkp } from '@/lib/bericht/bkp';
 import { bauzeit, bauWochen } from '@/lib/bericht/bauzeit';
+
+// Eine ganze Studie je Fall: neben anderen Läufen dauert sie länger als die fünf Sekunden, die vitest sonst lässt.
+vi.setConfig({ testTimeout: 240_000 });
 
 const cache = new Map<string, Bericht>();
 function bericht(name: 'lindengarten' | 'neubrunnen'): Bericht {

@@ -10,6 +10,7 @@
  *   Dachgeschoss der GEMALTE Plan (`Grundriss.dachplan`): jede Lukarne, jedes Dachfenster und jeder Einschnitt an der Stelle, die das Dach zeigt.
  *   Fundament    zwischen Bodenplatte und Gelände bleibt nirgends mehr als 5 cm Luft: sonst steht dort die Fundamentmauer, in der Liste der
  *                Bauteile rund um das Haus und in jedem Schnitt.
+ *   Glas         vor keinem Fenster steht die Mauer eines angebauten Hauses oder eine Balkonstütze, und keine Balkonplatte endet mitten davor.
  *   Garage       wo die Schnittlinie die Rampe quert, ist der Boden offen; in der Axonometrie steht sie als Einschnitt.
  *
  * freigabe.ts fragt das Schnittbild selbst (`bildAusTeilen`), der Test `schnitt-bauteile.test.tsx` das gemalte SVG. Je Widerspruch ein Satz.
@@ -53,6 +54,31 @@ export function fundamentWidersprueche(p: Bauprojekt, gel: Gel, listen: Map<Haus
       }
     });
     if (luft) aus.push(`${h.name}: unter der Bodenplatte liegen bis zum Gelände ${luft.toFixed(2)} m Luft ohne Fundamentmauer`);
+  }
+  return aus;
+}
+
+/** So weit vor einem Fenster (Meter) wird gefragt, was dort steht, und so viel Überdeckung gilt noch als Rundung. */
+const VOR_DEM_GLAS = 2.5, DECKT = 0.03;
+/**
+ * Was vor den Fenstern steht, am fertigen Plan gemessen (Abnahme 1. Januar 2027: an drei Häusern stand Glas 5 bis 10 cm hinter der Mauer des angebauten Teils, an
+ * anderen endete der Balkon im Fenster oder stand seine Stütze davor). Liest nur Umrisse, Fenster, Balkone und Stützen, nichts von den Funktionen, die sie setzen.
+ */
+export function glasWidersprueche(p: Pick<Bauprojekt, 'haeuser'>): string[] {
+  const aus: string[] = [], hoch = (h: Haus) => h.koerper.kote ?? 0;
+  const pfosten = p.haeuser.flatMap(h => { const { inLandesnetz } = achsen(h.koerper); return h.grundrisse.flatMap(g => (g.plaetze ?? []).flatMap(q => (q.stuetzen ?? []).map(s => ({ q: inLandesnetz([s.x, s.y]), unten: hoch(h) + s.unten, oben: hoch(h) + g.geschoss.von })))); });
+  for (const h of p.haeuser) {
+    const { inLandesnetz } = achsen(h.koerper), L = h.koerper.laenge, T = h.koerper.tiefe, andere = p.haeuser.filter(o => o !== h);
+    for (const g of h.grundrisse) for (const r of [...g.wohnungen.flatMap(w => w.raeume), ...g.kerne.map(k => k.treppenhaus), ...g.frei]) for (const f of r.fenster) {
+      if (f.dach || f.seite === 'loggia') continue;
+      const i = f.seite === 'vorn' || f.seite === 'hinten' ? 0 : 1, a = Math.min(f.a[i], f.b[i]), b = Math.max(f.a[i], f.b[i]), wo = `${h.name}, ${g.kurz}, ${r.name}`;
+      const davor = (x: number, d: number) => inLandesnetz(f.seite === 'vorn' ? [x, T + d] : f.seite === 'hinten' ? [x, -d] : f.seite === 'ende' ? [L + d, x] : [-d, x]), mitte = hoch(h) + (g.geschoss.von + g.geschoss.bis) / 2;
+      const nachbarn = andere.flatMap(o => o.koerper.geschosse.filter(y => hoch(o) + y.von < mitte && hoch(o) + y.bis > mitte).map(y => ({ o, ring: [[y.umriss]] })));
+      for (const { o, ring } of nachbarn) { let n = 0; for (let x = a; x <= b; x += 0.01) if (enthaelt(ring, davor(x, 0.25))) n++; if ((n - 1) * 0.01 > DECKT) aus.push(`${wo}: ${((n - 1) * 0.01).toFixed(2)} m des Fensters liegen hinter der Mauer von ${o.name}`); }
+      for (const q of g.plaetze ?? []) if (q.art === 'balkon' && q.seite === f.seite) for (const e of i ? [q.rechteck.y0, q.rechteck.y1] : [q.rechteck.x0, q.rechteck.x1]) if (e > a + DECKT && e < b - DECKT) aus.push(`${wo}: die Balkonplatte endet mitten im Fenster`);
+      const [p0, p1, q0] = [davor(a, 0), davor(b, 0), davor(a, 1)], l = b - a, u = [(p1[0] - p0[0]) / l, (p1[1] - p0[1]) / l], n = [q0[0] - p0[0], q0[1] - p0[1]];
+      if (pfosten.some(s => { const d = [s.q[0] - p0[0], s.q[1] - p0[1]], x = d[0] * u[0] + d[1] * u[1], v = d[0] * n[0] + d[1] * n[1]; return x > DECKT && x < l - DECKT && v > 0 && v < VOR_DEM_GLAS && s.unten < mitte && s.oben > mitte; })) aus.push(`${wo}: eine Balkonstütze steht vor dem Fenster`);
+    }
   }
   return aus;
 }

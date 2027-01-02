@@ -19,6 +19,7 @@ import { enthaelt, type Punkt } from '@/lib/architekt/geometrie';
 import type { Variante } from '@/lib/architekt/typen';
 import { hochVon, lichtBei, STEHHOEHE } from './dachgeschoss';
 import { eingangRechteck, vorEingang } from './eingang';
+import { imWirt, istGast, vorFuge, wirtVon } from './gast';
 import { ESTRICH, istEstrich } from './estrich';
 import { GANG, gangPruefen, sackstreifen } from './gang';
 import { kernRaeume, treppenloch } from './kern';
@@ -61,10 +62,12 @@ const ohneBoden = (r: Raum) => r.art === 'lift' || r.art === 'schacht' || r.art 
  */
 const aufFeld = (v: number) => Math.floor(v / (2 * FELD) + 1e-6) * 2 * FELD;
 
-/** `draussen`: auch Loggia, Balkon und Terrasse mit ihren Fenstertüren. Zu einem Zimmer führt der Weg nie über sie (siebte Abnahme: eine Zimmertür ging auf einen Spalt von 8 cm, gezählt war der Weg über die Loggia). */
-function rasterVon(h: Haus, g: Grundriss, wand: number, moebel: boolean, draussen = false): Raster {
+/** `dazu`: Boden neben dem Haus, der mitzählt (hinter der Fuge). `draussen`: auch Loggia, Balkon und Terrasse mit ihren Fenstertüren. Zu einem Zimmer führt der Weg nie über sie (siebte Abnahme: eine Zimmertür ging auf einen Spalt von 8 cm, gezählt war der Weg über die Loggia). */
+function rasterVon(h: Haus, g: Grundriss, wand: number, moebel: boolean, draussen = false, dazu: Rechteck[] = []): Raster {
   // Nur so weit, wie gezeichnet ist: vor der Fassade liegen Vorplätze und Aussenräume.
-  const vor = [...(g.eingaenge ?? []).map(e => vorEingang(e, h.koerper)), ...g.wohnungen.flatMap(w => (w.aussenplatz ? [w.aussenplatz.rechteck] : []))];
+  // Beim Flügel ohne Treppenhaus beginnt der Weg auf dem Podest nebenan, hinter der Fuge.
+  const neben = [...(g.vomPodest ? [vorFuge(h.koerper, g.vomPodest)] : []), ...dazu];
+  const vor = [...neben, ...(g.eingaenge ?? []).map(e => vorEingang(e, h.koerper)), ...g.wohnungen.flatMap(w => (w.aussenplatz ? [w.aussenplatz.rechteck] : []))];
   const R = new Raster(aufFeld(Math.min(0, ...vor.map(q => q.x0))), aufFeld(Math.min(0, ...vor.map(q => q.y0))), Math.max(h.koerper.laenge, ...vor.map(q => q.x1)), Math.max(h.koerper.tiefe, ...vor.map(q => q.y1)));
   const raeume = [...g.kerne.flatMap(kernRaeume), ...g.wohnungen.flatMap(w => w.raeume), ...g.frei];
   for (const r of raeume) if (!ohneBoden(r) && (draussen || r.art !== 'loggia')) for (const t of r.teile) R.fuellen(t, 1);
@@ -79,6 +82,7 @@ function rasterVon(h: Haus, g: Grundriss, wand: number, moebel: boolean, drausse
   }
   // Nur auf dem Geschoss der Haustür: der Vorplatz davor.
   for (const e of g.eingaenge ?? []) R.fuellen(vorEingang(e, h.koerper), 1);
+  for (const q of neben) R.fuellen(q, 1);
   return R;
 }
 
@@ -125,7 +129,7 @@ interface ImGeschoss { wohnung: number; ziel: string; grund: string }
 const GELAUFEN = new Map<string, ImGeschoss[]>();
 /** Alles, was der Weg durch ein Geschoss braucht: gleiche Geschosse (1. bis 3. Obergeschoss) werden einmal gelaufen. */
 const geschossText = (h: Haus, g: Grundriss, wand: number, start: number[]) => JSON.stringify([h.koerper.laenge, h.koerper.tiefe, wand, start, g.kerne.map(c => [c.rahmen, treppenloch(c), kernRaeume(c).map(r => [r.art, r.teile])]), g.frei.map(r => [r.art, r.name, r.luke, r.teile]), g.tueren,
-  g.wohnungen.map(w => [w.aussenplatz?.art, w.aussenplatz?.rechteck, w.raeume.map(r => [r.art, r.name, r.teile, r.fenster, r.kuecheZeilen, r.moebel])]), g.eingaenge]);
+  g.wohnungen.map(w => [w.aussenplatz?.art, w.aussenplatz?.rechteck, w.raeume.map(r => [r.art, r.name, r.teile, r.fenster, r.kuecheZeilen, r.moebel])]), g.eingaenge, g.vomPodest]);
 
 /** Durch ein Geschoss, vom Podest der Treppenhäuser `ab0` aus. */
 function imGeschoss(h: Haus, g: Grundriss, wand: number, ab0: number[]): ImGeschoss[] {
@@ -133,7 +137,7 @@ function imGeschoss(h: Haus, g: Grundriss, wand: number, ab0: number[]): ImGesch
   const roh = rasterVon(h, g, wand, false), voll = rasterVon(h, g, wand, true), rohAuf = rasterVon(h, g, wand, false, true), vollAuf = rasterVon(h, g, wand, true, true);
   const alle = g.kerne.map(c => { const l = treppenloch(c); return { x0: l.x0, x1: l.x1, y0: l.y1, y1: c.rahmen.y1 }; }), start = ab0.map(i => alle[i]);
   // Ist das Treppenhaus schon unterbrochen, prüft der Rest ab seinem Podest: ein Befund soll den nächsten nicht verdecken.
-  const ab = start.length ? start : alle;
+  const ab = start.length ? start : g.vomPodest ? [vorFuge(h.koerper, g.vomPodest)] : alle;
   const wege = (R: Raster, b: number) => R.gehen(ab, b), erreicht = (R: Raster, w: ReturnType<typeof wege>, t: Rechteck[]) => R.erreicht(w, t);
   const wHaus = wege(roh, BREITEN.haus), wRoh = wege(roh, BREITEN.wohnung), wVoll = wege(voll, BREITEN.moebel), wRohAuf = wege(rohAuf, BREITEN.wohnung), wVollAuf = wege(vollAuf, BREITEN.moebel);
   for (const r of g.frei) if (!ohneBoden(r) && r.m2 > 1 && !erreicht(roh, wRoh, r.teile)) aus.push({ wohnung: -1, ziel: r.name, grund: 'keine Tür dorthin' });
@@ -213,8 +217,30 @@ function wegInWohnung(raeume: Raum[], tueren: Tuer[], wohnungstuer: Tuer, wand: 
 export const hinterKueche = (r: Raum, f: Fenster, wand: number): boolean => !!r.kuecheZeilen?.some(z => oeffnungenVon({ ...r, fenster: [f] }, [], wand).some(x => schneidet(z.r, x, 0.1)));
 const oeffnungenVon = (r: Raum, tueren: Tuer[], wand: number) => [...tueren.map(tuerRechteck), ...r.fenster.filter(x => x.tuer || x.flaeche / Math.max(0.01, Math.hypot(x.b[0] - x.a[0], x.b[1] - x.a[1])) >= 2.4).map(x => fensterRechteck(x, wand))];
 
-/** Der Weg durch ein Haus; leer, wenn man überall hinkommt. */
-export function wegeImHaus(h: Haus, wand: number, v?: Pick<Variante, 'baufeld' | 'ort' | 'koerper'>, inNetz?: (p: Punkt) => Punkt): Unterbruch[] {
+/**
+ * Vom Podest des Haupthauses durch die Fuge in den Flügel, je Geschoss: das Haupthaus zeichnet dort dieselbe Öffnung (auf den Zentimeter), und
+ * man kommt auf seinem Podest mit 0.90 m bis in sie hinein. Der Weg bis auf das Podest selbst ist der des Haupthauses.
+ */
+function durchDieFuge(h: Haus, wand: number, alle: Haus[], nein: (geschoss: string, ziel: string, grund: string) => void): void {
+  const wk = wirtVon(h.koerper, alle.map(x => x.koerper)), wirt = alle.find(x => x.koerper === wk);
+  if (!wirt) { nein('EG', 'Treppenhaus', 'das Haupthaus, an dessen Treppe der Flügel hängt, ist nicht gezeichnet'); return; }
+  for (const g of h.grundrisse) {
+    const t = g.vomPodest, gw = wirt.grundrisse.find(x => Math.abs(x.geschoss.von - g.geschoss.von) < 0.01);
+    if (!t) { nein(g.kurz, 'Wohnungstür', 'keine Tür durch die Fuge zum Treppenhaus gezeichnet'); continue; }
+    if (!gw?.kerne.length) { nein(g.kurz, 'Wohnungstür', 'auf diesem Geschoss hat das Haupthaus kein Treppenhaus'); continue; }
+    const soll = imWirt(wirt.koerper, h.koerper, t, wand), selbst = g.tueren.find(x => x.achse === 'y' && Math.abs(x.bei - t.bei) < 0.01 && Math.abs(x.wand[0] - t.wand[0]) < 0.01 && Math.abs(x.wand[1] - t.wand[1]) < 0.01);
+    const da = soll && gw.tueren.find(x => x.achse === 'y' && Math.abs(x.wand[0] - soll.wand[0]) < 0.01 && Math.abs(x.wand[1] - soll.wand[1]) < 0.01 && Math.abs(x.bei - soll.bei) < 0.5);
+    if (!selbst) { nein(g.kurz, 'Wohnungstür', 'die Tür zum Treppenhaus steht nicht im Grundriss des Flügels'); continue; }
+    if (!da) { nein(g.kurz, 'Wohnungstür', `im Haupthaus steht vor der Wohnungstür des Flügels eine Mauer`); continue; }
+    if (Math.abs(da.bei - soll!.bei) > 0.01 || Math.abs(da.breite - selbst.breite) > 0.01) { nein(g.kurz, 'Wohnungstür', `die Öffnungen in beiden Mauern der Fuge liegen ${Math.abs(da.bei - soll!.bei).toFixed(2)} m nebeneinander`); continue; }
+    // Hinter der Fuge ein Meter Boden, so breit wie die Öffnung: dort muss man ganz ankommen.
+    const q = tuerRechteck(da), dahinter: Rechteck = soll!.seite === 'ende' ? { ...q, x0: q.x1, x1: q.x1 + 1 } : { ...q, x0: q.x0 - 1, x1: q.x0 }, R = rasterVon(wirt, gw, wand, false, false, [dahinter]);
+    if (!R.erreicht(R.gehen(gw.kerne.map(c => { const l = treppenloch(c); return { x0: l.x0, x1: l.x1, y0: l.y1, y1: c.rahmen.y1 }; }), BREITEN.haus), [dahinter])) nein(g.kurz, 'Wohnungstür', 'vom Podest des Haupthauses kommt man nicht mit 0.90 m durch die Fuge');
+  }
+}
+
+/** Der Weg durch ein Haus; leer, wenn man überall hinkommt. `alle`: die Häuser des Projekts, ein Flügel ohne Treppenhaus braucht sein Haupthaus (gast.ts). */
+export function wegeImHaus(h: Haus, wand: number, v?: Pick<Variante, 'baufeld' | 'ort' | 'koerper'>, inNetz?: (p: Punkt) => Punkt, alle: Haus[] = [h]): Unterbruch[] {
   const aus: Unterbruch[] = [];
   const nein = (geschoss: string, ziel: string, grund: string) => aus.push({ haus: h.name, geschoss, ziel, grund });
   const gs = [...h.grundrisse].sort((a, b) => a.geschoss.von - b.geschoss.von);
@@ -222,7 +248,9 @@ export function wegeImHaus(h: Haus, wand: number, v?: Pick<Variante, 'baufeld' |
   if (!eg) { nein('EG', 'Haus', 'kein Erdgeschoss gezeichnet'); return aus; }
   // 1. Vom Gelände durch die Haustür ins Treppenhaus. Welche Treppenhäuser man so erreicht.
   const offen = new Set<number>();
-  if (!eg.eingaenge?.length) nein('EG', 'Hauseingang', 'im Grundriss ist keine Haustür gezeichnet');
+  const gast = istGast(h.koerper);
+  if (gast) durchDieFuge(h, wand, alle, nein);
+  else if (!eg.eingaenge?.length) nein('EG', 'Hauseingang', 'im Grundriss ist keine Haustür gezeichnet');
   const Reg = rasterVon(h, eg, wand, false);
   for (const e of eg.eingaenge ?? []) {
     const c = eg.kerne[e.kern], tuer = eingangRechteck(e, h.koerper, wand), vor = vorEingang(e, h.koerper);

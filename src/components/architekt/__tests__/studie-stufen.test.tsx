@@ -188,6 +188,33 @@ describe('Während gerechnet wird', () => {
     strgP();
     expect(ort.suche).toMatch(/variante=realistisch\.ruhig\.putz.*bericht=CH000000000001/);
   });
+  it('ein Haus mit einer Form kommt nach allen Varianten: die Seite sagt, dass sie sucht, wechselt einmal mit beiden Zahlen, und das PDF wartet darauf', async () => {
+    const s = await oeffnen(), eins = s.schluss.szenarien[0]!.szenarien[0], HNF = Math.round(eins.hnf);
+    const ohne = { ...s.schluss, szenarien: s.schluss.szenarien.map((x, i) => (x && !i ? { ...x, szenarien: [eins], empfohlen: 'ruhig', zuerst: 'ruhig' } : x)) } as Ergebnis;
+    const sucht = { ...ohne, vorlaeufig: true, fehlt: 'formen' } as Ergebnis;
+    const form = { ...eins, id: 'versatz', name: 'Versetztes Haus', hnf: HNF + 30 } as Szenario;
+    const mit = (e: Ergebnis) => ({ ...e, szenarien: e.szenarien.map((x, i) => (x && !i ? { ...x, szenarien: [eins, form], empfohlen: 'versatz', zuerst: 'versatz' } : x)) }) as Ergebnis;
+    act(() => melden.zwischen!(s.erstes));
+    act(() => melden.zwischen!(sucht));
+    expect(haus()).toBe('Realistisch ruhig Putz');
+    expect(teil('rechnet')).toMatch(/Alle Varianten stehen, die Empfehlung auch\. Gesucht wird noch ein gegliedertes Haus/);
+    expect((screen.getByRole('button', { name: 'PDF folgt' }) as HTMLButtonElement).disabled).toBe(true);
+    act(() => melden.fertig!(mit(ohne)));
+    expect(haus()).toBe('Realistisch versatz Putz');
+    for (const wo of ['wahl-satz', 'wahl-satz-hier']) expect(teil(wo)).toBe(`Neu empfohlen: Versetztes Haus, ${(HNF + 30).toLocaleString('de-CH')} statt ${HNF.toLocaleString('de-CH')} m² Hauptnutzfläche.`);
+    expect([teil('andere-empfehlung'), teil('rechnet')]).toEqual([null, null]);
+    expect(screen.queryByRole('button', { name: 'PDF folgt' })).toBeNull();
+    // Wer vorher selbst gewählt hat, behält sein Haus; die neue Empfehlung nennt ein Satz mit Knopf.
+    cleanup(); delete melden.zwischen;
+    await oeffnen('realistisch.ruhig');
+    act(() => melden.zwischen!(sucht));
+    act(() => melden.fertig!(mit(ohne)));
+    expect(haus()).toBe('Realistisch ruhig Putz');
+    expect(teil('wahl-satz') ?? '').not.toMatch(/Neu empfohlen/);
+    expect(teil('andere-empfehlung')).toMatch(/«Versetztes Haus»/);
+    fireEvent.click(screen.getByRole('button', { name: 'Empfehlung zeigen' }));
+    expect(haus()).toBe('Realistisch versatz Putz');
+  });
   it('der rote Satz zu den Mindestwerten steht schon beim ersten Haus, und am Schluss derselbe', async () => {
     const s = await oeffnen(), unten = (e: Ergebnis): Ergebnis => { const x = structuredClone(e); for (const sz of x.szenarien) for (const q of sz?.szenarien ?? []) for (const f of q.fassaden) { const b = f.variante.bewertung!; b.unter = ['freiraum']; b.werte.freiraum = 0; } return x; };
     const satz = () => [...document.querySelectorAll('[role="alert"]')].map(x => x.textContent).filter(x => /Mindestwerte der Jury/.test(x ?? ''));

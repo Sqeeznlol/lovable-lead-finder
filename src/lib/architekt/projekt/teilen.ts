@@ -65,9 +65,9 @@ const ZIMMER = new Map<string, Kandidat | null>(), NEBEN = new Map<string, Kandi
 
 /**
  * Schneidet Zimmer und Nebenraum aus dem Wohnen des Plans, bis es zur Zimmerzahl passt. `gut`: wie viel die Fassade dem Wohnen
- * wert ist (Sonne, Ruhe, 0 bis 1), null, wo keine Fenster sein dürfen; `laut`: an der Strasse nur, wo keine andere Lage geht. Ändert den Plan; false, wenn nichts zu teilen war. `was`: 3 beides, 2 nur Zimmer, 1 nur der Nebenraum.
+ * wert ist (Sonne, Ruhe, 0 bis 1), null, wo keine Fenster sein dürfen; `laut`: an der Strasse nur, wo keine andere Lage geht. Ändert den Plan; false, wenn nichts zu teilen war. `reduit`: ein Reduit auch, wo es überall hell ist (Wohnung über `WOHNUNG_GROSS` im Haus mit Flügel). `was`: 3 beides, 2 nur Zimmer, 1 nur der Nebenraum.
  */
-export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) => number | null, zimmerMax: number, hoch?: Hoch, was: 1 | 2 | 3 = 3, laut: (s: Seite) => boolean = () => false): boolean {
+export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) => number | null, zimmerMax: number, hoch?: Hoch, was: 1 | 2 | 3 = 3, laut: (s: Seite) => boolean = () => false, reduit = false): boolean {
   const wek = p.raeume.find(r => r.art === 'wohnen');
   if (!wek) return false;
   const n0 = p.raeume.length;
@@ -88,8 +88,8 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
     p.tueren.splice(p.tueren.length - 1, 0, k.tuer);
     p.zimmer++;
   }
-  if (was === 2 || p.raeume.some(r => r.art === 'reduit' && r.m2 >= 5) || dunkel(wek.teile, band, offen, loggien) < 6) return p.raeume.length > n0;
-  const min = WEK_MIN[Math.min(5.5, p.zimmer + 1.5)] ?? 36, k = gemerkt(NEBEN, `${min}|${werte}|${raumText(wek, p.tueren)}|${zone()}`, () => nebenSuchen(min + 4));
+  if (was === 2 || p.raeume.some(r => r.art === 'reduit' && r.m2 >= 5) || (!reduit && dunkel(wek.teile, band, offen, loggien) < 6)) return p.raeume.length > n0;
+  const min = WEK_MIN[Math.min(5.5, p.zimmer + 1.5)] ?? 36, k = gemerkt(NEBEN, `${reduit}|${min}|${werte}|${raumText(wek, p.tueren)}|${zone()}`, () => nebenSuchen(min + 4));
   if (!k) return p.raeume.length > n0;
   anwenden(wek, k);
   p.raeume.push(raum('reduit', 'Reduit', [k.q], 'NNF'));
@@ -154,7 +154,7 @@ export function wohnenTeilen(p: WohnungsPlan, band: Rechteck, gut: (s: Seite) =>
       let zahl = 0;
       for (let i = 0; i < felder.length; i += 2) if (felder[i] > q.x0 && felder[i] < q.x1 && felder[i + 1] > q.y0 && felder[i + 1] < q.y1) zahl++;
       const weg = zahl * F * F;
-      if (weg > 2) lagen.push({ q, g: -weg });
+      if (weg > 2) lagen.push({ q, g: -weg }); else if (reduit && b * d >= 4) lagen.push({ q, g: Math.abs(b * d - 6) });
     }
     return besteLage(lagen, 0.7, min, 3);
   }

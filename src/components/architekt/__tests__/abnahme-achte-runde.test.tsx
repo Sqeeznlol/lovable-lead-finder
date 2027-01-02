@@ -199,7 +199,7 @@ describe('Mauer vor raumhohem Glas', () => {
   it('und sie steht in jeder Ansicht: vor der Fassade gestrichelt', () => {
     const { p, gel, h } = feld(), bilder = ansichtenVon(p, h, gel), mit = bilder.filter(a => (a as Ansicht & { mauernDavor?: unknown[] }).mauernDavor?.length);
     expect(mit.length).toBeGreaterThan(0);
-    const { container } = render(<AnsichtBild a={mit[0]} wand={WANDAUFBAUTEN.putz} />);
+    const { container } = render(<AnsichtBild a={mit[0]} />);
     expect(container.querySelectorAll('[data-teil="stuetzmauer-davor"]').length).toBeGreaterThan(0);
     expect(container.textContent).toContain('Stützmauer davor gestrichelt');
     expect(mauernInAnsicht(p, gel)).toEqual([]);

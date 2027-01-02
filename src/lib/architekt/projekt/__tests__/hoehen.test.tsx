@@ -24,6 +24,7 @@ import { axonometrie } from '../axonometrie';
 import { eingaengeVon, eingangPunkt } from '../eingang';
 import { fassadenOptionen, fassadenschnitt } from '../fassadenschnitt';
 import { band, PARK } from '../garage';
+import { istGast } from '../gast';
 import { achsen } from '../index';
 import { bodenkote } from '../masse';
 import { gelaendeHoehe } from '../ort';
@@ -35,7 +36,7 @@ import { PRUEFFAELLE_GEMESSEN, type Pruefling } from './begehbar-faelle';
 
 const merk = new Map<string, Pruefling[]>();
 const holen = (n: string) => { if (!merk.has(n)) merk.set(n, PRUEFFAELLE_GEMESSEN.find(x => x[0] === n)![1]()); return merk.get(n)!; };
-const alleVarianten = (n: string) => holen(n).filter(x => /^\S+ (realistisch|maximal|villen|verdichtet)$/.test(x.name));
+const alleVarianten = (n: string) => holen(n).filter(x => /^\S+ (realistisch|maximal|villen|verdichtet|realistisch (versatz|fluegel) putz)$/.test(x.name));
 const KURZ: Record<string, keyof typeof FAELLE> = { 'Lindengartenstrasse 6, Kloten': 'lindengarten', 'Neubrunnenstrasse 15, Kloten': 'neubrunnen', 'Dietlikerstrasse 50, Kloten': 'dietliker50', 'Tägernhügel 7, Maur': 'maurHang', 'Kehlhofstrasse 22, Maur': 'maur', 'Alte Winterthurerstrasse 5, Bülach': 'buelach' };
 const lageVon = (n: string) => (KURZ[n] ? fall(KURZ[n]).lage : JSON.parse(readFileSync(join(__dirname, '../../__tests__/faelle/lachen-zuercherstrasse-16.json'), 'utf8')).lage);
 const recht = fall('maurHang').recht;
@@ -112,7 +113,7 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
     if (ab >= 0.05) expect(Math.max(...texte)).toBeCloseTo(ab, 1.99); else expect(texte).toEqual([]);
     // Neben der Haustür höchstens 1.00 m abgegraben; über dem Boden liegt das Gelände nur, wo mehr abzugraben wäre.
     for (const x of ansichten(h, p.wand ?? 0.4, g, [h])) {
-      const bild = render(<AnsichtBild a={x} wand={WANDAUFBAUTEN.putz} />).container;
+      const bild = render(<AnsichtBild a={x} />).container;
       expect(!!bild.querySelector('[data-teil="gewachsen"]')).toBe(!!x.erdarbeit?.length);
     }
   }, 900000);
@@ -167,7 +168,8 @@ describe.each(PRUEFFAELLE_GEMESSEN.map(x => x[0]))('%s', name => {
       for (const h of p.haeuser) {
         const ug = h.grundrisse.find(g => g.geschoss.art === 'unter');
         expect(ug, `${n} ${h.name}`).toBeDefined();
-        expect(schnittB(h)!.geschosse.map(x => x.name)).toContain('UG');
+        // Der Flügel hat kein Treppenhaus und darum keinen Schnitt B–B; seinen Keller erreicht man über den des Haupthauses.
+        if (!istGast(h.koerper)) expect(schnittB(h)!.geschosse.map(x => x.name)).toContain('UG');
         if (!h.koerper.sockel) { expect(ug!.wohnungen).toHaveLength(0); expect(ug!.geschoss.nurNebenraeume).toBe(true); }
       }
       if (!v.koerper.some(k => k.sockel)) expect(v.satz).not.toContain('Untergeschoss mit Wohnräumen');

@@ -67,7 +67,7 @@ describe('Dachmodell: Walmdach', () => {
       expect(flaechen).toHaveLength(1);
       expect(flaechen[0].punkte.length).toBe(a.seite === 'vorn' || a.seite === 'hinten' ? 4 : 3);
       expect(flaechen[0].traufen.length).toBe(1);
-      const { container } = render(<AnsichtBild a={a} wand={WANDAUFBAUTEN.putz} />);
+      const { container } = render(<AnsichtBild a={a} />);
       expect(container.querySelectorAll('[data-teil="traufe"]').length).toBe(1);
       expect(container.querySelectorAll('[data-teil="ortgang"], [data-teil="giebelwand"]').length).toBe(0);
     }

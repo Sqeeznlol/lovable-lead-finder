@@ -14,6 +14,8 @@
  *
  *   Satteldach  zwei Flächen von den Traufen zum First; an den Enden Giebel
  *               aus Mauerwerk
+ *               aus Mauerwerk; Stirn an Stirn mit einem Haus anderer Tiefe oder
+ *               Flucht steht an der Fuge kein Ortgang vor
  *   Walmdach    dazu an jedem freien Ende eine Walmfläche gleicher Neigung:
  *               der First ist um die halbe Tiefe kürzer als das Haus
  *
@@ -53,6 +55,19 @@ export const DACH_QUELLE = 'Dach: Neigung aus den Nachbarn, Kniestock 0.90 m, 0.
 /** Bis zu dieser Dachneigung trägt eine Lukarne ein flaches Dach statt eines Satteldächleins, Grad, und dessen Dicke, Meter (Annahmen). */
 export { LUKARNE_FLACH_BIS };
 export type DachArt = 'einschnitt' | 'einschnittWand' | 'einschnittBoden' | 'einschnittGlas' | 'aufbau' | 'aufbauDach' | 'ziegel' | 'giebel' | 'knie' | 'giebelFenster' | 'giebelLoggia' | 'dachFenster' | 'lukarneWand' | 'lukarneFenster' | 'lukarneDach' | 'kamin';
+/**
+ * Kanten, an denen zwei Ziegelflächen verschiedener Häuser in derselben Ebene aneinanderliegen (Doppelhaus): das Dach läuft durch, dort steht kein Strich.
+ * Kehlen und Grate liegen in zwei Ebenen und bleiben. Jede Kante steht bei beiden Flächen: gemalt wird eine nach der anderen.
+ */
+export function dachNaehte(teile: Pick<DachTeil, 'punkte' | 'art' | 'haus' | 'normale'>[]): { teil: number; kante: [P3, P3] }[] {
+  const nah = (a: P3, b: P3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.05, aus: { teil: number; kante: [P3, P3] }[] = [], kanten = (r: P3[]) => r.map((a, i): [P3, P3] => [a, r[(i + 1) % r.length]]);
+  teile.forEach((t, i) => { if (t.art === 'ziegel') teile.forEach((x, j) => {
+    if (j <= i || x.art !== 'ziegel' || x.haus === t.haus || t.normale.reduce((s, n, k) => s + n * x.normale[k], 0) < 0.9999) return;
+    for (const [a, b] of kanten(t.punkte)) if (kanten(x.punkte).some(([c, d]) => (nah(a, d) && nah(b, c)) || (nah(a, c) && nah(b, d)))) aus.push({ teil: i, kante: [a, b] }, { teil: j, kante: [a, b] });
+  }); });
+  return aus;
+}
+
 export interface DachTeil {
   punkte: P3[];
   art: DachArt;
@@ -192,7 +207,17 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
     const mitte: Punkt = [f.O[0] + f.ex[0] * (e ? f.L : 0) + f.ey[0] * f.T / 2, f.O[1] + f.ex[1] * (e ? f.L : 0) + f.ey[1] * f.T / 2];
     return fluegel.some(g => g !== f && (() => { const y = dot(sub(mitte, g.O), g.ey), x = dot(sub(mitte, g.O), g.ex); return x >= -EPS && x <= g.L + EPS && y >= -EPS && y <= g.T + EPS; })());
   };
+  // Stirn an Stirn mit einem Haus anderer Tiefe oder in einer anderen Flucht (versetztes Haus, Flügel): jedes behält seinen First und seinen ganzen
+  // Giebel, und an der Fuge steht kein Dach vor. Mit dem Ortgang von 0.40 m steckte das höhere Dach sonst im tieferen daneben.
+  const stirnAn = (f: Fluegel, e: 0 | 1) => fluegel.some(g => {
+    if (g === f || Math.abs(f.ex[0] * g.ex[1] - f.ex[1] * g.ex[0]) > 0.01) return false;
+    const P: Punkt = [f.O[0] + f.ex[0] * (e ? f.L : 0), f.O[1] + f.ex[1] * (e ? f.L : 0)], x = dot(sub(P, g.O), g.ex), a = dot(sub(P, g.O), g.ey), b = a + f.T * Math.sign(dot(f.ey, g.ey));
+    if (Math.abs(x) > EPS && Math.abs(x - g.L) > EPS) return false;
+    return Math.min(Math.max(a, b), g.T) - Math.max(Math.min(a, b), 0) > 0.3 && (Math.abs(f.T - g.T) > EPS || Math.abs(Math.min(a, b)) > EPS);
+  });
+  const frontal = new Map(fluegel.map(f => [f, [stirnAn(f, 0), stirnAn(f, 1)]]));
   for (const f of fluegel) {
+    if (frontal.get(f)!.some(Boolean)) continue;
     if (f.T <= f.L + 1e-6 || amAnderen(f, 0) || amAnderen(f, 1) || f.haeuser.length > 1) continue;
     f.O = [f.O[0] + f.ex[0] * f.L, f.O[1] + f.ex[1] * f.L];
     [f.ex, f.ey] = [f.ey, [-f.ex[0], -f.ex[1]]];
@@ -201,6 +226,7 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
   }
   // ---- Offene Enden: ein Ende, das auf der Längsseite eines anderen Flügels steht, läuft in dessen Dach bis zum First.
   for (const f of fluegel) for (const e of [0, 1] as const) {
+    if (frontal.get(f)![e]) { f.enden[e] = 'giebel'; continue; }
     const mitte: Punkt = [f.O[0] + f.ex[0] * (e ? f.L : 0) + f.ey[0] * f.T / 2, f.O[1] + f.ex[1] * (e ? f.L : 0) + f.ey[1] * f.T / 2];
     for (const g of fluegel) {
       if (g === f) continue;
@@ -223,7 +249,7 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
   const stuecke: Stueck[] = [];
   const welt = (f: Fluegel, x: number, y: number): Punkt => [f.O[0] + f.ex[0] * x + f.ey[0] * y, f.O[1] + f.ex[1] * x + f.ey[1] * y];
   for (const f of fluegel) {
-    const xs = f.enden[0] === 'offen' ? -f.hinein[0] : f.stoss[0] != null ? 0 : -v, xe = f.enden[1] === 'offen' ? f.L + f.hinein[1] : f.stoss[1] != null ? f.L : f.L + v;
+    const an = frontal.get(f)!, xs = f.enden[0] === 'offen' ? -f.hinein[0] : f.stoss[0] != null || an[0] ? 0 : -v, xe = f.enden[1] === 'offen' ? f.L + f.hinein[1] : f.stoss[1] != null || an[1] ? f.L : f.L + v;
     const grund: Punkt[] = [[xs, -v], [xe, -v], [xe, f.T + v], [xs, f.T + v]];
     const aktiv: ('vorn' | 'hinten' | 'anfang' | 'ende')[] = ['vorn', 'hinten', ...(f.enden[0] === 'walm' ? ['anfang' as const] : []), ...(f.enden[1] === 'walm' ? ['ende' as const] : [])];
     // d im Flügel als a·x + b·y + c

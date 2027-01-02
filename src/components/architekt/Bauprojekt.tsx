@@ -2,6 +2,8 @@ import { Suspense, useState } from 'react';
 import { ExternalLink, FileDown } from 'lucide-react';
 import { Abschnitt, KNOPF, Reiter } from '@/components/rahmen';
 import { Grundriss } from '@/components/architekt/Grundriss';
+import { GrundrissGanz } from '@/components/architekt/GrundrissGanz';
+import { gebaeudeVon } from '@/lib/architekt/projekt/namen';
 import { ModellKnopf } from '@/components/architekt/ModellKnopf';
 import { SchnittTreppe } from '@/components/architekt/SchnittTreppe';
 import { GRUNDRISSE_FOLGEN } from '@/components/architekt/plan';
@@ -85,7 +87,7 @@ function FlaechenTafel({ f }: { f: Flaechen }) {
   );
 }
 
-export function Bauprojekt({ projekt, variante, name, kanton, wandArt, folgt = false }: { /** Es rechnet noch etwas: Planset und 3D-Modell gibt es erst danach. */ folgt?: boolean; projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined; /** Die gewählte Aussenwand, für das 3D-Modell. */ wandArt?: WandArt }) {
+export function Bauprojekt({ projekt, variante, name, kanton, folgt = false }: { /** Es rechnet noch etwas: Planset und 3D-Modell gibt es erst danach. */ folgt?: boolean; projekt: ProjektErgebnis; variante: Variante; name: string; kanton: string | null | undefined }) {
   const [hausNr, setHausNr] = useState(0);
   const [geschossWahl, setGeschossWahl] = useState<string | null>(null);
   const [laedt, setLaedt] = useState<'pdf' | null>(null);
@@ -100,6 +102,8 @@ export function Bauprojekt({ projekt, variante, name, kanton, wandArt, folgt = f
   const haus = p.haeuser[Math.min(hausNr, p.haeuser.length - 1)];
   const geschoss = haus.grundrisse.find(g => g.kurz === geschossWahl) ?? haus.grundrisse.find(g => g.geschoss.art === 'voll') ?? haus.grundrisse[0];
   const n = p.wohnungen.length;
+  // Ein gegliedertes Haus zuerst ganz, alle Teile in einem Plan; darunter jeder Teil mit seinen Massen und Nachweisen.
+  const gebaeude = gebaeudeVon(p.haeuser.map(h => h.koerper)).find(g => g.teile.length > 1 && g.teile.includes(p.haeuser.indexOf(haus))), ganz = (gebaeude?.teile ?? []).flatMap(i => { const g = p.haeuser[i].grundrisse.find(x => x.kurz === geschoss.kurz); return g ? [{ haus: p.haeuser[i], geschoss: g }] : []; });
   const mixText = p.mix.map(x => `${x.anzahl} × ${de(x.zimmer, 1)}`).join(', ');
   const rot = p.befunde.filter(b => b.hart && !b.ok);
   const hinweise = p.befunde.filter(b => !b.hart && !b.ok);
@@ -121,7 +125,7 @@ export function Bauprojekt({ projekt, variante, name, kanton, wandArt, folgt = f
       )}
       <div className="flex flex-wrap gap-2 print:hidden">
         <button type="button" className={KNOPF} onClick={pdf} disabled={folgt || laedt === 'pdf'}><FileDown className="h-4 w-4" aria-hidden /> {folgt ? 'Planset folgt' : laedt === 'pdf' ? 'Wird erstellt …' : 'Planset als PDF'}</button>
-        <ModellKnopf folgt={folgt} projekt={p} variante={variante} wandArt={wandArt} name={name} />
+        <ModellKnopf folgt={folgt} projekt={p} variante={variante} name={name} />
       </div>
 
       {/* 24. Dezember, Julian zu den Bildern «Vom Garten auf Augenhöhe»: dieselbe Kiste mit Flachdach wie in den
@@ -137,6 +141,12 @@ export function Bauprojekt({ projekt, variante, name, kanton, wandArt, folgt = f
           <div className="print:hidden"><Reiter<string> wahl={String(hausNr)} setWahl={x => { setHausNr(Number(x)); setGeschossWahl(null); }} optionen={p.haeuser.map((h, i) => ({ wert: String(i), titel: h.name }))} /></div>
         )}
         <div className="print:hidden"><Reiter<string> wahl={geschoss.kurz} setWahl={setGeschossWahl} optionen={haus.grundrisse.map(g => ({ wert: g.kurz, titel: g.kurz, zahl: g.wohnungen.length }))} /></div>
+        {ganz.length > 1 && (
+          <div className="space-y-1.5">
+            <p className={ETIKETT}>Ganzes Haus · {geschoss.geschoss.name}</p>
+            <GrundrissGanz teile={ganz} titel={`Grundriss ${geschoss.geschoss.name}, ganzes Haus`} />
+          </div>
+        )}
         <div>
           <p className={ETIKETT}>{haus.name} · {geschoss.geschoss.name} · Grundriss</p>
           <p className="text-sm text-muted-foreground">{haus.typText}. Achsen der tragenden Wände {haus.achsen.slice(1).map((x, i) => de(x - haus.achsen[i], 2)).join(' · ')} m.</p>

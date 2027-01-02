@@ -159,7 +159,7 @@ describe('Ein Gelände vor jeder Öffnung', () => {
     // Wo die Bauordnung 1.50 m zulässt (Horgen, Winterthur, Bülach), sind 1.40 m das Haus selbst, kein Zugang.
     expect(erdText({ art: 'Abgrabung', mass: 1.4, wo: 'am Zugang', tief: 1.5 })).toBe('Abgrabung 1.40');
     expect(erdText({ art: 'Abgrabung', mass: 1.6, wo: 'am Zugang', tief: 1.5 })).toBe('Abgrabung am Zugang 1.60');
-    const bild = ansichten(k, p.wand ?? 0.4, v.ort?.gelaende ?? null, p.haeuser).map(a => mal(h(AnsichtBild, { a, wand: WANDAUFBAUTEN.putz }))).join('');
+    const bild = ansichten(k, p.wand ?? 0.4, v.ort?.gelaende ?? null, p.haeuser).map(a => mal(h(AnsichtBild, { a }))).join('');
     const zahlen = [...bild.replace(/<\/text><text[^>]*>/g, ' ').matchAll(/Abgrabung ([^<\d]*)([\d.]+)/g)].map(m => [m[1], +m[2]] as const), tief = zahlen.filter(z => z[1] > 1.005);
     expect(tief.length).toBeGreaterThan(0);
     for (const [wort] of tief) expect(wort).toContain('am Zugang');

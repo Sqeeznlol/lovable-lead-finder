@@ -62,6 +62,11 @@ export interface Lage {
    * Sitzplatz die Loggia»): keine Loggia, ihre Fläche gehört dem Wohnen.
    */
   ohneLoggia?: boolean;
+  /**
+   * Im Haus mit Flügel: ein Bad, das allein an der Rückseite liegt, ist nur 2.50 m tief, und was davor bleibt, gehört als Garderobe zum
+   * Wohnen. Sonst steht dort ein Bad von 2.20 × 4.00 m neben einem Wohnen, dem die Fläche fehlt (Lindengartenstrasse 6, Erdgeschoss).
+   */
+  knappesBad?: boolean;
 }
 /**
  * `eck`: Sonne und Strasse auf derselben Längsseite (die Rückseite, ort.ts «ueberEck»). Wohnen/Essen liegt an der
@@ -323,7 +328,8 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     const yZ1 = ya + zb, yF0 = yZ1 + WL;
     const eingang = eingangBei(yF0, yb);
     if (eingang == null) return { grund: 'Wohnen/Essen liegt nicht am Vorplatz des Treppenhauses.' };
-    const badB = 2.2;
+    // Was neben dem Bad für ein Reduit zu schmal ist (unter 1.00 m), gehört im gegliederten Haus zum Bad, sonst stand dort 0.50 m Mauer.
+    const schmal = B - c >= 2.2 && B - c - 2.2 - WL < 1.0, badB = lage.knappesBad && schmal ? B - c : 2.2;
     const badHinten = B - c >= badB + WL + MASSE.zimmerBreiteMin;
     // Schmaler Streifen: hinten nur Bad und Reduit, das Zimmer liegt vor dem Treppenhaus.
     const nurNass = !badHinten && B - c >= badB && vkR && zimmerMax >= 1 && vk >= MASSE.zimmerBreiteMin && vkTief >= 2.8 && rechteckM2(vkR) >= 10;
@@ -334,9 +340,10 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
     // daneben, nicht Nebenraum an der Fassade.
     const badT = MASSE.badBreite;
     const nische = badHinten && zb - badT - WL >= 1.0;
+    const davor = nurNass && !!lage.knappesBad && zb - badT - WL >= 1.0;
     if (badHinten || nurNass) {
-      raeume.push(raum('bad', 'Bad', [U(c, nische ? yZ1 - badT : ya, c + badB, yZ1)], 'NNF'));
-      tueren.push(tuerY(c + 0.65, yF0, MASSE.tuerZimmer, -1));
+      raeume.push(raum('bad', 'Bad', [davor ? U(c, ya, c + badB, ya + badT) : U(c, nische ? yZ1 - badT : ya, c + badB, yZ1)], 'NNF'));
+      tueren.push(tuerY(c + 0.65, davor ? ya + badT + WL : yF0, MASSE.tuerZimmer, -1));
       u = c + badB + WL;
     }
     const nischeR = nische ? U(c, ya, c + badB + WL, yZ1 - badT - WL) : null;
@@ -361,7 +368,7 @@ export function planeWohnung(st: Streifen, lage: Lage, zimmerMax = 4): Ergebnis 
       if (zw < w) zimmerRest.push(U(u + zw + WL, ya, u + w, yF0));
       u += w + WL;
     });
-    const wohnTeile: Rechteck[] = [...zimmerRest, ...(reduitRest ? [reduitRest] : [])];
+    const wohnTeile: Rechteck[] = [...zimmerRest, ...(reduitRest ? [reduitRest] : []), ...(davor ? [U(c, ya + badT + WL, c + badB, yF0)] : [])];
     let vkZimmer = false;
     if (vkR && badVorKern) {
       const bad = U(-WT - MASSE.badBreite, vkY0, -WT, vkY0 + MASSE.badTiefe + 0.3);

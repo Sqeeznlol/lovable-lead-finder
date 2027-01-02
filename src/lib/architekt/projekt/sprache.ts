@@ -20,6 +20,7 @@ import type { Haus, Quelle } from './typen';
 import type { Baurecht } from '../typen';
 import { dachFuerHaus, hausformAusUmgebung, neigungNachRecht, type Hausform } from './hausform';
 import { fugenVon } from './index';
+import { gebaeudeVon } from './namen';
 import { platzText } from './aussenplatz';
 
 export type Haustyp = 'villa' | 'stadthaus' | 'zeile';
@@ -44,6 +45,8 @@ export interface Hausgestalt {
   wohnenRaumhoch: boolean;
   /** Gesims über dem Erdgeschoss und Deckenbänder je Geschoss. */
   gesims: boolean;
+  /** Das Kleid dieses Hauses, wo es ein eigenes hat (ein Flügel neben dem Haupthaus); fehlt: die Aussenwand des Projekts. */
+  kleid?: import('./kleid').Kleid;
   grund: string;
   quellen: Quelle[];
 }
@@ -113,7 +116,11 @@ export function architektursprache(haeuser: Haus[], recht?: Parameters<typeof fo
   const figur = gruppe.some(g => g.length > 1);
   if (figur) {
     for (const g of gruppe) for (const j of g.slice(1)) Object.assign(gestalten[j], { typ: gestalten[g[0]].typ, typName: gestalten[g[0]].typName, dach: gestalten[g[0]].dach, neigung: gestalten[g[0]].neigung, gesims: gestalten[g[0]].gesims, wohnenRaumhoch: gestalten[g[0]].wohnenRaumhoch });
-    ausnahme = 'Die Häuser sind zusammengebaut (Brandmauer): ein Gebäude mit einem Dach und einer Fassade, darum ein Typ.';
+    // Ein gegliedertes Haus hat je Teil ein Dach und darf zwei Oberflächen haben (namen.ts, kleid.ts).
+    const art = gebaeudeVon(haeuser.map(h => h.koerper)).find(g => g.art !== 'haus')?.art;
+    ausnahme = art === 'fluegel' ? 'Die Flügel teilen sich ein Treppenhaus: ein Gebäude, darum ein Typ; jeder Flügel hat sein eigenes Dach.'
+      : art === 'versatz' ? 'Die Teile sind versetzt zusammengebaut (Brandmauer): ein Gebäude, darum ein Typ; jeder Teil hat sein eigenes Dach.'
+        : 'Die Häuser sind zusammengebaut (Brandmauer): ein Gebäude mit einem Dach und einer Fassade, darum ein Typ.';
   } else if (gestalten.length > 1 && new Set(gestalten.map(g => g.typ)).size < 2) {
     // Unter dem Schrägdach gibt es keine Villa mit Flachdach daneben: der Grundriss ist mit der Schräge geplant (Abnahme 25.
     // Dezember, Winterthur: das kleinere Haus wurde hier zur Villa, sein Dachgeschoss hatte im Plan Schrägen und in Ansicht,
@@ -206,12 +213,12 @@ function gestaltFuer(h: Haus, kern: boolean, ort: Pick<Ort, 'laerm' | 'aussicht'
   const strasseLaengs = ort?.laerm != null && (winkelZwischen(ort.laerm, h.vorn) < Math.PI / 4 || winkelZwischen(ort.laerm, h.vorn + Math.PI) < Math.PI / 4);
   if (L >= 30) return {
     haus: h.name, typ: 'zeile', typName: 'Zeile', dach: 'flach', neigung: null, attika: strasseLaengs ? 'ueberEck' : 'gestaffelt', aussenraum, wohnenRaumhoch: true, gesims: true,
-    grund: `${Math.round(L)} m lang: Zeile mit Gesims an den Vollgeschossen und raumhohem Glas am Wohnen.${satz}`,
+    grund: `${Math.round(L)} m lang: Zeile mit Fenstern auf gemeinsamen Achsen und raumhohem Glas am Wohnen.${satz}`,
     quellen: [SPRACHE_QUELLEN.laubengang, SPRACHE_QUELLEN.balkone, SPRACHE_QUELLEN.baender, SPRACHE_QUELLEN.attika],
   };
   return {
     haus: h.name, typ: 'stadthaus', typName: 'Stadthaus', dach: 'flach', neigung: null, attika: strasseLaengs ? 'ueberEck' : 'gestaffelt', aussenraum, wohnenRaumhoch: true, gesims: true,
-    grund: `${zahl(n)}: Stadthaus mit Gesims an den Vollgeschossen und Fensterachsen aus den Räumen.${satz}`,
+    grund: `${zahl(n)}: Stadthaus mit Fenstern auf gemeinsamen Achsen.${satz}`,
     quellen: [SPRACHE_QUELLEN.balkone, SPRACHE_QUELLEN.achsen, SPRACHE_QUELLEN.baender, SPRACHE_QUELLEN.attika],
   };
 }

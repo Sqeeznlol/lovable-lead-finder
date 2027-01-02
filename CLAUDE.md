@@ -1189,6 +1189,13 @@ seit dem 15. November der Typ der Machbarkeit.
   * Tempo (28. Dezember: die Neubrunnenstrasse brauchte über 60 Sekunden): die Studie kommt in Stufen (`rechnen.ts`), zuerst ein nachgemessenes, freigegebenes Haus ohne Empfehlung, dann alle
     Varianten, zuletzt die übrigen Aussenwände. Nie ein ungeprüftes Haus zeigen, nie die Empfehlung ohne Satz wechseln. Wer die Rechnung schneller macht, vergleicht vorher und nachher mit
     `tools/studie-summen.ts`: jede Abweichung ist ein Fehler oder wird begründet. «Reiter prüfen» ist rot ohne Studie und wenn das erste Haus über 30 Sekunden braucht.
+  * Häuser mit einer Form (1. Januar 2027, Julian: «warum sehen alle Häuser immer genau gleich langweilig aus wie ein Block»): nach dem Vergleich sucht ein eigener Programmteil ein versetztes Haus
+    oder eines mit Flügel um ein Treppenhaus (`formen.ts`, `projekt/formen-wahl.ts`, `projekt/gast.ts`; Plan und Stand in `docs/hausformen.md`). Es besteht aus Rechtecken, nie aus einem Vieleck, heisst
+    für den Leser ein Haus (`projekt/namen.ts`), und ist nur empfohlen mit mindestens gleich viel Fläche und höchstens einem Parkplatz mehr offen; die Seite sagt den Wechsel mit beiden Zahlen. Das erste
+    Haus wartet nie darauf. Fenster in vier Breiten auf gemeinsamen Achsen (`fassadenordnung.ts`), Farben je Grundstück fest (`kleid.ts`, Annahme). Vor keinem
+    Fenster steht die Mauer des anderen Teils, das Ende eines Balkons oder seine Stütze (`glasWidersprueche` in der Freigabe, mit eigener Rechnung); was eine Treppe teilt, zählt zusammen
+    (`wohnungenJeTreppe`), auch beim stufenlosen Zugang; zuerst steht der Plan des ganzen Geschosses da (`GrundrissGanz.tsx`). Wer Suche, Wahl oder Fassade ändert, lässt
+    `fluegel.test.ts`, `formen-wahl.test.ts` und `fassade.test.ts` laufen und sieht sich die Bilder an.
   * Der Weg in den Estrich kommt aus der gezeichneten Tür (`estrichWege`), nie als fester Satz (an 38 von 289 Grundrissen stand eine
     Klapptreppe neben einer Tür). Im Schnitt B–B steht unter dem Dach jede Hausseite vom Boden bis unter das Dach; läuft die Linie
     in einer Wand, ist sie gezeichnet (`stadt-abnahme.test.ts`).

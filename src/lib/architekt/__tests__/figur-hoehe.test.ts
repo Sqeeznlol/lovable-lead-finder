@@ -140,7 +140,7 @@ describe('Figur auf einer Höhe', () => {
       expect(k.z0).toBeGreaterThan(Math.max(g(k.u0), g(k.u1)));
       expect(k.z1).toBeLessThan(0);
     }
-    const html = renderToStaticMarkup(createElement(AnsichtBild, { a: mitTuer[0], wand: fa.wand }));
+    const html = renderToStaticMarkup(createElement(AnsichtBild, { a: mitTuer[0] }));
     expect(html).toContain('data-teil="erdreich"');
     // Die Schwelle liegt bergseitig unter dem Gelände: der Zugang ist bis zu ihr eingeschnitten, die Tür steht frei.
     for (const a of mitTuer) for (const t of a.eingaenge) for (const [u, z] of a.profil!) if (u > t.u0 && u < t.u1) expect(z).toBeLessThanOrEqual(t.z0 + 1e-6);

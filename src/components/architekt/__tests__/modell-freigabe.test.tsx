@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AnsichtBild } from '@/components/architekt/Varianten';
+import { kleidVon } from '@/lib/architekt/projekt/kleid';
 import { auftragRechnen, type Ergebnis } from '@/components/architekt/plan';
 import { planset } from '@/components/architekt/planset';
 import { mauernInAnsicht } from '@/lib/architekt/bildpruefung';
@@ -62,7 +63,7 @@ describe('Stützmauern', () => {
         // Kein Stück der Geländelinie steiler als 1.6 auf mehr als 0.40 m, ausser an einer Mauer.
         a.profil!.slice(1).forEach((q, i) => { const p = a.profil![i], d = Math.abs(q[1] - p[1]); if (d > 0.4 && d > 1.6 * (q[0] - p[0])) expect(a.mauern!.some(m => m.t > p[0] - 0.05 && m.t < q[0] + 0.05), `${x.name}, Ansicht ${a.richtung} bei ${q[0].toFixed(1)} m`).toBe(true); });
         if (!a.mauern?.length) continue;
-        const { container, unmount } = render(<AnsichtBild a={a} wand={WANDAUFBAUTEN.putz} />);
+        const { container, unmount } = render(<AnsichtBild a={a} />);
         expect(container.querySelectorAll('[data-teil="stuetzmauer"]')).toHaveLength(a.mauern.length);
         n += a.mauern.length; unmount();
       }
@@ -80,11 +81,12 @@ describe('Neubrunnenstrasse 15, Kloten', () => {
       expect(breiten.some(b => Math.abs(b - (t.glas!.u1 - t.glas!.u0)) < 0.01), `${a.richtung}: Glas ${(t.glas!.u1 - t.glas!.u0).toFixed(2)} m`).toBe(true); n++;
     }
     expect(n).toBeGreaterThan(0);
-    const { container, unmount } = render(<>{ansichtenVon(x.p, x.p.haeuser[0], gelVon(x)).map(a => <AnsichtBild key={a.richtung} a={a} wand={WANDAUFBAUTEN.putz} />)}</>);
+    const { container, unmount } = render(<>{ansichtenVon(x.p, x.p.haeuser[0], gelVon(x)).map(a => <AnsichtBild key={a.richtung} a={a} />)}</>);
     expect(container.querySelectorAll('[data-teil="giebelloggiaglas"]')).toHaveLength(n);
     unmount();
-    // Im Planset ist jedes Geländer eine helle Linie (235 von 255): so viele wie Fenster und Loggien mit Geländer, dazu die im Giebel.
-    const hell = (planset(x.p, x.v, 'Test').output().match(/0\.92\d* (0\.92\d* 0\.92\d* RG|G)\b/g) ?? []).length;
+    // Im Planset hat jedes Geländer die Farbe aus dem Kleid des Hauses: so viele wie Fenster und Loggien mit Geländer, dazu die im Giebel.
+    const farbe = kleidVon(x.p.haeuser[0]).toene.gelaender.map(c => `${Number((c / 255).toFixed(2))}\\d?`).join(' ');
+    const hell = (planset(x.p, x.v, 'Test').output().match(new RegExp(`${farbe} RG`, 'g')) ?? []).length;
     const ohneGiebel = ansichtenVon(x.p, x.p.haeuser[0], gelVon(x)).reduce((s, a) => s + a.loggien.length + a.fenster.filter(f => f.mitGelaender).length, 0);
     expect(hell).toBeGreaterThanOrEqual(ohneGiebel + n);
   }, 900_000);

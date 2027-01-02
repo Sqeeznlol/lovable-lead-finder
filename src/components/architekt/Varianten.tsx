@@ -13,6 +13,7 @@ import { erdBeschriftung } from '@/lib/architekt/projekt/gelaende-neu';
 import type { Fassade, Szenario, SzenarienErgebnis, SzenarioId } from '@/lib/architekt/projekt/szenarien';
 import { mauerKoerper } from '@/lib/architekt/projekt/stuetzmauer';
 import { U_SOLL, WAND_QUELLE, wandDicke, type Wandaufbau, type WandArt } from '@/lib/architekt/projekt/wand';
+import { css, hellerTon, imSchatten, kleidSatz, kleidVon, KLEID_QUELLE, type Kleid } from '@/lib/architekt/projekt/kleid';
 import type { Gelaende } from '@/lib/architekt/projekt/ort';
 import type { Variante } from '@/lib/architekt/typen';
 import type { CalcWerte } from '@/lib/architekt/calc-werte';
@@ -76,19 +77,23 @@ export function VariantenKarten({ e, wahl, setWahl, geschosse, calc }: { e: Szen
 /** Strich und Licht auf der Fassade: sie ist auf jedem Schirm hell, dunkel gestellt wären helle Linien darauf nicht zu sehen (25. Dezember). */
 const TINTE = 'hsl(240 3% 10%)', HELL = 'hsl(0 0% 100%)', STAHL = 'hsl(220 5% 45%)';
 
-/** Schraffur der Fassade je Material: Putz glatt, Holz senkrecht, Klinker in Lagen. */
+/** Die Oberfläche je Stoff: Putz glatt, Holz als senkrechte Schalung, Klinker im Läuferverband (Lagen von 0.25 m: bei 7 cm wären es Flächen). */
 function Material({ id, art }: { id: string; art: WandArt }) {
   if (art === 'putz') return null;
-  return (
-    <pattern id={id} patternUnits="userSpaceOnUse" width={art === 'holz' ? 0.15 : 0.6} height={art === 'holz' ? 1 : 0.3}>
-      {art === 'holz'
-        ? <line x1="0.075" y1="0" x2="0.075" y2="1" stroke="hsl(240 3% 10% / 0.18)" strokeWidth="0.02" />
-        : <><line x1="0" y1="0.3" x2="0.6" y2="0.3" stroke="hsl(240 3% 10% / 0.2)" strokeWidth="0.02" /><line x1="0.3" y1="0" x2="0.3" y2="0.3" stroke="hsl(240 3% 10% / 0.12)" strokeWidth="0.015" /></>}
+  return art === 'holz' ? (
+    <pattern id={id} patternUnits="userSpaceOnUse" width="0.48" height="1">
+      <rect x="0.16" width="0.14" height="1" fill="hsl(25 30% 20% / 0.05)" /><rect x="0.3" width="0.18" height="1" fill="hsl(40 40% 95% / 0.06)" />
+      {[0, 0.16, 0.3].map(x => <line key={x} x1={x} y1="0" x2={x} y2="1" stroke="hsl(25 30% 15% / 0.22)" strokeWidth="0.018" />)}
+    </pattern>
+  ) : (
+    <pattern id={id} patternUnits="userSpaceOnUse" width="0.5" height="0.25">
+      <rect width="0.25" height="0.125" x="0.125" fill="hsl(15 30% 20% / 0.07)" /><rect width="0.125" height="0.125" x="0.375" y="0.125" fill="hsl(40 40% 95% / 0.08)" />
+      <path d="M0,0.007H0.5M0,0.132H0.5" stroke="hsl(25 20% 18% / 0.22)" strokeWidth="0.016" /><path d="M0.125,0V0.125M0.375,0V0.125M0,0.125V0.25M0.25,0.125V0.25" stroke="hsl(25 20% 18% / 0.16)" strokeWidth="0.012" />
     </pattern>
   );
 }
-export const TON: Record<WandArt, string> = { putz: 'hsl(40 20% 92%)', holz: 'hsl(30 35% 72%)', klinker: 'hsl(12 35% 52%)' };
-export const TON_DUNKEL: Record<WandArt, string> = { putz: 'hsl(40 8% 70%)', holz: 'hsl(30 25% 50%)', klinker: 'hsl(12 30% 40%)' };
+/** Schatten auf der Fassade, und wie weit er unter einem Vorsprung fällt: Sonne unter 45° (Annahme fürs Bild). */
+const SCHATTEN = 'hsl(230 18% 14% / 0.2)';
 
 /** Aussenumriss gestapelter Geschosse (u0, u1, z0, z1) als Pfad: links hinauf, rechts hinunter, ohne innere Kanten. */
 function umrissPfad(gs: { u0: number; u1: number; z0: number; z1: number }[], Y: (z: number) => number): string {
@@ -99,174 +104,192 @@ function umrissPfad(gs: { u0: number; u1: number; z0: number; z1: number }[], Y:
   return `M${[...links, ...rechts].map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`;
 }
 
+/** Die Farben eines Bilds: Glas mit Himmel darin, Loggia nach oben dunkler. */
+function Glas({ id }: { id: string }) {
+  return <>
+    <linearGradient id={`${id}-g`} x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stopColor="rgb(70 82 92)" /><stop offset="0.55" stopColor="rgb(98 113 123)" /><stop offset="1" stopColor="rgb(126 140 147)" /></linearGradient>
+    <linearGradient id={`${id}-l`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="hsl(230 18% 12% / 0.62)" /><stop offset="0.45" stopColor="hsl(230 18% 12% / 0.3)" /><stop offset="1" stopColor="hsl(230 18% 12% / 0.12)" /></linearGradient>
+  </>;
+}
+/** Ein Fenster in seiner Öffnung: Glas, Rahmen und Flügel, der Schatten der Leibung oben und links. */
+function FensterBild({ u0, u1, z0, z1, n, k, id, leibung = 0.14 }: { u0: number; u1: number; z0: number; z1: number; /** Zahl der Flügel. */ n: number; k: Kleid; id: string; leibung?: number }) {
+  const w = u1 - u0, h = z1 - z0, r = Math.min(0.07, w / 8), rahmen = css(k.toene.rahmen);
+  return <g>
+    <rect x={r2(u0)} y={r2(-z1)} width={r2(w)} height={r2(h)} fill={rahmen} />
+    {Array.from({ length: n }, (_, j) => { const b = (w - r) / n; return <rect key={j} x={r2(u0 + r + b * j)} y={r2(-z1 + r)} width={r2(b - r)} height={r2(h - 2 * r)} fill={`url(#${id}-g)`} />; })}
+    {leibung > 0 && <path data-teil="leibung" d={`M${r2(u0)},${r2(-z1)}h${r2(w)}v${leibung}h${r2(-(w - leibung))}v${r2(h - leibung)}h${-leibung}Z`} fill="hsl(230 18% 10% / 0.34)" />}
+  </g>;
+}
+
 /**
- * Eine Fassade: Geschosse als ein Körper, Loggien, Fenster mit Leibung, Bank und Storen oder Läden, Sockel, Haustür
- * mit Vordach, Terrasse und Gesimse. Beim Flachdach auch der Dachrand; das Schrägdach zeichnet die Ansicht darüber.
+ * Eine Fassade: die Wand als ein Körper, das Sockelgeschoss abgesetzt, Fenster tief in ihrer Öffnung mit der Storenblende darüber, das Feld des
+ * Treppenhauses, Loggien mit ihren Wänden, Haustür mit Vordach, und der Schatten von Dach, Vordach und Gesims. Farben: kleid.ts.
  */
-function FassadeBild({ a, wand, id, schraeg }: { a: Ansicht; wand: Wandaufbau; id: string; schraeg: boolean }) {
-  const Y = (z: number) => -z;
+function FassadeBild({ a, id, schraeg }: { a: Ansicht; id: string; schraeg: boolean }) {
+  const Y = (z: number) => -z, k = a.kleid, t = k.toene, muster = k.stoff === 'putz' ? null : `url(#${id}-${k.stoff})`;
   // Die Wand des untersten Geschosses reicht mit ihrem Fundament unter das Gelände; das Erdreich deckt, was darin steckt.
   const unterstes = Math.min(...a.geschosse.map(g => g.z0)), fuss = a.fuss;
-  const geschosse = a.geschosse.map(g => (g.z0 <= unterstes + 0.01 ? { ...g, z0: fuss } : g));
+  const geschosse = a.geschosse.map(g => (g.z0 <= unterstes + 0.01 ? { ...g, z0: fuss } : g)), flucht = geschosse.filter(g => !g.zurueck);
   // Der Sockel reicht mit der Wand hinunter, seine Oberkante bleibt.
   const sockel = [[0, Math.min(fuss, a.sockel[0][1])], [a.breite, Math.min(fuss, a.sockel[1][1])], ...a.sockel.slice(2)] as [number, number][];
-  const fuell = wand.art === 'putz' ? 'transparent' : `url(#${id}-m)`;
+  const R = ({ q, ...rest }: { q: { u0: number; u1: number; z0: number; z1: number } } & React.SVGProps<SVGRectElement>) => <rect x={r2(q.u0)} y={r2(Y(q.z1))} width={r2(q.u1 - q.u0)} height={r2(q.z1 - q.z0)} {...rest} />;
+  const sg = a.sockelgeschoss, oben = Math.max(...flucht.map(g => g.z1)), traufe = schraeg && !a.dachTeile?.some(d => d.haus === (a.haus ?? 0) && d.giebelKanten?.length);
+  // Das Sockelgeschoss ist verputzt, auch unter Holz; unter Klinker ist es dunklerer Klinker.
+  const basisMuster = k.stoff === 'klinker' ? muster : null;
   return (
     <g data-teil="fassade">
-      {/* Fassade als ein Körper (Julian 24. Dezember: «Fassade aus drei Kisten»): Fläche je Geschoss ohne Rahmen, Umriss
-          nur aussen; die Geschosse trennt höchstens ein feines Gesims, kein dunkles Deckenband. */}
-      {geschosse.map(g => (
-        <g key={g.name} data-teil="geschoss">
-          {g.zurueck && <rect x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill={HELL} />}
-          <rect x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill={TON[wand.art]} opacity={g.zurueck ? 0.55 : 1} data-zurueck={g.zurueck ? 'ja' : undefined} />
-          <rect x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill={fuell} />
-        </g>
-      ))}
-      <path data-teil="umriss" d={umrissPfad(geschosse.filter(g => !g.zurueck), Y)} fill="none" stroke={TINTE} strokeWidth="0.06" strokeLinejoin="miter" />
-      {a.geschosse.filter(g => g.zurueck).map(g => <rect key={`z${g.name}`} x={r2(g.u0)} y={r2(Y(g.z1))} width={r2(g.u1 - g.u0)} height={r2(g.z1 - g.z0)} fill="none" stroke="hsl(240 3% 10% / 0.6)" strokeWidth="0.04" />)}
-      {/* Sockel im eigenen Ton, waagrecht am Haus mit Keller, sonst 0.30 m über dem Gelände; unter Fenstern und Türen. */}
-      <path data-teil="sockel" d={`M${sockel.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`} fill="hsl(20 6% 12% / 0.28)" />
+      {geschosse.map(g => {
+        const basis = sg != null && g.z1 <= sg + 0.01, farbe = css(basis ? t.basis : t.wand), m = basis ? basisMuster : muster;
+        return (
+          <g key={g.name} data-teil="geschoss">
+            {g.zurueck && <R q={g} fill={HELL} />}
+            <R q={g} fill={farbe} stroke={g.zurueck ? undefined : farbe} strokeWidth="0.02" opacity={g.zurueck ? 0.72 : 1} data-zurueck={g.zurueck ? 'ja' : undefined} />
+            {m && <R q={g} fill={m} opacity={g.zurueck ? 0.6 : 1} />}
+          </g>
+        );
+      })}
+      {/* Sockel über dem Gelände, unter Fenstern und Türen. */}
+      <path data-teil="sockel" d={`M${sockel.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`} fill={css(t.sockel)} />
+      {/* Ein flaches, ruhiges Feld im Stoff der Wand: mit Rillen las es sich als Lüftungsgitter oder zugemauerte Öffnung (Abnahme 1. Januar 2027). */}
+      {a.ruhefelder.map((q, i) => <g key={`rf${i}`} data-teil="ruhefeld"><R q={q} fill={css(t.feld)} opacity={0.3} /><path d={`M${r2(q.u0)},${r2(Y(q.z0))}V${r2(Y(q.z1))}H${r2(q.u1)}`} fill="none" stroke={SCHATTEN} strokeWidth="0.06" /></g>)}
+      {/* Das Feld des Treppenhauses, 6 cm zurück: es fasst die Fenster an den Podesten zu einem Band. */}
+      {a.treppenfelder.map((q, i) => <g key={`tf${i}`} data-teil="treppenfeld"><R q={q} fill={css(q.band ? hellerTon(t.rahmen, 0.12) : t.feld)} /><path d={`M${r2(q.u0)},${r2(Y(q.z1))}h${r2(q.u1 - q.u0)}v0.06h${r2(-(q.u1 - q.u0 - 0.06))}V${r2(Y(q.z0))}h-0.06Z`} fill={SCHATTEN} /></g>)}
+      <path data-teil="umriss" d={umrissPfad(flucht, Y)} fill="none" stroke={TINTE} strokeWidth="0.045" strokeLinejoin="miter" />
+      {a.geschosse.filter(g => g.zurueck).map(g => <R key={`z${g.name}`} q={g} fill="none" stroke="hsl(240 3% 10% / 0.6)" strokeWidth="0.03" />)}
+      {a.gesimse.map(z => <g key={`g${z}`} data-teil="gesims"><rect x={-0.05} y={r2(Y(z) - 0.05)} width={r2(a.breite + 0.1)} height={0.1} fill={css(sg != null && Math.abs(z - sg) < 0.01 ? hellerTon(t.basis, 0.35) : t.blech)} /><rect x={0} y={r2(Y(z) + 0.05)} width={r2(a.breite)} height={0.1} fill={SCHATTEN} /></g>)}
+      {/* Schatten der Traufe auf die Wand, soweit das Dach vorsteht; unter dem Dachrand nur eine Fuge. */}
+      {traufe && <rect data-teil="traufschatten" x={0} y={r2(Y(oben))} width={r2(a.breite)} height={0.5} fill={SCHATTEN} />}
       {a.loggien.map((l, i) => (
-        <g key={`l${i}`}>
-          <rect x={r2(l.u0)} y={r2(Y(l.z1))} width={r2(l.u1 - l.u0)} height={r2(l.z1 - l.z0)} fill="hsl(220 10% 24%)" />
-          {l.glas && <rect data-teil="loggiaglas" x={r2(l.glas.u0)} y={r2(Y(l.glas.z1))} width={r2(l.glas.u1 - l.glas.u0)} height={r2(l.glas.z1 - l.glas.z0)} fill="hsl(210 18% 38%)" stroke="hsl(0 0% 100% / 0.6)" strokeWidth="0.05" />}
-          <line x1={r2(l.u0)} x2={r2(l.u1)} y1={r2(Y(l.gelaender))} y2={r2(Y(l.gelaender))} stroke={HELL} strokeWidth="0.06" />
-          {Array.from({ length: Math.max(1, Math.floor((l.u1 - l.u0) / 0.12)) }, (_, j) => l.u0 + 0.12 * (j + 0.5)).filter(u => u < l.u1).map(u => <line key={u} x1={r2(u)} x2={r2(u)} y1={r2(Y(l.z0))} y2={r2(Y(l.gelaender))} stroke="hsl(0 0% 100% / 0.6)" strokeWidth="0.015" />)}
+        <g key={`l${i}`} data-teil="loggia">
+          <R q={l} fill={css(t.loggia)} />
+          {l.glas && <FensterBild {...l.glas} n={Math.max(1, Math.ceil((l.glas.u1 - l.glas.u0) / FLUEGEL - 1e-9))} k={k} id={id} leibung={0} />}
+          {l.glas && <R q={l.glas} data-teil="loggiaglas" fill="none" />}
+          <R q={l} fill={`url(#${id}-l)`} />
+          <path d={`M${r2(l.u0)},${r2(Y(l.z0))}V${r2(Y(l.z1))}H${r2(l.u1)}`} fill="none" stroke="hsl(230 18% 10% / 0.55)" strokeWidth="0.05" />
+          <GelaenderBild u0={l.u0} u1={l.u1} z0={l.z0} z1={l.gelaender} farbe={css(t.gelaender)} />
         </g>
       ))}
       {a.fenster.map((f, i) => {
-        // Leibung (Schatten oben und links, 12 cm tief), Rahmen, Flügel mit Drehkipp-Dreieck, Fensterbank aus Blech.
-        // Überall Lamellenstoren im Sturz, nirgends Läden: vorher bekamen sie nur Fenster unter 1.60 m Breite, in Kloten eine
-        // einzige Reihe am ganzen Haus (24. Dezember).
-        const n = a.fluegel[i], b = (f.u1 - f.u0) / n, st = a.storen[i], w = f.u1 - f.u0;
+        // Der Kasten der Store im Sturz als Blende in der Farbe des Rahmens: Öffnung und Blende lesen sich als ein hohes Fenster. Bis zum 1. Januar 2027
+        // stand er als heller Balken darüber, breiter als das Fenster.
+        const st = a.storen[i];
         return (
           <g key={`f${i}`} data-teil="fenster">
-            <rect x={r2(f.u0)} y={r2(Y(f.z1))} width={r2(w)} height={r2(f.z1 - f.z0)} fill="hsl(210 18% 30%)" stroke={TINTE} strokeWidth="0.025" />
-            <path data-teil="leibung" d={`M${r2(f.u0)},${r2(Y(f.z1))}h${r2(w)}v0.12h${r2(-(w - 0.12))}v${r2(f.z1 - f.z0 - 0.12)}h-0.12Z`} fill="hsl(240 3% 10% / 0.35)" />
-            <rect x={r2(f.u0 + 0.12)} y={r2(Y(f.z1) + 0.12)} width={r2(w - 0.17)} height={r2(f.z1 - f.z0 - 0.17)} fill="none" stroke="hsl(0 0% 100% / 0.85)" strokeWidth="0.05" />
-            {Array.from({ length: n - 1 }, (_, j) => <line key={j} x1={r2(f.u0 + b * (j + 1))} x2={r2(f.u0 + b * (j + 1))} y1={r2(Y(f.z1) + 0.12)} y2={r2(Y(f.z0))} stroke="hsl(0 0% 100% / 0.85)" strokeWidth="0.05" />)}
-            <path d={`M${r2(f.u0 + 0.17)},${r2(Y(f.z1) + 0.17)}L${r2(f.u0 + b - 0.05)},${r2(Y((f.z0 + f.z1) / 2))}L${r2(f.u0 + 0.17)},${r2(Y(f.z0) - 0.05)}`} fill="none" stroke="hsl(0 0% 100% / 0.45)" strokeWidth="0.015" />
-            {!f.raumhoch && <rect data-teil="bank" x={r2(f.u0 - 0.04)} y={r2(Y(f.z0))} width={r2(w + 0.08)} height={0.06} fill="hsl(240 3% 10% / 0.75)" />}
-            {/* Storenkasten im Sturz, unter Putz: nur eine feine Fuge mit dem Lamellenpaket (keine Läden). */}
-            {st && <rect data-teil="storen" x={r2(st.u0)} y={r2(Y(st.z1))} width={r2(st.u1 - st.u0)} height={r2(st.z1 - st.z0)} fill="hsl(240 3% 10% / 0.22)" stroke="hsl(240 3% 10% / 0.45)" strokeWidth="0.015" />}
+            {st && <rect data-teil="storen" x={r2(f.u0)} y={r2(Y(st.z1))} width={r2(f.u1 - f.u0)} height={r2(st.z1 - st.z0 + 0.01)} fill={css(hellerTon(t.rahmen, 0.12))} />}
+            <FensterBild u0={f.u0} u1={f.u1} z0={f.z0} z1={f.z1} n={a.fluegel[i]} k={k} id={id} />
+            {!f.raumhoch && !f.treppe && <rect data-teil="bank" x={r2(f.u0 - 0.03)} y={r2(Y(f.z0))} width={r2(f.u1 - f.u0 + 0.06)} height={0.05} fill={css(t.blech)} />}
           </g>
         );
       })}
       {/* Untergeschoss unter dem Gelände: gestrichelt über dem Erdreich (AnsichtBild). */}
-      {(a.kellerfenster ?? []).map((f, i) => <rect key={`k${i}`} data-teil="kellerfenster" x={r2(f.u0)} y={r2(Y(f.z1))} width={r2(f.u1 - f.u0)} height={r2(f.z1 - f.z0)} fill="hsl(210 18% 30%)" stroke={TINTE} strokeWidth="0.025" />)}
+      {(a.kellerfenster ?? []).map((f, i) => <R key={`k${i}`} q={f} data-teil="kellerfenster" fill="rgb(74 82 90)" stroke={css(imSchatten(t.sockel))} strokeWidth="0.03" />)}
       {/* Aussentreppe vor der Haustür am Hang: Block bis aufs Gelände, Stufen als Linien. */}
-      {(a.treppen ?? []).map((t, i) => (
+      {(a.treppen ?? []).map((q, i) => (
         <g key={`tr${i}`} data-teil="aussentreppe">
-          <rect x={r2(t.u0)} y={r2(Y(t.z1))} width={r2(t.u1 - t.u0)} height={r2(t.z1 - t.z0)} fill="hsl(240 3% 10% / 0.18)" stroke={TINTE} strokeWidth="0.03" />
-          {Array.from({ length: t.stufen - 1 }, (_, j) => t.z1 - ((j + 1) * (t.z1 - t.z0)) / t.stufen).map(z => <line key={z} x1={r2(t.u0)} x2={r2(t.u1)} y1={r2(Y(z))} y2={r2(Y(z))} stroke="hsl(240 3% 10% / 0.6)" strokeWidth="0.02" />)}
+          <R q={q} fill="rgb(196 192 185)" stroke={TINTE} strokeWidth="0.03" />
+          {Array.from({ length: q.stufen - 1 }, (_, j) => q.z1 - ((j + 1) * (q.z1 - q.z0)) / q.stufen).map(z => <line key={z} x1={r2(q.u0)} x2={r2(q.u1)} y1={r2(Y(z))} y2={r2(Y(z))} stroke="hsl(240 3% 10% / 0.5)" strokeWidth="0.02" />)}
         </g>
       ))}
-      {a.eingaenge.map((t, i) => (
+      {a.eingaenge.map((e, i) => (
         <g key={`t${i}`} data-teil="eingang">
-          <rect x={r2(t.u0)} y={r2(Y(t.z1))} width={r2(t.u1 - t.u0)} height={r2(t.z1 - t.z0)} fill="hsl(25 25% 30%)" stroke={TINTE} strokeWidth="0.04" />
-          <rect data-teil="vordach" x={r2(t.vordach.u0)} y={r2(Y(t.vordach.z1))} width={r2(t.vordach.u1 - t.vordach.u0)} height={r2(t.vordach.z1 - t.vordach.z0)} fill={TINTE} />
+          <R q={e} fill={css(t.tuer)} />
+          <path d={`M${r2(e.u0)},${r2(Y(e.z1))}H${r2(e.u1)}v0.12H${r2(e.u0 + 0.12)}V${r2(Y(e.z0))}H${r2(e.u0)}Z`} fill={SCHATTEN} />
+          <rect x={r2(e.u1 - 0.3)} y={r2(Y(e.z1) + 0.35)} width={0.14} height={1.5} fill={`url(#${id}-g)`} />
+          <rect x={r2(e.vordach.u0)} y={r2(Y(e.vordach.z0))} width={r2(e.vordach.u1 - e.vordach.u0)} height={0.55} fill={SCHATTEN} />
+          <R q={e.vordach} data-teil="vordach" fill={css(t.blech)} stroke={TINTE} strokeWidth="0.02" />
         </g>
       ))}
       {/* Treppenhausaufbau über dem Rücksprung des Attikas: an der Rückseite in der Flucht, von der Stirn gesehen dahinter. */}
-      {(a.aufbauten ?? []).map((t, i) => (
+      {(a.aufbauten ?? []).map((q, i) => (
         <g key={`au${i}`} data-teil="aufbau">
-          <rect x={r2(t.u0)} y={r2(Y(t.z1))} width={r2(t.u1 - t.u0)} height={r2(t.z1 - t.z0)} fill={HELL} />
-          <rect x={r2(t.u0)} y={r2(Y(t.z1))} width={r2(t.u1 - t.u0)} height={r2(t.z1 - t.z0)} fill={TON[wand.art]} opacity={t.dahinter ? 0.7 : 1} stroke={TINTE} strokeWidth="0.04" />
-          <rect x={r2(t.u0 - 0.05)} y={r2(Y(t.z1 + 0.3))} width={r2(t.u1 - t.u0 + 0.1)} height={0.3} fill={TON[wand.art]} stroke={TINTE} strokeWidth="0.04" />
+          <R q={q} fill={HELL} />
+          <R q={q} fill={css(t.wand)} opacity={q.dahinter ? 0.8 : 1} stroke={TINTE} strokeWidth="0.03" />
+          <rect x={r2(q.u0 - 0.05)} y={r2(Y(q.z1 + 0.3))} width={r2(q.u1 - q.u0 + 0.1)} height={0.3} fill={css(t.wand)} stroke={TINTE} strokeWidth="0.03" />
         </g>
       ))}
-      {/* Gesims (sprache.ts): feines Profil, 8 cm, 6 cm vorstehend, mit Schattenlinie darunter. */}
-      {a.gesimse.map(z => <g key={`g${z}`} data-teil="gesims"><rect x={-0.06} y={r2(Y(z) - 0.04)} width={r2(a.breite + 0.12)} height={0.08} fill={TON[wand.art]} stroke="hsl(240 3% 10% / 0.6)" strokeWidth="0.015" /><line x1={-0.06} x2={r2(a.breite + 0.06)} y1={r2(Y(z) + 0.06)} y2={r2(Y(z) + 0.06)} stroke="hsl(240 3% 10% / 0.18)" strokeWidth="0.04" /></g>)}
       {/* Geländer vor raumhohen Fenstern ohne Balkon oder Boden davor (1.00 m, BFU 2.003). */}
-      {a.fenster.filter(f => f.mitGelaender).map((f, i) => <GelaenderBild key={`rh${i}`} u0={f.u0} u1={f.u1} z0={f.z0} z1={f.z0 + 1} hell />)}
-      {(a.sitzplaetze ?? []).map((p, i) => { const g = Math.min(p.z0, profilBei(a, p.u0), profilBei(a, p.u1)); return <rect key={`sp${i}`} data-teil="sitzplatz" x={r2(p.u0)} y={r2(Y(p.z1))} width={r2(p.u1 - p.u0)} height={r2(p.z1 - g)} fill="hsl(35 18% 62%)" stroke={TINTE} strokeWidth="0.03" />; })}
+      {a.fenster.filter(f => f.mitGelaender).map((f, i) => <GelaenderBild key={`rh${i}`} u0={f.u0} u1={f.u1} z0={f.z0} z1={f.z0 + 1} farbe={css(t.gelaender)} />)}
+      {(a.sitzplaetze ?? []).map((p, i) => { const g = Math.min(p.z0, profilBei(a, p.u0), profilBei(a, p.u1)); return <rect key={`sp${i}`} data-teil="sitzplatz" x={r2(p.u0)} y={r2(Y(p.z1))} width={r2(p.u1 - p.u0)} height={r2(p.z1 - g)} fill="rgb(188 174 152)" stroke={TINTE} strokeWidth="0.03" />; })}
       {/* Dachrand: Brüstung im Ton der Fassade mit Blechabdeckung, je Geschoss, auf dem Dach liegt (ansicht.ts). */}
       {!schraeg && a.dachform.art !== 'sattel' && (a.dachraender ?? [{ u0: 0, u1: a.breite, z0: a.dach - 0.3, z1: a.dach }]).map((d, i) => (
         <g key={`dr${i}`} data-teil="dachrand">
-          <rect x={r2(d.u0)} y={r2(Y(d.z1))} width={r2(d.u1 - d.u0)} height={r2(d.z1 - d.z0)} fill={TON[wand.art]} stroke={TINTE} strokeWidth="0.04" />
-          <rect x={r2(d.u0 - 0.05)} y={r2(Y(d.z1))} width={r2(d.u1 - d.u0 + 0.1)} height={0.08} fill="hsl(240 3% 10% / 0.8)" />
+          <R q={d} fill={css(t.wand)} />
+          {muster && <R q={d} fill={muster} />}
+          <rect x={r2(d.u0 - 0.05)} y={r2(Y(d.z1))} width={r2(d.u1 - d.u0 + 0.1)} height={0.09} fill={css(t.blech)} />
+          <rect x={r2(d.u0)} y={r2(Y(d.z1) + 0.09)} width={r2(d.u1 - d.u0)} height={0.08} fill={SCHATTEN} />
+          <path d={`M${r2(d.u0)},${r2(Y(d.z0))}V${r2(Y(d.z1))}M${r2(d.u1)},${r2(Y(d.z0))}V${r2(Y(d.z1))}`} stroke={TINTE} strokeWidth="0.045" />
         </g>
       ))}
-      {(a.gelaender ?? []).map((t, i) => (
-        <g key={`sg${i}`} data-teil="gelaender">
-          <line x1={r2(t.u0)} x2={r2(t.u1)} y1={r2(Y(t.z1))} y2={r2(Y(t.z1))} stroke={STAHL} strokeWidth="0.06" />
-          {[t.u0, ...Array.from({ length: Math.floor((t.u1 - t.u0) / 1.5) }, (_, j) => t.u0 + 1.5 * (j + 1)).filter(u => u < t.u1 - 0.2), t.u1].map(u => <line key={u} x1={r2(u)} x2={r2(u)} y1={r2(Y(t.z0))} y2={r2(Y(t.z1))} stroke={STAHL} strokeWidth="0.035" />)}
-        </g>
-      ))}
+      {(a.gelaender ?? []).map((q, i) => <GelaenderBild key={`sg${i}`} {...q} farbe={css(t.gelaender)} />)}
     </g>
   );
 }
 
-/** Staketengeländer: Handlauf und Stäbe alle 0.12 m. */
-function GelaenderBild({ u0, u1, z0, z1, hell = false, frei = false }: { u0: number; u1: number; z0: number; z1: number; hell?: boolean; /** Es steht vor dem Himmel, nicht vor der Fassade. */ frei?: boolean }) {
-  const f = hell ? HELL : frei ? STAHL : TINTE, n = Math.max(1, Math.round((u1 - u0) / 0.12));
-  return <g data-teil="gelaender"><line x1={r2(u0)} x2={r2(u1)} y1={r2(-z1)} y2={r2(-z1)} stroke={f} strokeWidth="0.06" /><path d={Array.from({ length: n + 1 }, (_, j) => `M${r2(u0 + ((u1 - u0) * j) / n)},${r2(-z0)}V${r2(-z1)}`).join('')} stroke={f} strokeOpacity="0.7" strokeWidth="0.02" fill="none" /></g>;
+/** Staketengeländer: Handlauf, Gurt und Stäbe alle 0.12 m, in der Farbe des Kleids. */
+function GelaenderBild({ u0, u1, z0, z1, farbe }: { u0: number; u1: number; z0: number; z1: number; farbe: string }) {
+  const n = Math.max(1, Math.round((u1 - u0) / 0.12));
+  return <g data-teil="gelaender"><path d={`M${r2(u0)},${r2(-z1)}H${r2(u1)}`} stroke={farbe} strokeWidth="0.06" fill="none" /><path d={`M${r2(u0)},${r2(-z0 - 0.08)}H${r2(u1)}`} stroke={farbe} strokeWidth="0.035" fill="none" /><path d={Array.from({ length: n + 1 }, (_, j) => `M${r2(u0 + ((u1 - u0) * j) / n)},${r2(-z0)}V${r2(-z1)}`).join('')} stroke={farbe} strokeOpacity="0.85" strokeWidth="0.022" fill="none" /></g>;
 }
 
-/** Die Balkone einer Fassade, vor allem anderen (sie liegen bis 2.00 m davor): Platte und Geländer; von der Seite neben der Fassade. */
+/** Die Balkone einer Fassade, vor allem anderen (sie liegen bis 2.00 m davor): Platte und Geländer, auf der Wand darunter ihr Schatten; von der Seite neben der Fassade. */
 function BalkoneBild({ a }: { a: Ansicht }) {
-  return <g>{(a.balkone ?? []).map((b, i) => (
+  const t = a.kleid.toene;
+  return <g>{(a.stuetzen ?? []).map((q, i) => <rect key={`s${i}`} data-teil="balkonstuetze" x={r2(q.u0)} y={r2(-q.z1)} width={r2(q.u1 - q.u0)} height={r2(q.z1 - q.z0)} fill={css(t.gelaender)} />)}{(a.balkone ?? []).map((b, i) => (
     <g key={i} data-teil="balkon" data-profil={b.profil ? 'ja' : undefined}>
-      <rect x={r2(b.u0)} y={r2(-b.z1)} width={r2(b.u1 - b.u0)} height={r2(b.z1 - b.z0)} fill="hsl(30 4% 72%)" stroke={TINTE} strokeWidth="0.035" />
-      <GelaenderBild u0={b.u0} u1={b.u1} z0={b.z1} z1={b.gelaender} frei={b.profil} />
+      {!b.profil && <path d={`M${r2(b.u0)},${r2(-b.z0)}H${r2(b.u1)}l0.35,0.35V${r2(-b.z0 + 1.1)}H${r2(b.u0 + 0.35)}V${r2(-b.z0 + 0.35)}Z`} fill={SCHATTEN} />}
+      <rect x={r2(b.u0)} y={r2(-b.z1)} width={r2(b.u1 - b.u0)} height={r2(b.z1 - b.z0)} fill="rgb(206 202 195)" stroke={TINTE} strokeWidth="0.03" />
+      <GelaenderBild u0={b.u0} u1={b.u1} z0={b.z1} z1={b.gelaender} farbe={css(t.gelaender)} />
     </g>
   ))}</g>;
 }
 
 /** Eine Fläche des Schrägdachs aus dem Dachmodell (dach.ts): Ziegel, Giebel aus Mauerwerk, Lukarne oder Kamin. */
-function DachTeilBild({ t, wand, id }: { t: AnsichtDachTeil; wand: Wandaufbau; id: string }) {
-  const Y = (z: number) => -z;
-  const d = `M${t.punkte.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`;
-  const linie = (k: [[number, number], [number, number]], w: number, farbe: string, verl = 0) => {
-    const [[u0, z0], [u1, z1]] = k, l = Math.hypot(u1 - u0, z1 - z0) || 1, du = ((u1 - u0) / l) * verl, dz = ((z1 - z0) / l) * verl;
-    return `M${r2(u0 - du)},${r2(Y(z0 - dz))}L${r2(u1 + du)},${r2(Y(z1 + dz))}`;
-  };
+function DachTeilBild({ t, id }: { t: AnsichtDachTeil; id: string }) {
+  const Y = (z: number) => -z, k = t.kleid, f = k.toene, d = `M${t.punkte.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`;
+  const us = t.punkte.map(q => q[0]), zs = t.punkte.map(q => q[1]), u0 = Math.min(...us), u1 = Math.max(...us), z0 = Math.min(...zs), z1 = Math.max(...zs), w = u1 - u0;
+  const linie = ([[a0, b0], [a1, b1]]: [[number, number], [number, number]]) => `M${r2(a0)},${r2(Y(b0))}L${r2(a1)},${r2(Y(b1))}`;
   if (t.art === 'ziegel') return (
     <g>
-      <path d={d} data-teil="dachflaeche" fill={`url(#${id}-z)`} stroke={TINTE} strokeWidth="0.05" strokeLinejoin="round" />
-      {/* Traufe: Stirnbrett 18 cm unter der Dachfläche. */}
-      {t.traufen.map((k, i) => <path key={i} data-teil="traufe" d={linie(k, 0.16, '')} stroke="hsl(10 30% 22%)" strokeWidth="0.16" strokeLinecap="butt" fill="none" />)}
+      <path d={d} fill={css(f.dach)} />
+      <path d={d} data-teil="dachflaeche" fill={`url(#${id}-z)`} stroke={TINTE} strokeWidth="0.04" strokeLinejoin="round" />
+      {(t.naehte ?? []).map((q, i) => <path key={`n${i}`} d={linie(q)} stroke={css(f.dach)} strokeWidth="0.07" fill="none" />)}
+      {/* Traufe: Rinne und Stirnbrett, 14 cm. */}
+      {t.traufen.map((q, i) => <path key={i} data-teil="traufe" d={linie(q)} stroke={css(f.blech)} strokeWidth="0.14" strokeLinecap="butt" fill="none" />)}
     </g>
   );
   if (t.art === 'giebel') return (
     <g>
       {/* Ohne Strich an der Unterkante: die Giebelwand ist eine Mauer vom Boden bis zum First. */}
-      <path d={d} data-teil="giebelwand" fill={TON[wand.art]} stroke={TON[wand.art]} strokeWidth="0.1" strokeLinejoin="round" />
-      {wand.art !== 'putz' && <path d={d} fill={`url(#${id}-m)`} />}
-      {/* Am Giebel ist das Dreieck Mauer, nicht Dach (Jury 24. Dezember); der Ortgang darüber: OrtgangBild. */}
+      <path d={d} data-teil="giebelwand" fill={css(f.wand)} stroke={css(f.wand)} strokeWidth="0.1" strokeLinejoin="round" />
+      {k.stoff !== 'putz' && <path d={d} fill={`url(#${id}-${k.stoff})`} />}
+      {/* Der Schatten des Ortgangs auf der Mauer. */}
+      {(t.giebelKanten ?? []).map((q, i) => <path key={i} d={linie(q)} transform="translate(0,0.28)" stroke={SCHATTEN} strokeWidth="0.3" fill="none" />)}
     </g>
   );
   // Dacheinschnitt: die Öffnung dunkel, darin Rückwand und Glastür; die Brüstung ist das Dach selbst.
-  if (t.art.startsWith('einschnitt')) return <path d={d} data-teil={t.art === 'einschnitt' ? 'dacheinschnitt' : t.art === 'einschnittGlas' ? 'einschnittglas' : 'einschnittwand'} fill={t.art === 'einschnitt' ? 'hsl(220 10% 24%)' : t.art === 'einschnittGlas' ? 'hsl(210 18% 30%)' : TON_DUNKEL[wand.art]} stroke={t.art === 'einschnittGlas' ? 'hsl(0 0% 100% / 0.85)' : TINTE} strokeWidth={t.art === 'einschnittGlas' ? 0.06 : 0.03} strokeLinejoin="round" />;
-  // Glas des Dachgeschosses, im Giebel und in der Dachfläche: Rahmen, Pfosten alle 1.20 m und Bank wie an der Fassade.
-  if (t.art === 'giebelLoggia') {
-    // Loggia im Giebel: offen bis zum Boden, mit Geländer, wie die Loggien der Fassade darunter.
-    const us = t.punkte.map(q => q[0]), zs = t.punkte.map(q => q[1]), u0 = Math.min(...us), u1 = Math.max(...us), z0 = Math.min(...zs), z1 = Math.max(...zs);
-    return <g data-teil="giebelloggia"><path d={d} fill="hsl(220 10% 24%)" stroke={TINTE} strokeWidth="0.03" />{u1 - u0 > 0.3 && <>{t.glas && <rect data-teil="giebelloggiaglas" x={r2(t.glas.u0)} y={r2(Y(t.glas.z1))} width={r2(t.glas.u1 - t.glas.u0)} height={r2(t.glas.z1 - t.glas.z0)} fill="hsl(210 18% 38%)" stroke="hsl(0 0% 100% / 0.6)" strokeWidth="0.05" />}<GelaenderBild u0={u0} u1={u1} z0={z0} z1={z0 + 1} hell /></>}</g>;
-  }
-  if (t.art === 'giebelFenster' || t.art === 'dachFenster') {
-    const us = t.punkte.map(q => q[0]), zs = t.punkte.map(q => q[1]), u0 = Math.min(...us), u1 = Math.max(...us), z0 = Math.min(...zs), z1 = Math.max(...zs), w = u1 - u0;
-    const n = Math.max(1, Math.ceil(w / FLUEGEL - 1e-9));
-    return (
-      <g data-teil={t.art === 'giebelFenster' ? 'giebelfenster' : 'dachfenster'}>
-        <rect x={r2(u0)} y={r2(Y(z1))} width={r2(w)} height={r2(z1 - z0)} fill="hsl(210 18% 30%)" stroke={TINTE} strokeWidth="0.03" />
-        {w > 0.3 && <rect x={r2(u0 + 0.08)} y={r2(Y(z1) + 0.08)} width={r2(w - 0.16)} height={r2(z1 - z0 - 0.16)} fill="none" stroke="hsl(0 0% 100% / 0.85)" strokeWidth="0.05" />}
-        {Array.from({ length: n - 1 }, (_, j) => u0 + (w * (j + 1)) / n).map(u => <line key={u} x1={r2(u)} x2={r2(u)} y1={r2(Y(z1) + 0.08)} y2={r2(Y(z0) - 0.08)} stroke="hsl(0 0% 100% / 0.85)" strokeWidth="0.05" />)}
-        {t.art === 'giebelFenster' && z1 - z0 > 1.9 && <line data-teil="gelaender" x1={r2(u0)} x2={r2(u1)} y1={r2(Y(z0 + 1))} y2={r2(Y(z0 + 1))} stroke={HELL} strokeWidth="0.05" />}
-      </g>
-    );
-  }
+  if (t.art.startsWith('einschnitt')) return <path d={d} data-teil={t.art === 'einschnitt' ? 'dacheinschnitt' : t.art === 'einschnittGlas' ? 'einschnittglas' : 'einschnittwand'} fill={t.art === 'einschnitt' ? css(imSchatten(f.loggia, 0.5)) : t.art === 'einschnittGlas' ? `url(#${id}-g)` : css(imSchatten(f.loggia, 0.86))} stroke={t.art === 'einschnittGlas' ? css(f.rahmen) : TINTE} strokeWidth={t.art === 'einschnittGlas' ? 0.07 : 0.025} strokeLinejoin="round" />;
+  // Loggia im Giebel: offen bis zum Boden, mit Geländer, wie die Loggien der Fassade darunter.
+  if (t.art === 'giebelLoggia') return <g data-teil="giebelloggia"><path d={d} fill={css(f.loggia)} />{w > 0.3 && t.glas && <><FensterBild {...t.glas} n={Math.max(1, Math.ceil((t.glas.u1 - t.glas.u0) / FLUEGEL - 1e-9))} k={k} id={id} leibung={0} /><rect data-teil="giebelloggiaglas" x={r2(t.glas.u0)} y={r2(Y(t.glas.z1))} width={r2(t.glas.u1 - t.glas.u0)} height={r2(t.glas.z1 - t.glas.z0)} fill="none" /></>}<path d={d} fill={`url(#${id}-l)`} stroke="hsl(230 18% 10% / 0.55)" strokeWidth="0.04" />{w > 0.3 && <GelaenderBild u0={u0} u1={u1} z0={z0} z1={z0 + 1} farbe={css(f.gelaender)} />}</g>;
+  // Glas des Dachgeschosses, im Giebel und in der Dachfläche: Rahmen und Flügel bis 1.20 m wie an der Fassade.
+  if (t.art === 'giebelFenster' || t.art === 'dachFenster') return (
+    <g data-teil={t.art === 'giebelFenster' ? 'giebelfenster' : 'dachfenster'}>
+      <FensterBild u0={u0} u1={u1} z0={z0} z1={z1} n={Math.max(1, Math.ceil(w / FLUEGEL - 1e-9))} k={k} id={id} leibung={t.art === 'giebelFenster' && w > 0.3 ? 0.14 : 0} />
+      {t.art === 'giebelFenster' && z1 - z0 > 1.9 && <GelaenderBild u0={u0} u1={u1} z0={z0} z1={z0 + 1} farbe={css(f.gelaender)} />}
+    </g>
+  );
   // Die Lukarne ist ein eigener Körper, ganz in Blech: von der Seite stand sonst ein Kasten mit rotem Band neben dem
   // Giebel, wie ein zweites Dach (24. Dezember, Kloten).
-  const fill = t.art === 'lukarneDach' || t.art === 'aufbauDach' ? 'hsl(210 7% 40%)' : t.art === 'lukarneWand' || t.art === 'aufbau' ? 'hsl(210 7% 62%)' : t.art === 'lukarneFenster' ? 'hsl(210 18% 30%)' : 'hsl(var(--muted-foreground))';
-  return <path d={d} data-teil={t.art === 'kamin' ? 'kamin' : t.art.startsWith('aufbau') ? 'schachtkopf' : 'lukarne'} fill={fill} stroke={t.art === 'lukarneFenster' ? 'hsl(0 0% 100% / 0.85)' : TINTE} strokeWidth="0.03" strokeLinejoin="round" />;
+  if (t.art === 'lukarneFenster' && w > 0.3) return <g data-teil="lukarnenfenster"><FensterBild u0={u0} u1={u1} z0={z0} z1={z1} n={Math.max(1, Math.ceil(w / FLUEGEL - 1e-9))} k={k} id={id} leibung={0.06} /></g>;
+  const fill = t.art === 'lukarneDach' || t.art === 'aufbauDach' ? css(imSchatten(f.blech, 0.82)) : t.art === 'lukarneWand' || t.art === 'aufbau' ? css(f.blech) : t.art === 'lukarneFenster' ? css(f.rahmen) : css(imSchatten(f.blech, 0.9));
+  return <path d={d} data-teil={t.art === 'kamin' ? 'kamin' : t.art.startsWith('aufbau') ? 'schachtkopf' : 'lukarne'} fill={fill} stroke={TINTE} strokeWidth="0.022" strokeLinejoin="round" />;
 }
 
 /** Der Ortgang über einem Giebel, 0.40 m vor der Fassade: er steht vor jedem Dach, das seitlich an ihn stösst. */
 function OrtgangBild({ t }: { t: AnsichtDachTeil }) {
   return <g>{(t.giebelKanten ?? []).map(([[u0, z0], [u1, z1]], i) => {
-    const l = Math.hypot(u1 - u0, z1 - z0) || 1, du = ((u1 - u0) / l) * VORDACH_DACH, dz = ((z1 - z0) / l) * VORDACH_DACH;
-    return <path key={i} data-teil="ortgang" d={`M${r2(u0 - du)},${r2(-(z0 - dz))}L${r2(u1 + du)},${r2(-(z1 + dz))}`} stroke="hsl(10 30% 22%)" strokeWidth="0.18" fill="none" />;
+    const l = Math.hypot(u1 - u0, z1 - z0) || 1, du = ((u1 - u0) / l) * VORDACH_DACH, dz = ((z1 - z0) / l) * VORDACH_DACH, oben = z1 > z0;
+    // Am First treffen sich die zwei Bretter; nur an der Traufe steht der Ortgang vor.
+    return <path key={i} data-teil="ortgang" d={`M${r2(u0 - (oben ? du : 0))},${r2(-(z0 - (oben ? dz : 0)))}L${r2(u1 + (oben ? 0 : du))},${r2(-(z1 + (oben ? 0 : dz)))}`} stroke={css(imSchatten(t.kleid.toene.dach, 0.72))} strokeWidth="0.16" strokeLinecap="round" fill="none" />;
   })}</g>;
 }
 
@@ -291,7 +314,7 @@ export function kotenLage(zs: number[], h: number, gMin: number, gMax: number): 
   return zs.map(z => auf.get(z)!);
 }
 
-export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
+export function AnsichtBild({ a }: { a: Ansicht }) {
   const id = useId().replace(/:/g, '');
   const nebenan = a.nebenan ?? [];
   const schraeg = !!a.dachTeile?.length;
@@ -327,8 +350,8 @@ export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
   type Stueck = { tiefe: number; el: JSX.Element };
   const stuecke: Stueck[] = [
     ...[{ b: a, du: 0, tiefe: 0 }, ...nebenan.map(n => ({ b: n.a, du: n.du, tiefe: n.tiefe }))].filter(x => x.b.balkone?.length).map((x, i) => ({ tiefe: x.tiefe - VORDACH_DACH - 0.1, el: <g key={`b${i}`} transform={x.du ? `translate(${r2(x.du)},0)` : undefined}><BalkoneBild a={x.b} /></g> })),
-    { tiefe: 0, el: <FassadeBild key="f" a={a} wand={wand} id={id} schraeg={schraeg} /> },
-    ...nebenan.map((n, i) => ({ tiefe: n.tiefe, el: <g key={`n${i}`} transform={`translate(${r2(n.du)},0)`}><FassadeBild a={n.a} wand={wand} id={id} schraeg={schraeg} /></g> })),
+    { tiefe: 0, el: <FassadeBild key="f" a={a} id={id} schraeg={schraeg} /> },
+    ...nebenan.map((n, i) => ({ tiefe: n.tiefe, el: <g key={`n${i}`} transform={`translate(${r2(n.du)},0)`}><FassadeBild a={{ ...n.a, dachTeile: a.dachTeile }} id={id} schraeg={schraeg} /></g> })),
     // Der Hang hinter der vordersten Fassade, Schicht um Schicht: er deckt den Fuss der zurückliegenden Häuser und senkt
     // sich vor ihnen bis zur Geländelinie. Die Linie am Fuss eines Hauses ist kräftiger.
     ...schichten.map((s, i) => ({ tiefe: s.tiefe, el: <g key={`h${i}`} data-teil="hang">
@@ -337,7 +360,7 @@ export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
       <path data-teil="hanglinie" d={zug(s.punkte)} fill="none" stroke="hsl(var(--foreground) / 0.28)" strokeWidth="0.03" />
       {(s.fuss ?? []).map(([u0, u1]) => <path key={u0} data-teil="hausfuss" d={zug(s.punkte.filter(q => q[0] >= u0 - 0.01 && q[0] <= u1 + 0.01))} fill="none" stroke="hsl(var(--foreground))" strokeWidth="0.08" />)}
     </g> })),
-    ...(a.dachTeile ?? []).map((t, i) => ({ tiefe: t.tiefe - 1e-6, el: <DachTeilBild key={`d${i}`} t={t} wand={wand} id={id} /> })),
+    ...(a.dachTeile ?? []).map((t, i) => ({ tiefe: t.tiefe - 1e-6, el: <DachTeilBild key={`d${i}`} t={t} id={id} /> })),
     ...(a.dachTeile ?? []).flatMap((t, i) => (t.giebelKanten?.length ? [{ tiefe: t.tiefe - VORDACH_DACH - 2e-6, el: <OrtgangBild key={`o${i}`} t={t} /> }] : [])),
   ];
   stuecke.sort((p, q) => q.tiefe - p.tiefe);
@@ -346,13 +369,14 @@ export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
       <figcaption className={ETIKETT}>Ansicht {a.richtung}{rolle ? <span className="normal-case tracking-normal"> · {rolle}</span> : null}</figcaption>
       <svg viewBox={`${x0} ${yo} ${x1 - x0} ${yb - yo}`} className="block h-auto w-full" preserveAspectRatio="xMidYMax meet" style={{ maxHeight: '26rem' }} role="img" aria-label={`Ansicht ${a.richtung}, ${de(rechts - links, 1)} m breit, ${a.dachform.art === 'sattel' ? `First ${de(a.dachform.first - a.eg, 1)}` : `Dachrand ${de(a.dach - a.eg, 1)}`} m über dem Erdgeschoss`}>
         <defs>
-          <Material id={`${id}-m`} art={wand.art} />
-          {/* Ziegeldach: Lattung 0.35 m, Ziegel 0.25 m im Verband. */}
+          <Material id={`${id}-holz`} art="holz" />
+          <Material id={`${id}-klinker`} art="klinker" />
+          <Glas id={id} />
+          {/* Ziegel in Lagen von 0.35 m über der Farbe des Dachs (kleid.ts). */}
           <pattern id={`${id}-z`} patternUnits="userSpaceOnUse" width="0.5" height="0.35">
-            <rect width="0.5" height="0.35" fill="hsl(12 38% 42%)" />
-            <line x1="0" x2="0.5" y1="0.34" y2="0.34" stroke="hsl(10 35% 24%)" strokeWidth="0.03" />
-            <line x1="0.25" x2="0.25" y1="0" y2="0.34" stroke="hsl(10 30% 30% / 0.6)" strokeWidth="0.012" />
-            <line x1="0" x2="0.5" y1="0.05" y2="0.05" stroke="hsl(15 45% 55% / 0.5)" strokeWidth="0.02" />
+            <line x1="0" x2="0.5" y1="0.335" y2="0.335" stroke="hsl(20 20% 10% / 0.34)" strokeWidth="0.026" />
+            <line x1="0.25" x2="0.25" y1="0" y2="0.34" stroke="hsl(20 20% 10% / 0.13)" strokeWidth="0.012" />
+            <line x1="0" x2="0.5" y1="0.04" y2="0.04" stroke="hsl(30 30% 92% / 0.16)" strokeWidth="0.02" />
           </pattern>
           <pattern id={`${id}-e`} patternUnits="userSpaceOnUse" width="0.6" height="0.6" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="0.6" stroke="hsl(var(--foreground) / 0.25)" strokeWidth="0.03" /></pattern>
         </defs>
@@ -360,7 +384,7 @@ export function AnsichtBild({ a, wand }: { a: Ansicht; wand: Wandaufbau }) {
         {/* Ohne Dachmodell (alte Aufrufe): das Dach aus dem Umriss der Ansicht. */}
         {!schraeg && a.dachform.art === 'sattel' && <g data-teil="dach">
           {a.kamin && <rect data-teil="kamin" x={r2(a.kamin.u0)} y={r2(Y(a.kamin.z1))} width={r2(a.kamin.u1 - a.kamin.u0)} height={r2(a.kamin.z1 - a.dach)} fill="hsl(var(--muted-foreground))" stroke="hsl(var(--foreground))" strokeWidth="0.03" />}
-          <path d={`M${dachUmriss(a)!.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`} data-teil={a.dachform.giebel && a.dachform.walm == null ? 'giebelwand' : 'dachflaeche'} fill={a.dachform.giebel && a.dachform.walm == null ? TON[wand.art] : `url(#${id}-z)`} stroke="hsl(var(--foreground))" strokeWidth="0.05" strokeLinejoin="round" />
+          <path d={`M${dachUmriss(a)!.map(([u, z]) => `${r2(u)},${r2(Y(z))}`).join('L')}Z`} data-teil={a.dachform.giebel && a.dachform.walm == null ? 'giebelwand' : 'dachflaeche'} fill={css(a.dachform.giebel && a.dachform.walm == null ? a.kleid.toene.wand : a.kleid.toene.dach)} stroke="hsl(var(--foreground))" strokeWidth="0.05" strokeLinejoin="round" />
         </g>}
         {/* Das Erdreich deckt, was unter dem Gelände liegt (vorher schien die Fassade mit Klinker bis zum Boden des
             Kellers durch, Jury 24. Dezember, Maur); das Untergeschoss steht darüber nur gestrichelt. */}
@@ -420,17 +444,30 @@ export function Axonometrie({ s, f: fa, grundstueck, gelaende }: { s: Szenario; 
   const { flaechen, rahmen, blick } = axonometrie(fa.projekt, fa.dicke, grundstueck, gelaende);
   const [x0, y0, x1, y1] = rahmen, rand = 0.5;
   const amHang = flaechen.some(f => f.art === 'gelaende');
-  const fill = (art: string) => art === 'grenze' || art === 'stufen' ? 'none' : art === 'weg' ? 'hsl(30 5% 74%)' : art === 'parkfeld' ? 'hsl(30 4% 88%)' : art === 'rampe' ? 'hsl(30 4% 48%)' : art === 'rampeMauer' ? 'hsl(30 4% 62%)' : art === 'rampeTor' ? 'hsl(240 3% 14%)' : art === 'grundstueck' ? `rgb(36 161 90 / ${amHang ? 0.2 : 0.12})` : art === 'schatten' ? 'hsl(240 3% 10% / 0.16)' : art === 'laibung' ? TON_DUNKEL[fa.wand.art] : art === 'dach' ? 'hsl(40 6% 94%)' : art === 'ziegel' ? 'hsl(12 38% 46%)' : art === 'ziegelSchatten' ? 'hsl(12 32% 32%)' : art === 'wand' ? TON[fa.wand.art] : art === 'wandSchatten' ? TON_DUNKEL[fa.wand.art] : art === 'fenster' ? 'hsl(210 20% 35%)'
-    : art === 'hoehenlinie' ? 'none' : art === 'stuetzmauer' ? 'hsl(30 4% 56%)' : art === 'mauerKrone' ? 'hsl(30 5% 80%)' : art === 'gelaende' ? 'hsl(40 14% 91%)' : art === 'gelaendeKante' ? 'hsl(36 14% 80%)' : art === 'gelaendeKanteSchatten' ? 'hsl(34 10% 66%)' : art === 'sockel' || art === 'sockelSchatten' ? 'hsl(20 6% 20% / 0.28)' : art === 'treppe' ? 'hsl(30 4% 62%)' : art === 'treppeOben' ? 'hsl(30 5% 78%)'
-    : art === 'balkon' ? 'hsl(30 5% 80%)' : art === 'balkonSchatten' ? 'hsl(30 4% 58%)' : art === 'gelaender' ? 'hsl(240 3% 10% / 0.18)' : art === 'platz' ? 'hsl(35 18% 72%)'
-    : art === 'gesims' ? TON[fa.wand.art] : art === 'tuer' ? 'hsl(25 25% 30%)' : art === 'vordach' ? 'hsl(240 3% 14%)' : art === 'kamin' ? 'hsl(220 6% 44%)' : art === 'blech' ? 'hsl(210 7% 62%)' : art === 'blechSchatten' ? 'hsl(210 7% 40%)' : 'hsl(220 10% 24%)';
-  // Auf dem Gelände nur die Höhenlinien, die Kante der Scholle und einmal die Grenze.
-  const strich = (art: string) => art === 'weg' ? 'none' : art === 'hoehenlinie' ? 'hsl(30 8% 45% / 0.7)' : art === 'schatten' || (amHang && art === 'grundstueck') ? 'none' : art === 'gelaende' || art === 'gelaendeKante' || art === 'gelaendeKanteSchatten' ? 'hsl(30 8% 55%)' : art === 'grundstueck' || art === 'grenze' ? (amHang ? 'hsl(240 3% 10% / 0.5)' : 'hsl(var(--foreground) / 0.5)') : art === 'gesims' ? 'hsl(240 3% 10% / 0.45)' : 'hsl(240 3% 10% / 0.7)';
+  // Was zum Haus gehört, bringt seine Farbe mit (kleid.ts); hier stehen Boden, Wege und Mauern.
+  const fest: Record<string, string> = {
+    weg: 'rgb(216 210 200)', parkfeld: 'rgb(208 205 199)', rampe: 'rgb(122 120 116)', rampeMauer: 'rgb(168 165 159)', rampeTor: 'rgb(52 52 54)', schatten: 'hsl(230 18% 14% / 0.17)', schlagschatten: 'hsl(230 18% 14% / 0.2)', gelaende: 'rgb(237 235 229)', gelaendeKante: 'rgb(214 207 195)', gelaendeKanteSchatten: 'rgb(188 181 169)',
+    stuetzmauer: 'rgb(162 158 151)', mauerKrone: 'rgb(208 204 197)', treppe: 'rgb(176 172 165)', treppeOben: 'rgb(212 208 201)', balkon: 'rgb(222 218 210)', balkonSchatten: 'rgb(170 166 160)', platz: 'rgb(206 194 174)', dach: 'rgb(226 224 217)', einschnitt: 'rgb(86 80 74)', grundstueck: 'rgb(204 213 186)', fenster: 'rgb(98 114 125)', loggia: 'rgb(86 80 74)', laibung: 'rgb(190 180 166)', bank: 'rgb(190 186 180)', kamin: 'rgb(140 136 130)',
+  };
+  const ohneFuellung = (art: string) => art === 'grenze' || art === 'stufen' || art === 'hoehenlinie' || art === 'linie';
+  const fill = (f: (typeof flaechen)[number]) => (ohneFuellung(f.art) || f.deckt === 0 ? 'none' : f.ton ? css(f.ton, f.deckt ?? 1) : fest[f.art] ?? 'rgb(200 196 190)');
+  const FEIN = 'hsl(230 10% 14% / 0.5)';
+  // Wände, Fenster und Dach ohne eigenen Strich: ihre Kanten zieht «linie». Ein Haarstrich im selben Ton schliesst die Fugen zwischen den Flächen.
+  const strich = (f: (typeof flaechen)[number]): [string, number] => {
+    if (f.art === 'linie') return [f.ton ? css(f.ton) : 'hsl(230 10% 14% / 0.78)', f.strich ?? 0.05];
+    if (f.deckt === 0 || ['weg', 'schatten', 'schlagschatten', 'glas', 'fenster', 'bank'].includes(f.art) || (amHang && f.art === 'grundstueck')) return ['none', 0];
+    if (f.art === 'hoehenlinie') return ['hsl(60 8% 40% / 0.4)', 0.04];
+    if (f.art === 'gelaende' || f.art === 'gelaendeKante' || f.art === 'gelaendeKanteSchatten') return ['hsl(40 8% 60%)', 0.04];
+    if (f.art === 'grundstueck' || f.art === 'grenze') return [amHang ? 'hsl(230 10% 14% / 0.6)' : 'hsl(var(--foreground) / 0.5)', 0.06];
+    if (f.art === 'gelaender') return [f.ton ? css(f.ton) : FEIN, 0.035];
+    if (f.ton && (f.art.startsWith('wand') || f.art.startsWith('sockel') || f.art.startsWith('ziegel') || f.art === 'gesims')) return [css(f.ton), 0.02];
+    return [FEIN, 0.03];
+  };
   return (
     <figure className="min-w-0 space-y-1">
       <figcaption className={ETIKETT}>Axonometrie von {blick.name} · Schatten zur Mittagszeit, Grundstück{amHang ? ', Höhenlinien alle Meter' : ''}</figcaption>
       <svg viewBox={`${x0 - rand} ${y0 - rand} ${x1 - x0 + 2 * rand} ${y1 - y0 + 2 * rand}`} className="block h-auto max-h-[600px] w-full" role="img" aria-label={`Axonometrie der Variante ${s.name}`}>
-        {flaechen.map((f, i) => <path key={i} d={(f.ringe ?? [f.punkte]).map(r => `M${r.map(p => p.map(r2).join(',')).join('L')}${f.art === 'hoehenlinie' || f.art === 'grenze' || f.art === 'stufen' ? '' : 'Z'}`).join('')} fill={fill(f.art)} stroke={strich(f.art)} strokeDasharray={f.art === 'grundstueck' || f.art === 'grenze' ? '0.8 0.3 0.15 0.3' : undefined} strokeWidth={f.art === 'fenster' || f.art === 'gesims' ? 0.02 : 0.05} strokeLinejoin="round" data-art={f.art} />)}
+        {flaechen.map((f, i) => { const [farbe, breit] = strich(f); return <path key={i} d={(f.ringe ?? [f.punkte]).map(r => `M${r.map(p => p.map(r2).join(',')).join('L')}${ohneFuellung(f.art) ? '' : 'Z'}`).join('')} fill={fill(f)} stroke={farbe} strokeDasharray={f.art === 'grundstueck' || f.art === 'grenze' ? '0.8 0.3 0.15 0.3' : undefined} strokeWidth={breit} strokeLinejoin="round" strokeLinecap="round" data-art={f.art} />; })}
       </svg>
     </figure>
   );
@@ -499,13 +536,14 @@ export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variant
         <p className="text-sm"><span className="font-medium">{s.name}:</span> {s.ziel}.</p>
 
         <div className={`${TAFEL} space-y-4 p-3 sm:p-4`}>
-          <p className={ETIKETT}>Aussehen · {fa.wand.ausdruck}</p>
+          <p className={ETIKETT}>Aussehen · {kleidVon(haus, projekt.wand).name}</p>
           <div className="flex flex-wrap gap-2 print:hidden" role="group" aria-label="Aussenwand">
             {s.fassaden.map(f => <button key={f.art} type="button" aria-pressed={f.art === fa.art} onClick={() => setWahl(s.id, f.art)} className={`min-h-11 rounded-[3px] border px-3 text-left text-sm ${f.art === fa.art ? 'bg-foreground/[0.06] font-medium' : ''}`}>{WAND_KURZ[f.art]} <span className="font-normal text-muted-foreground tabular-nums">{de(f.hnf)} m²</span></button>)}
             {/* Die übrigen Aussenwände kommen zuletzt (rechnen.ts): ihr Platz steht schon da. */}
             {ergebnis.laeuft && (Object.keys(WAND_KURZ) as WandArt[]).filter(a => !s.fassaden.some(f => f.art === a)).map(a => <button key={a} type="button" disabled className="min-h-11 rounded-[3px] border px-3 text-left text-sm text-muted-foreground">{WAND_KURZ[a]} <span className="tabular-nums">folgt</span></button>)}
           </div>
           {haus.gestalt && <p className="text-sm" data-teil="haustyp"><span className="font-medium">{haus.gestalt.typName}{projekt.haeuser.length > 1 ? ` (${haus.name})` : ''}:</span> {haus.gestalt.grund}{projekt.sprache?.ausnahme ? ` ${projekt.sprache.ausnahme}` : ''} <span className="text-muted-foreground">Quellen: {haus.gestalt.quellen.map(q => q.text).join('; ')}.</span></p>}
+          <p className="text-sm" data-teil="kleid"><span className="font-medium">Kleid:</span> {kleidSatz(projekt.haeuser, projekt.wand)} <span className="text-muted-foreground">{KLEID_QUELLE.text}.</span></p>
           {/* 24. Dezember, Julian: «so baut kein Schwein ... Zeichnungen, die nicht der Realität entsprechen». Seither ein Dach
               aus dem Dachmodell (dach.ts) für Ansicht und Axonometrie: Traufe und Walm oder Giebel, Lukarnen, Kamin, Vordach,
               Gesimse; zusammengebaute Häuser unter einem Dach. */}
@@ -518,7 +556,7 @@ export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variant
             </div>
           )}
           {frei && <><div className="grid grid-cols-1 gap-4 md:grid-cols-2" data-teil="ansichten">
-            {bilder.map(a => <AnsichtBild key={`${a.haus} ${a.seite}`} a={a} wand={fa.wand} />)}
+            {bilder.map(a => <AnsichtBild key={`${a.haus} ${a.seite}`} a={a} />)}
           </div>
           <p className="text-xs text-muted-foreground tabular-nums">{bilder[0].dachform.art === 'sattel' ? `Traufe ${de(bilder[0].dach - 0.3 - bilder[0].eg, 1)} m, First ${de(bilder[0].dachform.first - bilder[0].eg, 1)} m` : `Dachrand ${de(bilder[0].dach - bilder[0].eg, 1)} m`} über dem Erdgeschoss. Fenster, Loggien und Treppenhaus aus dem Grundriss. {ANSICHT_QUELLE.eingang}. {ANSICHT_QUELLE.gelaender}. {ANSICHT_QUELLE.annahme}. {ANSICHT_QUELLE.zeichnung}.{haus.gestalt && haus.gestalt.dach !== 'flach' ? ` ${DACH_QUELLE}.` : ''}</p></>}
         </div>
@@ -530,7 +568,7 @@ export function Varianten({ ergebnis, szenario: s, fassade: fa, setWahl, variant
           <p className="text-xs text-muted-foreground">Die Wand nimmt Fläche: {de(fa.projekt.flaechen.KF)} m² Konstruktionsfläche. Eine Holzrahmenwand (rund 35 bis 40 cm bei U 0.15, Annahme) gäbe etwas mehr Wohnfläche; über die Ziffer wird trotzdem nicht gebaut.</p>
         </div>
       </Abschnitt>
-      <Bauprojekt key={`${s.id}-${fa.art}`} projekt={projekt} variante={variante} name={`${name} ${s.name}`} kanton={kanton} wandArt={fa.art} folgt={folgt} />
+      <Bauprojekt key={`${s.id}-${fa.art}`} projekt={projekt} variante={variante} name={`${name} ${s.name}`} kanton={kanton} folgt={folgt} />
     </>
   );
 }

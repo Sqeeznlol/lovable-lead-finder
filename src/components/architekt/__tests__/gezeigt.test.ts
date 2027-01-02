@@ -1,6 +1,6 @@
 /** Welches Haus dasteht (gezeigt.ts): es wechselt nur durch einen Tipp oder mit einem Satz, und «noch kein Ergebnis» ist nie «geht nicht». */
 import { describe, expect, it } from 'vitest';
-import { andereEmpfehlung, andereFlaeche, naechstes, ohneNeubau, wahlName, wahlStand, type Gezeigt, type Rechnung } from '@/components/architekt/gezeigt';
+import { andereEmpfehlung, andereFlaeche, naechstes, neueForm, ohneNeubau, wahlName, wahlStand, type Gezeigt, type Rechnung } from '@/components/architekt/gezeigt';
 import { gehtNichtAuf, standVon } from '@/lib/architekt/projekt/stand';
 import { pruefliste } from '@/lib/architekt/pruefliste';
 
@@ -97,5 +97,39 @@ describe('«Noch kein Ergebnis» ist nie «geht nicht»', () => {
     expect(text(true)).not.toMatch(/kein Projekt gezeichnet|keine Variante gerechnet/);
     expect(text(true)).toMatch(/der Grundriss rechnet noch/);
     expect(text(false)).toMatch(/kein Projekt gezeichnet/);
+  });
+});
+
+describe('Ein Haus mit einer Form kommt nach allen Varianten', () => {
+  const sucht = e([hausVon('realistisch'), hausVon('maximal')], [sz(['ruhig', 'doppel'], ['putz'], 'ruhig'), sz(['ruhig'], ['putz'], 'ruhig')], { vorlaeufig: true, fehlt: 'formen' });
+  const form = { ...sz(['ruhig', 'doppel', 'versatz'], ['putz'], 'versatz') } as { szenarien: { id: string; hnf: number; name: string }[] };
+  form.szenarien = form.szenarien.map(s => (s.id === 'versatz' ? { ...s, name: 'Versetztes Haus', hnf: 432 } : s));
+  const da = e([hausVon('realistisch'), hausVon('maximal')], [form, sz(['ruhig'], ['putz'], 'ruhig')]);
+  const lauf = (wahl: string | null, e1: Rechnung, e2: Rechnung) => { const g = naechstes(null, { frage: 'p|', wahl, e: e1 })!; return naechstes(g, { frage: 'p|', wahl, e: e2 })!; };
+  it('ohne eigene Wahl steht es da, einmal, mit beiden Zahlen', () => {
+    const g = lauf(null, sucht, da);
+    expect(g).toMatchObject({ haus: 'realistisch.versatz.putz', form: 'gezeigt', statt: 400 });
+    expect(neueForm(da, g)).toEqual({ name: 'Versetztes Haus', hnf: 432, statt: 400 });
+    expect(andereEmpfehlung(da, g)).toBeNull();
+    expect(naechstes(g, { frage: 'p|', wahl: null, e: da })).toBe(g);
+    // Der nächste Tipp nimmt den Satz weg, und niemand sagt es noch einmal.
+    const danach = naechstes(g, { frage: 'p|', wahl: 'realistisch.ruhig', e: da })!;
+    expect([danach.haus, neueForm(da, danach), andereEmpfehlung(da, danach)]).toEqual(['realistisch.ruhig.putz', null, null]);
+    expect(naechstes(danach, { frage: 'p|', wahl: 'realistisch.ruhig', e: da })).toBe(danach);
+  });
+  it('wer selbst gewählt hat, behält sein Haus und bekommt den Knopf', () => {
+    const g = lauf('realistisch.doppel', sucht, da);
+    expect(g).toMatchObject({ haus: 'realistisch.doppel.putz', form: 'offen' });
+    expect(andereEmpfehlung(da, g)?.szenario?.id).toBe('versatz');
+    expect(neueForm(da, g)).toBeNull();
+  });
+  it('wer es in der Adresse nennt, wartet darauf; findet die Studie keines, steht der Grund', () => {
+    expect(wahlStand(sucht, 'realistisch.versatz')).toBe('rechnet');
+    expect(lauf('realistisch.versatz', sucht, da)).toMatchObject({ haus: 'realistisch.versatz.putz', satz: 'da' });
+    expect(lauf('realistisch.versatz', sucht, { ...sucht, vorlaeufig: undefined, fehlt: undefined })).toMatchObject({ haus: 'realistisch.ruhig.putz', satz: 'nie' });
+  });
+  it('steht schon das fertige Ergebnis da, beginnt die Seite gleich mit ihm, ohne Satz', () => {
+    const g = naechstes(null, { frage: 'p|', wahl: null, e: da })!;
+    expect([g.haus, neueForm(da, g)]).toEqual(['realistisch.versatz.putz', null]);
   });
 });

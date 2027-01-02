@@ -51,7 +51,7 @@ export function risiken(a: { studie: Volumenstudie; variante: Variante | null; p
   aus.push({
     gruppe: 'Bestand', titel: 'Radon',
     umfang: 'gering', wahrscheinlichkeit: 'offen',
-    grund: `Radonkarte des Bundes nicht geladen; ${ug ? 'Untergeschoss und Tiefgarage im Erdreich' : 'erdberührter Boden des Erdgeschosses'}.`,
+    grund: `Radonkarte des Bundes nicht geladen; ${p?.garage?.unterirdisch ? 'Untergeschoss und Tiefgarage im Erdreich' : ug ? 'Untergeschoss im Erdreich' : 'erdberührter Boden des Erdgeschosses'}.`,
     massnahme: 'Radonkarte prüfen; Abdichtung der erdberührten Bauteile gegen Wasser und Radon',
     quelle: 'Regel 107 (Erläuterungsbericht S. 8–9: Abdichtung gegen Wasser und Radon); Regel 9 (Radon als «offen»)',
   });

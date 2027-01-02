@@ -70,7 +70,7 @@ for (const s of e.szenarien.filter(x => x.figur.art === 'studie')) describe(`Klo
       // Eine Loggia im Giebel ist auch eine Öffnung (seit dem 24. Dezember statt des Balkons davor).
       expect(g.length + loggia.length, a.richtung).toBeGreaterThan(0);
       for (const t of g) for (const [u, z] of t.punkte) expect(z - 12).toBeLessThanOrEqual(lichtBei(d, Math.min(u, a.breite - u)) + 1e-6);
-      const { container } = render(<AnsichtBild a={a} wand={fa.wand} />);
+      const { container } = render(<AnsichtBild a={a} />);
       expect(container.querySelectorAll('[data-teil="giebelfenster"]').length).toBe(g.length);
     }
   });
@@ -88,17 +88,19 @@ for (const s of e.szenarien.filter(x => x.figur.art === 'studie')) describe(`Klo
   });
   it('die Lukarne ist ein Körper in Blech, nicht ein zweites Ziegeldach', () => {
     for (const a of as) {
-      const { container } = render(<AnsichtBild a={a} wand={fa.wand} />);
+      const { container } = render(<AnsichtBild a={a} />);
       for (const x of container.querySelectorAll('[data-teil="lukarne"]')) expect(x.getAttribute('fill')).not.toMatch(/url/);
     }
   });
   it('Fensterläden nirgends', () => {
-    for (const a of as) expect(render(<AnsichtBild a={a} wand={fa.wand} />).container.querySelectorAll('[data-teil="laden"]').length).toBe(0);
+    for (const a of as) expect(render(<AnsichtBild a={a} />).container.querySelectorAll('[data-teil="laden"]').length).toBe(0);
   });
   it('Treppenhausfenster: der Sturz auf der Höhe aller Fenster; an der Stirnseite am Geschosspodest', () => {
     const tr = as.flatMap(a => a.fenster.filter(x => x.treppe).map(x => ({ x, a })));
     expect(tr.length).toBeGreaterThan(0);
     for (const { x, a } of tr) {
+      // Unter dem Zwischenpodest liegt das zweite Glas des Bands (hausfenster.ts): 0.10 bis 1.25 m über dem Geschossboden.
+      if (!x.geschosspodest && x.z0 % 3 < 1) { expect(x.z0 % 3).toBeCloseTo(0.1, 6); expect(x.z1 % 3).toBeCloseTo(1.25, 6); continue; }
       expect(3 - (x.z1 % 3), a.richtung).toBeCloseTo(0.5, 6);
       expect(!!x.geschosspodest).toBe(a.seite !== 'hinten');
       if (!x.geschosspodest) expect(x.z0 % 3).toBeCloseTo(1.7, 6);

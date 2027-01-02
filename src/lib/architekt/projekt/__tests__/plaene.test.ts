@@ -257,9 +257,13 @@ describe('Jury 19. Dezember (Projektleiterin): Abgabestopps', () => {
         expect(g, `${n} ${a.richtung} Podestfenster in einem Geschoss`).toBeDefined();
         // An der Stirnseite liegt das Geschosspodest am Fenster: Sturz wie alle, Brüstung über dem Geschossboden.
         if (f.geschosspodest) { expect(g!.z1 - f.z1).toBeCloseTo(0.5, 6); expect(f.z0 - g!.z0).toBeGreaterThan(0.9); expect(a.storen[a.fenster.indexOf(f)]).toBeNull(); continue; }
-        expect(f.z0 - (g!.z0 + (g!.z1 - g!.z0) / 2)).toBeCloseTo(PODEST_UNTEN, 6);
-        expect(g!.z1 - f.z1).toBeCloseTo(PODEST_OBEN, 6);
         expect(a.storen[a.fenster.indexOf(f)]).toBeNull();
+        const podest = g!.z0 + (g!.z1 - g!.z0) / 2;
+        // Seit dem 1. Januar 2027 steht auch unter dem Podest ein Glas, wo die Decke darunter offen ist: 0.10 m über dem Geschossboden bis 5 cm unter die Platte
+        // des Podests (0.20 m). Geht darüber keine Treppe mehr weiter, ist es ein einziges bis zum Sturz. Im Erdgeschoss liegt darunter der Boden: dort keines.
+        if (Math.abs(f.z0 - g!.z0 - 0.1) < 1e-6) { expect(g!.z0).toBeGreaterThan(a.eg + 0.01); expect([podest - 0.25, g!.z1 - 0.5].some(z => Math.abs(f.z1 - z) < 1e-6), `${n} ${a.richtung} Glas unter dem Podest`).toBe(true); continue; }
+        expect(f.z0 - podest).toBeCloseTo(PODEST_UNTEN, 6);
+        expect(g!.z1 - f.z1).toBeCloseTo(PODEST_OBEN, 6);
       }
     }
   });

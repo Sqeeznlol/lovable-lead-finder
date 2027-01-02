@@ -9,6 +9,8 @@
  */
 import { flaecheMass, ringMass, ringUmfang } from '@/lib/architekt/geometrie';
 import type { Variante } from '@/lib/architekt/typen';
+import { gebaeudeText, gebaeudeVon } from '@/lib/architekt/projekt/namen';
+import { andereOberflaeche } from '@/lib/architekt/projekt/kleid';
 import type { Bauprojekt } from '@/lib/architekt/projekt/typen';
 import type { Szenario, SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import type { KostenTafel } from './kostentafel';
@@ -141,8 +143,8 @@ export function zusammenfassung(a: {
   const typen = p?.sprache?.haeuser.map(g => g.typName) ?? [];
   const typText = [...new Set(typen)].join(' und ');
   const steckbrief = [
-    { titel: 'Objektart', wert: p ? `Wohnbau, ${p.wohnungen.length} ${p.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'} in ${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häusern'}${typText ? ` (${typText})` : ''}` : v ? `Wohnbau, ${v.koerper.length} ${v.koerper.length === 1 ? 'Haus' : 'Häuser'}, ohne Bauprojekt` : 'kein Haus zulässig' },
-    { titel: 'Konstruktion', wert: s ? `${s.wand.name}, U ${de(s.u, 2)} W/m²K; Tragwerk nicht bemessen` : 'nicht gewählt; Tragwerk nicht bemessen' },
+    { titel: 'Objektart', wert: p ? `Wohnbau, ${p.wohnungen.length} ${p.wohnungen.length === 1 ? 'Wohnung' : 'Wohnungen'} in ${gebaeudeText(p.haeuser.map(h => h.koerper), { dativ: true })}${typText ? ` (${typText})` : ''}` : v ? `Wohnbau, ${gebaeudeText(v.koerper)}, ohne Bauprojekt` : 'kein Haus zulässig' },
+    { titel: 'Konstruktion', wert: s ? `${s.wand.name}${andereOberflaeche(s.projekt.haeuser, s.projekt.wand)}, U ${de(s.u, 2)} W/m²K; Tragwerk nicht bemessen` : 'nicht gewählt; Tragwerk nicht bemessen' },
     { titel: 'Standard', wert: 'nicht festgelegt; Baukosten nach den Vorgaben von CALC' },
     { titel: 'Konzept', wert: a.leitidee ?? '–' },
     { titel: 'Stufe', wert: 'Machbarkeitsstudie; danach Vorprojekt, Bauprojekt, Baugesuch' },
@@ -150,7 +152,7 @@ export function zusammenfassung(a: {
   const ziele: Ziel[] = [];
   if (v && v.ziffer.zulaessig > 0) {
     const q = v.ziffer.erreicht / v.ziffer.zulaessig;
-    ziele.push({ titel: 'Ziffer ausschöpfen', erfuellt: q >= 0.97, satz: `${de(q * 100)} % der zulässigen ${v.ziffer.art === 'BMZ' ? 'Baumasse' : 'Ausnützung'}${q < 0.97 && v.begrenzt === 'baufeld' ? `; ${hangGrund(v) ?? 'mehr bringt die Studie mit rechteckigen Häusern nicht unter'}` : ''}` });
+    ziele.push({ titel: 'Ziffer ausschöpfen', erfuellt: q >= 0.97, satz: `${de(q * 100)} % der zulässigen ${v.ziffer.art === 'BMZ' ? 'Baumasse' : 'Ausnützung'}${q < 0.97 && v.begrenzt === 'baufeld' ? `; ${hangGrund(v) ?? `mehr bringt die Studie ${gebaeudeVon(v.koerper).some(g => g.art !== 'haus') ? 'zwischen den Abständen' : 'mit rechteckigen Häusern'} nicht unter`}` : ''}` });
   }
   if (p) {
     ziele.push({ titel: 'Regeln der Studie', erfuellt: p.befunde.every(b => b.ok), satz: befundSatz(p.befunde) });
@@ -202,10 +204,10 @@ export function wuerdigen(s: Szenario, v: Variante, empfohlen: boolean, vorbehal
   const rot = s.rot.length;
   const zugang = zugangOrt(v), zimmer = s.zimmerStrasse ? `${s.zimmerStrasse} Zimmer an der Strasse` : 'alle Zimmer ruhig';
   const punkte: Wuerdigung['punkte'] = [
-    { titel: 'Setzung', text: `${p.haeuser.length} ${p.haeuser.length === 1 ? 'Haus' : 'Häuser'}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : v.begrenzt === 'wohnanteil' ? 'der Wohnanteil begrenzt' : hangGrund(v) ? 'der Hang begrenzt' : 'das Baufeld begrenzt'}`, schwach: false },
+    { titel: 'Setzung', text: `${gebaeudeText(p.haeuser.map(h => h.koerper))}${typen.length ? `, ${typen.join(' und ')}` : ''}; ${v.begrenzt === 'ziffer' ? 'Ziffer ausgeschöpft' : v.begrenzt === 'wohnanteil' ? 'der Wohnanteil begrenzt' : hangGrund(v) ? 'der Hang begrenzt' : 'das Baufeld begrenzt'}`, schwach: false },
     { titel: 'Zugang', text: `${zugang ? `${zugang}; ` : ''}${zimmer}`, schwach: s.zimmerStrasse > 0 },
     { titel: 'Nutzungen', text: `${s.wohnungen} Wohnungen, ${s.mixText}`, schwach: false },
-    { titel: 'Fassade', text: `${s.wand.name}, U ${de(s.u, 2)}${s.sonne != null ? `; Sonne ${de(s.sonne * 100)} % am 20. März` : ''}`, schwach: s.sonne != null && s.sonne < 0.5 },
+    { titel: 'Fassade', text: `${s.wand.name}${andereOberflaeche(s.projekt.haeuser, s.projekt.wand)}, U ${de(s.u, 2)}${s.sonne != null ? `; Sonne ${de(s.sonne * 100)} % am 20. März` : ''}`, schwach: s.sonne != null && s.sonne < 0.5 },
     { titel: 'Effizienz', text: q != null ? `HNF zu GF ${de(q * 100)} %${q > HNF_GF.guenstig ? ', zu gut: prüfen' : q < HNF_GF.gaengig ? ', viel Geschossfläche' : ''}` : '–', schwach: q != null && (q > HNF_GF.guenstig || q < HNF_GF.gaengig) },
     { titel: 'Tragwerk', text: 'nicht bemessen; tragende Wände übereinander gezeichnet', schwach: true },
   ];
@@ -227,7 +229,7 @@ export function weiterbearbeitung(a: { variante: Variante | null; projekt: Baupr
   if (a.abstaende) aus.push(`${a.abstaende} ${/neue Bauordnung/.test(a.abstaende) ? 'Mit dem Bauamt klären' : 'Mit der Bauordnung nachrechnen'}`);
   if (a.verfahren?.length) aus.push(`${a.verfahren.join(', ')}: beim Bauamt klären, ob das Projekt schon jetzt eingeschränkt ist`);
   for (const k of a.kennwerte) if (k.rot) aus.push(k.rot);
-  if (p?.garage && p.garage.plaetze < p.garage.noetig) aus.push(`Parkierung: ${p.garage.noetig - p.garage.plaetze} Plätze fehlen, Ersatzabgabe oder Mobilitätskonzept klären`);
+  if (p?.garage && p.garage.plaetze < p.garage.noetig) aus.push(`Parkierung: ${p.garage.noetig - p.garage.plaetze === 1 ? '1 Platz fehlt' : `${p.garage.noetig - p.garage.plaetze} Plätze fehlen`}, Ersatzabgabe oder Mobilitätskonzept klären`);
   if (p && !p.garage) aus.push('Parkierung: Pflichtplätze nach Reglement der Gemeinde klären');
   if (s && s.zimmerStrasse > 0) aus.push(`Lärm: ${s.zimmerStrasse} Zimmer an der Strasse, Nachweis nach LSV`);
   if (v?.vorbehalt) aus.push(`Vorbehalt: ${v.vorbehalt}`);

@@ -7,6 +7,7 @@ import { kernRaeume, letztesGeschoss, treppenloch, treppenZug } from '@/lib/arch
 import { bodenkote, innenkette, kettenTexte, massText, oeffnungskette } from '@/lib/architekt/projekt/masse';
 import { umbrechen } from '@/lib/architekt/projekt/gelaende-neu';
 import { eingangPunkt } from '@/lib/architekt/projekt/eingang';
+import { STUETZE } from '@/lib/architekt/projekt/balkonstuetzen';
 import { eckstuetze, ringe } from '@/lib/architekt/projekt/raum';
 import { ausstattung, wohnungMoebel, type Moebel } from '@/lib/architekt/projekt/moebel';
 import type { Schnittmarke } from '@/lib/architekt/projekt/schnitt-b';
@@ -33,13 +34,13 @@ const RAND0 = { l: 34, r: 56, o: 56, u: 60 };
 /** Platz für Öffnungs- und Innenkette vor der Wohnseite. */
 const KETTEN = 72;
 /** Ab dieser Breite liegt das Haus quer; darunter hochkant. */
-const QUER_AB = 640;
-const SAUM = { paintOrder: 'stroke' as const, stroke: 'hsl(var(--card))', strokeWidth: 3, strokeLinejoin: 'round' as const };
+export const QUER_AB = 640;
+export const SAUM = { paintOrder: 'stroke' as const, stroke: 'hsl(var(--card))', strokeWidth: 3, strokeLinejoin: 'round' as const };
 
 const de = (n: number, s = 1) => n.toLocaleString('de-CH', { minimumFractionDigits: s, maximumFractionDigits: s });
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei', 'Keller und Technik (Haus)': 'Keller', 'Gang (Haus)': 'Gang', Schacht: 'Sch.' };
+export const KURZ: Record<string, string> = { 'Wohnen/Essen/Küche': 'Wohnen', 'Dusche/WC': 'Du/WC', Treppenhaus: 'Treppe', Ankleide: 'Ankl.', Abstellraum: 'Abst.', 'nicht geplant': 'frei', 'Keller und Technik (Haus)': 'Keller', 'Gang (Haus)': 'Gang', Schacht: 'Sch.' };
 
 /**
  * Was die untere Seite des Plans ist. Über Eck liegt Wohnen/Essen an der Stirnseite zur Sonne, unten sind die Zimmer:
@@ -102,7 +103,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
   // Die Zeile mit Kote und Raumhöhe bricht an ihren Punkten um: im obersten Geschoss war sie am Bildrand abgeschnitten.
   const kote0 = bodenkote(geschoss, haus), letztes = letztesGeschoss(haus, geschoss), estrich = letztes && !geschoss.dachraum && !!haus.gestalt && haus.gestalt.dach !== 'flach';
   const dg = geschoss.dachraum, rhText = `RH ${dg ? `${de(dg.lichtRand, 2)} bis ${de(dg.lichtFirst, 2)} m, ${de(dg.raumhoehe, 2)} m über ${de(dg.anteilHoch * 100)} % der Fläche` : `${de(geschoss.geschoss.bis - geschoss.geschoss.von - 0.3, 2)} m`}${quer && !dg ? ` ≥ ${de(RH_MIN, 2)} m (${rhQuelle(kanton)})` : ''}`;
-  const kotenZeilen = [...(seiteDaneben ? [] : [seite]), `${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''}`, ...(estrich ? ['Estrich über Klappe im Treppenhaus (gestrichelt)'] : []), rhText].reduce<string[]>((z, t) => {
+  const kotenZeilen = [...(seiteDaneben ? [] : [seite]), `${kote0.fb}${kote0.absolut ? ` = ${kote0.absolut}` : ''}`, ...(estrich ? [`Estrich über Klappe ${geschoss.vomPodest ? 'in der Wohnung' : 'im Treppenhaus'} (gestrichelt)`] : []), rhText].reduce<string[]>((z, t) => {
     const v = z[z.length - 1];
     return v != null && RAND.l + (v.length + t.length + 3) * SCHRIFT * 0.56 <= breiteBild - 48 ? [...z.slice(0, -1), `${v} · ${t}`] : [...z, t];
   }, []).flatMap(t => umbrechen(t, Math.floor((breiteBild - 48 - RAND.l) / (SCHRIFT * 0.56))));
@@ -150,6 +151,7 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
           </pattern>
         </defs>
         {plaetze.map(p => <path key={p.nr} data-teil={p.art} d={rechteckPfad(p.rechteck)} fill={AUSSENRAUM} className="stroke-foreground" strokeWidth={1.25} />)}
+        {plaetze.flatMap(p => (p.stuetzen ?? []).map((q, i) => { const d = STUETZE.dick / 2; return <path key={`${p.nr} ${i}`} data-teil="balkonstuetze" d={rechteckPfad({ x0: q.x - d, x1: q.x + d, y0: q.y - d, y1: q.y + d })} className="fill-foreground" />; }))}
         {(sitze.length > 0 || eingaenge.length > 0) && (
           // Sitzplätze der Erdgeschosswohnungen vor der Wohnseite, so breit wie die Wohnung, 2.00 m tief (aussen.ts).
           <g data-teil="sitzplatz">
@@ -212,6 +214,8 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
         <g data-teil="fenster">
           {raeume.flatMap(r => r.fenster).filter(f => f.dach !== 'lukarne' && f.dach !== 'dachfenster').map((f, i) => <Fenster key={i} f={f} P={P} />)}
         </g>
+        {/* Der Flügel ohne Treppenhaus: die Klappe in seinen Estrich gleich hinter der Wohnungstür, wo nie ein Möbel steht (Annahme, gleich gross). */}
+        {estrich && geschoss.vomPodest && ((t: NonNullable<typeof geschoss.vomPodest>) => <path data-teil="estrichklappe" d={rechteckPfad(t.seite === 'anfang' ? { x0: t.wand[1] + 0.1, x1: t.wand[1] + 1.3, y0: t.bei - 0.35, y1: t.bei + 0.35 } : { x0: t.wand[0] - 1.3, x1: t.wand[0] - 0.1, y0: t.bei - 0.35, y1: t.bei + 0.35 })} className="stroke-foreground" fill="none" strokeWidth={0.8} strokeDasharray="4 2" />)(geschoss.vomPodest)}
         {/* Luke aus dem Geschoss darunter, wo in einen Estrich keine Tür führt (estrich.ts). */}
         {geschoss.frei.filter(r => r.luke).map((r, i) => { const l = r.luke!, m = P([(l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2]); return <g key={i} data-teil="luke"><path d={rechteckPfad(l)} fill="hsl(var(--card))" className="stroke-foreground" strokeWidth={0.8} strokeDasharray="4 2" /><text x={r2(m[0])} y={r2(m[1] + 3)} textAnchor="middle" fontSize={SCHRIFT - 2} className="fill-foreground" style={SAUM}>Luke</text></g>; })}
         {/* Türen: Öffnung, Blatt, Schwenkbogen. */}
@@ -401,7 +405,7 @@ function Schluesselschnitt({ haus, geschoss }: { haus: Haus; geschoss: Grundriss
   );
 }
 
-const groesstes = (teile: Rechteck[]) => teile.reduce((a, t) => ((t.x1 - t.x0) * (t.y1 - t.y0) > (a.x1 - a.x0) * (a.y1 - a.y0) ? t : a));
+export const groesstes = (teile: Rechteck[]) => teile.reduce((a, t) => ((t.x1 - t.x0) * (t.y1 - t.y0) > (a.x1 - a.x0) * (a.y1 - a.y0) ? t : a));
 
 function Stempel({ r, s, P }: { r: Raum; s: Raumstempel; P: (p: Punkt) => Punkt }) {
   // Im Treppenhaus steht der Stempel auf dem Vorplatz, nicht auf den Stufen.
@@ -446,7 +450,7 @@ function Stempel({ r, s, P }: { r: Raum; s: Raumstempel; P: (p: Punkt) => Punkt 
   );
 }
 
-function MoebelZeichen({ m, P, zuEng }: { m: Moebel; P: (p: Punkt) => Punkt; zuEng: boolean }) {
+export function MoebelZeichen({ m, P, zuEng }: { m: Moebel; P: (p: Punkt) => Punkt; zuEng: boolean }) {
   const a = P([m.r.x0, m.r.y0]), b = P([m.r.x1, m.r.y1]);
   const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]), w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
   const cls = zuEng && m.art === 'bett' ? 'stroke-destructive' : undefined;
@@ -481,7 +485,7 @@ function Kette({ punkte, P, k, lage, teil }: { punkte: number[]; P: (p: Punkt) =
   );
 }
 
-function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string; tuer?: string }; P: (p: Punkt) => Punkt }) {
+export function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string; tuer?: string }; P: (p: Punkt) => Punkt }) {
   // Die Leibung reicht durch die ganze Wand: aussen 0.40 m, zur Loggia 0.12 m. Nach aussen liegt die Wand auf der
   // Seite weg vom Raum; das zeigt die Seite des Fensters.
   const d = f.seite === 'loggia' ? 0.12 : 0.4;
@@ -501,7 +505,7 @@ function Fenster({ f, P }: { f: { a: Punkt; b: Punkt; seite: string; zu?: string
   );
 }
 
-function Tuere({ t, P }: { t: Tuer; P: (p: Punkt) => Punkt }) {
+export function Tuere({ t, P }: { t: Tuer; P: (p: Punkt) => Punkt }) {
   const h = t.breite / 2;
   // Öffnung in der Wand (weiss), dann das Blatt vom Anschlag aus, quer zur Wand, und der Bogen.
   const [w0, w1] = t.wand;
@@ -564,7 +568,7 @@ function Massketten({ haus, P, k, weg }: { haus: Haus; P: (p: Punkt) => Punkt; k
 }
 
 /** Küchenzeile, Wanne, Dusche, WC und Lavabo, wie `ausstattung` (moebel.ts) sie stellt: dieselbe Lage prüft begehbar.ts. */
-function Ausstattung({ r, P, tueren }: { r: Raum; P: (p: Punkt) => Punkt; tueren: Tuer[] }) {
+export function Ausstattung({ r, P, tueren }: { r: Raum; P: (p: Punkt) => Punkt; tueren: Tuer[] }) {
   return (
     <g>
       {ausstattung(r, tueren).map((x, i) => {

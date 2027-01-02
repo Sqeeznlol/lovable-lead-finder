@@ -56,7 +56,7 @@ describe('Ansichten', () => {
   it('kein Haus schwebt: Wand und Fundament reichen an jeder Ecke jeder Fassade bis ins Gelände, auch im Bild', () => {
     for (const { a, b } of teile) expect(b.fuss, a.richtung).toBeLessThanOrEqual(Math.min(...b.gelaende) + 1e-9);
     for (const a of alle) {
-      const html = renderToStaticMarkup(createElement(AnsichtBild, { a, wand: fa.wand }));
+      const html = renderToStaticMarkup(createElement(AnsichtBild, { a }));
       const unterkanten = [...html.matchAll(/data-teil="umriss" d="M([^"]+)Z"/g)].map(m => Math.max(...m[1].split('L').map(q => +q.split(',')[1])));
       const b = [a, ...(a.nebenan ?? []).map(n => n.a)];
       expect(unterkanten).toHaveLength(b.length);
@@ -133,7 +133,7 @@ describe('Der Hang im Bild', () => {
     expect(bei(fuss.punkte) - bei(ost.profil!)).toBeGreaterThan(1.5);
     // Der Hang läuft neben dem Haus weiter, bis zum Bildrand.
     expect(fuss.punkte[fuss.punkte.length - 1][0]).toBeGreaterThan(hinten.du + hinten.a.breite + 5);
-    const html = renderToStaticMarkup(createElement(AnsichtBild, { a: ost, wand: fa.wand }));
+    const html = renderToStaticMarkup(createElement(AnsichtBild, { a: ost }));
     expect(html).toContain('data-teil="hausfuss"');
     // Die Schicht vor dem Haus kommt nach seiner Fassade: sie deckt den Fuss.
     expect(html.indexOf('data-teil="hausfuss"')).toBeGreaterThan(html.indexOf('data-teil="fassade"'));
@@ -153,7 +153,7 @@ describe('Der Hang im Bild', () => {
     const lage = kotenLage([0, 0.2, 0.4, -3], 1, -5, -5);
     for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(Math.abs(lage[i] - lage[j])).toBeGreaterThanOrEqual(1 - 1e-9);
     for (const a of alle) {
-      const html = renderToStaticMarkup(createElement(AnsichtBild, { a, wand: fa.wand })), breite = Number(html.match(/viewBox="[^ ]+ [^ ]+ ([^ ]+)/)![1]);
+      const html = renderToStaticMarkup(createElement(AnsichtBild, { a })), breite = Number(html.match(/viewBox="[^ ]+ [^ ]+ ([^ ]+)/)![1]);
       expect((html.match(/<ellipse/g) ?? []).length).toBe(1);
       // Auf dem Handy ist das Bild rund 358 px breit: die Schrift mindestens 10 px.
       const schmal = html.match(/data-breite="schmal"[^]*?font-size="([\d.]+)"/)!;
@@ -163,7 +163,7 @@ describe('Der Hang im Bild', () => {
   it('Flachdach: das Attika des hinteren Hauses liegt ganz im Bild', () => {
     const flach = fa.projekt.haeuser.map(h => ({ ...h, gestalt: { ...h.gestalt!, dach: 'flach' as const, neigung: undefined } }) as Haus);
     for (const a of ansichten(flach[0], fa.dicke, gel, flach)) {
-      const oben = -Number(renderToStaticMarkup(createElement(AnsichtBild, { a, wand: fa.wand })).match(/viewBox="[^ ]+ ([^ ]+)/)![1]);
+      const oben = -Number(renderToStaticMarkup(createElement(AnsichtBild, { a })).match(/viewBox="[^ ]+ ([^ ]+)/)![1]);
       for (const b of [a, ...(a.nebenan ?? []).map(n => n.a)]) expect(oben, a.richtung).toBeGreaterThan(b.dach + 0.5);
     }
   });

@@ -6,6 +6,8 @@
  * `components/bericht/Seiten.tsx`. Die Zahl der Blätter ist fest, damit ein Druck nachzählbar ist (Test).
  */
 import { huelleFrei } from '@/lib/architekt/huelle-frei';
+import { gebaeudeVon } from '@/lib/architekt/projekt/namen';
+import type { Haus } from '@/lib/architekt/projekt/typen';
 import type { Bericht } from './index';
 
 /**
@@ -14,6 +16,12 @@ import type { Bericht } from './index';
  */
 export type Fassung = 'investoren' | 'verkauf' | 'nachweise';
 export const FASSUNGEN: Record<Fassung, string> = { investoren: 'Investoren', verkauf: 'Verkauf', nachweise: 'Nachweise' };
+
+/**
+ * Welche Häuser auf dem Blatt «Regelgeschoss» stehen: das erste; hat das Haus eine Form, alle seine Teile in einem Plan (Abnahme 1. Januar 2027: auf zwei
+ * Blättern in verschiedenem Massstab sah niemand, wie die Wohnungstür des Flügels auf das Podest führt).
+ */
+export const regelHaeuser = (p: Bericht['projekt']): Haus[] => { if (!p) return []; const g = gebaeudeVon(p.haeuser.map(h => h.koerper)).find(x => x.art !== 'haus'); return g ? g.teile.map(i => p.haeuser[i]) : p.haeuser.slice(0, 1); };
 
 /** Hauptteil der Investorenfassung, in dieser Folge; die Ansichten nur, wo sie freigegeben sind (freigabe.ts). */
 export const investoren = (b: Pick<Bericht, 'projekt'>) => [

@@ -5,7 +5,7 @@
  * (aussenpruefung.ts).
  */
 import type { Punkt } from '@/lib/architekt/geometrie';
-import type { Haus, Seite } from './typen';
+import type { Aussenplatz, Haus, Seite } from './typen';
 
 export const VOR_GLAS = { licht: 0.8, ueber: 0.15 } as const;
 const SEITEN: Seite[] = ['vorn', 'hinten', 'anfang', 'ende'], /** Sturz unter der Decke (ansicht.ts). */ STURZ = 0.5, /** Fenster rücken nach dem Planen noch bis so weit auf ihre Achse (hausfenster.ts). */ RUECKT = 0.3;
@@ -25,6 +25,14 @@ export function glasVon(h: Haus): Glas[] {
     });
   }));
 }
+/** Von wo bis wo ein Balkon oder Sitzplatz an seiner Fassade liegt. */
+export const spanneVon = (p: Pick<Aussenplatz, 'rechteck'>, s: Seite): [number, number] => (s === 'vorn' || s === 'hinten' ? [p.rechteck.x0, p.rechteck.x1] : [p.rechteck.y0, p.rechteck.y1]);
+/**
+ * Ob eine Balkonplatte mitten vor einem Glas desselben Geschosses endet: dann stösst ihr Geländer an die Scheibe (Abnahme 1. Januar 2027: an drei Häusern 0.08 bis
+ * 0.22 m, seit die Fassade sich ordnet). Ein Fenster steht ganz hinter der Platte oder ganz daneben.
+ */
+export const imGlas = ([x0, x1]: [number, number], [a, b]: [number, number]): boolean => !(a >= x0 - 0.01 && b <= x1 + 0.01) && !(b <= x0 - NEBEN_PLATTE || a >= x1 + NEBEN_PLATTE);
+export const NEBEN_PLATTE = 0.05;
 /** Ein Punkt des Landesnetzes im Achssystem eines Hauses; `netz`: der Weg hinaus. */
 export function insHaus(netz: (p: Punkt) => Punkt): (p: Punkt) => Punkt {
   const o = netz([0, 0]), x = netz([1, 0]), y = netz([0, 1]);

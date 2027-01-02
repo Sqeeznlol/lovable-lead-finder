@@ -47,7 +47,7 @@ const RSI = 0.13, RSE = 0.04;
 
 export const WANDAUFBAUTEN: Record<WandArt, Wandaufbau> = {
   putz: {
-    art: 'putz', name: 'Verputzte Aussendämmung', ausdruck: 'heller Kalkputz, ruhig und glatt', hinterlueftet: false, brennbar: false,
+    art: 'putz', name: 'Verputzte Aussendämmung', ausdruck: 'Kalkputz, ruhig und glatt', hinterlueftet: false, brennbar: false,
     annahme: 'Annahme: Dämmplatten für verputzte Aussendämmung gibt es bis rund 24 cm, das ist die obere Grenze; dicker nur zweilagig',
     schichten: [
       { name: 'Innenputz', dicke: 0.015, lambda: 0.7 },
@@ -57,7 +57,7 @@ export const WANDAUFBAUTEN: Record<WandArt, Wandaufbau> = {
     ],
   },
   holz: {
-    art: 'holz', name: 'Hinterlüftete Holzfassade', ausdruck: 'senkrechte Holzschalung, Lärche natur', hinterlueftet: true, brennbar: true,
+    art: 'holz', name: 'Hinterlüftete Holzfassade', ausdruck: 'senkrechte Holzschalung', hinterlueftet: true, brennbar: true,
     schichten: [
       { name: 'Innenputz', dicke: 0.015, lambda: 0.7 },
       { name: 'Stahlbeton', dicke: 0.18, lambda: 2.3 },
@@ -67,7 +67,7 @@ export const WANDAUFBAUTEN: Record<WandArt, Wandaufbau> = {
     ],
   },
   klinker: {
-    art: 'klinker', name: 'Zweischalenmauerwerk mit Klinker', ausdruck: 'Klinker im Läuferverband, warmes Rotbraun', hinterlueftet: true, brennbar: false,
+    art: 'klinker', name: 'Zweischalenmauerwerk mit Klinker', ausdruck: 'Klinker im Läuferverband', hinterlueftet: true, brennbar: false,
     annahme: 'Annahme: Vormauerung mit Edelstahl-Mauerankern an der tragenden Schale, Lüftungsfugen am Fuss und unter dem Dachrand',
     schichten: [
       { name: 'Innenputz', dicke: 0.015, lambda: 0.7 },

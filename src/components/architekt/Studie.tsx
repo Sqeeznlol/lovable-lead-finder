@@ -7,7 +7,7 @@ import { Schnitt } from '@/components/architekt/Schnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
 import { studieRechnen, type Ausfall } from '@/components/architekt/rechnen';
-import { andereEmpfehlung, andereFlaeche, hausText, naechstes, ohneNeubau, wahlName, warumNie, type Gezeigt } from '@/components/architekt/gezeigt';
+import { andereEmpfehlung, andereFlaeche, hausText, naechstes, neueForm, ohneNeubau, wahlName, warumNie, type Gezeigt } from '@/components/architekt/gezeigt';
 import { useLageHalten } from '@/components/architekt/lage-halten';
 import { useUrlWert } from '@/hooks/use-url-wert';
 import { seiten } from '@/lib/architekt/baufeld';
@@ -26,6 +26,7 @@ import { pruefliste } from '@/lib/architekt/pruefliste';
 import { bestandKennzahl, kernzoneLesen, kernzoneWarnung, neubauGesperrt, ortsbilderNah, schutzOffen, zweiWege } from '@/lib/architekt/schutz';
 import { bestandMitAnbauFuer } from '@/lib/architekt/bestand-anbau';
 import { hausformAusUmgebung, type Hausform } from '@/lib/architekt/projekt/hausform';
+import { gebaeudeText, gebaeudeVon } from '@/lib/architekt/projekt/namen';
 import { dachWort, mitAttika as hatAttika } from '@/lib/architekt/projekt/dach-eintragen';
 import { DAECHER_LAEDT, useUmgebung } from '@/components/architekt/umgebung-am-ort';
 import { bauweiseZuerich } from '@/lib/architekt/zuerich-q';
@@ -115,6 +116,8 @@ const Name = () => (<><span className="print:hidden">{NAME}</span><span classNam
 const FOLGT = {
   varianten: 'Das erste Haus steht, nachgemessen und geprüft. Die übrigen Varianten rechnen noch; erst danach steht fest, welche empfohlen ist.',
   waende: 'Alle Varianten stehen, die Empfehlung auch. Nur die anderen Aussenwände rechnen noch.',
+  formen: 'Alle Varianten stehen, die Empfehlung auch. Gesucht wird noch ein gegliedertes Haus, versetzt oder mit Flügel, das mindestens so viel Fläche bringt.',
+  ohneForm: 'Alle Varianten stehen. Gesucht wird noch ein gegliedertes Haus, versetzt oder mit Flügel, das aufgeht.',
   ohneEmpfehlung: 'Alle Varianten stehen. Nur die anderen Aussenwände rechnen noch.',
   grundrisse: 'Das Volumen steht. Grundrisse und übrige Varianten rechnen noch; mit dem Grundriss können sich Form und Fläche ändern.',
 } as const;
@@ -166,7 +169,7 @@ const abstaendeImPlan = (v: Variante | null) => {
   const nah = (v?.nachbarhaeuser ?? []).filter(h => h.strecke && !h.angebaut && h.gemessen > 0.6 && h.gemessen < 12).sort((a, b) => a.gemessen - b.gemessen);
   return nah.filter((h, i) => nah.findIndex(x => x.nachbar === h.nachbar && x.neben === h.neben) === i);
 };
-type Stand = { schluessel: string; /** Parzelle und Nachbarn, zu denen es gehört. */ frage: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; hausform: Hausform | null; fehler: string | null; vorlaeufig?: true; fehlt?: 'varianten' | 'waende' };
+type Stand = { schluessel: string; /** Parzelle und Nachbarn, zu denen es gehört. */ frage: string; studie: Volumenstudie | null; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; hausform: Hausform | null; fehler: string | null; vorlaeufig?: true; fehlt?: 'varianten' | 'waende' | 'formen' };
 
 export function Studie({ wert, onZurueck }: {
   /** Der Wert aus der Adresse: eine EGRID oder ein Punkt «E,N» im Landesnetz. */
@@ -367,7 +370,9 @@ export function Studie({ wert, onZurueck }: {
   if (hier!.haus && hausText(standVon(e, wahl)!) !== hier!.haus) stehtNoch.current = hier!.haus;
   // Was in der Adresse gewählt ist und noch rechnet, nachgekommen ist oder hier nicht zu haben ist.
   const flaeche = andereFlaeche(e, hier!);
+  const form = neueForm(e, hier!);
   const wahlSatz = gesperrt ? null : [
+    form ? `Neu empfohlen: ${form.name}, ${de(form.hnf)}${form.statt ? ` statt ${de(form.statt)}` : ''} m² Hauptnutzfläche.` : null,
     wahl && hier!.wartet ? `Gewählt ist ${wahlName(e, wahl)}: das rechnet noch und steht hier, sobald es da ist.` : null,
     wahl && hier!.satz === 'da' ? `Jetzt steht hier ${wahlName(e, wahl)}, wie gewählt. Vorher war es das Haus, das zuerst fertig war.` : null,
     wahl && hier!.satz === 'nie' ? `${wahlName(e, wahl)}, wie in der Adresse gewählt, gibt es hier nicht${warumNie(e, wahl) ? `: ${warumNie(e, wahl)}` : ''}.` : null,
@@ -394,7 +399,8 @@ export function Studie({ wert, onZurueck }: {
   const az = recht.ziffer?.art !== 'BMZ';
   // Schwyz: die Flächennutzungsziffer begrenzt die Innengrundfläche (Art. 11 Abs. 1 PBR), nicht die Geschossfläche.
   const fnz = !!recht.ziffer?.grundflaeche;
-  const haeuser = (anzahl: number) => (anzahl === 1 ? 'einem Haus' : `${anzahl === 2 ? 'zwei' : anzahl === 3 ? 'drei' : anzahl} Häusern`);
+  const anzahlWort = (n: number) => (n === 1 ? 'einem' : n === 2 ? 'zwei' : n === 3 ? 'drei' : String(n));
+  const haeuser = (anzahl: number) => `${anzahlWort(anzahl)} ${anzahl === 1 ? 'Haus' : 'Häusern'}`;
   // «und Attika» nur, wenn jedes Haus eine hat: ein schmales Haus hat keine.
   const attiken = (x: Variante) => x.koerper.filter(hatAttika).length;
   // Unter einem Schrägdach heissen sie Dachgeschosse (Zonen ohne Ziffer der Stadt Zürich, huelle-q.ts).
@@ -415,7 +421,9 @@ export function Studie({ wert, onZurueck }: {
   const zeileVon = (x: Variante) => { const z = meine?.zeilen?.find(y => y?.variante === x.art) ?? null; return z && !('grund' in z) ? z : null; };
   const hnfSeite = (x: Variante) => { const z = zeileVon(x); return hnfFuerSeite(x, z ? wohnHnf(z) : x === v ? fertigesProjekt?.flaechen.HNF ?? null : null, z?.laden); };
   const flaecheText = (x: Variante) => { const h = hnfSeite(x); return h.laden ? `${m2(h.wert)} Hauptnutzfläche in Wohnungen und ${m2(h.laden)} Laden oder Büro` : `${m2(h.wert)} Hauptnutzfläche`; };
-  const satzVon = (x: Variante) => x.koerper.length && x.koerper.every(k => k.hofgebaeude) ? `${flaecheText(x)} in ${x.koerper.length === 1 ? 'einem Hofgebäude' : `${x.koerper.length} Hofgebäuden`} mit ${geschossText(x)}` : `${flaecheText(x)} in ${haeuser(x.koerper.filter(k => !k.hofgebaeude).length)} mit ${geschossText(x)}${x.planKoerper && x.koerper.some(k => k.hofgebaeude) ? ', dazu im Hof' : ''}`;
+  // «einem Haus mit zwei Flügeln und 4 Vollgeschossen», nicht zweimal «mit».
+  const formText = (x: Variante) => { const t = gebaeudeText(x.koerper, { dativ: true, zahl: anzahlWort }); return `${t}${t.includes(', ') ? ', mit' : t.includes(' mit ') ? ' und' : ' mit'}`; };
+  const satzVon = (x: Variante) => x.koerper.length && x.koerper.every(k => k.hofgebaeude) ? `${flaecheText(x)} in ${x.koerper.length === 1 ? 'einem Hofgebäude' : `${x.koerper.length} Hofgebäuden`} mit ${geschossText(x)}` : `${flaecheText(x)} in ${gebaeudeVon(x.koerper).length < x.koerper.length ? formText(x) : `${haeuser(x.koerper.filter(k => !k.hofgebaeude).length)} mit`} ${geschossText(x)}${x.planKoerper && x.koerper.some(k => k.hofgebaeude) ? ', dazu im Hof' : ''}`;
   const bestandGf = kern.bezeichnet && kern.bestand?.geschosse ? kern.bestand.m2 * kern.bestand.geschosse : null;
   // Bezeichnetes Gebäude: oben steht der Bestand (schutz.ts).
   const titel = kern.bezeichnet ? `Bezeichnetes Gebäude: Umbau oder Ersatz im Profil${bestandGf ? `, rund ${m2(bestandGf)} Geschossfläche` : ''}`
@@ -457,7 +465,7 @@ export function Studie({ wert, onZurueck }: {
     if (!g) return null;
     return { a: aufAchse(a, g[0] - 4), b: aufAchse(a, g[1] + 4), blick: a.blick };
   })();
-  const folgt = meine?.schluessel !== schluessel || !v ? null : meine.fehlt === 'waende' ? (nichtAuf ? FOLGT.ohneEmpfehlung : FOLGT.waende) : meine.fehlt ? FOLGT.varianten : vorlaeufig ? FOLGT.grundrisse : null;
+  const folgt = meine?.schluessel !== schluessel || !v ? null : meine.fehlt === 'waende' ? (nichtAuf ? FOLGT.ohneEmpfehlung : FOLGT.waende) : meine.fehlt === 'formen' ? (nichtAuf ? FOLGT.ohneForm : FOLGT.formen) : meine.fehlt ? FOLGT.varianten : vorlaeufig ? FOLGT.grundrisse : null;
   const laeuft = <p role="status" data-teil="rechnet" className="flex items-start gap-2 text-sm text-muted-foreground print:hidden"><Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden /> <span>{[folgt ?? 'Rechnet …', ausfall && ausfallSatz(ausfall, e), !folgt && lange && (meine?.schluessel !== schluessel || !haupt) && DAUERT].filter(Boolean).join(' ')}</span></p>;
   const zurWahl = (wo: string) => wahlSatz && <p role="status" data-teil={wo} className="text-sm print:hidden">{wahlSatz}</p>;
 
@@ -624,10 +632,10 @@ export function Studie({ wert, onZurueck }: {
                       )}
                       {!v.ziffer.huelle && <Zeile titel={`${az ? 'Ausnützung' : 'Baumasse'} genutzt`} wert=""
                         herkunft={`berechnet · ${fnz ? `Flächennutzungsziffer ${(recht.ziffer?.wert ?? 0).toFixed(2)} auf die projizierte Innengrundfläche aller oberirdischen Baukörper (Art. 11 Abs. 1 PBR)` : az ? `Ausnützungsziffer ${de((recht.ziffer?.wert ?? 0) * 100)} %` : `Baumassenziffer ${de(recht.ziffer?.wert ?? 0, 2)} m³/m²`} mal ${m2(v.ziffer.flaeche)} Grundstück${v.ziffer.flaeche < v.grundstueckM2 - 0.5 ? ' in dieser Zone' : ''}${v.ziffer.bonusText ? `, ${v.ziffer.bonusText}` : ''}`} />}
-                      <Zeile titel={v.koerper.length === 1 ? 'Haus' : `${v.koerper.length} Häuser`} wert={aufzaehlen(v.koerper.map(k => (v.planKoerper ? `${m2(k.geschosse.find(g => g.art === 'voll')?.gf ?? 0)} Grundfläche${k.hofgebaeude ? ' (Hofgebäude)' : ''}` : `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`)))}
-                        herkunft={v.planKoerper ? 'berechnet · das ganze Baufeld, je Geschoss mit dem Abstand für seine Höhe' : `berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${v.koerper.length > 1 ? ', je Haus' : ''}` : v.begrenzt === 'wohnanteil' ? 'so gross, wie der Wohnanteil es zulässt' : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
+                      <Zeile titel={v.koerper.length === 1 ? 'Haus' : gebaeudeText(v.koerper)} wert={aufzaehlen(v.koerper.map(k => (v.planKoerper ? `${m2(k.geschosse.find(g => g.art === 'voll')?.gf ?? 0)} Grundfläche${k.hofgebaeude ? ' (Hofgebäude)' : ''}` : `${k.laenge.toFixed(1)} × ${k.tiefe.toFixed(1)} m`)))}
+                        herkunft={v.planKoerper ? 'berechnet · das ganze Baufeld, je Geschoss mit dem Abstand für seine Höhe' : `berechnet · ${v.begrenzt === 'ziffer' ? `so gross, wie die Ziffer es zulässt${gebaeudeVon(v.koerper).length > 1 ? ', je Haus' : ''}` : v.begrenzt === 'wohnanteil' ? 'so gross, wie der Wohnanteil es zulässt' : gebaeudeVon(v.koerper).some(g => g.art !== 'haus') ? 'die grösste gegliederte Form, die die Studie im Baufeld findet' : `das grösste Rechteck, das die Studie im Baufeld findet${v.koerper.length > 1 ? ', je Haus' : ''}`}`} />
                       <Zeile titel="Überbaute Fläche" wert={m2(v.grundflaeche)}
-                        herkunft={`berechnet · Grundfläche ${v.koerper.length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
+                        herkunft={`berechnet · Grundfläche ${gebaeudeVon(v.koerper).length === 1 ? 'des Hauses' : 'der Häuser'}, ${de((v.grundflaeche / v.grundstueckM2) * 100)} % des Grundstücks`} />
                       <Zeile titel="Geschossfläche über Boden nach SIA 416" wert={m2(v.gf)} herkunft={`berechnet · Vollgeschosse${dachText(v) ? ' und Dachgeschosse ab 1.50 m Höhe' : mitAttika ? ' und Attika' : v.koerper.some(k => k.schraegdach) ? ' und ein Geschoss unter dem Dach, geschätzt wie ein Attika,' : ''} mit Aussenwand`} />
                       <Zeile titel="Fläche innerhalb der Aussenwand" wert={m2(v.innen)}
                         herkunft={`berechnet · alle bewohnten Geschosse ohne Aussenwand${az && lage.kanton === 'ZH' && v.innenFrei >= 0.5 ? `; davon ${m2(v.innenFrei)} frei von der Ausnützung im Attika- und Untergeschoss (§ 255 PBG)` : ''}`} />

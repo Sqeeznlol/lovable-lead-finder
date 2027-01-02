@@ -47,7 +47,7 @@ export interface Fenster {
 }
 
 /** Der private Aussenraum einer Wohnung (aussenplatz.ts), im Achssystem: ein Sitzplatz oder Balkon liegt vor der Fassade `seite`. */
-export interface Aussenplatz { nr: string; art: 'sitzplatz' | 'balkon' | 'terrasse' | 'loggia'; seite: Seite; rechteck: Rechteck; m2: number }
+export interface Aussenplatz { nr: string; art: 'sitzplatz' | 'balkon' | 'terrasse' | 'loggia'; seite: Seite; rechteck: Rechteck; m2: number; /** Nur Balkone übereinander: die Stützen unter der Platte, Mitte im Achssystem, Fuss über dem Erdgeschossboden (balkonstuetzen.ts). */ stuetzen?: { x: number; y: number; unten: number }[] }
 
 /** Der Raum unter einem Schrägdach (dachgeschoss.ts), Meter: `rand` von der Fassade bis zur Innenkante der Räume. */
 export interface Dachraum {
@@ -186,6 +186,13 @@ export interface Grundriss {
   /** Der tragende Teil davon: Wohnungstrennwände auf den Achsen und Wände des Treppenhauses (schwarz gezeichnet). */
   tragend: Flaeche;
   tueren: Tuer[];
+  /**
+   * Nur beim Gast (`Baukoerper.erschliessung`): die Tür durch die Fuge auf das Podest des Wirts, an der Stirnseite `seite`. `bei` und
+   * `wand` wie bei `Tuer`, im Achssystem dieses Hauses. Der Wirt zeichnet dieselbe Öffnung in seinem eigenen Achssystem.
+   */
+  vomPodest?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number] };
+  /** Nur beim Wirt: dieselben Türen, je Gast eine, in seinem Achssystem (gast.ts, `imWirt`); ohne Blatt, das hängt beim Gast. */
+  zuGaesten?: { seite: 'anfang' | 'ende'; bei: number; wand: [number, number] }[];
   /** Nur im Erdgeschoss: die Haustüren (eingang.ts), auch als Tür in `tueren`. */
   eingaenge?: Hauseingang[];
   /** Attika: Treppenhausaufbau über dem Rücksprung, mit Aussenwand (Ansicht, Axonometrie und Schnitt zeichnen ihn). */

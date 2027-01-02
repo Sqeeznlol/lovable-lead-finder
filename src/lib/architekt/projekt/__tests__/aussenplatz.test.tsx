@@ -127,7 +127,7 @@ describe('Grundriss, Ansicht und Axonometrie zeigen denselben Aussenraum', () =>
   });
   it('die Ansicht zeichnet den Balkon mit Geländer', () => {
     const f = alle.find(x => x.name === 'maurHang flach')!, a = bilder(f).find(x => x.balkone?.some(b => !b.profil))!;
-    const { container } = render(<AnsichtBild a={a} wand={WANDAUFBAUTEN.putz} />);
+    const { container } = render(<AnsichtBild a={a} />);
     expect(container.querySelectorAll('[data-teil="balkon"] [data-teil="gelaender"]').length).toBeGreaterThan(0);
     expect(container.textContent).toMatch(/Balkone/);
   });

@@ -4,7 +4,10 @@ import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { notenHoehe, ohneLangeKlammer, druckText, fussnoten, INTERN, istHerkunft, kuerzen, Seiten, woerter } from '@/components/bericht/Seiten';
 import { AUI_CSS } from '@/components/bericht/stil';
-import { auftragRechnen } from '@/components/architekt/plan';
+import { auftragRechnen, formenRechnen } from '@/components/architekt/plan';
+import { formDazu } from '@/components/architekt/rechnen';
+import { umgebungAus } from '@/components/architekt/umgebung-am-ort';
+import { massstabVon } from '@/lib/architekt/projekt/formen-wahl';
 import { standVon } from '@/lib/architekt/projekt/stand';
 import { fall } from '@/lib/architekt/__tests__/faelle';
 import { berichtModell, type Bericht } from '@/lib/bericht';
@@ -206,6 +209,32 @@ describe('Aui-Bericht im Druckbild der Marke', () => {
     expect(z.herkunft).toMatch(/^Annahme/);
     const w = html(b, 'investoren').querySelector('[data-kapitel="Wirtschaftlichkeit"] [data-zur-empfehlung]');
     expect(w?.textContent).toContain('Empfehlung');
+  }, 300_000);
+
+  it.each([['lindengarten', 'kloten', 'fluegel', /in einem Haus mit zwei Flügeln/, ['Flügel A', 'Flügel B']], ['maur', null, 'versatz', /in einem versetzten Haus/, ['Haus A', 'Haus B']]] as const)('%s: das Haus mit einer Form heisst ein Haus, und das Regelgeschoss zeigt beide Teile in einem Plan', (name, ort, art, satz, teile) => {
+    const f = fall(name), gebaeude = ort && JSON.parse(readFileSync(join(process.cwd(), `src/lib/architekt/__tests__/umgebung/${ort}.json`), 'utf8')).gebaeude;
+    const a = { lage: f.lage, zone: f.zone, dazu: [], umgebung: gebaeude ? umgebungAus({ gebaeude, stand: 'Test', kacheln: 9 }, f.lage) : null }, r0 = auftragRechnen(a);
+    if (!r0.studie) throw new Error(r0.fehler);
+    const m = massstabVon(r0 as Parameters<typeof formDazu>[0]), fund = formenRechnen({ ...a, volumen: { studie: r0.studie, hausform: r0.hausform }, formen: m }), r = formDazu(r0 as Parameters<typeof formDazu>[0], fund, m);
+    expect(fund.szenario?.id).toBe(art);
+    const { eingabe, luecken } = eingabeAusStudie({ studie: r.studie, variante: null, zone: f.zone, reihen: null });
+    const b = berichtModell({ studie: r.studie, projekte: r.projekte, szenarien: r.szenarien, eingabe, luecken, datum: new Date('2027-01-01'), kalkulation: null }), d = html(b, 'investoren');
+    const blaetter = [...d.querySelectorAll('.aui-blatt:not(.aui-anhang)')];
+    expect(blaetter.map(x => x.getAttribute('data-kapitel'))).toEqual(investoren(b));
+    expect(blaetter.filter(x => x.getAttribute('data-kapitel') === 'Regelgeschoss').map(x => x.querySelector('.aui-aussage')!.textContent)).toEqual([`${teile[0]} und ${teile[1].slice(-1)}, 1. Obergeschoss`]);
+    expect([...d.querySelectorAll('[data-teil="ganzes-geschoss"] [data-haus]')].map(x => x.getAttribute('data-haus'))).toEqual(teile);
+    // Die Ansichten nennen beide Oberflächen und zeigen die Seite mit dem Hauseingang.
+    const ansichten = d.querySelector('[data-kapitel="Ansichten"]')!;
+    expect(ansichten.querySelector('.aui-aussage')!.textContent).toMatch(new RegExp(`, ${teile[1]} mit Holz verkleidet$`)); expect(ansichten.textContent).toMatch(/Hauseingang/);
+    expect(blaetter[1].textContent).toMatch(satz);
+    expect(d.textContent).not.toMatch(/in 1 Haus|1 Plätze/);
+    // Annahmen und offene Punkte meinen dieses Haus, nicht das Rechteck des Grundprojekts.
+    const nachweis = html(b, 'nachweise').textContent!, v = b.variante!;
+    expect(nachweis).not.toMatch(/keines kleiner als rund/);
+    expect(nachweis).toMatch(/zwei Rechtecke Stirn an Stirn, quer versetzt/);
+    for (const x of v.pruefen.filter(y => /überbaut sind/.test(y))) expect(x).toContain(`überbaut sind ${Math.round((100 * v.koerper.reduce((t, k) => t + k.laenge * k.tiefe, 0)) / v.grundstueckM2)} %`);
+    // Auf jedem Blatt dieselbe Zahl Häuser: eines.
+    expect(d.querySelector('[data-kapitel="Setzung"] [data-kennzahl]')?.textContent).toMatch(/Häuser1/);
   }, 300_000);
 
   it('ohne Weiche kein Bild der Visualisierung: Titel Luftbild, sonst Axonometrie oder Lageplan', () => {

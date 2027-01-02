@@ -18,14 +18,14 @@ import { Schnitt } from '../Schnitt';
 import { widersprueche } from './schnitt-messen';
 
 const merken = <T,>(f: () => T) => { let x: T | undefined; return () => (x ??= f()); };
-/** Mit dem gemessenen Gelände, wie die Seite rechnet; `lage`: für den Schnitt A–A der Seite. */
+/** Mit dem gemessenen Gelände, wie die Seite rechnet; `lage`: für den Schnitt A–A der Seite. Lindengartenstrasse mit Flügel, Kehlhofstrasse auch versetzt. */
 const FAELLE: [string, () => Pruefling[], (() => Lage) | null][] = [
-  ['Lindengartenstrasse 6, Kloten', merken(zuerich('lindengarten', 'kloten', undefined, true)), () => fall('lindengarten').lage],
+  ['Lindengartenstrasse 6, Kloten', merken(zuerich('lindengarten', 'kloten', undefined, true, true)), () => fall('lindengarten').lage],
   ['Neubrunnenstrasse 15, Kloten', merken(zuerich('neubrunnen', 'kloten', undefined, true)), () => fall('neubrunnen').lage],
   ['Dietlikerstrasse 50, Kloten', merken(zuerich('dietliker50', null, undefined, true)), () => fall('dietliker50').lage],
   ['Tägernhügel 7, Maur', merken(zuerich('maurHang', 'maur')), () => fall('maurHang').lage],
   ['Tägernhügel 7, Maur, Flachdach', merken(zuerich('maurHang', null, 'maurHang flach')), () => fall('maurHang').lage],
-  ['Kehlhofstrasse 22, Maur', merken(zuerich('maur', 'maur', 'kehlhof', true)), () => fall('maur').lage],
+  ['Kehlhofstrasse 22, Maur', merken(zuerich('maur', 'maur', 'kehlhof', true, true)), () => fall('maur').lage],
   ['Alte Winterthurerstrasse 5, Bülach', merken(zuerich('buelach', null, undefined, true)), () => fall('buelach').lage],
   ['Parzelle 151, Lachen', merken(lachenMit(true)), null],
 ];

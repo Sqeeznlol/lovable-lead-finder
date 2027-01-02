@@ -391,16 +391,23 @@ export interface Wegstueck { mitte: Punkt; laenge: number; tiefe: number; richtu
 /** Umriss der Garage und Höhe ihres Bodens, m ü. M. (ohne Gelände über dem Boden des ersten Hauses); `rampe`: ihre offene Rampe (garage.ts). */
 export interface Garagenkoerper { umriss: Punkt[]; sohle: number; rampe?: import('./projekt/typen').Rampenkoerper }
 
-/** Ein Haus der Studie: ein Rechteck im Baufeld mit seinen Geschossen. */
+/**
+ * Wer sich in einer Figur ein Treppenhaus teilt: der Wirt hat es an der Fuge, der Gast hat keines, und seine Wohnungstür geht durch die
+ * Fuge auf das Podest des Wirts (`wirt`: dessen Mitte, wie `Baukoerper.mitte`). An welcher Seite die Fuge liegt, steht hier nicht: das
+ * rechnet `fugenVon` (projekt/index.ts) aus den Häusern, dann stimmt es auch, wenn ein Haus gedreht oder gekürzt wird.
+ */
+export type Erschliessung = { rolle: 'wirt' } | { rolle: 'gast'; wirt: Punkt };
+
+/**
+ * Ein Haus der Studie: ein Rechteck im Baufeld mit seinen Geschossen. Ein Haus mit Form ist kein Vieleck, sondern eine Figur aus
+ * mehreren davon (`Variante.formen`).
+ */
 export interface Baukoerper {
   mitte: Punkt;
   laenge: number;
   tiefe: number;
-  /**
-   * Die Flügel der Vollgeschosse, der Reihe nach entlang der Hausachse, zusammen genau der Umriss: Rechtecke, in denen der
-   * Grundriss plant. Zwischen zweien liegt die Fuge mit dem Treppenhaus. Fehlt: das Haus ist das Rechteck.
-   */
-  fluegel?: Rechteck[];
+  /** Nur in einem Haus mit Flügel; fehlt: das Haus hat sein eigenes Treppenhaus. */
+  erschliessung?: Erschliessung;
   /** Richtung der Längsseite, 0 = Ost, Bogenmass. */
   richtung: number;
   /** Höhe der Fassade über dem Erdgeschossboden, Meter. */
@@ -500,6 +507,9 @@ export interface Nutzung {
   herkunft: Herkunft;
 }
 
+/** Eine Form als Figur der Variante; `rechtecke`: nur ihre Teile, zwei oder mehr; was sonst auf der Parzelle steht, steht in `koerper`. */
+export type FormFigur = NonNullable<Variante['figuren']>[number] & { art: import('@/lib/architekt/figuren').FormArt; rechtecke: Rechteck[]; /** Nur, wo sie am Hang niedriger ist als die der Variante, Meter. */ geschosshoehe?: number };
+
 export interface Variante {
   /**
    * `zustimmung`: nur in den Quartiererhaltungszonen der Stadt Zürich, was mit Näherbaurecht oder Zustimmung der Nachbarn
@@ -581,8 +591,14 @@ export interface Variante {
    */
   figuren?: { art: import('@/lib/architekt/figuren').FigurArt; name: string; satz: string; koerper: Baukoerper[]; erreicht: number;
     /** Was an der Variante der Figur anders ist als am Haus der Studie: Baufeld für ihre Fassaden, Flächen, Satz. */
-    werte: Pick<Variante, 'baufeld' | 'gf' | 'innen' | 'innenFrei' | 'hnf' | 'volumen' | 'grundflaeche' | 'begrenzt' | 'satz' | 'setzung'> }[];
+    werte: Pick<Variante, 'baufeld' | 'gf' | 'innen' | 'innenFrei' | 'hnf' | 'volumen' | 'grundflaeche' | 'begrenzt' | 'satz' | 'setzung'> & Partial<Pick<Variante, 'annahmen'>> }[];
   figurenNicht?: { art: import('@/lib/architekt/figuren').FigurArt; grund: string }[];
+  /**
+   * Häuser mit einer Form (formen.ts): versetzt oder mit Flügel, zusammengebaut wie eine Figur. Sie stehen nur da, wenn sie nach den
+   * Varianten eigens gesucht sind; `formenNicht`: welche Form keinen Platz hat und warum.
+   */
+  formen?: FormFigur[];
+  formenNicht?: { art: import('@/lib/architekt/figuren').FormArt; grund: string }[];
   /** Der Ort, aus dem gesetzt ist (projekt/ort.ts), und was er an der Setzung geändert hat. */
   ort?: Ort;
   setzung?: string[];

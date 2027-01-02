@@ -26,18 +26,23 @@
  * Betrachter abgewandten Dachseite stehen die Aufbauten da, soweit der First sie nicht deckt (Abnahme 25. Dezember: an 19 von 72
  * Varianten fehlten sie).
  *
+ * Seit dem 1. Januar 2027 trägt jede Fläche die Farbe ihres Hauses (kleid.ts), Fenster sitzen 16 cm tief in ihrer Öffnung mit Rahmen und Flügeln, das
+ * Dach hat Rinne und Ortgang, und Traufe und Balkone werfen Schatten: vorher waren Fenster blaue Flächen auf einer Kiste mit Strichen an jeder Decke.
+ *
  * Nur zum Ansehen: die Masse stehen in den Plänen und im 3D-Modell.
  */
 import { gemeinsam, type Flaeche, type Punkt } from '@/lib/architekt/geometrie';
 import { rasterVon, stufenRinge } from '@/lib/architekt/gelaende-raster';
-import { ansicht, fassadeLage, VORDACH } from './ansicht';
+import { ansicht, fassadeLage, FLUEGEL, ruhefelderFrei, STOREN, VORDACH } from './ansicht';
 import { anFassade, bauteile, kasten, type Bauteilliste } from './bauteile';
+import { STUETZE } from './balkonstuetzen';
 import { eingaengeVon } from './eingang';
 import { band } from './garage';
 import { fahrbahnHoehe, GARAGE_BAU, garageTeile } from './garage-teile';
 import { achsen, fugenVon } from './index';
+import { gesimsUeber, hellerTon, imSchatten, kleidVon, mischTon, type Ton } from './kleid';
 import { gelaendeAmHaus, GRUBE, mitGelaende, type Gelaende } from './ort';
-import { versatzVon } from './sprache';
+import { gruppenVon, versatzVon } from './sprache';
 import { MAUER, mauernVon } from './stuetzmauer';
 import { stueckHoehe } from './weg';
 import type { DachTeil, P3 } from './dach';
@@ -67,14 +72,31 @@ export function blickWahl(p: Pick<Bauprojekt, 'haeuser'>): Blick {
       + raeume.filter(r => r.art === 'loggia').reduce((t, r) => t + (r.einschnitt ? 2 : 0.5) * Number((r.offen ?? []).some(da)), 0) + 0.5 * h.grundrisse.flatMap(g => g.plaetze ?? []).filter(q => da(q.seite)).length;
   }, 0);
   const alle = blicke(p);
-  return alle.reduce((a, b) => (wert(b) > wert(a) + 1e-9 ? b : a), alle[0]);
+  // Wie weit die Häuser einer Figur auf dieser Seite gegeneinander vor- und zurückspringen, 5 Punkte je Meter: das Bild zeigt die gegliederte Seite.
+  const sprung = (b: Blick) => {
+    if (p.haeuser.length < 2) return 0;
+    const lagen = p.haeuser.map(h => h.koerper.geschosse[0].umriss), spanne = (r: Punkt[], e: Punkt): [number, number] => { const w = r.map(q => q[0] * e[0] + q[1] * e[1]); return [Math.min(...w), Math.max(...w)]; }, gruppen = gruppenVon(p.haeuser);
+    let summe = 0;
+    for (const [i, h] of p.haeuser.entries()) for (const x of ['vorn', 'hinten', 'anfang', 'ende'] as Seite[]) {
+      const n = fassadeLage(h, x).n; if (n[0] * b.e + n[1] * b.n <= 0.1) continue;
+      for (const j of gruppen[i]) if (j > i) {
+        // Steht das eine hinter dem anderen, ist das kein Versatz dieser Seite: er zeigt sich nur, wo sie nebeneinander liegen.
+        const a = spanne(lagen[i], [-n[1], n[0]]), c = spanne(lagen[j], [-n[1], n[0]]), deckt = Math.min(a[1], c[1]) - Math.max(a[0], c[0]), d = Math.abs(spanne(lagen[i], n)[1] - spanne(lagen[j], n)[1]);
+        if (deckt < 0.5 * Math.min(a[1] - a[0], c[1] - c[0]) && d > 0.3) summe += 5 * Math.min(d, 6);
+      }
+    }
+    return summe;
+  };
+  return alle.reduce((a, b) => (wert(b) + sprung(b) > wert(a) + sprung(a) + 1e-9 ? b : a), alle[0]);
 }
 /** Sonne aus Süden, steil: Dachflächen und Wände, die nach Süden schauen, sind hell (Annahme fürs Bild). */
 const hell = (n: readonly number[]) => -n[1] * 0.8 + n[2] * 0.6 + 0.15 * -n[0] > 0.35;
 /** Gesims: 8 cm hoch an jedem Vollgeschoss ausser dem obersten (sprache.ts, wie die Ansicht). Haustür 1.00 × 2.30 m, Vordach 2.40 × 1.20 m. */
-const STUFE_TIEF = 0.32, GESIMS = 0.08;
+const STUFE_TIEF = 0.32, GESIMS = 0.1;
+/** So tief sitzt das Glas in der Wand, so hoch ist die Stirn von Traufe und Ortgang, so weit fällt der Schatten eines Vorsprungs (Annahmen fürs Bild). */
+const GLAS_TIEF = 0.16, STIRN = 0.16, SCHATTEN_TIEF = 0.55;
 
-export interface AxoFlaeche { punkte: Punkt[]; /** Alle Umrisse, wo die Fläche Löcher hat oder aus mehreren Stücken besteht. */ ringe?: Punkt[][]; /** Nur Dachflächen: welches Haus, und die Ecken im Raum, z über seinem Erdgeschossboden (freigabe.ts misst sie). */ dach?: { haus: number; punkte: P3[] }; art: 'gelaende' | 'hoehenlinie' | 'gelaendeKante' | 'gelaendeKanteSchatten' | 'sockel' | 'sockelSchatten' | 'treppe' | 'treppeOben' | 'grenze' | 'grundstueck' | 'schatten' | 'dach' | 'ziegel' | 'ziegelSchatten' | 'wand' | 'wandSchatten' | 'fenster' | 'loggia' | 'laibung' | 'gesims' | 'tuer' | 'vordach' | 'kamin' | 'blech' | 'blechSchatten' | 'einschnitt' | 'balkon' | 'balkonSchatten' | 'gelaender' | 'platz' | 'weg' | 'parkfeld' | 'rampe' | 'rampeMauer' | 'rampeTor' | 'stufen' | 'stuetzmauer' | 'mauerKrone' }
+export interface AxoFlaeche { punkte: Punkt[]; /** Farbe aus dem Kleid des Hauses, und wie dicht sie deckt; bei «linie» die des Strichs. */ ton?: Ton; deckt?: number; /** Nur «linie»: Strichstärke in Metern. */ strich?: number; /** Alle Umrisse, wo die Fläche Löcher hat oder aus mehreren Stücken besteht. */ ringe?: Punkt[][]; /** Nur Dachflächen: welches Haus, und die Ecken im Raum, z über seinem Erdgeschossboden (freigabe.ts misst sie). */ dach?: { haus: number; punkte: P3[] }; art: 'gelaende' | 'hoehenlinie' | 'gelaendeKante' | 'gelaendeKanteSchatten' | 'sockel' | 'sockelSchatten' | 'treppe' | 'treppeOben' | 'grenze' | 'grundstueck' | 'schatten' | 'dach' | 'ziegel' | 'ziegelSchatten' | 'wand' | 'wandSchatten' | 'fenster' | 'loggia' | 'laibung' | 'gesims' | 'tuer' | 'vordach' | 'kamin' | 'blech' | 'blechSchatten' | 'einschnitt' | 'balkon' | 'balkonSchatten' | 'gelaender' | 'platz' | 'weg' | 'parkfeld' | 'rampe' | 'rampeMauer' | 'rampeTor' | 'stufen' | 'stuetzmauer' | 'mauerKrone' | 'glas' | 'bank' | 'linie' | 'schlagschatten' | 'stirn' }
 /** Rand des Geländes um die Häuser und Dicke der Scholle, Meter: das Haus gross im Bild (die Umgebung zeigt das Ortsmodell). */
 export const GELAENDE_BILD = { rand: 5, dicke: 0.8 } as const;
 /** Sonne für den Schatten: Höhe über dem Horizont (Annahme fürs Bild). */
@@ -111,23 +133,47 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
   const ausschnitt: Flaeche = [[[[ax - m[0], ay - m[1]], [bx - m[0], ay - m[1]], [bx - m[0], by - m[1]], [ax - m[0], by - m[1]]]]];
   /** Eine Fläche auf dem Gelände, am Rand des Ausschnitts abgeschnitten. */
   const aufBoden = (ring: Punkt[]): Punkt[][] => gemeinsam([[ring]], ausschnitt).flatMap(v => v.map(r => r.flatMap((q, i) => entlang(q, r[(i + 1) % r.length])).map(q => bild(q[0], q[1], zB(q)))));
+  const je = p.haeuser.map(h => listen?.get(h) ?? bauteile(h, hang, p.haeuser));
+  // Kanten, die zwei Dachflächen teilen, auch über die Fuge eines Doppelhauses: liegen beide in einer Ebene, ist dort kein Strich; sonst First, Grat oder Kehle.
+  const kanten = new Map<string, P3[]>(), kante = (a: P3, b: P3, dz: number) => [0, 1, 2].map(i => Math.round(((a[i] + b[i]) / 2 + (i === 2 ? dz : 0) - (i < 2 ? m[i] : 0)) * 20)).join();
+  je.forEach((l, hi) => { for (const t of l.dachTeile) if (t.art === 'ziegel') t.punkte.forEach((a, i) => { const k = kante(a, t.punkte[(i + 1) % t.punkte.length], versatz[hi]); kanten.set(k, [...(kanten.get(k) ?? []), t.normale]); }); });
   for (const [hi, h] of p.haeuser.entries()) {
-    const { inLandesnetz } = achsen(h.koerper), vs = versatz[hi], liste = listen?.get(h) ?? bauteile(h, hang, p.haeuser), bilder = Object.fromEntries((['vorn', 'hinten', 'anfang', 'ende'] as Seite[]).map(s => [s, ansicht(h, s, wand, hang, vs)])) as Record<Seite, ReturnType<typeof ansicht>>;
+    const kleid = kleidVon(h, wand), toene = kleid.toene, licht = (t: Ton, sonne: boolean): Ton => (sonne ? t : imSchatten(t, 0.78));
+    const { inLandesnetz } = achsen(h.koerper), vs = versatz[hi], liste = je[hi], bilder = Object.fromEntries((['vorn', 'hinten', 'anfang', 'ende'] as Seite[]).map(s => [s, ansicht(h, s, wand, hang, vs)])) as Record<Seite, ReturnType<typeof ansicht>>;
     const lang = (s: Seite) => s === 'vorn' || s === 'hinten', an = (r: ReturnType<typeof kasten>, s: Seite) => anFassade(r, s, h.koerper);
     // Wo ein anderes Haus der Figur ganz anliegt (Brandmauer), ist die Fassade innen: nicht zeichnen.
     const fugen = fugenVon(h.koerper, p.haeuser.filter(x => x !== h).map(x => x.koerper));
     const innenSeite = (s: Seite) => { const L = s === 'vorn' || s === 'hinten' ? h.koerper.laenge : h.koerper.tiefe; return fugen.filter(f => f.seite === s).reduce((t, f) => t + f.bis - f.von, 0) >= 0.95 * L; };
     const W = (x: number, y: number): Punkt => { const q = inLandesnetz([x, y]); return [q[0] - m[0], q[1] - m[1]]; };
-    /** Ein Geländer: seine Strecke als durchscheinende Tafel. */
+    type Bild2 = (u: number, z: number, vor?: number) => Punkt;
+    /**
+     * Ein Fenster in seiner Öffnung: die Fläche der Öffnung (Leibung), darin die Bank und das Glas 16 cm dahinter mit Rahmen und Flügeln. Ein Punkt hinter
+     * der Fassade erscheint um (du, dz) verschoben in ihr: damit ist ohne Flächenrechnung bekannt, was man vom Glas durch die Öffnung sieht.
+     */
+    const fensterBild = (D: Bild2, u0: number, u1: number, z0: number, z1: number, vor: number, sonne: boolean, o: { blende?: boolean; wand?: Ton } = {}): AxoFlaeche[] => {
+      const O = D(0, 0, vor), U = D(1, 0, vor), H = D(0, 0, vor - GLAS_TIEF), ux = U[0] - O[0], uy = U[1] - O[1], du = Math.abs(ux) < 1e-6 ? 0 : (H[0] - O[0]) / ux, dz = du * uy - (H[1] - O[1]);
+      const tafel = (a: number, b: number, c: number, d: number): Punkt[] => [D(a, c, vor), D(b, c, vor), D(b, d, vor), D(a, d, vor)], a = Math.min(u1, u0 + Math.max(0, du)), b = Math.max(u0, u1 + Math.min(0, du)), c = Math.min(z1, z0 + Math.max(0, dz)), w = o.wand ?? toene.wand;
+      const aus: AxoFlaeche[] = [{ punkte: tafel(u0, u1, z0, z1), art: 'fenster', ton: imSchatten(w, sonne ? 0.72 : 0.58) }];
+      if (c > z0 + 0.01) aus.push({ punkte: [D(u0, z0, vor), D(u1, z0, vor), D(b, c, vor), D(a, c, vor)], art: 'bank', ton: licht(hellerTon(toene.blech, 0.35), sonne) });
+      aus.push({ punkte: tafel(a, b, c, z1), art: 'glas', ton: sonne ? [104, 121, 132] : [84, 99, 110] });
+      // Die Flügel teilen die Öffnung, nicht das Stück, das man davon sieht; der Rahmen läuft am Rand des Glases.
+      const n = Math.max(1, Math.ceil((u1 - u0) / FLUEGEL - 1e-9)), sprossen = Array.from({ length: n - 1 }, (_, i) => u0 + du + ((u1 - u0) * (i + 1)) / n).filter(u => u > a + 0.05 && u < b - 0.05);
+      aus.push({ punkte: [], art: 'linie', strich: 0.06, ton: toene.rahmen, ringe: [[...tafel(a + 0.03, b - 0.03, c + 0.03, z1 - 0.03), D(a + 0.03, c + 0.03, vor)], ...sprossen.map(u => [D(u, c, vor), D(u, z1, vor)])] });
+      if (o.blende) aus.push({ punkte: tafel(u0, u1, z1, z1 + STOREN), art: 'bank', ton: licht(hellerTon(toene.rahmen, 0.12), sonne) });
+      return aus;
+    };
+    /** Ein Geländer: seine Strecke als durchscheinende Tafel mit Handlauf. */
     const gelaenderBild = (b: (typeof liste.teile)[number]): AxoFlaeche => {
       const r = kasten(b.flaeche), quer = r.x1 - r.x0 < r.y1 - r.y0, [P, Q] = quer ? [W((r.x0 + r.x1) / 2, r.y0), W((r.x0 + r.x1) / 2, r.y1)] : [W(r.x0, (r.y0 + r.y1) / 2), W(r.x1, (r.y0 + r.y1) / 2)], a = (b.unten as number) + vs, o = (b.oben as number) + vs;
-      return { punkte: [bild(P[0], P[1], a), bild(Q[0], Q[1], a), bild(Q[0], Q[1], o), bild(P[0], P[1], o)], art: 'gelaender' };
+      return { punkte: [bild(P[0], P[1], a), bild(Q[0], Q[1], a), bild(Q[0], Q[1], o), bild(P[0], P[1], o)], art: 'gelaender', ton: toene.gelaender, deckt: 0.34 };
     };
     /** Balkone und Sitzplätze vor einer Fassade: Platte mit Stirn und Seiten, darauf das Geländer. */
     const vorFassade = (geschoss: string, seite: Seite, f: AxoFlaeche[]) => {
       const lage = fassadeLage(h, seite), D = (u: number, z: number, vor = 0) => bild(lage.o[0] + u * lage.d[0] + vor * lage.n[0] - m[0], lage.o[1] + u * lage.d[1] + vor * lage.n[1] - m[1], z);
       for (const b of liste.teile) if (b.geschoss === geschoss && b.seite === seite && (b.art === 'balkon' || b.art === 'sitzplatz')) {
         const r = kasten(b.flaeche), [u0, u1] = an(r, seite), tiefe = lang(seite) ? r.y1 - r.y0 : r.x1 - r.x0, zo = (b.oben as number) + vs, boden = (u: number, vor: number) => (hang ? zB([lage.o[0] + u * lage.d[0] + vor * lage.n[0] - m[0], lage.o[1] + u * lage.d[1] + vor * lage.n[1] - m[1]]) : zo);
+        // Die Stützen stehen an der Aussenkante, vor der Wand und unter der Platte.
+        if (b.art === 'balkon') for (const x of liste.teile) if (x.art === 'stuetze' && x.geschoss === geschoss && x.nr === b.nr) { const q = kasten(x.flaeche), [s0, s1] = an(q, seite), vor = tiefe - STUETZE.innen + STUETZE.dick / 2, sonne = sonnig(lage.n[0], lage.n[1]), z0 = Math.max((x.unten as number) + vs, boden((s0 + s1) / 2, vor)), z1 = (x.oben as number) + vs; f.push({ punkte: [D(s0, z0, vor), D(s1, z0, vor), D(s1, z1, vor), D(s0, z1, vor)], art: 'bank', ton: licht(toene.gelaender, sonne) }); }
         platte(f, D, u0, u1, b.art === 'balkon' ? (b.unten as number) + vs : Math.min((b.unten as number) + vs, ...[u0, u1].flatMap(u => [boden(u, 0), boden(u, tiefe)])), zo, tiefe, b.art === 'balkon' ? 'balkon' : 'platz');
         for (const x of liste.teile) if (x.art === 'gelaender' && x.von === 'balkon' && x.geschoss === geschoss && x.nr === b.nr) f.push(gelaenderBild(x));
       }
@@ -140,14 +186,45 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
       for (const o of liste.oeffnungen) if (o.geschoss === geschoss && o.seite === seite && o.art === 'loggia') {
         // Eingeschnitten: Öffnung dunkel, dahinter der Boden, die Seitenwand und die Rückwand mit ihrem Glas in der Tiefe der Loggia.
         const [u0, u1] = an(o.r, seite), za = o.z0 + vs, zb = o.z1 + vs, tt = -(o.tief ?? 0), loch = giebel ?? tafel(u0, u1, za, zb, 0);
-        f.push({ punkte: loch, art: 'loggia' });
+        const sonne = sonnig(lage.n[0], lage.n[1]);
+        f.push({ punkte: loch, art: 'loggia', ton: imSchatten(toene.loggia, sonne ? 0.6 : 0.5) });
         // Man sieht sie nur durch die Öffnung: ungeschnitten standen sie wie Platten vor der Fassade (24. Dezember).
-        const drin = (pk: Punkt[], art: AxoFlaeche['art']) => { for (const v of gemeinsam([[pk]], [[loch]])) f.push({ punkte: v[0], art }); };
+        const drin = (pk: Punkt[], art: AxoFlaeche['art'], ton?: Ton) => { for (const v of gemeinsam([[pk]], [[loch]])) f.push({ punkte: v[0], art, ...(ton ? { ton } : {}) }); };
+        drin([D3(u0, za, tt), D3(u1, za, tt), D3(u1, zb, tt), D3(u0, zb, tt)], 'laibung', imSchatten(toene.loggia, sonne ? 0.8 : 0.66));
         drin([D3(u0, za), D3(u1, za), D3(u1, za, tt), D3(u0, za, tt)], 'platz');
-        for (const [u, s2] of [[u0, 1], [u1, -1]] as const) if (s2 * zu(lage.d[0], lage.d[1]) > 0) drin([D3(u, za), D3(u, za, tt), D3(u, zb, tt), D3(u, zb)], 'laibung');
-        for (const b of hier) if (b.art === 'glas') { const [a, c] = an(kasten(b.flaeche), seite), [ga, gb] = zs(b); if (a > u0 - 0.2 && c < u1 + 0.2) drin(tafel(a, c, ga, gb, tt), 'fenster'); }
-        for (const b of hier) if (b.art === 'gelaender' && Math.abs(an(kasten(b.flaeche), seite)[0] - u0) < 0.01) f.push({ punkte: tafel(u0, u1, ...zs(b), 0), art: 'gelaender' });
+        for (const [u, s2] of [[u0, 1], [u1, -1]] as const) if (s2 * zu(lage.d[0], lage.d[1]) > 0) drin([D3(u, za), D3(u, za, tt), D3(u, zb, tt), D3(u, zb)], 'laibung', imSchatten(toene.loggia, 0.9));
+        for (const b of hier) if (b.art === 'glas') { const [a, c] = an(kasten(b.flaeche), seite), [ga, gb] = zs(b); if (a > u0 - 0.2 && c < u1 + 0.2) { drin(tafel(a, c, ga, gb, tt), 'fenster', [84, 99, 110]); const n = Math.max(1, Math.ceil((c - a) / FLUEGEL - 1e-9)); for (let i = 0; i <= n; i++) { const q = a + ((c - a) * i) / n; drin(tafel(q - 0.03, q + 0.03, ga, gb, tt), 'bank', toene.rahmen); } } }
+        for (const b of hier) if (b.art === 'gelaender' && Math.abs(an(kasten(b.flaeche), seite)[0] - u0) < 0.01) f.push({ punkte: tafel(u0, u1, ...zs(b), 0), art: 'gelaender', ton: toene.gelaender, deckt: 0.34 });
       }
+    };
+    /** Giebel und Kniestock stehen in der Flucht einer Fassade: hell und dunkel wie sie. */
+    const sonneDort = (n: readonly number[]) => sonnig(n[0], n[1]);
+    /** Lagen der Ziegel, Rinne und Ortgang mit ihrer Stirn, First und Grate. */
+    const dachDetail = (t: DachTeil, sonne: boolean): AxoFlaeche[] => {
+      const B3 = (q: P3, um = 0) => bild(q[0] - m[0], q[1] - m[1], q[2] - um), lagen: Punkt[][] = [], aussen: Punkt[][] = [], innen: Punkt[][] = [], stirn: AxoFlaeche[] = [], n = t.punkte.length, zs = t.punkte.map(q => q[2]), lo = Math.min(...zs), hi2 = Math.max(...zs), c = [0, 1].map(j => t.punkte.reduce((s, q) => s + q[j], 0) / n);
+      for (let z = lo + 0.3; z < hi2 - 0.1; z += 0.3) {
+        const x = t.punkte.flatMap((a, i): P3[] => { const b = t.punkte[(i + 1) % n]; if ((a[2] > z) === (b[2] > z)) return []; const s = (z - a[2]) / (b[2] - a[2]); return [[a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, z]]; }).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        for (let i = 0; i + 1 < x.length; i += 2) lagen.push([B3(x[i]), B3(x[i + 1])]);
+      }
+      t.punkte.forEach((a, i) => {
+        const b = t.punkte[(i + 1) % n], da = (kanten.get(kante(a, b, 0)) ?? []).filter(q => q !== t.normale && Math.hypot(q[0] - t.normale[0], q[1] - t.normale[1]) > 0.01), teilt = (kanten.get(kante(a, b, 0)) ?? []).length > 1;
+        if (da.length) { innen.push([B3(a), B3(b)]); return; }
+        if (teilt) return;
+        aussen.push([B3(a), B3(b)]);
+        let q: Punkt = [b[1] - a[1], a[0] - b[0]];
+        if (q[0] * ((a[0] + b[0]) / 2 - c[0]) + q[1] * ((a[1] + b[1]) / 2 - c[1]) < 0) q = [-q[0], -q[1]];
+        if (zu(q[0], q[1]) > 1e-6) stirn.push({ punkte: [B3(a), B3(b), B3(b, STIRN), B3(a, STIRN)], art: 'stirn', ton: Math.abs(a[2] - b[2]) < 0.02 ? licht(toene.blech, sonnig(q[0], q[1])) : imSchatten(toene.dach, sonnig(q[0], q[1]) ? 0.72 : 0.58) });
+      });
+      return [{ punkte: [], ringe: lagen, art: 'linie', strich: 0.025, ton: imSchatten(toene.dach, sonne ? 0.8 : 0.58) }, ...stirn, { punkte: [], ringe: [...aussen, ...innen], art: 'linie', strich: 0.04 }];
+    };
+    /** Das Flachdach: die Brüstung mit ihrem Blech, darin das begrünte Dach (wand.ts), und der Schatten der Brüstung. */
+    const flachdach = (D: Punkt[], z: number, L: typeof licht): AxoFlaeche[] => {
+      const mi = [0, 1].map(j => D.reduce((s, q) => s + q[j], 0) / 4), breit = Math.min(Math.hypot(D[1][0] - D[0][0], D[1][1] - D[0][1]), Math.hypot(D[2][0] - D[1][0], D[2][1] - D[1][1]));
+      // Nach innen um 0.30 m, entlang der zwei Achsen des Hauses.
+      const x = [D[1][0] - D[0][0], D[1][1] - D[0][1]], y = [D[3][0] - D[0][0], D[3][1] - D[0][1]], lx = Math.hypot(x[0], x[1]), ly = Math.hypot(y[0], y[1]), ein = (q: Punkt): Punkt => { const a = Math.sign((q[0] - mi[0]) * x[0] + (q[1] - mi[1]) * x[1]), b = Math.sign((q[0] - mi[0]) * y[0] + (q[1] - mi[1]) * y[1]); return [q[0] - (a * 0.3 * x[0]) / lx - (b * 0.3 * y[0]) / ly, q[1] - (a * 0.3 * x[1]) / lx - (b * 0.3 * y[1]) / ly]; };
+      const aus: AxoFlaeche[] = [{ punkte: D.map(q => bild(q[0], q[1], z)), art: 'stirn', ton: hellerTon(toene.blech, 0.3) }];
+      if (breit > 1.2) aus.push({ punkte: D.map(ein).map(q => bild(q[0], q[1], z)), art: 'bank', ton: L([202, 200, 187], true) });
+      return [...aus, { punkte: [], ringe: [[...D, D[0]].map(q => bild(q[0], q[1], z))], art: 'linie', strich: 0.04 }];
     };
     // Schrägdach (hausform.ts): das Dachgeschoss liegt im Dach; gezeichnet wird das Dach über dem obersten Vollgeschoss.
     const schraeg = h.gestalt && h.gestalt.dach !== 'flach' && h.gestalt.neigung ? h.gestalt : null;
@@ -182,16 +259,17 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
         const unterkante = (q: Punkt) => { const u = (q[0] + m[0] - lage.o[0]) * lage.d[0] + (q[1] + m[1] - lage.o[1]) * lage.d[1]; return vs + Math.min(...liste.teile.flatMap(b => (b.art === 'decke' ? [b.unten as number] : b.art === 'fundament' && b.seite === seite && (([a, c]) => u > a - 0.01 && u < c + 0.01)(an(kasten(b.flaeche), seite)) ? [b.unten as number] : []))); };
         const unten = hangBild ? fuss(A, B).map(([q, z]): [Punkt, number] => [q, Math.max(z, unterkante(q))]) : ([[A, z0], [B, z0]] as [Punkt, number][]);
         const P3 = ([q, z]: [Punkt, number]) => bild(q[0], q[1], z);
-        f.push({ punkte: [...unten.map(([q, z]) => P3([q, Math.max(z, z0)])), bild(B[0], B[1], z1), bild(A[0], A[1], z1)], art: sonnig(nx, ny) ? 'wand' : 'wandSchatten' });
+        const sonne = sonnig(nx, ny), basis = kleid.sockelgeschoss && istEG, wandTon = licht(basis ? toene.basis : toene.wand, sonne);
+        f.push({ punkte: [...unten.map(([q, z]) => P3([q, Math.max(z, z0)])), bild(B[0], B[1], z1), bild(A[0], A[1], z1)], art: sonne ? 'wand' : 'wandSchatten', ton: wandTon });
         if (hangBild) {
           const zs = h.koerper.gelaendeSpanne && h.grundrisse.some(x => x.geschoss.nurNebenraeume) ? hangBild.sockel[2][1] : z0 + 0.3;
           // Die Kellerwand zuerst voll im Ton der Fassade, darauf der Sockel als Schleier.
           const kw = [...unten.map(P3), ...[...unten].reverse().map(([q, z]) => P3([q, Math.max(z, zs)]))];
-          if (unten.some(([, z]) => z < zs - 0.01)) f.push({ punkte: kw, art: sonnig(nx, ny) ? 'wand' : 'wandSchatten' }, { punkte: kw, art: sonnig(nx, ny) ? 'sockel' : 'sockelSchatten' });
+          if (unten.some(([, z]) => z < zs - 0.01)) f.push({ punkte: kw, art: sonne ? 'wand' : 'wandSchatten', ton: wandTon }, { punkte: kw, art: sonne ? 'sockel' : 'sockelSchatten', ton: licht(toene.sockel, sonne) });
           const tief = (u: number, vor = 0) => zB([lage.o[0] + u * lage.d[0] + vor * lage.n[0] - m[0], lage.o[1] + u * lage.d[1] + vor * lage.n[1] - m[1]]);
           for (const b of liste.teile) if (b.art === 'glas' && b.von === 'fenster' && b.seite === seite && (b.oben as number) + vs <= z0 + 0.01) {
             const [u0, u1] = an(kasten(b.flaeche), seite), [a0, a1] = [(b.unten as number) + vs, (b.oben as number) + vs];
-            if (a0 >= Math.max(tief(u0), tief(u1)) + 0.05) f.push({ punkte: [D3(u0, a0), D3(u1, a0), D3(u1, a1), D3(u0, a1)], art: 'fenster' });
+            if (a0 >= Math.max(tief(u0), tief(u1)) + 0.05) f.push(...fensterBild(D3, u0, u1, a0, a1, 0, sonne, { wand: toene.sockel }));
           }
           // Aussentreppe: der Block vor der Tür bis auf die Stufe, so tief wie das Vordach.
           for (const t of hangBild.treppen ?? []) {
@@ -208,22 +286,32 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
             }
           }
         }
-        // Gesims an der Oberkante jedes Vollgeschosses ausser dem obersten (wie die Ansicht).
-        if (h.gestalt?.gesims && g.geschoss.art === 'voll' && z1 < oberstes - 0.01) f.push({ punkte: [bild(A[0], A[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 + GESIMS / 2), bild(A[0], A[1], z1 + GESIMS / 2)], art: 'gesims' });
+        // Das Feld des Treppenhauses fasst seine Fenster zu einem Band, und das Gesims über dem Sockelgeschoss (wie die Ansicht).
+        for (const q of ruhefelderFrei(bildSeite, h, p.haeuser.filter(x => x !== h))) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(mischTon(toene.wand, mischTon(toene.wand, toene.feld)), sonne) }); }
+        for (const q of bildSeite.treppenfelder) { const [a0, a1] = [Math.max(q.z0, z0), Math.min(q.z1, z1)]; if (a1 > a0 + 0.02) f.push({ punkte: [D3(q.u0, a0), D3(q.u1, a0), D3(q.u1, a1), D3(q.u0, a1)], art: 'bank', ton: licht(q.band ? hellerTon(toene.rahmen, 0.12) : toene.feld, sonne) }); }
+        if (gesimsUeber(h, g.geschoss)) f.push({ punkte: [bild(A[0], A[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 - GESIMS / 2), bild(B[0], B[1], z1 + GESIMS / 2), bild(A[0], A[1], z1 + GESIMS / 2)], art: 'gesims', ton: licht(istEG && kleid.sockelgeschoss ? hellerTon(toene.basis, 0.35) : toene.blech, sonne) });
         // Was in dieser Fassade sitzt und vor ihr steht, aus der Liste der Bauteile. Das Attika liegt zurück.
         const zurueck = seite === 'vorn' ? y1 - h.koerper.tiefe : seite === 'hinten' ? -y0 : seite === 'ende' ? x1 - h.koerper.laenge : -x0;
         const hier = liste.teile.filter(b => b.geschoss === g.kurz && b.seite === seite), zs = (b: { unten: unknown; oben: unknown }): [number, number] => [(b.unten as number) + vs, (b.oben as number) + vs];
         const tafel = (u0: number, u1: number, a0: number, a1: number, vor: number): Punkt[] => [D3(u0, a0, vor), D3(u1, a0, vor), D3(u1, a1, vor), D3(u0, a1, vor)];
-        for (const o of liste.oeffnungen) if (o.geschoss === g.kurz && o.seite === seite && o.art === 'haustuer') f.push({ punkte: tafel(...an(o.r, seite), o.z0 + vs, o.z1 + vs, 0), art: 'tuer' });
+        for (const o of liste.oeffnungen) if (o.geschoss === g.kurz && o.seite === seite && o.art === 'haustuer') f.push({ punkte: tafel(...an(o.r, seite), o.z0 + vs, o.z1 + vs, 0), art: 'tuer', ton: licht(toene.tuer, sonne) });
         for (const b of hier) if (b.art === 'vordach') {
           const [u0, u1] = an(kasten(b.flaeche), seite), [za, zb] = zs(b), vt = VORDACH.tiefe;
-          f.push({ punkte: tafel(u0, u1, za, zb, vt), art: 'vordach' });
-          for (const u of [u0, u1]) f.push({ punkte: [D3(u, za), D3(u, za, vt), D3(u, zb, vt), D3(u, zb)], art: 'vordach' });
-          f.push({ punkte: [D3(u0, zb), D3(u1, zb), D3(u1, zb, vt), D3(u0, zb, vt)], art: 'dach' });
+          f.push({ punkte: tafel(u0, u1, za - 0.6, za, 0), art: 'schlagschatten' });
+          const blech = licht(toene.blech, sonne);
+          f.push({ punkte: tafel(u0, u1, za, zb, vt), art: 'vordach', ton: blech });
+          for (const u of [u0, u1]) f.push({ punkte: [D3(u, za), D3(u, za, vt), D3(u, zb, vt), D3(u, zb)], art: 'vordach', ton: imSchatten(blech, 0.85) });
+          f.push({ punkte: [D3(u0, zb), D3(u1, zb), D3(u1, zb, vt), D3(u0, zb, vt)], art: 'vordach', ton: hellerTon(toene.blech, 0.25) });
         }
-        for (const b of hier) if (b.art === 'glas' && b.von === 'fenster') f.push({ punkte: tafel(...an(kasten(b.flaeche), seite), ...zs(b), zurueck), art: 'fenster' });
-        for (const b of hier) if (b.art === 'gelaender' && b.von === 'fenster') f.push({ punkte: tafel(...an(kasten(b.flaeche), seite), ...zs(b), zurueck), art: 'gelaender' });
+        for (const b of hier) if (b.art === 'glas' && b.von === 'fenster') { const [u0, u1] = an(kasten(b.flaeche), seite), [a, c] = zs(b); f.push(...fensterBild(D3, u0, u1, a, c, zurueck, sonne, { blende: !bildSeite.treppenfelder.some(q => u0 > q.u0 - 0.05 && u1 < q.u1 + 0.05) && c + STOREN < z1, wand: basis ? toene.basis : toene.wand })); }
+        for (const b of hier) if (b.art === 'gelaender' && b.von === 'fenster') f.push({ punkte: tafel(...an(kasten(b.flaeche), seite), ...zs(b), zurueck), art: 'gelaender', ton: toene.gelaender, deckt: 0.34 });
         loggien(g.kurz, seite, f);
+        // Auf der hellen Fassade der Schatten der Traufe und unter jedem Balkon; die andere liegt ganz im Schatten.
+        if (sonne && schraeg && Math.abs(z1 - oberstes) < 0.01 && !liste.dachTeile.some(t => t.art === 'giebel' && t.normale[0] * lage.n[0] + t.normale[1] * lage.n[1] > 0.99)) f.push({ punkte: tafel(0, lang(seite) ? h.koerper.laenge : h.koerper.tiefe, z1 - SCHATTEN_TIEF, z1, 0), art: 'schlagschatten' });
+        for (const b of liste.teile) if (sonne && b.art === 'balkon' && b.seite === seite && Math.abs((b.oben as number) + vs - z1) < 0.02) { const [u0, u1] = an(kasten(b.flaeche), seite); f.push({ punkte: tafel(u0, u1, z1 - 1.3, z1 - 0.2, 0), art: 'schlagschatten' }); }
+        // Kanten nur am Umriss des Hauses: an den Ecken, am Fuss und wo darüber nichts mehr steht.
+        const drauf = h.grundrisse.some(x => x !== g && !x.dachraum && Math.abs(x.geschoss.von - g.geschoss.bis) < 0.02 && Math.abs((seite === 'vorn' ? x.band.y1 - b.y1 : seite === 'hinten' ? x.band.y0 - b.y0 : seite === 'ende' ? x.band.x1 - b.x1 : x.band.x0 - b.x0)) < 0.02) || !!schraeg;
+        f.push({ punkte: [], art: 'linie', strich: 0.045, ringe: [[bild(A[0], A[1], unten[0][1]), bild(A[0], A[1], z1)], [bild(B[0], B[1], unten[unten.length - 1][1]), bild(B[0], B[1], z1)], ...(istEG || g.geschoss.nurNebenraeume ? [unten.map(P3)] : []), ...(drauf ? [] : [[bild(A[0], A[1], z1), bild(B[0], B[1], z1)]])] });
         vorFassade(g.kurz, seite, f);
       }
       // Treppenhausaufbau über dem Rücksprung (wie die Ansicht): vor dem Attika, wo die Rückseite zum Betrachter schaut, sonst dahinter.
@@ -231,7 +319,7 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
         const e = ([[q.x0, q.y0], [q.x1, q.y0], [q.x1, q.y1], [q.x0, q.y1]] as Punkt[]).map(p => W(...p)), teil: AxoFlaeche[] = [];
         for (const i of [0, 1, 3]) {
           const A = e[i], B = e[(i + 1) % 4], nx = -(B[1] - A[1]), ny = B[0] - A[0];
-          if (zu(nx, ny) > 1e-9) teil.push({ punkte: [bild(A[0], A[1], z0), bild(B[0], B[1], z0), bild(B[0], B[1], z1), bild(A[0], A[1], z1)], art: sonnig(nx, ny) ? 'wand' : 'wandSchatten' });
+          if (zu(nx, ny) > 1e-9) teil.push({ punkte: [bild(A[0], A[1], z0), bild(B[0], B[1], z0), bild(B[0], B[1], z1), bild(A[0], A[1], z1)], art: sonnig(nx, ny) ? 'wand' : 'wandSchatten', ton: licht(toene.wand, sonnig(nx, ny)) });
         }
         teil.push({ punkte: e.map(p => bild(p[0], p[1], z1)), art: 'dach' });
         const n = W(0, -1), o = W(0, 0);
@@ -252,8 +340,8 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
         const eigene = liste.dachTeile.map((t, i) => ({ t: { ...t, punkte: t.punkte.map((q): P3 => [q[0], q[1], q[2] + vs]) }, i }));
         const sicht = (t: DachTeil) => t.normale[0] * ZUM_BETRACHTER[0] + t.normale[1] * ZUM_BETRACHTER[1] + t.normale[2] * ZUM_BETRACHTER[2] > 1e-6;
         const tief = (t: DachTeil) => t.punkte.reduce((u, q) => u - zu(q[0] - m[0], q[1] - m[1]) - q[2], 0) / t.punkte.length;
-        // Der Kniestock zuerst: das Dach steht 0.40 m vor und deckt seine Oberkante.
-        const flaechen = eigene.filter(x => x.t.auf == null && x.t.art !== 'kamin').sort((a, b) => Number(b.t.art === 'knie') - Number(a.t.art === 'knie') || tief(b.t) - tief(a.t));
+        // Kniestock und Giebel zuerst: das Dach steht 0.40 m vor und deckt ihre Oberkante.
+        const flaechen = eigene.filter(x => x.t.auf == null && x.t.art !== 'kamin').sort((a, b) => WAND_ZUERST(a.t) - WAND_ZUERST(b.t) || tief(b.t) - tief(a.t));
         const reihe = [...flaechen.flatMap(x => [x, ...eigene.filter(y => y.t.auf === x.i).sort((a, b) => GLAS(a.t) - GLAS(b.t) || tief(b.t) - tief(a.t))]), ...eigene.filter(y => y.t.auf != null && !flaechen.some(x => x.i === y.t.auf)), ...eigene.filter(y => y.t.art === 'kamin').sort((a, b) => tief(b.t) - tief(a.t))];
         for (const { t } of reihe) {
           if (!sicht(t)) continue;
@@ -262,19 +350,26 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
           if (t.in != null) {
             if (!sicht(eigene[t.in].t)) continue;
             const loch = [eigene[t.in].t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2]))];
-            for (const v of gemeinsam([[t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2]))]], [loch])) f.push({ punkte: v[0], art: t.art === 'einschnittGlas' ? 'fenster' : t.art === 'einschnittBoden' ? 'platz' : 'laibung' });
+            for (const v of gemeinsam([[t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2]))]], [loch])) f.push({ punkte: v[0], art: t.art === 'einschnittGlas' ? 'fenster' : t.art === 'einschnittBoden' ? 'platz' : 'laibung', ...(t.art === 'einschnittGlas' ? { ton: [104, 121, 132] as Ton } : t.art === 'einschnittWand' ? { ton: imSchatten(toene.loggia, hell(t.normale) ? 0.95 : 0.8) } : {}) });
             continue;
           }
           // Eine Loggia im Giebel ist ein Raum, keine Fläche (sechste Abnahme: schwarz, ohne Geländer, Glas und Tiefe).
           if (t.art === 'giebelLoggia') { const seite = (['anfang', 'ende'] as const).find(x => { const n = fassadeLage(h, x).n; return n[0] * t.normale[0] + n[1] * t.normale[1] > 0.99; }); if (seite) loggien(h.grundrisse.find(x => x.dachraum)!.kurz, seite, f, t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2]))); continue; }
           const art: AxoFlaeche['art'] = t.art === 'einschnitt' ? 'einschnitt' : t.art === 'aufbau' || t.art === 'aufbauDach' ? (hell(t.normale) ? 'blech' : 'blechSchatten') : t.art === 'lukarneDach' || t.art === 'lukarneWand' ? (hell(t.normale) ? 'blech' : 'blechSchatten') : t.art === 'ziegel' ? (hell(t.normale) ? 'ziegel' : 'ziegelSchatten') : t.art === 'giebel' || t.art === 'knie' ? (hell(t.normale) ? 'wand' : 'wandSchatten') : t.art === 'lukarneFenster' ? 'loggia' : t.art === 'giebelFenster' || t.art === 'dachFenster' ? 'fenster' : 'kamin';
-          f.push({ punkte: t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2])), art, ...(t.art === 'ziegel' ? { dach: { haus: hi, punkte: t.punkte.map((q): P3 => [q[0], q[1], q[2] - vs]) } } : {}) });
+          const sonneD = hell(t.normale), pk = t.punkte.map(q => bild(q[0] - m[0], q[1] - m[1], q[2]));
+          // Was in Giebel und Lukarne sitzt, hat denselben Rahmen wie die Fenster der Fassade.
+          if (t.art === 'giebelFenster' || t.art === 'lukarneFenster' || t.art === 'dachFenster') { f.push({ punkte: pk, art, ton: t.art === 'dachFenster' ? [112, 129, 140] : sonneD ? [104, 121, 132] : [84, 99, 110] }, { punkte: [], art: 'linie', strich: 0.08, ton: toene.rahmen, ringe: [[...pk, pk[0]], ...(Math.hypot(t.punkte[0][0] - t.punkte[1][0], t.punkte[0][1] - t.punkte[1][1]) > FLUEGEL && pk.length === 4 ? [[[(pk[0][0] + pk[1][0]) / 2, (pk[0][1] + pk[1][1]) / 2], [(pk[2][0] + pk[3][0]) / 2, (pk[2][1] + pk[3][1]) / 2]] as Punkt[]] : [])] }); continue; }
+          const blech = t.art.startsWith('aufbau') || t.art.startsWith('lukarne') || t.art === 'kamin', ton = t.art === 'ziegel' ? (sonneD ? toene.dach : imSchatten(toene.dach, 0.74)) : blech ? licht(t.art.endsWith('Dach') || t.normale[2] > 0.5 ? hellerTon(toene.blech, 0.14) : toene.blech, sonneD) : t.art === 'giebel' || t.art === 'knie' ? licht(toene.wand, sonneDort(t.normale)) : undefined;
+          f.push({ punkte: pk, art, ...(ton ? { ton } : {}), ...(t.art === 'ziegel' ? { dach: { haus: hi, punkte: t.punkte.map((q): P3 => [q[0], q[1], q[2] - vs]) } } : {}) });
+          if (t.art === 'ziegel') f.push(...dachDetail(t, sonneD));
+          // Der Schatten des Ortgangs auf dem Giebel.
+          if (t.art === 'giebel' && sonneDort(t.normale)) { const o = t.punkte.reduce((a, b) => (b[2] > a[2] ? b : a)), i = t.punkte.indexOf(o), B3 = (q: P3, um = 0) => bild(q[0] - m[0], q[1] - m[1], q[2] - um); for (const q of [t.punkte[(i + 1) % t.punkte.length], t.punkte[(i + t.punkte.length - 1) % t.punkte.length]]) f.push({ punkte: [B3(o), B3(q), B3(q, 0.4), B3(o, 0.4)], art: 'schlagschatten' }); }
         }
         // Balkone am Giebel des Dachgeschosses, vor der Giebelwand.
         for (const dg of h.grundrisse.filter(x => x.dachraum)) for (const seite of ['vorn', 'ende', 'hinten', 'anfang'] as const) { const n = fassadeLage(h, seite).n; if (zu(n[0], n[1]) > 1e-9) vorFassade(dg.kurz, seite, f); }
         const zf = Math.max(z1, ...eigene.flatMap(x => x.t.punkte.map(q => q[2])));
         if (z1 >= (hoechst.get(h.name) ?? -Infinity)) { schattenJe.set(h.name, schattenBild(zf)); hoechst.set(h.name, Infinity); }
-      } else f.push({ punkte: D.map(q => bild(q[0], q[1], z1)), art: 'dach', dach: { haus: hi, punkte: D.map((q): P3 => [q[0] + m[0], q[1] + m[1], z1 - vs]) } });
+      } else f.push(...(h.grundrisse.some(x => x !== g && !x.dachraum && Math.abs(x.geschoss.von - g.geschoss.bis) < 0.02 && x.band.x1 - x.band.x0 > b.x1 - b.x0 - 0.02 && x.band.y1 - x.band.y0 > b.y1 - b.y0 - 0.02) ? [] : flachdach(D, z1, licht)), { punkte: D.map(q => bild(q[0], q[1], z1)), art: 'dach', deckt: 0, dach: { haus: hi, punkte: D.map((q): P3 => [q[0] + m[0], q[1] + m[1], z1 - vs]) } });
       // Je Haus eine Tiefe (Mitte des Hauses): sonst kommt ein schmaleres Attika vor die Geschosse darunter.
       const mi = W(h.koerper.laenge / 2, h.koerper.tiefe / 2);
       boxen.push({ tiefe: -zu(mi[0], mi[1]), z: z0, f });
@@ -380,6 +475,7 @@ export function axonometrie(p: Bauprojekt, wand = p.wand ?? 0.4, grundstueck?: F
   }
 }
 
+const WAND_ZUERST = (t: DachTeil) => (t.art === 'knie' ? 0 : t.art === 'giebel' ? 1 : 2);
 /** Das Glas einer Lukarne liegt in ihrer Stirnwand: nach ihr malen (gleiche Tiefe; sonst deckte die Wand das Fenster). */
 const GLAS = (t: DachTeil) => (t.art === 'einschnitt' ? -1 : t.art === 'einschnittGlas' ? 3 : t.in != null ? 2 : t.art === 'lukarneFenster' || t.art === 'dachFenster' || t.art === 'giebelFenster' || t.art === 'giebelLoggia' ? 1 : 0);
 type Bild3 = (u: number, z: number, vor?: number) => Punkt;

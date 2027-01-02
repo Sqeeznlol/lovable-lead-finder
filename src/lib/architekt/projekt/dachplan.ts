@@ -28,7 +28,7 @@ import { tot } from './vorraum';
 const { wandLeicht: WL, wandTragend: WT } = MASSE;
 /** Was eine Lage wert ist, in m² Hauptnutzfläche (Annahmen): ein Zimmer mehr, Front zur Sonne für den Aussenraum, Bad an der Steigzone. */
 export const WERT = { zimmer: 9, front: 14, steigzone: 3, reduit: 3, wohnenAb: 50, zimmerBis: 17 } as const;
-const ZIMMER_MAX = 4.6, BAD: [number, number][] = [[2.5, 1.8], [1.8, 2.5]];
+const VORRANG = 1000, ZIMMER_MAX = 4.6, BAD: [number, number][] = [[2.5, 1.8], [1.8, 2.5]];
 
 interface Stueck { art: RaumArt; name: string; fa: Flaechenart; q: Rechteck }
 const R = (x0: number, y0: number, x1: number, y1: number): Rechteck => ({ x0, y0, x1, y1 });
@@ -43,6 +43,8 @@ export interface DachLage extends Lage {
   hoch?: Hoch;
   /** Im tiefen Haus liegt hinter `ya` oder `yb` eine andere Wohnung (tiefhaus.ts): dort hat kein Zimmer ein Fenster. */
   zu?: 'ya' | 'yb';
+  /** Die andere Stirn ist angebaut: der Aussenraum hat nur im Giebel neben dem Treppenhaus Platz, Pläne mit Wohnen dort zuerst (nur bei einer Form). */
+  amKern?: boolean;
 }
 
 /** Die besten Grundrisse eines Streifens, der beste zuerst; leer, wenn keine Wohnung Platz hat. */
@@ -51,7 +53,7 @@ export function dachPlaene(st: Streifen, lage: DachLage, zimmerMax: number, anza
   const key = JSON.stringify([f(st.B), f(st.vorKern), !!st.ecke, f(lage.ya), f(lage.yb), lage.vorplatz.map(f), f(lage.kernVorn), zimmerMax, anzahl, lage.zu, lage.hoch?.key, lage.hoch && !/g,g$/.test(lage.hoch.key) ? [f(st.xE), st.s] : 0]);
   // Gemerkt wird die Suche ohne den Ort: gleiche Häuser stehen verschieden zur Sonne, nur die Reihenfolge ändert sich.
   const gutS = (s: Seite) => lage.gut(s) ?? 0;
-  const mitOrt = (p: Fund) => p.wert + WERT.front * Math.max(p.front.vorn ? gutS('vorn') : 0, p.front.hinten ? gutS('hinten') : 0, st.ecke && p.front.stirn ? gutS(st.s === 1 ? 'ende' : 'anfang') : 0);
+  const mitOrt = (p: Fund) => p.wert + WERT.front * Math.max(p.front.vorn ? gutS('vorn') : 0, p.front.hinten ? gutS('hinten') : 0, st.ecke && p.front.stirn ? gutS(st.s === 1 ? 'ende' : 'anfang') : 0) + (lage.amKern && p.front.kern ? VORRANG : 0);
   const plaene = gemerkt(GEMERKT, key, () => suchen(st, lage, zimmerMax, anzahl)).map(p => ({ p, w: mitOrt(p) })).sort((a, b) => b.w - a.w).slice(0, anzahl).map(x => x.p);
   // Von u nach x, jedes Mal neu: der Aufrufer schneidet Loggia und Entrée in die Räume.
   const X = (u: number) => st.xE + st.s * u, r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -63,7 +65,7 @@ export function dachPlaene(st: Streifen, lage: DachLage, zimmerMax: number, anza
   }));
 }
 /** `front`: an welcher Fassade das Wohnen mindestens 2.60 m Platz für einen Aussenraum hat. */
-interface Fund { raeume: Raum[]; tueren: Tuer[]; zimmer: number; eingangY: number; wert: number; front: { vorn: boolean; hinten: boolean; stirn: boolean } }
+interface Fund { raeume: Raum[]; tueren: Tuer[]; zimmer: number; eingangY: number; wert: number; front: { vorn: boolean; hinten: boolean; stirn: boolean; kern: boolean } }
 const GEMERKT = new Map<string, Fund[]>();
 
 function suchen(st: Streifen, lage: DachLage, zimmerMax: number, anzahl: number): Fund[] {
@@ -177,7 +179,7 @@ function suchen(st: Streifen, lage: DachLage, zimmerMax: number, anzahl: number)
     if (!durchgehend(wege, schwellen({ ...raum('wohnen', '', wege, 'HNF') }, tueren, 0.6), [], 0.9)) continue;
     jeLage.set(lageZ, (jeLage.get(lageZ) ?? 0) + 1);
     const breit = (an: (q: Rechteck) => number, l: (q: Rechteck) => number) => wohn.some(q => Math.abs(an(q)) < 0.01 && l(q) >= 2.6);
-    const front = { vorn: breit(q => q.y1 - yb, q => q.x1 - q.x0), hinten: breit(q => q.y0 - ya, q => q.x1 - q.x0), stirn: breit(q => q.x1 - B, q => q.y1 - q.y0) };
+    const front = { vorn: breit(q => q.y1 - yb, q => q.x1 - q.x0), hinten: breit(q => q.y0 - ya, q => q.x1 - q.x0), stirn: breit(q => q.x1 - B, q => q.y1 - q.y0), kern: mitVk && breit(q => q.x0 - X0, q => q.y1 - q.y0) };
     aus.push({ raeume: [...k.teile.map(x => raum(x.art, x.name, [x.q], x.fa)), ...k.gang.map(g => raum('korridor', 'Korridor', [g], 'VF')), raum('wohnen', 'Wohnen/Essen/Küche', wohn, 'HNF')], tueren, zimmer: k.zahl, eingangY, front, wert: k.wert - 2 * tot(wege) });
   }
   return aus;

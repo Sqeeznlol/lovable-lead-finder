@@ -19,6 +19,7 @@ import { gelaendeBei } from '@/lib/architekt/volumen';
 import { hausSchluessel, projektFuer, szenarien, SZENARIEN, type Geplant, type Gerechnet, type SzenarienErgebnis } from '@/lib/architekt/projekt/szenarien';
 import { hausformAusUmgebung, type Hausform } from '@/lib/architekt/projekt/hausform';
 import { varianteZu } from '@/lib/architekt/projekt/stand';
+import { formenPruefen, formWaende, type FormenErgebnis, type Massstab } from '@/lib/architekt/projekt/formen-wahl';
 import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { dachEintragen } from '@/lib/architekt/projekt/dach-eintragen';
 import { freigabe } from '@/lib/architekt/freigabe';
@@ -72,15 +73,19 @@ export interface Auftrag { lage: Lage; zone: ZonenRegeln; dazu: string[]; zonen?
   /** Nur diese Variante planen, «erste» die erste rechenbare; die übrigen stehen als «rechnet noch» da (rechnen.ts gibt jeder einen eigenen Programmteil). */
   planen?: Variante['art'] | 'erste';
   /** Volumen aller Varianten und Hausform, schon gerechnet: der Programmteil der ersten Variante gibt sie weiter. */
-  volumen?: { studie: Volumenstudie; hausform: Hausform } }
+  volumen?: { studie: Volumenstudie; hausform: Hausform };
+  /** Nur Häuser mit einer Form suchen und an diesem heutigen Haus messen (`formenRechnen`): ein eigener Programmteil, wenn alle Varianten verglichen sind. */
+  formen?: Massstab }
 /** `projekte`: zu jeder rechenbaren Variante das Bauprojekt (Grundrisse, Wohnungen), in derselben Reihenfolge. */
 /** `zeilen`: das gezeichnete Haus der Quartiererhaltungszonen (projekt/zeile.ts), sonst null. */
 /** `szenarien`: zu jeder Variante drei bis vier ganze Projekte (projekt/szenarien.ts), in derselben Reihenfolge. */
-export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; /** Dach und Masse aus den Nachbarn, mit dem Satz, warum. */ hausform: Hausform; fehler: null; /** Zwischenstand: Volumen da, Grundrisse oder weitere Varianten noch nicht. */ vorlaeufig?: true; /** Was im Zwischenstand fehlt: «varianten», solange keine Empfehlung feststeht, sonst nur die übrigen Aussenwände (`SzenarienErgebnis.laeuft`). */ fehlt?: 'varianten' | 'waende' } | { studie: null; projekte: []; szenarien: []; zeilen: []; hausform: null; fehler: string; vorlaeufig?: undefined; fehlt?: undefined };
+export type Ergebnis = { studie: Volumenstudie; projekte: ProjektErgebnis[]; szenarien: (SzenarienErgebnis | null)[]; zeilen: (ZeilenErgebnis | null)[]; /** Dach und Masse aus den Nachbarn, mit dem Satz, warum. */ hausform: Hausform; fehler: null; /** Zwischenstand: Volumen da, Grundrisse oder weitere Varianten noch nicht. */ vorlaeufig?: true; /** Was im Zwischenstand fehlt: «varianten», solange keine Empfehlung feststeht, sonst nur die übrigen Aussenwände (`SzenarienErgebnis.laeuft`). «formen»: die Empfehlung unter den Varianten steht, gesucht wird noch nach einem Haus mit einer Form, das sie ersetzt. */ fehlt?: 'varianten' | 'waende' | 'formen' } | { studie: null; projekte: []; szenarien: []; zeilen: []; hausform: null; fehler: string; vorlaeufig?: undefined; fehlt?: undefined };
 
 /** Was der Programmteil neben der Seite meldet: zuerst das Volumen, dann das Ergebnis mit Grundrissen. */
 export interface Meldung { ergebnis: Ergebnis; letzte: boolean; /** Die Variante, von der sie kommt, wo ein Programmteil zwei rechnet. */ art?: Variante['art']; /** Nach dieser Variante rechnet er noch eine. */ weiter?: true;
   /** Ob der Programmteil der ersten Variante «Maximal» selbst rechnet, weil es dasselbe Haus ist. Diese Meldung sagt nur das. */ gleich?: boolean }
+/** Was der Programmteil der Formen meldet: zuerst, welche gewinnt, dann dieselbe mit den übrigen Aussenwänden. */
+export interface FormenMeldung { formen: FormenErgebnis; letzte: boolean }
 export const GRUNDRISSE_FOLGEN = 'Die Studie sucht die Grundrisse noch …';
 /** Was zwei Varianten mit demselben Haus voneinander nehmen, statt es zweimal zu suchen. */
 interface Geteilt { probiert: Map<string, { projekt: Bauprojekt; schlecht: RechtMass[]; /** Gemessene Höhe über Boden, Meter. */ hoehe: number; frei: Bauprojekt['freigabe'] | null }>; gerechnet: Map<string, Gerechnet>; /** Einmal, sobald feststeht, ob das Haus der Variante bleibt, wie es die Suche gesetzt hat. */ bleibt?: (ja: boolean) => void }
@@ -102,6 +107,18 @@ function ohneEstrich(v: Variante, z: ZeilenErgebnis | null): void {
 /** Das Volumen allein: zu jeder Variante folgen die Grundrisse noch. */
 const nochOhnePlan = (studie: Volumenstudie, hausform: Hausform) => ({ studie, projekte: studie.varianten.map(v => ({ variante: v.art, grund: 'grund' in v ? v.grund : GRUNDRISSE_FOLGEN })), szenarien: studie.varianten.map(() => null), zeilen: studie.varianten.map(() => null), hausform, fehler: null, vorlaeufig: true as const });
 
+/** Wonach das gezeichnete Haus geplant und gemessen wird, und was Schwyz am fertigen Projekt noch prüft. */
+function rechtFuer(a: Auftrag, studie: Volumenstudie, hausform: Hausform) {
+  // Ohne Messung entscheidet das Projekt selbst (Kernzone Satteldach, sonst flach): die Hausform sagt dasselbe.
+  const bezeichnet = neubauGesperrt(kernzoneLesen(studie.recht, a.lage));
+  const kanton = a.lage.kanton ?? 'ZH', rechtPruefen = (p: Bauprojekt, v: Variante) => rechtMessen(p, v, { ...studie.recht, kanton }, studie.lage);
+  // Eine genehmigte neue Bauordnung, die schon vorwirkt (Stäfa): verletzt das gezeichnete Haus sie, gilt es nur unter Vorbehalt (vorwirkung.ts).
+  const vorbehaltPruefen = studie.recht.vorwirkung ? (p: Bauprojekt, v: Variante) => vorwirkungSatz(vorwirkungMessen(rechtMessen, p, v, { ...studie.recht, kanton }, studie.lage), studie.recht) : undefined;
+  // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht, in jeder Aussenwand.
+  const kantonal = (v: Variante, p: Bauprojekt) => { if (a.lage.kanton === 'SZ') { szProjektUmschreiben(p); p.befunde.push(...szProjektBefunde(studie.recht, v, p)); } };
+  return { bezeichnet, kanton, rechtPruefen, vorbehaltPruefen, kantonal, recht: { ...studie.recht, kanton, hausform, bezeichnet, rechtPruefen, vorbehaltPruefen } };
+}
+
 /** Die Studie rechnen. Wirft nie: ein Fehler der Rechnung kommt als Meldung zurück, damit die Seite ihn zeigen kann. */
 export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, geteilt = nichtsGeteilt()): Ergebnis {
   try {
@@ -117,12 +134,7 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, get
     const studie: Volumenstudie = !a.planen ? alle : { ...alle, varianten: alle.varianten.map(v => ('grund' in v || v.art === meine ? v : { art: v.art, titel: v.titel, grund: RECHNET_NOCH, laeuft: true })) };
     // Das Volumen steht nach Sekunden, die Grundrisse brauchen in den Quartiererhaltungszonen länger: erst zeigen, dann suchen.
     if (zwischen && studie.varianten.some(v => !('grund' in v) && v.planKoerper)) zwischen(nochOhnePlan(studie, hausform));
-    // Ohne Messung entscheidet das Projekt selbst (Kernzone Satteldach, sonst flach): die Hausform sagt dasselbe.
-    const bezeichnet = neubauGesperrt(kernzoneLesen(studie.recht, a.lage));
-    const kanton = a.lage.kanton ?? 'ZH', rechtPruefen = (p: Bauprojekt, v: Variante) => rechtMessen(p, v, { ...studie.recht, kanton }, studie.lage);
-    // Eine genehmigte neue Bauordnung, die schon vorwirkt (Stäfa): verletzt das gezeichnete Haus sie, gilt es nur unter Vorbehalt (vorwirkung.ts).
-    const vorbehaltPruefen = studie.recht.vorwirkung ? (p: Bauprojekt, v: Variante) => vorwirkungSatz(vorwirkungMessen(rechtMessen, p, v, { ...studie.recht, kanton }, studie.lage), studie.recht) : undefined;
-    const recht = { ...studie.recht, kanton, hausform, bezeichnet, rechtPruefen, vorbehaltPruefen };
+    const { bezeichnet, kanton, rechtPruefen, vorbehaltPruefen, kantonal, recht } = rechtFuer(a, studie, hausform);
     // Die Suche schätzt Dach und Untergeschoss; gemessen wird das gezeichnete Haus (rechtspruefung.ts). Ist seine Ziffer oder der Wohnanteil
     // überschritten, sucht die Studie das Haus noch einmal, um dieses Mass kleiner, statt eines zu zeigen, das die Behörde ablehnt. Geht für das
     // zulässige Haus kein Plan auf (kein Weg, ein Geschoss ohne Wohnung), versucht sie es etwas kleiner oder mit einem Geschoss weniger.
@@ -188,8 +200,6 @@ export function auftragRechnen(a: Auftrag, zwischen?: (e: Ergebnis) => void, get
       return best?.v ?? roh.v;
     };
     studie.varianten = studie.varianten.map(v => ('grund' in v ? v : nachRecht(v)));
-    // Auch die Szenarien nennen in Schwyz keine Zürcher Paragraphen als Schwyzer Recht, in jeder Aussenwand.
-    const kantonal = (v: Variante, p: Bauprojekt) => { if (a.lage.kanton === 'SZ') { szProjektUmschreiben(p); p.befunde.push(...szProjektBefunde(studie.recht, v, p)); } };
     // Die Szenarien rechnen je Variante drei- bis viermal das Projekt: an den Prüffällen 30 bis 420 ms. Zuerst sie:
     // jedes trägt eine Kopie der Variante mit seinen Häusern, bevor das Grundprojekt sein Dach in die Studie einträgt.
     const szenarienJe = studie.varianten.map(v => {
@@ -303,8 +313,28 @@ function ersteRechnen(a: Auftrag, melden: (m: Meldung) => void): void {
   if (offen) maximal({});
 }
 
+/**
+ * Häuser mit einer Form (docs/hausformen.md): sucht sie im Volumen der realistischen Variante, plant die besten und gibt die zurück, die das
+ * heutige Haus ersetzt (`a.formen`). Wirft nie: fällt etwas aus, bleibt das heutige Haus, ohne Satz.
+ */
+export function formenRechnen(a: Auftrag, zwischen?: (e: FormenErgebnis) => void): FormenErgebnis {
+  const keine: FormenErgebnis = { szenario: null, nicht: [], gezaehlt: { formen: 0, proben: 0, plaene: 0, geschosse: 0, freigaben: 0 } };
+  try {
+    const hausform = a.volumen?.hausform;
+    if (!a.formen || !hausform || a.lage.kanton === 'SZ') return keine;
+    const studie = volumenstudie(lageZumRechnen(a.lage, a.dazu), a.zone, a.lage.kanton ?? 'ZH', a.zone.gemeinde, { dazu: a.dazu, zonen: a.zonen, nur: 'realistisch', schraegdach: hausform.dach !== 'flach', hausform, formen: true });
+    const v = studie.varianten.find((x): x is Variante => x.art === 'realistisch' && !('grund' in x)), { bezeichnet, recht, kantonal } = rechtFuer(a, studie, hausform);
+    if (!v || v.planKoerper || bezeichnet) return keine;
+    const e = formenPruefen(v, recht, a.formen, kantonal);
+    if (!e.szenario) return e;
+    zwischen?.(e);
+    return formWaende(v, recht, e, kantonal);
+  } catch { return keine; }
+}
+
 /** Was der Programmteil neben der Seite tut (rechnen.worker.ts): rechnen und melden, was dasteht. */
-export function nebenanRechnen(a: Auftrag, melden: (m: Meldung) => void): void {
-  if (a.planen === 'erste') ersteRechnen(a, melden);
+export function nebenanRechnen(a: Auftrag, melden: (m: Meldung | FormenMeldung) => void): void {
+  if (a.formen) melden({ formen: formenRechnen(a, formen => melden({ formen, letzte: false })), letzte: true });
+  else if (a.planen === 'erste') ersteRechnen(a, melden);
   else melden({ ergebnis: auftragRechnen(a, z => melden({ ergebnis: z, letzte: false })), letzte: true });
 }

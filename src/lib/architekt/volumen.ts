@@ -36,10 +36,13 @@ import {
   type Flaeche, type Punkt, type Rechteck, type Vieleck,
 } from '@/lib/architekt/geometrie';
 import { baulinieText } from '@/lib/architekt/baulinien';
-import type { Annahme, Baukoerper, Baurecht, Geschoss, Herkunft, Lage, OhneHaus, Variante } from '@/lib/architekt/typen';
+import type { Annahme, Baukoerper, Baurecht, FormFigur, Geschoss, Herkunft, Lage, OhneHaus, Variante } from '@/lib/architekt/typen';
 import { KERNZONE_BEFUND } from '@/lib/architekt/zuerich-q';
 import { variantePerHuelle } from '@/lib/architekt/huelle-q';
 import { FIGUR_ANNAHMEN, FIGUR_MINDEST, FIGUR_NAME, figurenSuchen } from '@/lib/architekt/figuren';
+import { FORM_ANNAHMEN, FORM_GRENZEN, formenMischen, formenSuchen, gliederung, type FormKandidat, type FormSuche } from '@/lib/architekt/formen';
+import { KERN_BREITE, KERN_BREITE_OHNE_LIFT } from '@/lib/architekt/projekt/katalog';
+import { WANDAUFBAUTEN, wandDicke } from '@/lib/architekt/projekt/wand';
 import { DACH_AUFBAU } from '@/lib/architekt/anbau-raeume';
 import { ueberDecke } from '@/lib/architekt/projekt/hoehe';
 import { ABGRABUNG, abgrabungTief, neigungAm } from '@/lib/architekt/abgrabung';
@@ -166,6 +169,13 @@ const HANGHAUS: [number, number][] = [[16, 12], [14, 12], [14, 10], [12, 10], [1
 const UEBER = new WeakMap<Variante, number>();
 /** Um wie viel der Keller einer Variante talseitig zu weit aus dem Boden steht, Meter (§ 293 Abs. 1 PBG). */
 const KELLER = new WeakMap<Variante, number>();
+/**
+ * Dieselbe Form mit anderen Massen, im Baufeld, unter der Ziffer und am Hang geprüft wie die gefundenen; null, wo sie nicht hält. Welche Breite
+ * gute Wohnungen gibt, weiss erst der Plan (projekt/formen-wahl.ts): ein halber Meter an der Fuge war an der Lindengartenstrasse 6 eine Wohnung
+ * mehr oder weniger.
+ */
+const FORM_MASSE = new WeakMap<FormFigur, (rechtecke: Rechteck[]) => FormFigur | null>();
+export const formMitMassen = (f: FormFigur, rechtecke: Rechteck[]): FormFigur | null => FORM_MASSE.get(f)?.(rechtecke) ?? null;
 /** Kürzester Abstand eines Punkts zu einem Ring, Meter. */
 const abstandRing = (p: Punkt, r: Punkt[]) => Math.min(...r.map((a, i) => abstandPunktStrecke(p, a, r[(i + 1) % r.length])));
 /** So viel vom Umfang bleibt über die Grenze der Bauordnung hinaus ohne Abgrabung, für Weg und Parkfeld am Haus (Anteil, Annahme). */
@@ -278,6 +288,8 @@ export interface VolumenWahl {
   abgrabenHoechstens?: number;
   /** Andere Figuren im selben Baufeld suchen (figuren.ts): die Studie für die Seite tut es, Rechnungen allein nicht. */
   figuren?: boolean;
+  /** Häuser mit einer Form suchen (formen.ts): nur der eigene Programmteil nach dem Vergleich der Varianten tut es (plan.ts, `formenRechnen`). */
+  formen?: true;
   /** Nur intern: so viele Häuser, gestaffelt am Hang, weil weniger und längere ein Geschoss verlören. */
   staffeln?: number;
   /** Nur intern: höchstens so lang und so tief, weil ein grösseres Haus am Hang zu hoch stünde. */
@@ -489,6 +501,25 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   const streifen = recht.anStrasse;
   const imStreifen = (h: Rechteck): boolean => !!streifen && h.ring.every(p => vorbereitet.hinterFlucht(p) <= streifen.tiefe + 0.3);
   const schaut = (wohin: number, nx: number, ny: number) => Math.cos(wohin) * nx + Math.sin(wohin) * ny > 0.99;
+  /**
+   * Zum schon gesetzten Haus die Summe der beiden Grenzabstände (§ 271 PBG): je Seite nach den Fassaden, die sich gegenüberstehen, vor einer
+   * Hauptwohnseite mit dem grossen Grundabstand. Wo die Bauordnung im Streifen an der Strasse einen kleineren Grundabstand kennt (Kloten
+   * Art. 56), gilt er für Häuser, die ganz in diesem Streifen stehen (`vorn`).
+   */
+  const sperrenUm = (g: Rechteck, neu: { richtung: number; laenge: number; tiefe: number; hs: number; vorn?: boolean; hoehe?: number }) => {
+    const gHs = rechtSeite(g.richtung), gVorn = imStreifen(g), c = Math.cos(neu.richtung), s = Math.sin(neu.richtung), h = neu.hoehe ?? hoehe, mehr = neu.hoehe == null ? mehrhoehe : neu.hoehe > 12 ? Math.min(16.5, MINDESTABSTAND + neu.hoehe - 12) : 0;
+    const fassaden = [{ n: [-s, c], lang: true }, { n: [s, -c], lang: true }, { n: [c, s], lang: false }, { n: [-c, -s], lang: false }];
+    return g.ring.map((p, i) => {
+      const q = g.ring[(i + 1) % 4];
+      const mx = (p[0] + q[0]) / 2 - g.mitte[0], my = (p[1] + q[1]) / 2 - g.mitte[1], ml = Math.hypot(mx, my) || 1;
+      const nx = mx / ml, ny = my / ml;
+      const eigen = grenzabstand(recht, i % 2 === 0 ? g.laenge : g.tiefe, { hoehe: h, gross: schaut(gHs, nx, ny), grund: gVorn ? streifen!.abstand : undefined });
+      // Die Fassade des neuen Hauses, die dieser Seite zugewandt ist.
+      const zu = fassaden.reduce((x, y) => (y.n[0] * -nx + y.n[1] * -ny > x.n[0] * -nx + x.n[1] * -ny ? y : x));
+      const seins = grenzabstand(recht, zu.lang ? neu.laenge : neu.tiefe, { hoehe: h, gross: schaut(neu.hs, zu.n[0], zu.n[1]), grund: neu.vorn ? streifen!.abstand : undefined });
+      return { a: p, b: q, abstand: Math.max(eigen, mehr) + Math.max(seins, mehr) };
+    });
+  };
   // Eine Anlage hat eine Ordnung (Julian zu Lachen 151: «warum sehen die alle so aus?»; Jurykriterium Setzung): alle
   // Häuser parallel oder rechtwinklig zum ersten, das die Richtung aus Grenze und Ort nimmt. Frei gedrehte Häuser
   // gelten nur, wenn die Ordnung mehr als 2 % der Ziffer kostet (`frei`), und das steht dann als Satz da.
@@ -569,10 +600,6 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       for (const richtung of frei || !haeuser.length ? richtungen : gebunden(haeuser[0].richtung)) for (const T of tiefen) {
         if (T > tMax + 1e-9) continue;
         for (const hs of hauptseiten(richtung)) {
-        const fassaden = [
-          { n: [-Math.sin(richtung), Math.cos(richtung)], lang: true }, { n: [Math.sin(richtung), -Math.cos(richtung)], lang: true },
-          { n: [Math.cos(richtung), Math.sin(richtung)], lang: false }, { n: [-Math.cos(richtung), -Math.sin(richtung)], lang: false },
-        ];
         // Länger als nötig muss das Haus nicht sein: so trägt es auch nur den Mehrlängenzuschlag, den es braucht.
         // Zuerst die nötige Länge, dann kürzere: hat das Haus in voller Grösse Platz, bringt ein kürzeres nicht mehr.
         const noetig = Math.min(lMax, Math.max(schmal ? 0 : T, a.mindestLaenge, r.laengeFuer(teil, T)));
@@ -580,24 +607,8 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
         for (let nr = 0; nr < reihe.length; nr++) {
           const L = reihe[nr];
           const feld = vorbereitet.fuer({ richtung, laenge: L, tiefe: T, hoehe, hauptseite: hs });
-          // Zum schon gesetzten Haus die Summe der beiden Grenzabstände (§ 271 PBG): je Seite nach den Fassaden, die
-          // sich gegenüberstehen, vor einer Hauptwohnseite mit dem grossen Grundabstand. Wo die Bauordnung im
-          // Streifen an der Strasse einen kleineren Grundabstand kennt (Kloten Art. 56), gilt er für Häuser, die
-          // ganz in diesem Streifen stehen.
           const suchen = (vorn: boolean): Rechteck | null => {
-            const sperren = haeuser.map(g => {
-              const gHs = rechtSeite(g.richtung), gVorn = imStreifen(g);
-              return g.ring.map((p, i) => {
-                const q = g.ring[(i + 1) % 4];
-                const mx = (p[0] + q[0]) / 2 - g.mitte[0], my = (p[1] + q[1]) / 2 - g.mitte[1], ml = Math.hypot(mx, my) || 1;
-                const nx = mx / ml, ny = my / ml;
-                const eigen = grenzabstand(recht, i % 2 === 0 ? g.laenge : g.tiefe, { hoehe, gross: schaut(gHs, nx, ny), grund: gVorn ? streifen!.abstand : undefined });
-                // Die Fassade des neuen Hauses, die dieser Seite zugewandt ist.
-                const zu = fassaden.reduce((x, y) => (y.n[0] * -nx + y.n[1] * -ny > x.n[0] * -nx + x.n[1] * -ny ? y : x));
-                const neu = grenzabstand(recht, zu.lang ? L : T, { hoehe, gross: schaut(hs, zu.n[0], zu.n[1]), grund: vorn ? streifen!.abstand : undefined });
-                return { a: p, b: q, abstand: Math.max(eigen, mehrhoehe) + Math.max(neu, mehrhoehe) };
-              });
-            });
+            const sperren = haeuser.map(g => sperrenUm(g, { richtung, laenge: L, tiefe: T, hs, vorn }));
             const da = uebrig.get(feld.flaeche) ?? new Map<string, Vieleck | null>(), name = sperren.map(k => k.map(x => x.abstand).join()).join('|');
             uebrig.set(feld.flaeche, da);
             let stueck = da.get(name);
@@ -850,8 +861,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   // ausser am Hang stünde ein Teil talseitig zu hoch über dem Gelände: dann steht er ein halbes oder ganzes
   // Geschoss tiefer (`bodenAmHang`; jeder Teil hat sein eigenes Treppenhaus). Ansicht, Axonometrie und Dach zeichnen
   // den Versatz (Jury 24. Dezember, Maur: der Flügel schwebte talseitig 2.5 m über dem Gelände).
+  // `einBoden`: ein Flügel ohne Treppenhaus geht durch die Fuge auf das Podest des anderen; dafür liegen beide Böden gleich hoch.
   // `jeHaus`: steht ein Haus der Anlage talseitig zu hoch, verliert nur es ein Geschoss, nicht alle.
-  const bauen = (mitUnten: boolean, mitAttika: boolean, rechtecke: Rechteck[] = haeuser, zusammen = false, jeHaus = false) => {
+  const bauen = (mitUnten: boolean, mitAttika: boolean, rechtecke: Rechteck[] = haeuser, zusammen: boolean | 'einBoden' = false, jeHaus = false) => {
     const eckenVon = (h: Rechteck) => [h.mitte, ...h.ring].map(p => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p)).filter((x): x is number => x != null);
     const eckenAlle = zusammen ? rechtecke.flatMap(eckenVon) : [];
     const koteGemeinsam = eckenAlle.length ? eckenAlle.reduce((s, x) => s + x, 0) / eckenAlle.length : null;
@@ -889,7 +901,9 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       return Math.max(Math.min(...z) + Math.min(recht.hoehe && recht.hoehe.name !== 'Gesamthöhe' ? recht.hoehe.wert - m * gh - ueber : Infinity, bodenHoechstens), Math.max(...rs.flatMap(h => h.ring).map(ebene)) - tief - HANG.bruestung); };
     const teilVon = (r: Rechteck, ebene: (p: Punkt) => number): HangTeil => { const g = grabenHier([r], ebene); return { ecken: r.ring.map(ebene), tal: Math.min(...umfangPunkte(r.ring).map(ebene)), mindestens: g.mindestens, tief: g.tief }; };
     const boeden = (rs: HangTeil[], m = n) => bodenAmHang(rs, gh, fassade(m), recht.fassung === 'alt' ? gh / 2 : HANG.bodenMittel, Math.min(HANG.bodenHoechstens, bodenHoechstens));
-    const versetzt = ebeneAlle && kellerGemeinsam ? boeden(rechtecke.map(r => teilVon(r, ebeneAlle))) : null;
+    const teile = ebeneAlle && kellerGemeinsam ? rechtecke.map(r => teilVon(r, ebeneAlle)) : null;
+    const versetzt = !teile ? null : zusammen !== 'einBoden' ? boeden(teile)
+      : rechtecke.map(() => boeden([{ ecken: teile.flatMap(t => t.ecken), tal: Math.min(...teile.map(t => t.tal!)), mindestens: Math.max(...teile.map(t => t.mindestens!)), tief: Math.min(...teile.map(t => t.tief!)) }])[0]);
     let ueberHoehe = -Infinity, kellerHoch = -Infinity, bodenHoch = -Infinity;
     // § 293 Abs. 1 PBG: vom Keller höchstens 1.5 m über dem gestalteten Boden, dafür höchstens 1.50 m aufgeschüttet, und die Böschung (60 %) endet vor der Grenze.
     const kellerUeber = (h: Rechteck, kote: number, ebene: (p: Punkt) => number) => Math.max(kote - KELLER_SICHTBAR - HANG.aufschuetten - Math.min(...umfangPunkte(h.ring).map(ebene)),
@@ -1086,6 +1100,82 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
   }
   const { koerper, alle, summe, volumen, erreicht } = bau;
   const grenzeVon = (m: number): Variante['begrenzt'] => (m >= moeglich * 0.985 ? 'ziffer' : m >= wohnDeckel * 0.985 ? 'wohnanteil' : 'baufeld');
+  /**
+   * Eine Form als Körper: nach der Ziffer und am Hang so weit gekürzt, dass Traufe mit Kniestock und Keller halten. Massstab ist die Regel, nie
+   * was das heutige Haus überschreitet. Gekürzt wird weg von der Fuge, sie bleibt stehen.
+   */
+  const formSetzen = (k: FormKandidat, h0: Rechteck, andere: Rechteck[]): NonNullable<Variante['formen']>[number] | NonNullable<Variante['formenNicht']>[number] => {
+    const fluegel = k.art === 'fluegel', wirtMin = fluegel ? k.kern + FORM_ANNAHMEN.wohnungMin + 2 * wandDicke(WANDAUFBAUTEN.putz) : FORM_ANNAHMEN.teilMin;
+    const mindest = k.rechtecke.map((_, i) => (fluegel ? (i ? { l: FORM_ANNAHMEN.gastMin, t: Math.min(...FORM_ANNAHMEN.gastTiefen) } : { l: wirtMin, t: FORM_ANNAHMEN.wirtTiefe }) : { l: FORM_ANNAHMEN.teilMin, t: FORM_ANNAHMEN.tiefen[0] }));
+    // Ohne Lift sind es höchstens vier Wohnungen an der Treppe: mit zwei Vollgeschossen bleibt das Dach dann leer.
+    // Das gezeichnete Dach fasst etwas mehr, als die Suche schätzt (Bülach: 0.3 bis 0.9 % mehr Baumasse, und der Plan hielt die Ziffer nicht).
+    const zulForm = az ? zulaessig : 0.99 * zulaessig;
+    const mitDach = mitAttika && !(fluegel && k.kern === KERN_BREITE_OHNE_LIFT && n === 2);
+    const stellen = (rs: Rechteck[]) => {
+      const x = bauen(mitUnten, mitDach, rs, fluegel ? 'einBoden' : true);
+      if (!andere.length) return { ...x, teile: x.koerper };
+      const y = bauen(mitUnten, mitAttika, andere);
+      return { ...x, teile: x.koerper, koerper: [...x.koerper, ...y.koerper], summe: (f: (g: Geschoss) => number, nur?: Geschoss['art']) => x.summe(f, nur) + y.summe(f, nur), volumen: x.volumen + y.volumen, erreicht: x.erreicht + y.erreicht };
+    };
+    /** Welches Ende eines Teils beim Kürzen stehen bleibt: das an der Fuge. */
+    const anker = (rs: Rechteck[], i: number) => { const x = rs[i], o = rs[i ? 0 : 1]; return (o.mitte[0] - x.mitte[0]) * Math.cos(x.richtung) + (o.mitte[1] - x.mitte[1]) * Math.sin(x.richtung) < 0 ? 1 : -1; };
+    const nein = (grund: string) => ({ art: k.art, grund });
+    // Niedrigere Geschosse, bevor Fläche wegfällt: bis 2.93 m unter dem Schrägdach (Kopfhöhe über dem Podest an der Traufe), sonst bis 2.70 m.
+    const ghVorher = gh, ghKleinst = Math.min(gh, wahl.schraegdach && dachErlaubt ? 2.93 : 2.7), kniestock = wahl.schraegdach && dachErlaubt ? HANG.ueberFassade - ueber : 0;
+    try {
+    let rs = k.rechtecke, b = stellen(rs);
+    for (let i = 0; i < FORM_GRENZEN.kuerzen && b.erreicht > zulForm + 0.5; i++) {
+      // Der Teil mit mehr Spiel gibt nach.
+      const spiel = rs.map((x, j) => x.laenge - mindest[j].l), j = spiel[0] >= spiel[1] ? 0 : 1;
+      if (spiel[j] < 0.25) return nein('unter der Ziffer zu klein');
+      rs = rs.map((x, h) => (h === j ? kuerzen(x, anker(rs, j), 0.25) : x)); b = stellen(rs);
+    }
+    if (b.erreicht > zulForm + 0.5) return nein('unter der Ziffer zu klein');
+    // Am Hang zuerst so weit, dass Traufe und Keller halten, dann so weit, dass auch der Kniestock eines Dachgeschosses Platz hat, solange das höchstens
+    // ein Zehntel kostet: darunter bleibt das Dach niedriger.
+    const spielHoehe = n * (ghVorher - ghKleinst), zuHoch = (x: typeof b, knie: number) => Math.max(0, x.ueberHoehe + knie - spielHoehe - 0.005) + Math.max(0, x.kellerHoch - 0.02);
+    let schritte = 0;
+    const kuerzenBis = (knie: number, abErreicht: number): boolean => {
+      while (zuHoch(b, knie) > 0) {
+        if (schritte++ >= FORM_GRENZEN.kuerzen) return false;
+        const wahlen = rs.flatMap((x, j) => [
+          ...(x.laenge - 0.5 >= mindest[j].l ? [kuerzen(x, anker(rs, j), 0.5)] : []),
+          // Weniger tief, von vorn oder von hinten.
+          ...(x.tiefe - 0.5 >= mindest[j].t ? [0.25, -0.25].map(d => rechteckMit(x, x.laenge, x.tiefe - 0.5, [x.mitte[0] - Math.sin(x.richtung) * d, x.mitte[1] + Math.cos(x.richtung) * d])) : []),
+        ].map(y => rs.map((z, h) => (h === j ? y : z)))).filter(x => gliederung(x).ok);
+        let best: { rs: Rechteck[]; b: typeof b; z: number } | null = null;
+        for (const w of wahlen) { const x = stellen(w), z = zuHoch(x, knie); if (!best || z < best.z - 1e-6) best = { rs: w, b: x, z }; }
+        if (!best || best.z >= zuHoch(b, knie) - 1e-6 || best.b.erreicht < abErreicht) return false;
+        rs = best.rs; b = best.b;
+      }
+      return true;
+    };
+    if (!kuerzenBis(0, FIGUR_MINDEST * erreicht)) return nein(b.kellerHoch > 0.02 ? (b.bodenHoch > 0.02 ? `sein Erdgeschossboden läge talseitig mehr als ${de(bodenHoechstens, 1)} m über dem gewachsenen Boden` : 'sein Keller stünde am Hang talseitig zu weit aus dem Boden (§ 293 Abs. 1 PBG), auch gekürzt') : `stünde am Hang talseitig ${de(b.ueberHoehe - spielHoehe, 2)} m über der zulässigen Höhe, auch gekürzt`);
+    if (kniestock > 0) { const vorher = { rs, b }; if (!kuerzenBis(kniestock, 0.9 * b.erreicht)) ({ rs, b } = vorher); }
+    const fehlt = Math.min(spielHoehe, b.ueberHoehe + kniestock);
+    if (fehlt > 0.005) { gh = ghVorher - fehlt / n - 0.001; b = stellen(rs); }
+    if (b.ueberHoehe > 0.005 || b.kellerHoch > 0.02) return nein('stünde am Hang talseitig zu hoch, auch gekürzt und mit niedrigeren Geschossen');
+    const hoch = Math.max(...b.teile.map(x => { const z = umfangPunkte(x.geschosse.find(g => g.art === 'voll')!.umriss).map(p => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p)).filter((y): y is number => y != null); return x.hoehe + ueber + kniestock + (x.kote != null && z.length ? x.kote - Math.min(...z) : 0); }));
+    if (recht.mehrlaenge.some(m => m.abHoehe != null && m.abHoehe > k.hoehe && hoch >= m.abHoehe - 0.05)) return nein(`stünde am Hang ${de(hoch, 1)} m hoch, und mit dieser Höhe verlangt die Bauordnung vor langen Fassaden mehr Abstand`);
+    if (b.erreicht < FIGUR_MINDEST * erreicht) return nein(`brächte am Hang nur ${de(b.erreicht)} statt ${de(erreicht)} ${az ? 'm²' : 'm³'}`);
+    if (fluegel) { b.teile[0].erschliessung = { rolle: 'wirt' }; for (const g of b.teile.slice(1)) g.erschliessung = { rolle: 'gast', wirt: b.teile[0].mitte }; }
+    // Zusammengebaut wohnt niemand über Eck an der Fuge.
+    for (const g of b.teile) if (g.grundriss === 'ueberEck') g.grundriss = 'durchgesteckt';
+    const mass = (x: Rechteck) => `${de(x.laenge, 1)} × ${de(x.tiefe, 1)} m`, gl = gliederung(rs, ort.laerm), stufe = Math.max(gl.strasse, gl.garten);
+    const satz = `${fluegel ? `Haus von ${mass(rs[0])} mit einem Flügel von ${mass(rs[1])}, beide um ein Treppenhaus` : `zwei Teile von ${mass(rs[0])} und ${mass(rs[1])} aneinander, je mit eigenem Treppenhaus`}, um ${de(stufe, 1)} m versetzt`;
+    const us = rs.flatMap(x => x.ring.map(p => p[0] * Math.cos(rs[0].richtung) + p[1] * Math.sin(rs[0].richtung))), vs = rs.flatMap(x => x.ring.map(p => p[1] * Math.cos(rs[0].richtung) - p[0] * Math.sin(rs[0].richtung)));
+    const innenF = b.summe(g => g.innen), anteilF = Math.round((b.erreicht / moeglich) * 100), wortF = az ? 'Ausnützung' : 'Baumasse', dachF = b.koerper.some(x => x.geschosse.some(g => g.art === 'attika')) ? ' und Attika' : '';
+    return { art: k.art, name: FIGUR_NAME[k.art], rechtecke: rs, koerper: b.koerper, erreicht: b.erreicht,
+      satz: `${satz}${andere.length ? `, statt des Hauses von ${mass(h0)}` : ''}; ${de(b.erreicht)} statt ${de(erreicht)} ${az ? 'm²' : 'm³'} (${FORM_ANNAHMEN.quelle})`,
+      werte: {
+        baufeld: andere.length ? vorbereitet.fuer() : vorbereitet.fuer({ richtung: rs[0].richtung, laenge: Math.max(...us) - Math.min(...us), tiefe: Math.max(...vs) - Math.min(...vs), hoehe, hauptseite: rechtSeite(rs[0].richtung) }),
+        gf: b.summe(g => g.gf, 'voll') + b.summe(g => g.gf, 'attika'), innen: innenF, innenFrei: b.summe(g => g.innen - g.anrechenbar), hnf: innenF * a.hnfFaktor, volumen: b.volumen,
+        grundflaeche: [...rs, ...andere].reduce((s, x) => s + x.laenge * x.tiefe, 0), begrenzt: grenzeVon(b.erreicht),
+        satz: `${satz[0].toUpperCase()}${satz.slice(1)}, mit ${n} ${n === 1 ? 'Vollgeschoss' : 'Vollgeschossen'}${dachF}${andere.length ? `, dazu ${andere.length === 1 ? 'ein Haus' : `${andere.length} Häuser`} von ${andere.map(mass).join(' und ')}` : ''}: ${b.erreicht >= moeglich * 0.985 ? `die ${wortF} ist ausgeschöpft` : `${anteilF} % der ${wortF} sind genutzt`}.`,
+        setzung: [...ort.saetze, `${FIGUR_NAME[k.art]}: ${satz}.`],
+      }, ...(gh < ghVorher - 1e-6 ? { geschosshoehe: gh } : {}) };
+    } finally { gh = ghVorher; }
+  };
   // Andere Figuren im selben Baufeld (figuren.ts): nur für ein einzelnes Mehrfamilienhaus der realistischen Variante, mit
   // denselben Geschossen (die maximale vergleicht das Recht, nicht die Form).
   const figuren: NonNullable<Variante['figuren']> = [];
@@ -1126,6 +1216,63 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
       };
       figuren.push({ werte, art: f.art, name: FIGUR_NAME[f.art], satz: `${satz}; ${de(b.erreicht)} statt ${de(erreicht)} ${az ? 'm²' : 'm³'} (${FIGUR_ANNAHMEN.quelle})`, koerper: b.koerper, erreicht: b.erreicht });
     }
+  }
+  // Häuser mit einer Form (formen.ts): zwei versetzte Teile oder ein Flügel um ein Treppenhaus. Erst im eigenen Programmteil, nach dem
+  // Vergleich der Varianten: kein Haus von heute wartet darauf. Welche gewinnt, entscheidet der Plan (projekt/formen-wahl.ts).
+  const formen: NonNullable<Variante['formen']> = [], formenNicht: NonNullable<Variante['formenNicht']> = [];
+  if (wahl.formen && !jeBaute && art === 'realistisch') {
+    // Gemessen wird ab dem tiefsten Gelände am Haus bis zur Traufe mit Kniestock: über 12 m wächst damit der Abstand (§ 270 Abs. 2 PBG), und in
+    // Bülach gilt der Mehrlängenzuschlag erst ab 10.5 m (Ziff. 11.1). Genommen ist, was das heutige Haus hier hat, bei einer längeren Form das Gefälle auf 20 m.
+    const sockelHoehe = Math.max(0, ...koerper.map(k => { const z = k.geschosse.find(g => g.art === 'voll')!.umriss.map(p => gelaendeHoehe(ort.gelaende, p) ?? gelaendeBei(lage, p)).filter((y): y is number => y != null); return k.kote != null && z.length ? k.kote - Math.min(...z) : 0; }));
+    const erwartet = Math.max(hoehe, Math.min(recht.hoehe?.wert ?? Infinity, n * gh + (wahl.schraegdach && dachErlaubt ? HANG.ueberFassade : ueber) + Math.max(sockelHoehe, neigung * 20) + 0.1));
+    // Steht die Form am Ende höher, als das Feld annahm, gälte ein Zuschlag, den es nicht kennt: dann steht sie aus der Suche mit der vollen Höhe da.
+    const schwelle = Math.max(-Infinity, ...recht.mehrlaenge.map(m => m.abHoehe ?? -Infinity).filter(h => h > erwartet && h <= (recht.hoehe?.wert ?? -Infinity) + 1e-9)), hoehen = Number.isFinite(schwelle) ? [erwartet, recht.hoehe!.wert] : [erwartet];
+    const wand = wandDicke(WANDAUFBAUTEN.putz);
+    const kernBreiten = n === 1 ? [KERN_BREITE_OHNE_LIFT] : n === 2 ? [KERN_BREITE_OHNE_LIFT, KERN_BREITE] : [KERN_BREITE];
+    const mindest = 0.9 * Math.min(erreicht, zulaessig);
+    const nachbargrenze = vorbereitet.fuer().grenze.filter(g => g.art === 'nachbar').map(g => ({ a: g.a, b: g.b, streifen: !!streifen && vorbereitet.hinterFlucht([(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]) <= streifen.tiefe }));
+    let felder = 0, zellen = 0;
+    // Von mehreren Häusern wird je eines der zwei grössten ersetzt; die übrigen bleiben stehen und nehmen dem Feld ihren Abstand.
+    const ersetzt = [...haeuser].sort((x, y) => y.laenge * y.tiefe - x.laenge * x.tiefe).slice(0, 2);
+    const jeHaus = ersetzt.map(h0 => {
+      const andere = haeuser.filter(x => x !== h0), rest = zulaessig - andere.reduce((t, x) => t + r.bedarf(x.laenge, x.tiefe), 0);
+      const auftraege = [h0.richtung, h0.richtung + Math.PI / 2].flatMap(richtung => hoehen.map((hoeheForm): FormSuche => {
+        const hs = rechtSeite(richtung), merken = new Map<Flaeche, Map<string, Flaeche>>();
+        return { richtung, zulaessig: rest - (az ? 0 : 0.01 * zulaessig), tMax: a.tiefeRealistisch, lMax: recht.gebaeudelaenge?.wert ?? 60, mindestLaenge: a.mindestLaenge, basis: h0, bedarf: r.bedarf, kernBreiten, hoehe: hoeheForm, wand, mindest: mindest - (zulaessig - rest), strasse: ort.laerm, vorFassade: nachbargrenze.map(g => ({ a: g.a, b: g.b, abstand: (seite, laenge, tiefe) => grenzabstand(recht, seite < 2 ? laenge : tiefe, { hoehe: hoeheForm, gross: Math.cos(hs - richtung - [Math.PI / 2, -Math.PI / 2, 0, Math.PI][seite]) > 0.99, grund: g.streifen ? streifen!.abstand : undefined }) })),
+          feldFuer: (laenge, tiefe) => {
+            const f = vorbereitet.fuer({ richtung, laenge, tiefe, hoehe: hoeheForm, hauptseite: hs }).flaeche;
+            if (!andere.length || !f.length) return f;
+            const sperren = andere.map(g => sperrenUm(g, { richtung, laenge, tiefe, hs, hoehe: hoeheForm })), name = sperren.map(x => x.map(y => y.abstand).join()).join('|'), da = merken.get(f) ?? new Map<string, Flaeche>();
+            merken.set(f, da);
+            let g = da.get(name);
+            if (!g) { g = andere.reduce((frei, h, i) => mitAbstand(ohne(frei, [[h.ring]]), sperren[i]), f); da.set(name, g); }
+            return g;
+          } };
+      }));
+      const funde = formenSuchen(auftraege, { felder: FORM_GRENZEN.felder - felder, zellen: FORM_GRENZEN.zellen - zellen });
+      felder += funde.felder; zellen += funde.zellen;
+      return { h0, andere, auftraege, kandidaten: funde.kandidaten };
+    });
+    for (const { h0, andere, kandidaten, auftraege } of jeHaus) {
+      for (const k of formenMischen(kandidaten, Math.ceil(FORM_GRENZEN.kandidaten / jeHaus.length))) {
+        const f = formSetzen(k, h0, andere);
+        if ('grund' in f) { if (!formenNicht.some(x => x.art === k.art && x.grund === f.grund)) formenNicht.push(f); continue; }
+        const c = Math.cos(k.rechtecke[0].richtung), s = Math.sin(k.rechtecke[0].richtung), spanne = (rs: Rechteck[], x: number, y: number) => { const w = rs.flatMap(q => q.ring.map(p => p[0] * x + p[1] * y)); return Math.max(...w) - Math.min(...w); };
+        const auftrag = auftraege.find(o => o.richtung === k.rechtecke[0].richtung && o.hoehe === k.hoehe)!;
+        const mitMassen = (rs: Rechteck[]): FormFigur | null => {
+          if (!gliederung(rs).ok) return null;
+          const feld = auftrag.feldFuer(spanne(rs, c, s), spanne(rs, -s, c));
+          if (rs.some(x => flaecheMass(ohne([[x.ring]], feld)) > UEBERSTAND)) return null;
+          const g = formSetzen({ ...k, rechtecke: rs, gliederung: gliederung(rs, ort.laerm) }, h0, andere);
+          if ('grund' in g) return null;
+          FORM_MASSE.set(g, mitMassen);
+          return g;
+        };
+        FORM_MASSE.set(f, mitMassen);
+        formen.push(f);
+      }
+    }
+    for (const x of ['versatz', 'fluegel'] as const) if (!formen.some(f => f.art === x) && !formenNicht.some(f => f.art === x)) formenNicht.push({ art: x, grund: `im Baufeld haben keine zwei Teile Platz, die sichtbar versetzt sind und zusammen ${de(mindest)} ${az ? 'm²' : 'm³'} erreichen` });
   }
   const begrenzt = grenzeVon(erreicht);
   const innen = summe(g => g.innen);
@@ -1213,19 +1360,22 @@ function varianteRechnen(lage: Lage, recht: Baurecht, art: Variante['art'], wahl
     if (w.sonneBest > w.sonne + 0.05) setzung.push(`${name}: eine Lage mit ${de(w.sonneBest * 100)} statt ${de(w.sonne * 100)} % der Sonnenstunden auf der Wohnseite brächte ${de(w.verlust)} ${az ? 'm²' : 'm³'} weniger; gewählt ist die Ausnützung.`);
   });
   if (gestaffelt) setzung.push(`Zwei gestaffelte Häuser statt eines langen: unter dem langen fiele das Gelände um ${de(gestaffelt, 1)} m.`);
+  // Mit niedrigeren Geschossen gesetzt: die Annahme nennt die Höhe dieses Hauses.
+  for (const f of formen) if (f.geschosshoehe != null) f.werte.annahmen = annahmen.map(x => (x.titel === 'Geschosshöhe' ? { ...x, wert: `${de(f.geschosshoehe!, 2)} m von Boden zu Boden` } : x));
   const aus: Variante = {
     art, titel: VARIANTE_TITEL[art], satz, ort, setzung,
     parzellen: parzellen.map(p => p.nummer), grundstueckM2: F, baufeld: feld, koerper, vollgeschosse: n,
     ziffer: { art: ziffer.art, flaeche: Fz, zulaessig: moeglich, erreicht, bonus: plus?.wert ?? bonus.wert, bonusText: plus?.text ?? bonus.text, ...(grundfl ? { grundflaeche: true } : {}) },
     begrenzt, gf, innen, innenFrei, hnf: innen * a.hnfFaktor, volumen, grundflaeche, annahmen, pruefen,
     ...(figuren.length ? { figuren } : {}), ...(figurenNicht ? { figurenNicht } : {}),
+    ...(wahl.formen ? { formen, formenNicht } : {}),
   };
   UEBER.set(aus, bau.ueberHoehe); KELLER.set(aus, bau.kellerHoch);
   return aus;
 }
 
-/** Ein Rechteck um `um` Meter kürzer; `anker` +1: der Anfang bleibt stehen, −1: das Ende, 0: die Mitte. */
-function kuerzen(r: Rechteck, anker: number, um: number): Rechteck {
+/** Ein Rechteck um `um` Meter kürzer (negativ: länger); `anker` +1: der Anfang bleibt stehen, −1: das Ende, 0: die Mitte. */
+export function kuerzen(r: Rechteck, anker: number, um: number): Rechteck {
   const L = r.laenge - um, d = (-anker * um) / 2;
   return rechteckMit(r, L, r.tiefe, [r.mitte[0] + Math.cos(r.richtung) * d, r.mitte[1] + Math.sin(r.richtung) * d]);
 }

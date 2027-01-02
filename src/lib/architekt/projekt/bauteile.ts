@@ -14,6 +14,7 @@ import { gemeinsam, flaecheMass, ohne, vereint, type Flaeche, type Punkt, type R
 import { DACH_AUFBAU } from '../anbau-raeume';
 import { ansicht, BALKON_PLATTE, fensterHoehe, VORDACH } from './ansicht';
 import { terrassenGelaender, vorFassade } from './aussenplatz';
+import { STUETZE } from './balkonstuetzen';
 import { dachmodell, type DachTeil } from './dach';
 import { SCHACHTKOPF } from './dachgeschoss';
 import { HAUSTUER } from './eingang';
@@ -33,7 +34,7 @@ export type Hoehe = number | ((p: Punkt) => number);
  * `raum`: die Luft im Haus (weiss, deckt was dahinter liegt). `glas`, `tuerblatt`, `gelaender`: dünn gezeichnet. `wand`, `abseite` und
  * `lukarneWand`: leichter Ausbau, grau wie im Grundriss. Alles andere ist geschnitten schwarz.
  */
-export type BauteilArt = 'raum' | 'aussenwand' | 'tragwand' | 'wand' | 'abseite' | 'decke' | 'dachplatte' | 'treppe' | 'podest' | 'balkon' | 'sitzplatz' | 'vordach' | 'dachrand' | 'fundament'
+export type BauteilArt = 'raum' | 'aussenwand' | 'tragwand' | 'wand' | 'abseite' | 'decke' | 'dachplatte' | 'treppe' | 'podest' | 'balkon' | 'stuetze' | 'sitzplatz' | 'vordach' | 'dachrand' | 'fundament'
   | 'dach' | 'lukarneWand' | 'lukarneDach' | 'aufbau' | 'kamin' | 'glas' | 'tuerblatt' | 'gelaender';
 export interface Bauteil {
   art: BauteilArt;
@@ -219,7 +220,10 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
       const da = off.map(q => ({ ...q, f: imRechteck(f, weit(q.r, 0.002)) })).filter(q => flaecheMass(q.f) > 1e-4);
       setzen(art, ohneRechtecke(f, da.map(q => weit(q.r, 0.002))), von, uk, { geschoss: k });
       for (const q of da) {
-        if (q.u > 0.02) setzen(art, q.f, von, von + q.u, { geschoss: k });
+        // Zwei Öffnungen übereinander in derselben Wand (Treppenhaus, hausfenster.ts): dazwischen ein Stück Wand, nicht von jeder aus bis zu Boden und Decke.
+        const gleiche = da.filter(p => p !== q && Math.abs(p.r.x0 - q.r.x0) < 0.01 && Math.abs(p.r.x1 - q.r.x1) < 0.01 && Math.abs(p.r.y0 - q.r.y0) < 0.01 && Math.abs(p.r.y1 - q.r.y1) < 0.01), unten = Math.max(0, ...gleiche.filter(p => p.o <= q.u + 1e-6).map(p => p.o));
+        if (q.u - unten > 0.02) setzen(art, q.f, von + unten, von + q.u, { geschoss: k });
+        if (gleiche.some(p => p.u >= q.o - 1e-6)) continue;
         if (dg ? q.o < 50 : von + q.o < (uk as number) - 0.02) setzen(art, q.f, von + q.o, uk, { geschoss: k });
       }
     };
@@ -268,6 +272,7 @@ export function bauteile(h: Haus, gel?: Pick<Gelaende, 'neigung' | 'fall' | 'ras
 
     // ---- Aussenräume vor der Fassade, Vordach.
     for (const p of g.plaetze ?? []) {
+      for (const q of p.stuetzen ?? []) { const d = STUETZE.dick / 2; setzen('stuetze', fl({ x0: q.x - d, x1: q.x + d, y0: q.y - d, y1: q.y + d }), q.unten, von - BALKON_PLATTE, { geschoss: k, von: 'balkon', seite: p.seite, nr: p.nr }); }
       if (p.art === 'balkon') { setzen('balkon', fl(p.rechteck), von - BALKON_PLATTE, von, { geschoss: k, von: 'balkon', seite: p.seite, nr: p.nr }); for (const s of SEITEN) if (s !== GEGEN[p.seite]) setzen('gelaender', fl(gelaenderInnen(p, s)), von, von + GELAENDER.hoch, { geschoss: k, von: 'balkon', seite: p.seite, nr: p.nr }); }
       if (p.art === 'terrasse') for (const q of terrassenGelaender(p)) setzen('gelaender', fl(gelaenderBand(q)), von, von + GELAENDER.hoch, { geschoss: k, von: 'terrasse', seite: p.seite, nr: p.nr });
     }
