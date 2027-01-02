@@ -239,6 +239,8 @@ nachgestellt und danach mit demselben Programm nachgezählt:
 - **«nicht mehr als 5 Wohnungen» neben einem Haus mit 9:** was die Form erreicht, steht nicht mehr unter «Hier nicht erreichbar» (`mitForm`).
 - **Stufenloser Zugang** zählte nur das Haupthaus: jetzt je Treppe, wie der Lift.
 - **Der Plan des ganzen Geschosses** (`GrundrissGanz.tsx`) steht auf der Seite zuerst und im Bericht auf einem Blatt statt je Teil eines; der Bericht nennt beide Oberflächen und zeigt die Seite mit dem Eingang.
+- **Nachgemessen (2. Januar 2027)** an allen 77 und den 46 frischen Lagen: an 123 von 123 dieselbe Empfehlung mit derselben Fläche und derselben Freigabe jeder Aussenwand wie vor der Korrektur, und null der Fehler
+  oben (95 gezeigte Häuser). Stützen tragen noch 54 statt 83 der 127 Balkone. Die Rechenzeit ist gleich (fünf Lagen abwechselnd auf ruhiger Maschine). Ganze Testreihe: 220 Dateien, 2'480 Tests bestanden.
 - **Nicht geändert:** an einer frischen Parzelle in Horgen ist dieselbe Variante in Holz statt Putz empfohlen, 399.5 statt 400.9 m². Die Holzwand war auf daaf821 zu Unrecht gesperrt (der Schnitt A–A zeichnete eine
   Wand 1.60 m zu kurz); in derselben Aussenwand ist die Fläche gleich. Auf welche Aussenwand die Empfehlung fällt, hat die Studie nie nach der Fläche gewählt: an 30 von 92 Lagen hätte eine andere,
   ebenso freigegebene mehr. Das wäre eine neue Regel, die Julian entscheidet.
