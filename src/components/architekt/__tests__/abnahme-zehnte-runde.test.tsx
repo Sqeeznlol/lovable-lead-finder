@@ -167,7 +167,7 @@ describe('eine Zahl je Haus', () => {
     if (z) expect(Math.abs(zahl(z[1]) - (v as Variante).ziffer.erreicht)).toBeLessThanOrEqual(1);
     else expect(satz).toContain(`${Math.round(((v as Variante).ziffer.erreicht / (v as Variante).ziffer.zulaessig) * 100)} %`);
     // Und der Satz darunter nennt, was wirklich begrenzt: am Rainweg ist zwischen den Abständen noch Platz.
-    if (n === 'horgen') { expect(hangGrund(v as Variante)).toMatch(/^grösser stünde/); expect((v as Variante).satz).toMatch(/grösser stünde (der Keller talseitig|es talseitig)/); expect((v as Variante).satz).not.toMatch(/zwischen den Abständen nicht unter/); }
+    if (n === 'horgen') { expect(hangGrund(v as Variante)).toMatch(/^grösser /); expect((v as Variante).satz).toMatch(/grösser (stünde (der Keller|es) talseitig|gingen Böschungen und Stützmauern)/); expect((v as Variante).satz).not.toMatch(/zwischen den Abständen nicht unter/); }
   }, 1_800_000);
   it('misst das gezeichnete Haus weniger, als die Suche schätzte, folgt die Bewertung der Messung', () => {
     const v = structuredClone(varianten(rechne('horgen'))[0].v), ist = Math.round(v.ziffer.erreicht) - 60, zahl = (s: string) => s.replace(/[’']/g, '');

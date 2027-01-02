@@ -90,11 +90,12 @@ describe('Eine Zeichnung wie die andere', () => {
   }, 900_000);
   it('Eckloggien: der Grundriss zeichnet die Stütze, die in der Ansicht 0.40 m breit steht', () => {
     const { p } = holen(NEU)[0], h = p.haeuser[0], g = h.grundrisse.find(q => q.kurz === '1.OG')!, eck = g.wohnungen.flatMap(w => w.raeume).filter(r => r.art === 'loggia' && r.offen!.length === 2);
-    expect(eck.length).toBe(2);
+    // Wie viele es sind, sagt der Plan (seit dem 2. Januar 2027 ist das Haus hier einen Meter länger und hat eine).
+    expect(eck.length).toBeGreaterThan(0);
     const { container } = render(<Grundriss haus={h} geschoss={g} titel="" breite={900} />);
-    expect(container.querySelectorAll('[data-teil="stuetze"]')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-teil="stuetze"]')).toHaveLength(eck.length);
     const a = ansicht(h, 'vorn', p.wand ?? 0.4, null);
-    expect(Math.min(...a.loggien.map(l => l.u0))).toBeCloseTo(p.wand ?? 0.4, 6);
+    expect(Math.min(...a.loggien.flatMap(l => [l.u0, h.koerper.laenge - l.u1]))).toBeCloseTo(p.wand ?? 0.4, 6);
   }, 900_000);
   it('Balkone sitzen auf der Achse ihrer Tür und schneiden kein Fenster an', () => {
     let zahl = 0;

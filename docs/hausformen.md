@@ -310,6 +310,12 @@ Nachgestellt wurde je Lage zuerst, woran die beste Form scheitert; behoben ist d
   0.40 m, und dazwischen stand die Erde mit bis zu 385 %); ein kurzer Absatz an der Grenze bleibt Mauer, weil dort kein Platz für die Böschung ist.
 - **Wahl** (`formen-wahl.ts`): eine Form, der im ersten Plan Parkplätze fehlten, gilt mit grösseren Wohnungen nicht mehr als verdächtig, und bis 6 % zu viel Baumasse nimmt eine kürzere Stirn.
 - **Zeichenfehler:** unter dem Streifen am Keller nirgends über 1.50 m Aufschüttung (vorher 1.53), und eine Zufahrt über den Weg des Nachbarn endet an der Grenze (vorher 1.3 m² daneben).
+- **Gemessen** an 77 Lagen, mit den Quergiebeln aus Abschnitt 9 zusammen: 59 statt 58 empfohlen, 39'256 statt 38'275 m², keine mit weniger freigegebener Fläche ausser der Gschwaderstrasse
+  60 (1'251 statt 1'264 m², dafür jede Wohnung mit Aussenraum). Mehr Fläche durch diese Etappe: `l-buelach-5` 999 → 1'315, `l-uster-6` 915 → 1'021 (und 9 statt 1 von 9 Plätzen), `l-maur-7`
+  287 → 331, Tägernhügel 7 169 → 222, Rainweg 3 161 → 219, `l-uster-4` neu empfohlen (222 m²). Verfehlt: 60 empfohlene und 28 mit Form (23).
+- **Offen, woran es liegt:** `l-staefa-4` (1'823 m²) stösst an keine befahrbare Strasse, jeder Platz bleibt offen, und mehr Wohnungen heissen mehr offene Plätze; `l-zuerich-7` (985 m²) und
+  `l-buelach-3` fehlen Parkplätze, der Tiefgarage eine Rampe; `l-zuerich-2` (673 m²) fehlt im Erdgeschoss ein Aussenraum, `l-zuerich-4` der Weg (das Haus steht 0.5 m an der Strasse, 0.9 m
+  tiefer); `l-winterthur-4` hat für zwei Teile keinen Platz; `l-kloten-1` braucht einen Eingang im Obergeschoss, 5.4 m über dem Erdgeschoss.
 - **Gelernt:** eine Mauer, die der Zug in Stücke von 0.25 m zerlegt, sieht im Plan gezackt aus; der Zug beginnt jetzt an seinem Anfang (`stuetzmauer.ts`). Was nur neben einer hohen Haustür
   nötig ist, gilt nur dort: allgemein angewendet sperrte es ein heutiges Haus mit 689 m².
 

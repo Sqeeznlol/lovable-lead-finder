@@ -387,8 +387,11 @@ export function wahrerGrund(woran: string): string {
     : /Wege zu/.test(woran) ? 'grösser kämen sich die Wege zu den Häusern in die Quere'
     : 'grösser ging ein Haus im Plan nicht auf';
 }
-/** Setzt den gemessenen Grund in den Satz der Variante, statt «mehr bringt die Studie … nicht unter». */
-export const satzMitGrund = (satz: string, woran: string): string => satz.replace(/mehr bringt die Studie mit [^,]*? nicht unter/, wahrerGrund(woran));
+/** Setzt den gemessenen Grund in den Satz der Variante, statt «mehr bringt die Studie … nicht unter»; nennt der Satz keinen, kommt er dazu (Horgen: «55 % der Baumasse sind genutzt», und warum nicht mehr, stand nur in den Annahmen). */
+export const satzMitGrund = (satz: string, woran: string): string => {
+  const neu = satz.replace(/mehr bringt die Studie mit [^,]*? nicht unter/, wahrerGrund(woran));
+  return neu !== satz || /grösser /.test(satz) ? neu : satz.replace(/: (?=\d+ % der (?:Ausnützung|Baumasse) sind genutzt)/, () => `: ${wahrerGrund(woran)}, `);
+};
 
 /** Die Masse als harte Befunde des Projekts: verletzt, wird die Variante nie empfohlen. Die Höhe steht schon als eigener Befund da (projekt/index.ts). */
 export const rechtBefunde = (ms: RechtMass[]): Befund[] => ms.filter(m => m.regel !== 'Höhe über Boden').map(m => ({
