@@ -13,7 +13,7 @@ import { glb } from '../gltf';
 import { kleidSatz, kleidVon, oberKleid } from '../kleid';
 import { kopfbau } from '../sprache';
 import type { Bauprojekt } from '../typen';
-import { zierTafeln } from '../zier';
+import { zierTafeln, zierVon } from '../zier';
 import { gebaut, KOPFBAU } from './form-hilfe';
 
 const giebelFenster = (p: Bauprojekt) => p.haeuser.flatMap(h => h.grundrisse.flatMap(g => g.wohnungen.flatMap(w => w.raeume.flatMap(r => r.fenster.filter(f => f.quergiebel).map(f => ({ f, g, r, h }))))));
@@ -102,6 +102,18 @@ describe('Gliederung der Fassade', () => {
   it('unter dem Flachdach trägt das Attika oder das oberste Geschoss einen eigenen Stoff, unter dem Schrägdach nicht', () => {
     for (const h of p.haeuser) expect(oberKleid(h, { ...kleidVon(h, p.wand), stoff: 'putz' })).toBe([...h.grundrisse].sort((x, y) => y.geschoss.bis - x.geschoss.bis)[0].kurz);
     const s = gebaut().p; for (const h of s.haeuser) expect(oberKleid(h, kleidVon(h, s.wand))).toBeUndefined();
+  });
+  it('Schiebeläden hängen beidseits und an zwei Dritteln der Fenster einer Fassade, oder gar nicht', () => {
+    const k = { ...kleidVon(p.haeuser[0], p.wand), bild: 'laden' as const }, f = (u0: number, u1: number) => ({ u0, u1, z0: 0.9, z1: 2.5, raum: 'zimmer' as const, raumhoch: false });
+    const laeden = (fenster: ReturnType<typeof f>[]) => zierVon({ seite: 'vorn', richtung: 'Ansicht Süd', breite: 12, geschosse: [{ u0: 0, u1: 12, z0: 0, z1: 3 }], fenster, loggien: [], balkone: [], eingaenge: [], eg: 0 } as never, p.haeuser[0], k).filter(q => q.art === 'laden');
+    expect(laeden([f(2, 3.8), f(7, 8.8)]).map(q => q.u1 - q.u0).every(b => Math.abs(b - 0.9) < 1e-9)).toBe(true); expect(laeden([f(2, 3.8), f(7, 8.8)])).toHaveLength(4);
+    // Gegenfälle: am Fenster neben der Hausecke ist links kein Platz (vorher hing dort einer rechts), und von dreien hat nur eines Platz.
+    expect(laeden([f(0.2, 2), f(4.1, 5.9)])).toHaveLength(0); expect(laeden([f(0.2, 2), f(2.3, 4.1), f(6, 7.8)])).toHaveLength(0);
+  });
+  it('ein Trakt hat keinen eigenen Kamin, das Haus daneben schon', () => {
+    const q = structuredClone(gebaut().p), zahl = () => new Set(dachmodell(q, q.wand).teile.filter(t => t.art === 'kamin').map(t => t.haus)).size, vorher = zahl();
+    expect(vorher).toBe(2); q.haeuser[1].koerper.erschliessung = { rolle: 'trakt', wirt: q.haeuser[0].koerper.mitte };
+    expect(zahl()).toBe(1);
   });
   it('als Tafel im Modell bleibt jede Öffnung offen', () => {
     const q = { u0: 0, u1: 4, z0: 0, z1: 3 }, f = { u0: 1, u1: 2, z0: 1, z1: 2 }, l = zierTafeln(q, [f]);

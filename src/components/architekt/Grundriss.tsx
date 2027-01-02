@@ -98,8 +98,8 @@ export function Grundriss({ haus, geschoss, titel, sitzplaetze = false, marken =
   const breiteBild = Math.min(b, (quer ? L : TB) * k + RAND.l + RAND.r);
   const hoehePlan = (quer ? TB : L) * k + RAND.o + RAND.u;
   // Massstab: 5 oder 10 m. Wohin die Seiten schauen, steht daneben, wo es vor dem Nordpfeil Platz hat, sonst auf eigener Zeile (Abnahme
-  // 25. Dezember, 390 px: der Text lief unter den Pfeil).
-  const m = k * 10 > 120 ? 5 : 10, seite = seitenText(haus.koerper.grundriss, himmel(haus.vorn)), seiteDaneben = RAND.l + m * k + 5 + (seite.length + 4) * SCHRIFT * 0.56 <= breiteBild - 58;
+  // 25. Dezember, 390 px: der Text lief unter den Pfeil). An einem schmalen Trakt lief der Balken von 5 m selbst hinein: dort 2 m.
+  const m0 = k * 10 > 120 ? 5 : 10, m = RAND.l + m0 * k + 16 > breiteBild - 52 ? 2 : m0, seite = seitenText(haus.koerper.grundriss, himmel(haus.vorn)), seiteDaneben = RAND.l + m * k + 5 + (seite.length + 4) * SCHRIFT * 0.56 <= breiteBild - 58;
   // Die Zeile mit Kote und Raumhöhe bricht an ihren Punkten um: im obersten Geschoss war sie am Bildrand abgeschnitten.
   const kote0 = bodenkote(geschoss, haus), letztes = letztesGeschoss(haus, geschoss), estrich = letztes && !geschoss.dachraum && !!haus.gestalt && haus.gestalt.dach !== 'flach';
   const dg = geschoss.dachraum, rhText = `RH ${dg ? `${de(dg.lichtRand, 2)} bis ${de(dg.lichtFirst, 2)} m, ${de(dg.raumhoehe, 2)} m über ${de(dg.anteilHoch * 100)} % der Fläche` : `${de(geschoss.geschoss.bis - geschoss.geschoss.von - 0.3, 2)} m`}${quer && !dg ? ` ≥ ${de(RH_MIN, 2)} m (${rhQuelle(kanton)})` : ''}`;
@@ -379,9 +379,9 @@ export const LEGENDE: { was: string; fill: string; trifft: (r: Raum) => boolean 
   { was: 'Nicht geplant', fill: 'schraffur', trifft: r => r.art === 'frei' },
 ];
 
-/** Felder des Massstabsbalkens 0-1-5-10 m (bei 5 m: 0-1-2-5 m) und ihre Zahlen. */
+/** Felder des Massstabsbalkens 0-1-5-10 m (bei 5 m: 0-1-2-5 m, bei 2 m: 0-1-2 m) und ihre Zahlen. */
 export function massstabTeile(m: number): { felder: [number, number][]; marken: number[] } {
-  const marken = m === 10 ? [0, 1, 5, 10] : [0, 1, 2, 5];
+  const marken = m === 10 ? [0, 1, 5, 10] : m === 2 ? [0, 1, 2] : [0, 1, 2, 5];
   return { felder: marken.slice(1).map((z, i) => [marken[i], z]), marken };
 }
 

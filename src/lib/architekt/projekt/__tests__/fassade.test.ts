@@ -157,4 +157,10 @@ describe('Axonometrie', () => {
     // Das zweite Haus steht im Norden; von Osten schliessen beide bündig ab (7.0 und 1.5 + 5.5 m), auf der Westseite springt es 3 m zurück.
     expect(blickWahl({ haeuser: [a, b] }).name).toMatch(/west/);
   });
+  it('zählt einen Versatz nicht, den das Haus davor verdeckt', () => {
+    const v = testVariante(14, 11, 3), a = structuredClone(P.lindengarten[0].haeuser[0]); a.koerper = v.koerper[0]; a.grundrisse = [];
+    // Ein kurzer Teil am Nordende, 6 m hinter der Westfassade: von Südwesten steht er ganz hinter dem Haus, von Nordwesten sieht man die Ecke.
+    const mitte: [number, number] = [a.koerper.mitte[0] + 3, a.koerper.mitte[1] + 5.5 + 2.5], b = structuredClone(a); b.koerper = { ...v.koerper[0], laenge: 8, tiefe: 5, mitte, geschosse: v.koerper[0].geschosse.map(g => ({ ...g, umriss: rechteckMit({ ...v.koerper[0], ring: [], mitte }, 8, 5).ring })) };
+    expect(blickWahl({ haeuser: [a, b] }).name).toBe('Nordwesten');
+  });
 });

@@ -81,6 +81,12 @@ describe('Lesbar auf dem Handy und auf Papier', () => {
       for (const t of [...d.querySelectorAll('[data-teil="kote"] tspan'), ...[...d.querySelectorAll('[data-teil="massstab"] text')]]) { const x0 = Number(t.getAttribute('x')); expect(x0 + (t.getAttribute('text-anchor') === 'middle' ? 0 : t.textContent!.trim().length * 11 * 0.5), `${x.name} ${g.kurz}: ${t.textContent}`).toBeLessThan(b - 44); }
     }
   }, 300_000);
+  it('an einem Trakt von 4 m Länge läuft der Massstabsbalken nicht in den Nordpfeil', () => {
+    const k = structuredClone(FAELLE[0][1]()[0].p.haeuser[0]), g = { ...k.grundrisse[1], plaetze: [], eingaenge: [] }; k.koerper.laenge = 4;
+    const s = mal(h(Grundriss, { haus: k, geschoss: g, titel: '', breite: 700 } as never)), d = new DOMParser().parseFromString(s, 'text/html'), b = Number(/viewBox="0 0 ([\d.]+)/.exec(s)![1]), felder = [...d.querySelectorAll('[data-teil="massstab-feld"]')];
+    expect(felder.length).toBeGreaterThan(1);
+    for (const f of felder) expect(Number(f.getAttribute('x')) + Number(f.getAttribute('width'))).toBeLessThan(b - 52);
+  }, 300_000);
   it('Schnitt B–B: auf dem Handy ist jede Schrift mindestens 9 px hoch', async () => {
     const { SchnittTreppe } = await import('../SchnittTreppe'), { schnittB } = await import('@/lib/architekt/projekt/schnitt-b');
     for (const [, holen] of FAELLE) for (const x of holen()) { const s = mal(h(SchnittTreppe, { s: schnittB(x.p.haeuser[0], x.v.ort?.gelaende)!, titel: '' })), b = Number(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/.exec(s)![1]), d = new DOMParser().parseFromString(s, 'text/html'); for (const t of d.querySelectorAll('[data-breite="schmal"] text')) expect((Number(t.getAttribute('font-size')) * 345) / b, x.name).toBeGreaterThanOrEqual(9); }

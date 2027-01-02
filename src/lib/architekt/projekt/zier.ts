@@ -36,6 +36,8 @@ export function zierTon(k: Kleid, art: ZierArt | 'attika'): Ton {
 const EINFASSUNG = 0.15, STOREN = 0.2;
 /** Ab dieser Länge ist die Zone des Treppenhauses abgesetzt, Meter; so weit liegen zwei Fenster höchstens auseinander, die ein Band verbindet. */
 const ABSCHNITT_AB = 24, BAND_BIS = 3.4, SAEULE_BIS = 1.7;
+/** Niedriger ist es kein Band, sondern ein Fleck neben dem Fenster eines Bads (2. Januar 2027), Meter. */
+const BAND_HOCH = 1.3;
 
 /** Was an dieser Fassade zu malen ist, unter den Fenstern. */
 export function zierVon(a: Pick<Ansicht, 'seite' | 'richtung' | 'breite' | 'geschosse' | 'fenster' | 'loggien' | 'balkone' | 'eingaenge' | 'eg' | 'sockelgeschoss' | 'treppenfelder'>, h: Haus, k: Kleid): Zier[] {
@@ -62,7 +64,7 @@ export function zierVon(a: Pick<Ansicht, 'seite' | 'richtung' | 'breite' | 'gesc
   const bild = k.bild ?? 'ruhig';
   if (bild === 'band') for (const g of a.geschosse) {
     const reihe = wohn.filter(f => f.z0 >= g.z0 - 0.02 && f.z1 <= g.z1 + 0.02).sort((p, q) => p.u0 - q.u0);
-    reihe.slice(1).forEach((f, i) => { const v = reihe[i], q = { u0: v.u1, u1: f.u0, z0: Math.max(v.z0, f.z0), z1: Math.min(v.z1, f.z1) + STOREN }; if (q.u1 - q.u0 > 0.15 && q.u1 - q.u0 < BAND_BIS && q.z1 - q.z0 > 0.8 && Math.abs(v.z1 - f.z1) < 0.05 && frei(q, [v, f])) aus.push({ art: 'band', ...q }); });
+    reihe.slice(1).forEach((f, i) => { const v = reihe[i], q = { u0: v.u1, u1: f.u0, z0: Math.max(v.z0, f.z0), z1: Math.min(v.z1, f.z1) + STOREN }; if (q.u1 - q.u0 > 0.15 && q.u1 - q.u0 < BAND_BIS && q.z1 - q.z0 > BAND_HOCH && Math.abs(v.z1 - f.z1) < 0.05 && frei(q, [v, f])) aus.push({ art: 'band', ...q }); });
   }
   if (bild === 'saeule') for (const f of wohn) {
     const unter = wohn.filter(x => x !== f && Math.abs(x.u0 - f.u0) < 0.06 && Math.abs(x.u1 - f.u1) < 0.06 && x.z1 < f.z0 + 0.01).sort((p, q) => q.z1 - p.z1)[0], q = unter && { u0: f.u0, u1: f.u1, z0: unter.z1 + STOREN, z1: f.z0 };
@@ -72,9 +74,15 @@ export function zierVon(a: Pick<Ansicht, 'seite' | 'richtung' | 'breite' | 'gesc
     const q = { u0: f.u0 - EINFASSUNG, u1: f.u1 + EINFASSUNG, z0: f.raumhoch ? f.z0 : f.z0 - EINFASSUNG, z1: f.z1 + STOREN + EINFASSUNG - 0.05 };
     if (!f.tuer && frei(q, [f])) aus.push({ art: 'fasche', ...q });
   }
-  if (bild === 'laden' && !/Nord/.test(a.richtung)) for (const f of wohn) if ((f.raum === 'zimmer' || f.raum === 'wohnen') && f.u1 - f.u0 <= 1.85 && !f.tuer) {
-    const w = (f.u1 - f.u0) / 2, L = { u0: f.u0 - w, u1: f.u0, z0: f.z0, z1: f.z1 }, R = { u0: f.u1, u1: f.u1 + w, z0: f.z0, z1: f.z1 }, ganz = [{ ...L, u0: f.u0 - 2 * w }, { ...R, u1: f.u1 + 2 * w }], da = (q: AnsichtRechteck) => frei(q, [f]) && !aus.some(x => stoesst(q, x));
-    if (da(L) && da(R)) aus.push({ art: 'laden', ...L }, { art: 'laden', ...R }); else { const q = ganz.find(da); if (q) aus.push({ art: 'laden', ...q }); }
+  if (bild === 'laden' && !/Nord/.test(a.richtung)) {
+    // Läden hängen beidseits, und nur an einer Fassade, wo mindestens zwei Drittel der Fenster so Platz haben: ein einzelner oder einseitiger Laden sieht aus wie
+    // vergessen (2. Januar 2027, an den Bildern gesehen).
+    const fs = wohn.filter(f => (f.raum === 'zimmer' || f.raum === 'wohnen') && f.u1 - f.u0 <= 1.85 && !f.tuer), paare: Zier[][] = [];
+    for (const f of fs) {
+      const w = (f.u1 - f.u0) / 2, paar = [{ u0: f.u0 - w, u1: f.u0 }, { u0: f.u1, u1: f.u1 + w }].map(x => ({ art: 'laden' as const, ...x, z0: f.z0, z1: f.z1 }));
+      if (paar.every(q => frei(q, [f]) && ![...aus, ...paare.flat()].some(x => stoesst(q, x)))) paare.push(paar);
+    }
+    if (paare.length >= (2 / 3) * fs.length - 1e-9) aus.push(...paare.flat());
   }
   return aus;
 }

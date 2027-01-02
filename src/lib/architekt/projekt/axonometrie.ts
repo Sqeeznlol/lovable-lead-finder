@@ -85,7 +85,11 @@ export function blickWahl(p: Pick<Bauprojekt, 'haeuser'>): Blick {
       for (const j of gruppen[i]) if (j > i) {
         // Steht das eine hinter dem anderen, ist das kein Versatz dieser Seite: er zeigt sich nur, wo sie nebeneinander liegen.
         const a = spanne(lagen[i], [-n[1], n[0]]), c = spanne(lagen[j], [-n[1], n[0]]), deckt = Math.min(a[1], c[1]) - Math.max(a[0], c[0]), d = Math.abs(spanne(lagen[i], n)[1] - spanne(lagen[j], n)[1]);
-        if (deckt < 0.5 * Math.min(a[1] - a[0], c[1] - c[0]) && d > 0.3) summe += 5 * Math.min(d, 6);
+        if (deckt >= 0.5 * Math.min(a[1] - a[0], c[1] - c[0]) || d <= 0.3) continue;
+        // Schaut man schräg über den vorderen Teil, deckt er vom hinteren ein Stück: steht der am fernen Ende, sieht man ihn kürzer oder gar nicht. Es zählt nur, was
+        // zu sehen ist (2. Januar 2027: ein Haus mit Trakt stand im ersten Bild als Schachtel da, der Trakt ganz dahinter).
+        const vorn = spanne(lagen[i], n)[1] > spanne(lagen[j], n)[1], [v, z] = vorn ? [a, c] : [c, a], weg = (z[0] + z[1] - v[0] - v[1]) * (-n[1] * b.e + n[0] * b.n) < 0, schraeg = Math.abs(-n[1] * b.e + n[0] * b.n) / (n[0] * b.e + n[1] * b.n);
+        summe += 5 * Math.min(d, 6) * (weg ? Math.max(0, 1 - (d * schraeg) / (z[1] - z[0])) : 1);
       }
     }
     return summe;

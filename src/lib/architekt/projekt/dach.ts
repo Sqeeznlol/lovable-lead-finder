@@ -541,6 +541,8 @@ export function dachmodell(p: Pick<Bauprojekt, 'haeuser'>, wand = 0.4, versatz: 
   }
   // ---- Kamin je Flügel auf dem First, auf zwei Dritteln der Länge.
   for (const f of fluegel) {
+    // Ein Trakt ist ein Zimmerteil der Wohnung nebenan: keine Küche, keine Heizung, kein Kamin.
+    if (f.haeuser.every(q => p.haeuser[q.i].koerper.erschliessung?.rolle === 'trakt')) continue;
     const zf = f.top + f.t * f.T / 2, s = KAMIN.seite / 2, ym = f.T / 2;
     // Auf dem First: beim Walm nur zwischen den Walmen, und nur wo das Dach dort wirklich den First hat (nicht in einer
     // Kehle oder unter dem Dach des anderen Flügels); sonst in der Mitte des Firsts.
