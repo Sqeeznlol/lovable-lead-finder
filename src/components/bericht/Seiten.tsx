@@ -13,7 +13,7 @@ import { fassadenOptionen } from '@/lib/architekt/projekt/fassadenschnitt';
 import { gebaeudeText, gebaeudeVon, namenZusammen } from '@/lib/architekt/projekt/namen';
 import { mitAttika } from '@/lib/architekt/projekt/dach-eintragen';
 import { AnsichtBild, Axonometrie } from '@/components/architekt/Varianten';
-import { css, imSchatten, kleidKurz, kleidTitel, kleidVon } from '@/lib/architekt/projekt/kleid';
+import { andereOberflaeche, css, imSchatten, kleidKurz, kleidTitel, kleidVon } from '@/lib/architekt/projekt/kleid';
 import { Fassadenschnitt } from '@/components/architekt/Fassadenschnitt';
 import { achseDurch, aufAchse, grundstueckAufAchse } from '@/components/architekt/schnitt-daten';
 import { VOLUMEN_ANNAHMEN } from '@/lib/architekt/volumen';
@@ -839,7 +839,7 @@ export function Seiten({ b, ort, fassung = 'investoren', bilder: bilderEin = {},
       p.haeuser[0].koerper.schraegdach ? { name: 'Ziegeldach', farbe: css(t.dach), bild: 'repeating-linear-gradient(0deg, transparent 0 14%, rgb(0 0 0 / .35) 14% 16%)' } : { name: 'Dach und Terrasse', farbe: 'hsl(40 12% 82%)', bild: 'repeating-linear-gradient(0deg, transparent 0 23%, hsl(40 8% 70%) 23% 25%), repeating-linear-gradient(90deg, transparent 0 23%, hsl(40 8% 70%) 23% 25%)' },
     ] : [];
     return (
-      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade ? fassade.wand.name : 'Ausstattung'} bildHoehe={120}>
+      <Blatt key={x.kapitel} r={r} nr={x.nr} kapitel={x.kapitel} noten={x.noten} aussage={fassade ? `${fassade.wand.name}${p ? andereOberflaeche(p.haeuser, p.wand) : ''}` : 'Ausstattung'} bildHoehe={120}>
         {fassade && p && v ? (
           <div className="aui-spalten">
             <div className="aui-bild">{huelleFrei(b.projekt) ? zweiAnsichten(ansichtenVon(p, p.haeuser[0], v.ort?.gelaende)).slice(0, 1).map(a => <AnsichtBild key={`${a.haus} ${a.seite}`} a={a} />) : <Fassadenschnitt nurBild w={fassade.wand} geschosshoehe={(() => { const g = p.haeuser[0].koerper.geschosse.find(y => y.art === 'voll'); return g ? g.bis - g.von : 3; })()} {...fassadenOptionen(p.haeuser[0], v?.ort?.gelaende)} />}</div>
